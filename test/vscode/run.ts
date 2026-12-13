@@ -1,6 +1,6 @@
 // Runs the integration suite in a real VS Code: once trusted, once in Restricted Mode.
 // Usage: npm run test:vscode   (VSCODE_BINARY selects the VS Code executable)
-// Each run uses a new user data directory and a temporary copy of docs/example.
+// Each run uses a new user data directory and two temporary copies of docs/example.
 
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -27,8 +27,12 @@ function binary(): string {
 function runMode(mode: 'trusted' | 'untrusted'): boolean {
   const tmp = mkdtempSync(path.join(tmpdir(), `kirimasim-vscode-${mode}-`));
   try {
-    const workspace = path.join(tmp, 'workspace');
-    cpSync(path.join(ROOT, 'docs', 'example'), path.join(workspace, 'docs', 'example'), { recursive: true });
+    // Two roots holding the same files (T21), opened as one multi-root workspace.
+    const workspace = path.join(tmp, 'kirimasim.code-workspace');
+    for (const name of ['a', 'b']) {
+      cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
+    }
+    writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
     const user = path.join(tmp, 'user');
     mkdirSync(path.join(user, 'User'), { recursive: true });
     const settings = mode === 'trusted'

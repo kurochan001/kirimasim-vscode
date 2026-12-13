@@ -167,24 +167,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       reportError(rel, uri, error);
       return undefined;
     }
-    if (!cwd && opened.warnings.some((w) => w.code === 'BASE_UNKNOWN')) {
-      const choose = t('Choose the Working Directory…');
-      const choice = await vscode.window.showInformationMessage(
-        t('The working directory of {0} cannot be recovered from its --result argument, so its coverage was not read. Choose the directory the run was started in?', rel),
-        choose, t('Keep without Coverage'));
-      if (choice === choose) {
-        const picked = await vscode.window.showOpenDialog({
-          canSelectFiles: false, canSelectFolders: true, canSelectMany: false, defaultUri: folder.uri,
-          openLabel: t('Use as Working Directory'),
-        });
-        const dir = picked?.[0];
-        if (dir && vscode.workspace.getWorkspaceFolder(dir)?.uri.toString() === key) {
-          await client.request('results.close', { runId: opened.runId }).catch(() => undefined);
-          return openRun(folder, rel, relative(folderPath(folder) as string, dir.fsPath) || '.', uri, replace);
-        } else if (dir) {
-          void vscode.window.showWarningMessage(t('The working directory must be inside the same workspace folder.'));
-        }
-      }
+    if (services.current(key) !== client || !vscode.workspace.workspaceFolders?.some((f) => rootKey(f) === key)) {
+      // The folder was removed or its service replaced while reading (ENV-08): show nothing of it.
+      return undefined;
     }
     let entry: RunEntry;
     if (replace) {
@@ -210,7 +195,42 @@ export function activate(context: vscode.ExtensionContext): Api {
     log.info(`opened ${opened.kind} run ${opened.runId} (${opened.total} items)`);
     const view = viewOf(opened.kind) === 'formal' ? 'kirimasim.formal' : 'kirimasim.coverage';
     void vscode.commands.executeCommand(`${view}.focus`);
+    if (!cwd && opened.warnings.some((w) => w.code === 'BASE_UNKNOWN')) {
+      void askWorkingDirectory(folder, entry);
+    }
     return entry;
+  }
+
+  /**
+   * The run is already shown without its coverage; the question does not hold the command.
+   * An answer reopens the same entry with the chosen directory, if the run is still the same.
+   */
+  async function askWorkingDirectory(folder: vscode.WorkspaceFolder, entry: RunEntry): Promise<void> {
+    const runId = entry.runId;
+    const choose = t('Choose the Working Directory…');
+    const choice = await vscode.window.showInformationMessage(
+      t('The working directory of {0} cannot be recovered from its --result argument, so its coverage was not read. Choose the directory the run was started in?', entry.path),
+      choose, t('Keep without Coverage'));
+    if (choice !== choose) {
+      return;
+    }
+    const picked = await vscode.window.showOpenDialog({
+      canSelectFiles: false, canSelectFolders: true, canSelectMany: false, defaultUri: folder.uri,
+      openLabel: t('Use as Working Directory'),
+    });
+    const dir = picked?.[0];
+    if (!dir) {
+      return;
+    }
+    const root = folderPath(folder);
+    if (!root || vscode.workspace.getWorkspaceFolder(dir)?.uri.toString() !== folder.uri.toString()) {
+      void vscode.window.showWarningMessage(t('The working directory must be inside the same workspace folder.'));
+      return;
+    }
+    if (registry.get(entry.key) !== entry || entry.runId !== runId || !trusted()) {
+      return;
+    }
+    await openRun(folder, entry.path, relative(root, dir.fsPath) || '.', undefined, entry);
   }
 
   async function open(uri: vscode.Uri, cwd?: string): Promise<RunEntry | undefined> {
@@ -408,7 +428,11 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) {
       return;
     }
-    const roots = [...new Set(registry.open().map((e) => e.rootKey))];
+    const counts = new Map<string, number>();
+    for (const e of registry.open().filter((e) => e.state === 'open')) {
+      counts.set(e.rootKey, (counts.get(e.rootKey) ?? 0) + 1);
+    }
+    const roots = [...counts].filter(([, n]) => n >= 2).map(([key]) => key);
     if (!roots.length) {
       void vscode.window.showInformationMessage(t('Open at least two results in the same workspace folder to compare them.'));
       return;

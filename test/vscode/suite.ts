@@ -28,6 +28,18 @@ async function until<T>(what: string, fn: () => Promise<T | undefined> | T | und
   }
 }
 
+/** Change the workspace folders and wait for the change, before any further change is allowed. */
+async function changeFolders(start: number, deleteCount: number, ...add: Array<{ uri: vscode.Uri; name?: string }>): Promise<void> {
+  const changed = new Promise<void>((resolve) => {
+    const sub = vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      sub.dispose();
+      resolve();
+    });
+  });
+  assert.ok(vscode.workspace.updateWorkspaceFolders(start, deleteCount, ...add), 'the folder change is accepted');
+  await Promise.race([changed, new Promise((_, reject) => setTimeout(() => reject(new Error('no folder change')), 15_000))]);
+}
+
 async function step(name: string, fn: () => Promise<void>): Promise<void> {
   try {
     await fn();
@@ -40,6 +52,39 @@ async function step(name: string, fn: () => Promise<void>): Promise<void> {
 
 function itemLabels(nodes: Node[]): string[] {
   return nodes.filter((n) => n.type === 'item').map((n) => (n.type === 'item' ? String(n.item.id ?? n.item.name) : ''));
+}
+
+/** A file system with nothing in it, for a root that is not files on this host. */
+class MemoryFiles implements vscode.FileSystemProvider {
+  private readonly emitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
+  readonly onDidChangeFile = this.emitter.event;
+  watch(): vscode.Disposable {
+    return new vscode.Disposable(() => undefined);
+  }
+  stat(uri: vscode.Uri): vscode.FileStat {
+    if (uri.path === '/v' || uri.path === '/') {
+      return { type: vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0 };
+    }
+    throw vscode.FileSystemError.FileNotFound(uri);
+  }
+  readDirectory(): [string, vscode.FileType][] {
+    return [];
+  }
+  readFile(uri: vscode.Uri): Uint8Array {
+    throw vscode.FileSystemError.FileNotFound(uri);
+  }
+  createDirectory(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
+  writeFile(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
+  delete(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
+  rename(uri: vscode.Uri): void {
+    throw vscode.FileSystemError.NoPermissions(uri);
+  }
 }
 
 async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
@@ -79,6 +124,27 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.doesNotMatch(text, /\d+ ns/);
   });
 
+  await step('T24 counts and states read as text, also after filtering', async () => {
+    const [run] = await children(api.formal);
+    const [asserts, covers] = await children(api.formal, run);
+    await children(api.formal, asserts);
+    await children(api.formal, covers);
+    assert.equal(api.formal.getTreeItem(asserts).description, '0 shown of 0 matching, 2 in the run');
+    assert.equal(api.formal.getTreeItem(covers).description, '2 shown of 2 matching, 2 in the run');
+    const [cp10] = await children(api.formal, covers);
+    assert.match(String(api.formal.getTreeItem(cp10).accessibilityInformation?.label), /COVERED/);
+    api.formal.setFilter({ status: 'COVERED' });
+    const filtered = await until('the filtered page', async () => {
+      const [r] = await children(api.formal);
+      const [, c] = await children(api.formal, r);
+      const nodes = await children(api.formal, c);
+      return itemLabels(nodes).length ? { c, nodes } : undefined;
+    });
+    assert.deepEqual(itemLabels(filtered.nodes), ['cp_10']);
+    assert.equal(api.formal.getTreeItem(filtered.c).description, '1 shown of 1 matching, 2 in the run');
+    api.formal.setFilter({});
+  });
+
   await step('T05 and T31: lay out the three kinds and compare them', async () => {
     const sim = await api.open(uri('docs/example/runs/example/idle-result.json'));
     const unr = await api.open(uri('docs/example/scan'));
@@ -99,6 +165,31 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.clearComparison');
     assert.equal(api.comparison.comparison, undefined);
     assert.equal(sim.opened.total, 2, 'clearing keeps the original results');
+  });
+
+  await step('T09 a position with only a file number opens no file', async () => {
+    const point = await until('a simulation point', async () => {
+      const [simRun] = (await children(api.coverage)).filter((n) => n.type === 'run' && n.entry.opened?.kind === 'simulation');
+      return simRun ? (await children(api.coverage, simRun)).find((n) => n.type === 'item') : undefined;
+    });
+    await vscode.commands.executeCommand('kirimasim.goToSource', point);
+    await new Promise((r) => setTimeout(r, 300));
+    const sources = vscode.workspace.textDocuments.filter((d) => d.uri.scheme === 'file' && /\.s?vh?$/.test(d.uri.path));
+    assert.deepEqual(sources.map((d) => d.uri.path), []);
+  });
+
+  await step('IO-02 an unknown working directory: the run shows at once; a chosen one reads the coverage', async () => {
+    const moved = uri('moved/idle-result.json');
+    await vscode.workspace.fs.copy(uri('docs/example/runs/example/idle-result.json'), moved);
+    const without = await api.open(moved);
+    assert.ok(without?.opened);
+    assert.ok(without.opened.warnings.some((w) => w.code === 'BASE_UNKNOWN'));
+    assert.equal(without.opened.total, 0);
+    const withBase = await api.open(moved, 'docs/example');
+    assert.equal(withBase?.opened?.total, 2);
+    for (const entry of [without, withBase]) {
+      await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry } as Node);
+    }
   });
 
   await step('T08 a broken input is quarantined and the others stay', async () => {
@@ -133,6 +224,51 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const before = api.registry.all().length;
     await api.open(vscode.Uri.file('/etc/hosts'));
     assert.equal(api.registry.all().length, before);
+  });
+
+  await step('T21 two roots with the same files each read their own', async () => {
+    const other = vscode.workspace.workspaceFolders?.[1];
+    assert.ok(other);
+    const entry = await api.open(vscode.Uri.joinPath(other.uri, 'docs/example/report.json'));
+    assert.ok(entry?.opened);
+    assert.equal(entry.rootKey, other.uri.toString());
+    const mine = api.services.current(folder.uri.toString());
+    const theirs = api.services.current(other.uri.toString());
+    assert.ok(mine && theirs && mine !== theirs && mine.connection !== theirs.connection);
+    assert.equal(entry.connection, theirs.connection);
+    assert.equal((await children(api.formal)).length, 2);
+  });
+
+  await step('T35 removing a root while reading releases only that root', async () => {
+    const other = vscode.workspace.workspaceFolders?.[1];
+    assert.ok(other);
+    const key = other.uri.toString();
+    const reading = api.open(vscode.Uri.joinPath(other.uri, 'docs/example/scan'));
+    await changeFolders(1, 1);
+    await reading;
+    await until('its runs released', () => (api.registry.all().every((e) => e.rootKey !== key) ? true : undefined));
+    assert.equal(api.services.current(key), undefined);
+    const mine = api.registry.all().filter((e) => e.rootKey === folder.uri.toString() && e.state !== 'quarantined');
+    assert.deepEqual(mine.map((e) => `${e.opened?.kind} ${e.state}`).sort(), ['formal open', 'simulation open', 'unr open']);
+    assert.ok(api.services.current(folder.uri.toString()));
+  });
+
+  await step('T35 a virtual root is never read', async () => {
+    const scheme = 'kirimasim-virtual';
+    const provider = new MemoryFiles();
+    const registration = vscode.workspace.registerFileSystemProvider(scheme, provider, { isReadonly: true });
+    try {
+      const root = vscode.Uri.parse(`${scheme}:/v`);
+      await changeFolders(1, 0, { uri: root, name: 'virtual' });
+      assert.ok(vscode.workspace.getWorkspaceFolder(vscode.Uri.joinPath(root, 'report.json')));
+      const before = api.registry.all().length;
+      assert.equal(await api.open(vscode.Uri.joinPath(root, 'report.json')), undefined);
+      assert.equal(api.registry.all().length, before);
+      assert.equal(api.services.current(root.toString()), undefined);
+      await changeFolders(1, 1);
+    } finally {
+      registration.dispose();
+    }
   });
 
   await step('closing releases the runs', async () => {

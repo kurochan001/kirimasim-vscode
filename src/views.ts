@@ -398,6 +398,11 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       const item = new vscode.TreeItem(runLabel(entry), runs ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${entry.key}/${entry.runId ?? ''}`;
       item.description = runDescription(entry);
+      const state = !runs && entry.opened?.kind !== 'formal' && pages && pageKey ? pages.get(pageKey(entry, 'all')) : undefined;
+      if (state) {
+        // UI-03: the count shown, the count matching the filter, and the total of the run.
+        item.description += ` · ${t('{0} shown of {1} matching, {2} in the run', state.items.length, state.matched, state.total)}`;
+      }
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)

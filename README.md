@@ -74,10 +74,10 @@ The extension runs on VS Code 1.90 or later on the desktop, and the reader servi
 ```bash
 npm ci                 # install the development packages
 ./check.sh             # the reader service, the fixed data, then the extension
-npm run test:vscode    # T01, T05, T08, T22, T31 and T32 inside VS Code, trusted and restricted
+npm run test:vscode    # the tests that need VS Code, trusted and in Restricted Mode
 ```
 
-`check.sh` runs the Python tests and, when `node_modules` exists, `npm test`: the TypeScript compilation, the tests of the client and the comparison, and a check that every message has its Japanese translation. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and a temporary copy of `docs/example`; set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code.
+`check.sh` runs the Python tests and, when `node_modules` exists, `npm test`: the TypeScript compilation, the tests of the client and the comparison, and a check that every message has its Japanese translation. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and two temporary copies of `docs/example` as two workspace folders; set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code.
 
 To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
 
