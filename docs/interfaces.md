@@ -63,6 +63,8 @@ Relative paths in `files.waveforms` and `files.coverage` are resolved from the d
 
 The input for U0 is the run directory of `scan`. `report.json` alone is never judged complete. A missing `manifest.json` or `complete=false` means incomplete. Check `schema=kirimasim-unr.manifest/1`, `complete=true` and `command=scan`, and check that `outputs` lists each of the three files below, directly in the directory, exactly once. Parse exactly the raw bytes whose SHA-256 was computed. A file that is missing, duplicated or replaced after completion was declared, or a mismatch of hash or content, is an inconsistency. Neither an incomplete nor an inconsistent output is shown in the merged view.
 
+![The checks applied in order when a scan run directory is opened. 1: manifest.json exists and says complete=true; otherwise the output is incomplete. 2: the manifest has schema kirimasim-unr.manifest/1 and command=scan, and outputs lists points.json, report.json and review-candidates.json directly in the directory, once each. 3: the SHA-256 of the raw bytes matches, and exactly those bytes are parsed. 4: each file's schema, report.mode=scan, unique IDs, results joined by ID, and per-class counts recounted against selected. 5: the exit code is 2 if any point is MAPPING_ERROR, else 4 if any is NO_ATTEMPT or UNSUPPORTED, else 0, and the manifest and the report agree with it. A failure in steps 2 to 5 makes the output inconsistent. Incomplete and inconsistent outputs are not merged with other results. A complete, consistent output shows every row, even with exit code 2 or 4; missing counters stay unknown and U0 has no review candidates.](diagrams/unr-scan-check.svg)
+
 | File | schema | Main checks |
 |---|---|---|
 | `points.json` | `kirimasim-unr.points/1` | Point ID, `name`, `label`, `source.plan` and `source.coverage`, `counters`, each key and the warnings |
@@ -80,6 +82,12 @@ Check `report.mode=scan`, detect duplicate IDs, and then check each row. Recount
 | `MAPPING_ERROR` | The point could not be matched | `MAPPING_ERROR` | `NOT_FOUND`, `SOURCE_MISMATCH` and others |
 
 **Keep completion and exit code apart.** If there is even one `MAPPING_ERROR`, the exit code is 2; otherwise it is 4 if there is a `NO_ATTEMPT` or `UNSUPPORTED`, and 0 in all other cases. Check the `exit_code` of the manifest and the report in this order. Even with 2 or 4, a complete and consistent output shows every row. If bad input left no complete output, show only the diagnostics. Distinguish a row that failed to match from an inconsistency of the output files themselves.
+
+| Order | Condition | Exit code |
+|---|---|---:|
+| 1 | At least one point is `MAPPING_ERROR` | 2 |
+| 2 | Otherwise, at least one point is `NO_ATTEMPT` or `UNSUPPORTED` | 4 |
+| 3 | Otherwise, every point is `HIT` or `MISS` | 0 |
 
 When there is no matching row, `source.coverage`, `counters`, `point_key` and `run_key` may be `null`. Counts are not filled in as 0. Keep `SOURCE_FILE_NUMBER_CHANGED`, `VACUOUS_SUCCESSES_ONLY`, `SOURCE_CHANGE_NOT_DETECTABLE` and the like. The input hashes at the time of `scan` do not guarantee that the RTL is the same as at simulation time.
 
@@ -181,16 +189,44 @@ With the repository as the root, open [report.json](example/report.json). Odd li
 {"v":1,"id":"q7","result":{"closed":true}}
 ```
 
+![A sequence of requests from the extension and responses from the reader service. hello returns the capabilities results.open, results.list, results.detail and results.close. results.open with the path docs/example/report.json makes the service read the file and check its schema, and returns runId r1, kind formal, total 2, status INCONCLUSIVE and observedExitCode null. results.list with limit 1 returns p1, cp_10 COVERED at sample 2, and the cursor c1. results.detail for p1 returns the origin properties\[0\] and a trace of 3 rows. results.list with cursor c1 returns p2, cp_11 NOT_REACHED, and next null. results.close for r1 returns closed true. After a close or a reconnect, c1 gets STALE_REFERENCE, and a response for an older selection generation is discarded.](diagrams/ipc-sequence.svg)
+
 - `total` is the total for the target view, `matched` the count after filtering, and `items` the current page. By default the order is that of the original file; `limit` is 1 to 500, with a default of 100. `filter={}` means all items, and `kind` and `status` are exact matches combined with AND. `itemId` is unique within a run, and labels or displayed row numbers are never reused as one.
 - A `cursor` is bound to the connection, the root, the `runId` as of loading, the view, the filter and the order. A cursor with different conditions, one already released, or one from before a reconnect gets `STALE_REFERENCE`; the first page of other data is never returned instead.
 - The extension records the connection, the view and the generation of the selection for each request. The generation advances every time the run, the item or the filter changes. Even after switching A → B → A, a response to the old A is discarded. A duplicate response to an `id` already completed, or a response with an unknown `id`, never updates the view.
+
+Parameters and fields of `results.list`:
+
+| Field | In | Meaning |
+|---|---|---|
+| `runId` | Request | The run returned by `results.open` |
+| `view` | Request | The target view, for example `formal` |
+| `filter` | Request | `{}` for all items. `kind` and `status` are exact matches combined with AND |
+| `limit` | Request | 1 to 500; 100 by default |
+| `cursor` | Request | Optional. The `next` of the previous page |
+| `total` | Response | The total for the target view |
+| `matched` | Response | The count after filtering |
+| `items` | Response | The current page, in the order of the original file. Each item has an `itemId` unique within the run |
+| `next` | Response | The cursor for the next page, or `null` |
 
 ### Handling failures
 
 - If `v` is not supported, report a compatibility error and stop using the service. The protocol version and each tool's `schema` are independent. Waiting for a response has a deadline, and an expired request is released as `TIMEOUT`. On a lost connection or a broken frame, pending requests are ended; a reconnect requires `hello` and loading the results again. Run requests are never resent.
 - There are limits on the bytes per line, the file size, the JSON depth and the amount of log kept. Input over a limit gets `LIMIT_EXCEEDED`, with the target, the limit and how to retry. Partial JSON is never a normal response. The actual values are decided in tests with large inputs, and the values used in the test are recorded.
-- Malformed input is `INVALID_INPUT`, an unknown version `UNSUPPORTED_SCHEMA`, an undetermined source position `UNRESOLVED_SOURCE`, inconsistent output `INTEGRITY_ERROR`, an incomplete output `INCOMPLETE`, and a missing feature `UNAVAILABLE`.
+- Each error carries one of the codes in the table below.
 - Asynchronous notifications in V1 carry `event`, `runId`, a sequence number `seq` that increases monotonically within the run, and `data`. `runs.progress`, `runs.log` and `runs.finished` are distinguished, and progress that arrives after the end never rolls the result back.
+
+| Code | When |
+|---|---|
+| `INVALID_INPUT` | Malformed input |
+| `UNSUPPORTED_SCHEMA` | An unknown version of a `schema` |
+| `INCOMPLETE` | An output that is not complete, for example without `manifest.json` |
+| `INTEGRITY_ERROR` | An inconsistent output |
+| `UNRESOLVED_SOURCE` | A source position that cannot be determined |
+| `STALE_REFERENCE` | A cursor or reference with different conditions, already released, or from before a reconnect |
+| `LIMIT_EXCEEDED` | Input over a limit. The target, the limit and how to retry are given |
+| `TIMEOUT` | No response before the deadline. The request is released |
+| `UNAVAILABLE` | A feature that is not available |
 
 ## 5. Mapping sources, signals and time
 
@@ -199,6 +235,8 @@ With the repository as the root, open [report.json](example/report.json). Odd li
 **MAP-02**　Confirm the origin of coordinates and the unit of columns for each publisher's version, and convert them to VS Code's 0-based lines and UTF-16 columns. If there are no grounds for converting columns and only the file and line are certain, show only the line. Test macro expansion, includes, several statements on one line, and RTL edited after the run.
 
 **MAP-03**　Keep formal samples, times in a replayed waveform, and simulation times apart. Do not read `sample=2` as `2 ns`. Only when replaying the example records rising edges at 5, 15 and 25 ns, and the correspondence of the observation points is also confirmed, is sample 2 linked to 25 ns. When values at the same waveform time differ before and after an update, do not treat them as the same until the observation window is identified.
+
+![The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.](diagrams/samples-and-time.svg)
 
 **MAP-04**　P13 waveform control is concentrated in a WCP client in the service. Until compatibility with multiple connections is confirmed, only one root uses a given Surfer endpoint. If another root or slang-server is using it, report the conflict, and never change the existing connection or settings on our own. The initial direction is from a selection in VS Code to Surfer. The opposite direction is added after the relevant events and the supported version are confirmed, with the sender and a selection number preventing loops. After a disconnect or a resume, old signal values are cleared. Four-state X/Z, bit ranges and time precision are kept.
 

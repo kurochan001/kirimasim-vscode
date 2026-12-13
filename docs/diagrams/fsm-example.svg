@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="510" viewBox="0 0 960 510">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">The example FSM and the witness of cp_10</title>
+  <desc id="desc">The states {hi,lo} of fsm.sv in the UNR example. Both registers start at 0. With en=1 the state moves from 00 to 01, from 01 to 10 and from 10 to 00; from 11 it moves to 00; with en=0 every state stays. No transition enters 11. The witness of cp_10 (state 10) takes en=1 twice and reaches 10 at sample 2. The simulation with +idle holds en at 0, so both cp_10 and cp_11 have 4 attempts and 0 successes. The formal check at depth 3 with en free reports cp_10 COVERED at sample 2 and cp_11 NOT_REACHED, and the overall result is INCONCLUSIVE. UNR scan records both points as MISS / NOT_RUN. No result contains an unbounded proof, so the extension shows cp_11 as undecided and never as UNREACHABLE.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="508" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">The example FSM and the witness of cp_10</text>
+  <text x="32" y="74" class="note">State {hi,lo} of <tspan class="mono" font-size="12.9">fsm.sv</tspan> in the UNR example (commit ac8f577). Both registers start at 0.</text>
+  <rect x="32" y="98" width="520" height="336" rx="12" class="group"/>
+  <path d="M147.2 231.2 L253.1 165.9" class="witness"/>
+  <path d="M309.2 164.8 L415.1 230.1" class="witness"/>
+  <path d="M412 248 L154 248" class="arrow"/>
+  <path d="M254.8 331.2 L148.9 265.9" class="arrow"/>
+  <text x="190" y="190" class="code end">en=1</text>
+  <text x="374" y="190" class="code">en=1</text>
+  <text x="282" y="240" class="code middle">en=1</text>
+  <text x="186" y="324" class="code end">en=1</text>
+  <circle cx="120" cy="248" r="32" class="state"/>
+  <text x="120" y="254" class="name middle">00</text>
+  <circle cx="282" cy="148" r="32" class="state"/>
+  <text x="282" y="154" class="name middle">01</text>
+  <circle cx="444" cy="248" r="32" class="state-hit"/>
+  <text x="444" y="254" class="name middle">10</text>
+  <circle cx="282" cy="348" r="32" class="state-open"/>
+  <text x="282" y="354" class="name middle">11</text>
+  <text x="120" y="300" class="tag middle">sample 0</text>
+  <text x="334" y="138" class="tag">sample 1</text>
+  <text x="444" y="300" class="tag middle">sample 2</text>
+  <text x="444" y="318" class="code middle">cp_10 = hi &amp;&amp; !lo</text>
+  <text x="322" y="346" class="tag">cp_11</text>
+  <text x="322" y="362" class="code">hi &amp;&amp; lo</text>
+  <text x="48" y="402" class="small">Blue: the witness of cp_10. With en=0 every state stays. No arrow enters 11.</text>
+  <rect x="576" y="98" width="352" height="83.6" rx="10" class="box"/>
+  <text x="592" y="126" class="step">Simulation, <tspan class="mono" font-size="14.7">+idle</tspan></text>
+  <text x="592" y="148" class="detail"><tspan class="mono" font-size="12.4">en</tspan> stays 0, so the state stays 00. cp_10 and</text>
+  <text x="592" y="167.6" class="detail">cp_11: 4 attempts, 0 successes.</text>
+  <rect x="576" y="191.6" width="352" height="83.6" rx="10" class="self"/>
+  <text x="592" y="219.6" class="step">Formal, depth 3, <tspan class="mono" font-size="14.7">en</tspan> free</text>
+  <text x="592" y="241.6" class="detail">cp_10 <tspan class="mono" font-size="12.4">COVERED</tspan> at sample 2 (the blue path).</text>
+  <text x="592" y="261.2" class="detail">cp_11 <tspan class="mono" font-size="12.4">NOT_REACHED</tspan>. Overall <tspan class="mono" font-size="12.4">INCONCLUSIVE</tspan>.</text>
+  <rect x="576" y="285.2" width="352" height="83.6" rx="10" class="box"/>
+  <text x="592" y="313.2" class="step">UNR <tspan class="mono" font-size="14.7">scan</tspan></text>
+  <text x="592" y="335.2" class="detail">Both points <tspan class="mono" font-size="12.4">MISS / NOT_RUN</tspan>: scan does not</text>
+  <text x="592" y="354.8" class="detail">check reachability.</text>
+  <rect x="576" y="378.8" width="352" height="103.2" rx="10" class="stop"/>
+  <text x="592" y="406.8" class="step">What the extension shows for cp_11</text>
+  <text x="592" y="428.8" class="detail">No arrow enters 11 in the RTL, but no result</text>
+  <text x="592" y="448.4" class="detail">contains an unbounded proof. cp_11 is shown as</text>
+  <text x="592" y="468" class="detail">undecided, never as <tspan class="mono" font-size="12.4">UNREACHABLE</tspan>.</text>
+</svg>

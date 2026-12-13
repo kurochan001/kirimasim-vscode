@@ -30,6 +30,8 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
+![Five stages from left to right. V0, next, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
+
 The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
 
 ## First use case
@@ -43,6 +45,8 @@ After that, the scope extends to running and stopping, hierarchy and coverage, r
 ## What the bundled example shows
 
 In the [simulation](docs/example/runs/example/idle-result.json), `cp_10` has 4 attempts and 0 successes. The [UNR scan](docs/example/scan/report.json) records this point as "missed, reachability not checked". In the [formal example](docs/example/report.json), with the input left free, it is reached at sample 2. The other point, `cp_11`, has no witness at depth 3, so the overall result is undecided.
+
+![The states {hi,lo} of fsm.sv in the UNR example. Both registers start at 0. With en=1 the state moves from 00 to 01, from 01 to 10 and from 10 to 00; from 11 it moves to 00; with en=0 every state stays. No transition enters 11. The witness of cp_10 (state 10) takes en=1 twice and reaches 10 at sample 2. The simulation with +idle holds en at 0, so both cp_10 and cp_11 have 4 attempts and 0 successes. The formal check at depth 3 with en free reports cp_10 COVERED at sample 2 and cp_11 NOT_REACHED, and the overall result is INCONCLUSIVE. UNR scan records both points as MISS / NOT_RUN. No result contains an unbounded proof, so the extension shows cp_11 as undecided and never as UNREACHABLE.](docs/diagrams/fsm-example.svg)
 
 | Point | Simulation | Formal, depth 3 | UNR scan |
 | --- | --- | --- | --- |
@@ -59,7 +63,7 @@ The check runs on the Python 3.12+ standard library alone, without VS Code, kiri
 python3 tests/test_examples.py
 ```
 
-It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](docs/interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions. On 2026-12-14 every test passed on macOS (arm64) with Python 3.12.14 and 3.14.7.
+It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](docs/interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions, and that every [diagram](docs/diagrams/README.md) exists in both languages with one `viewBox` and alternative text equal to its description. On 2026-12-14 every test passed on macOS (arm64) with Python 3.12.14 and 3.14.7.
 
 The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF and do not reformat them.
 
@@ -74,11 +78,14 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Acceptance tests](docs/acceptance.md) | The FSM example, normal and abnormal cases, tests on WSL and SSH |
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
+| [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
 | [Development handoff](HANDOFF.md) | The scope Claude Code implements first, and its completion criteria |
 
 ## The kirimasim series
 
 This repository defines, as part of the kirimasim series, the proposal for the VS Code side. It does not change the approval state of the main project or the output specifications of the checkers.
+
+![The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0. From kirimasim-regress it reads regression.json and results.jsonl in V1. Surfer is reached in V2 through the WCP client of P13. The extension only reads these files and never rewrites them.](docs/diagrams/related-repositories.svg)
 
 | Repository | Relation to this extension |
 | --- | --- |

@@ -63,6 +63,8 @@
 
 U0 の入力は `scan` の実行ディレクトリです。`report.json` 単独では完了と判定しません。`manifest.json` がない場合と `complete=false` は未完了です。`schema=kirimasim-unr.manifest/1`、`complete=true`、`command=scan` を確認し、`outputs` は次の3つの直下ファイルが各1回ずつであることを確認します。SHA-256 を計算した生バイト列をそのまま解析します。完了宣言後の欠落、重複、差し替え、ハッシュや内容の不一致は不整合です。未完了・不整合のどちらも統合表示しません。
 
+![scan の実行ディレクトリを開くときに順に行う検査。1：manifest.json があり complete=true であること。そうでなければ未完了。2：manifest の schema が kirimasim-unr.manifest/1、command=scan で、outputs に points.json、report.json、review-candidates.json が直下に1回ずつあること。3：生のバイト列の SHA-256 が一致し、そのバイト列をそのまま解析すること。4：各ファイルの schema、report.mode=scan、ID の重複なし、results の ID による結合、分類ごとの件数を selected と照合。5：MAPPING_ERROR があれば2、なければ NO_ATTEMPT か UNSUPPORTED があれば4、それ以外は0という終了値に manifest と report が一致すること。手順2〜5で失敗すれば不整合。未完了と不整合は他の結果と統合表示しない。完了して整合した出力は、終了値が2や4でも全行を表示する。欠けたカウンターは不明のままで、U0 のレビュー候補は0件。](diagrams/unr-scan-check.ja.svg)
+
 | ファイル | schema | 主な検査 |
 |---|---|---|
 | `points.json` | `kirimasim-unr.points/1` | 点 ID、`name`、`label`、`source.plan` と `source.coverage`、`counters`、各キーと警告 |
@@ -80,6 +82,12 @@ U0 の入力は `scan` の実行ディレクトリです。`report.json` 単独�
 | `MAPPING_ERROR` | 測定点の照合失敗 | `MAPPING_ERROR` | `NOT_FOUND`、`SOURCE_MISMATCH` など |
 
 **完了と終了値を分けます。** `MAPPING_ERROR` が1件でもあれば2、なければ `NO_ATTEMPT` または `UNSUPPORTED` があれば4、それ以外は0です。manifest と report の `exit_code` をこの順で照合します。2や4でも整合する完了出力なら全行を表示します。入力不備で完了出力がない場合は診断だけを示します。行の照合失敗と出力ファイル自体の不整合を区別します。
+
+| 順 | 条件 | 終了値 |
+|---|---|---:|
+| 1 | `MAPPING_ERROR` の点が1件以上ある | 2 |
+| 2 | それ以外で、`NO_ATTEMPT` か `UNSUPPORTED` の点が1件以上ある | 4 |
+| 3 | それ以外（すべての点が `HIT` か `MISS`） | 0 |
 
 対応する行がないときは `source.coverage`、`counters`、`point_key`、`run_key` が `null` になり得ます。回数を0に補いません。`SOURCE_FILE_NUMBER_CHANGED`、`VACUOUS_SUCCESSES_ONLY`、`SOURCE_CHANGE_NOT_DETECTABLE` 等を残します。`scan` 時点の入力ハッシュはシミュレーション時点の RTL の同一性を保証しません。
 
@@ -181,16 +189,44 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 {"v":1,"id":"q7","result":{"closed":true}}
 ```
 
+![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
+
 - `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind` と `status` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
 - `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。
 - 拡張機能は要求ごとに接続、ビューと選択の世代を記録します。実行、項目、フィルターを切り替えるたびに世代を進めます。A → B → A と戻った場合も古い A の応答は破棄します。完了済みの `id` への重複応答や未知の `id` で画面を更新しません。
+
+`results.list` の引数と応答の欄です。
+
+| 欄 | 場所 | 意味 |
+|---|---|---|
+| `runId` | 要求 | `results.open` が返した実行 |
+| `view` | 要求 | 対象のビュー。例：`formal` |
+| `filter` | 要求 | `{}` は全件。`kind` と `status` は完全一致の AND 条件 |
+| `limit` | 要求 | 1〜500。既定は100 |
+| `cursor` | 要求 | 任意。前のページの `next` |
+| `total` | 応答 | 対象ビューの総数 |
+| `matched` | 応答 | 絞り込み後の件数 |
+| `items` | 応答 | 今回のページ。元ファイルの順。各項目は実行内で一意の `itemId` を持つ |
+| `next` | 応答 | 次のページのカーソル。なければ `null` |
 
 ### 障害時の扱い
 
 - `v` が未対応なら互換性エラーとし、サービスの利用を止めます。通信版と各ツールの `schema` は独立です。応答待ちに期限を設け、期限切れは `TIMEOUT` として要求を解放します。通信切断や壊れたフレームでは保留中の要求を終了し、再接続では再度 `hello` と結果の読込が必要です。実行要求は再送しません。
 - 1行のバイト数、ファイルサイズ、JSON の深さ、保持するログ量に上限を設けます。超過した入力は `LIMIT_EXCEEDED` とし、対象、上限、再試行方法を示します。途中までの JSON を正常応答としません。具体値は大規模入力の試験で決め、試験時の値を記録します。
-- 入力形式不正は `INVALID_INPUT`、未知版は `UNSUPPORTED_SCHEMA`、ソース位置の未確定は `UNRESOLVED_SOURCE`、出力不整合は `INTEGRITY_ERROR`、未完了は `INCOMPLETE`、機能不在は `UNAVAILABLE` とします。
+- エラーには下の表のコードのどれかを付けます。
 - V1 の非同期通知は `event`、`runId`、実行内の単調増加番号 `seq`、`data` を持ちます。`runs.progress`、`runs.log`、`runs.finished` を区別し、終端の後の進捗で結果を巻き戻しません。
+
+| コード | 使う場面 |
+|---|---|
+| `INVALID_INPUT` | 入力形式の不正 |
+| `UNSUPPORTED_SCHEMA` | 未知の版の `schema` |
+| `INCOMPLETE` | 未完了の出力。例：`manifest.json` がない |
+| `INTEGRITY_ERROR` | 出力の不整合 |
+| `UNRESOLVED_SOURCE` | ソース位置が確定しない |
+| `STALE_REFERENCE` | 条件違い、解放済み、再接続前のカーソルや参照 |
+| `LIMIT_EXCEEDED` | 上限を超えた入力。対象、上限、再試行の方法を示す |
+| `TIMEOUT` | 期限までに応答がない。要求を解放する |
+| `UNAVAILABLE` | 機能がない |
 
 ## 5. ソース・信号・時間の対応
 
@@ -199,6 +235,8 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 **MAP-02**　座標の起点と列の単位を発行元の版ごとに確認し、VS Code の0始まりの行と UTF-16 単位の列に変換します。列の変換根拠がなく、ファイルと行だけが確実なら行だけを示します。マクロ展開、include、同一行の複数文、編集後の RTL を試験します。
 
 **MAP-03**　フォーマルのサンプル、再生波形の時刻、シミュレーションの時刻を区別します。`sample=2` を `2 ns` と解釈しません。例題の再生時に立ち上がりが 5、15、25 ns と記録され、観測点の対応も確認できたときだけ、サンプル2を25 ns に結びます。波形の同一時刻内に更新前後の差がある場合は、観測区間を特定できるまで値を同一視しません。
+
+![report.json にある cp_10 の到達例の trace は、1行が1サンプル。サンプル0、1、2で en は 1、1、0、hi は 0、0、1、lo は 0、1、0 なので、{hi,lo} は 00、01、10 となり、サンプル2で cp_10 が成り立つ。フォーマルの結果にあるのはサンプル番号だけ。元の DUT を再生した記録には clk の立ち上がり 5、15、25 ns が残ることがある。その記録があり、観測点の対応も確認できたときにだけ、サンプル2を 25 ns に結び付ける。sample=2 を 2 ns とは読まない。](diagrams/samples-and-time.ja.svg)
 
 **MAP-04**　P13 の波形制御はサービス経由の WCP クライアントに集約します。複数接続の互換性が確認できるまで Surfer の同じ接続先を使うルートは1つにします。別ルートや slang-server が使用中なら競合を案内し、既存の接続や設定を勝手に変更しません。当初の方向は VS Code での選択から Surfer への移動です。逆方向は該当イベントと対応版を確認してから追加し、通知元と選択番号で循環を防ぎます。切断や再開後は古い信号値を消します。4値の X/Z、ビット範囲、時間精度は保持します。
 

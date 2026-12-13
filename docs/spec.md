@@ -16,6 +16,8 @@ The initial targets are desktop VS Code with workspaces on local Linux, on macOS
 
 In the [UNR FSM example (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/README.md), the state advances `00 → 01 → 10 → 00` while the input is enabled. In a run with the input held, both `10` and `11` are missed. When the user opens the results of a bounded search of the same DUT, the extension lays them out as follows. This is an example of the display.
 
+![The states {hi,lo} of fsm.sv in the UNR example. Both registers start at 0. With en=1 the state moves from 00 to 01, from 01 to 10 and from 10 to 00; from 11 it moves to 00; with en=0 every state stays. No transition enters 11. The witness of cp_10 (state 10) takes en=1 twice and reaches 10 at sample 2. The simulation with +idle holds en at 0, so both cp_10 and cp_11 have 4 attempts and 0 successes. The formal check at depth 3 with en free reports cp_10 COVERED at sample 2 and cp_11 NOT_REACHED, and the overall result is INCONCLUSIVE. UNR scan records both points as MISS / NOT_RUN. No result contains an unbounded proof, so the extension shows cp_11 as undecided and never as UNREACHABLE.](diagrams/fsm-example.svg)
+
 | Point | Simulation | Formal, depth 3 | UNR scan | Next step |
 |---|---|---|---|---|
 | `tb.dut.cp_10` | 0 successes, 4 attempts | `COVERED`, sample 2 | `MISS / NOT_RUN` | Open the witness and replay it on the original DUT |
@@ -30,24 +32,13 @@ In the [UNR FSM example (Japanese)](https://github.com/kurochan001/kirimasim-unr
 3. Check UNR's input hashes against the actual result and coverage files, and check the kind, full name and coordinates of the point. On the formal side, check the records of the DUT-to-instance mapping, the initial values, the assumptions and the sample conditions. Do not convert `+idle` into a checker assumption.
 4. When the grounds are complete, show the corresponding points in the same row. A pair that a person merely selected goes in a separate box as "provenance unverified": its counts are not merged, it does not jump automatically to the counterpart's RTL, and it is not reused for exclusions. An obvious mismatch is shown where it occurs, and the mapping is refused.
 
+![Step 1: open the simulation result, the UNR run directory and the formal report; each gets its own runId. Step 2: choose the same point in each, in the example tb.dut.cp_10, UNR id=state_10 and formal top=fsm, kind=cover, id=cp_10. Step 3: check the grounds: UNR input hashes against the actual result and coverage files; the kind, full name and coordinates of the point; and on the formal side the DUT-to-instance mapping, initial values, assumptions and sample conditions, without turning +idle into an assumption. If the grounds are complete, the points are shown in the same row. A pair only selected by a person goes in a separate box marked provenance unverified, with no merged counts, no jump to the counterpart's RTL and no reuse for exclusions. An obvious mismatch is shown where it occurs and the mapping is refused. The bundled formal report has no DUT hash, so with the example it lands in the separate box. Clearing the comparison returns to each run's own display.](diagrams/compare-flow.svg)
+
 The bundled formal example has no DUT hash, so it can be used to try the "provenance unverified" case of step 4. Clearing the comparison returns to the display of each run.
 
 ## 3. Structure and responsibilities
 
-```mermaid
-flowchart TD
-    Editor["VS Code editor"] <--> Extension["TypeScript extension"]
-    Views["Result and hierarchy trees"] <--> Extension
-    Graph["Schematic Webview"] <--> Extension
-    Extension <-->|"JSON over stdio"| Service["Python service"]
-    Service --> Reports["Saved reports"]
-    Service --> Runner["Run and stop"]
-    Runner --> Sim["kirimasim"]
-    Runner --> Formal["Both formal checkers"]
-    Runner --> Other["UNR and regression"]
-    Service <-->|"P13 WCP client"| Surfer["Surfer"]
-    Service <-->|"P8, P9, P14"| Design["Design queries and run control"]
-```
+![The VS Code window holds the editor and the tree views, both from V0, and a schematic Webview from V3. They talk to the TypeScript extension, a Workspace Extension that runs on the workspace side: locally, on WSL2 or on an SSH host. The extension talks to the Python reader service with JSON lines over standard input and output, without a listening port. The service reads saved reports from V0, runs and stops kirimasim, both formal checkers, UNR and regression from V1, controls Surfer through the WCP client of P13 from V2, and reaches the design queries and run control of P8, P9 and P14 from V3 and V4. V0 needs only the extension, the reader service and saved reports.](diagrams/architecture.svg)
 
 - **Extension**　Written in TypeScript, it handles the views, the selection state, the commands, and the conversion between URIs and source positions. It runs on the workspace side as a VS Code Workspace Extension.
 - **Python service**　It checks reports, reads them page by page, and starts and stops processes. It starts as a minimal reader inside this repository. `kirimasim.debug` in P14 of the main project is a tentative name. Functions are delegated to it as they become available, so that design queries and waveform analysis are not implemented twice.
@@ -97,6 +88,8 @@ The identifiers are proposals. They are invoked from the Command Palette and fro
 
 If a natural end is confirmed before the stop, the finished result takes precedence. Accepting a stop request alone does not complete the cancellation. When the end cannot be confirmed, for example after a disconnect, the run is marked "end unconfirmed", and after reconnecting nothing is stopped or rerun on the basis of a PID alone.
 
+![A run starts Waiting and becomes Running when it starts, or Failed to start. From Running it becomes Finished when the end is confirmed, or Stop requested. From Stop requested it becomes Cancelled when the end is confirmed; if a natural end is confirmed first, Finished takes precedence. If the connection is lost while Running or Stop requested, the state is End unconfirmed: after reconnecting the completion record is checked again, and nothing is stopped or rerun on a PID alone. The process state is independent of the verification result: a run finished with exit code 0 still has its cut-offs, diagnostics and verdicts checked, and a late notification never updates another run.](diagrams/run-states.svg)
+
 **RUN-04**　Data that differ in source version, assumptions, initial values or meaning are never merged automatically. A reference that has become stale is marked "changed", and one whose identity at run time cannot be proven is marked "provenance unverified". Checking a target again is an explicit operation. Raw results, coverage and review records are read-only.
 
 **RUN-05**　In V0, the content as of opening is kept. Just before evidence or RTL is opened, the reference, its content and any unsaved edits are checked again. When a replacement, deletion or edit is detected, the affected comparisons, navigation, decorations and diagnostics are invalidated. Diagnostics of other runs and of other extensions are not removed. A reload is checked under a new `runId`; even if it fails, the earlier result and its invalidation stay visible.
@@ -117,6 +110,15 @@ If a natural end is confirmed before the stop, the finished result takes precede
 
 The proposal is to set `extensionKind` to `["workspace"]` and `capabilities.untrustedWorkspaces.supported` to `"limited"` in the extension's `package.json`. Execution paths and similar settings go in `restrictedConfigurations`. Hiding menus still leaves direct invocation open, so the entry point of each handler also checks `workspace.isTrusted` and the target root. Granting trust alone does not start an operation that was held back.
 
+| Feature | Untrusted folder (Restricted Mode) | Trusted root |
+|---|---|---|
+| Extension description, ordinary text display | Available | Available |
+| Python service | Disabled | Started on demand for each root |
+| External tools (CLIs) | Disabled | From V1, after the preview and the user's confirmation |
+| Webview scripts | Disabled | With a CSP and checks of messages |
+| Execution paths set by the workspace | Disabled (`restrictedConfigurations`) | Used |
+| References in result data | Not followed; text display only | Only inside the allowed roots, checked at the first selection, when Python reads and just before evidence is opened |
+
 Even in a trusted root, result data are external input. The same allowed scope is applied at the first selection, when the Python side reads, and just before evidence is opened. References to another root or to a different host are refused. Inside a run directory, only regular files are read. If the real file cannot be confirmed, only the path is shown. Python or a CLI is never chosen from a path written in a report.
 
 The extension and the Python service communicate over standard input and output, and no listening port is opened. Surfer and a future pause integration use separate channels. The initial waveform integration is limited to local connections in the same environment. Remote waveforms are not transferred to the local machine automatically. When something cannot be shown, the extension tells where it is stored and why.
@@ -132,6 +134,8 @@ V0–V4 in the table below are this repository's proposal. M0–M5 of P14 are a 
 | V2 | Integration with P13. Opening files and cursor control through WCP are verified separately | In supported environments, signals and times are matched. V0 and V1 work without Surfer |
 | V3 | Schematic measured in P14 M0. M1–M3 depend on the contracts for the design DB, connectivity and waveform queries | The correspondence between the RTL, schematic and waveform of a selected signal is reproduced. Nothing is annotated when the correspondence cannot be established |
 | V4 | Paused values and tracing over time, once P9 and P14 M4–M5 are in place. Displaying UNR proofs depends separately on U2 | Stop points and values are matched, and old values are cleared on resume. The conditions and grounds of a proof can be traced |
+
+![Five stages from left to right. V0, next, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](diagrams/roadmap.svg)
 
 The measurement plan for P14 M0 can be studied in parallel with the implementation of V0. Completing V0 requires no schematic, no Surfer and no new feature of the native checker. How each stage is judged is defined in the [acceptance tests](acceptance.md).
 

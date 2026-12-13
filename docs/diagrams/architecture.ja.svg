@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="645.2" viewBox="0 0 960 645.2">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">構成と、各部分が加わる段階</title>
+  <desc id="desc">VS Code のウィンドウには、V0 から使うエディタとツリー表示、V3 で加わる回路図の Webview がある。これらは TypeScript の拡張機能とやり取りする。拡張機能は Workspace Extension としてワークスペース側（ローカル、WSL2、SSH の接続先）で動く。拡張機能と Python の読取サービスは、待受ポートを使わず、標準入出力で1行1件の JSON をやり取りする。サービスは V0 で保存済みレポートを読み、V1 で kirimasim、2つのフォーマル検証器、UNR、回帰を実行・停止し、V2 で P13 の WCP クライアントから Surfer を操作し、V3・V4 で P8、P9、P14 の設計照会と実行制御を使う。V0 に必要なのは拡張機能、読取サービス、保存済みレポートだけ。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="643.2" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">構成と、各部分が加わる段階</text>
+  <text x="32" y="74" class="note">バッジは各部分が加わる段階です。点線の箱は V0 より後に加わります。</text>
+  <rect x="32" y="98" width="896" height="139.6" rx="12" class="group"/>
+  <text x="48" y="122" class="small">VS Code のウィンドウ</text>
+  <rect x="48" y="136" width="270" height="83.6" rx="10" class="box"/>
+  <rect x="270.637" y="126" width="35.3628" height="20" rx="10" class="badge"/>
+  <text x="288.319" y="140.5" class="num">V0</text>
+  <text x="64" y="164" class="step">エディタ</text>
+  <text x="64" y="186" class="detail">ソースへの移動、装飾、Problems</text>
+  <rect x="334" y="136" width="290" height="83.6" rx="10" class="box"/>
+  <rect x="576.637" y="126" width="35.3628" height="20" rx="10" class="badge"/>
+  <text x="594.319" y="140.5" class="num">V0</text>
+  <text x="350" y="164" class="step">ツリー表示</text>
+  <text x="350" y="186" class="detail">Runs、Formal、Coverage / UNR など</text>
+  <rect x="640" y="136" width="272" height="83.6" rx="10" class="later"/>
+  <rect x="864.637" y="126" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="882.319" y="140.5" class="num">V3</text>
+  <text x="656" y="164" class="step">回路図の Webview</text>
+  <text x="656" y="186" class="detail">Web Worker で elkjs により配置</text>
+  <rect x="32" y="253.6" width="896" height="367.6" rx="12" class="group"/>
+  <text x="48" y="301.6" class="small">ワークスペース側：</text>
+  <text x="48" y="319.6" class="small">ローカル、WSL2、</text>
+  <text x="48" y="337.6" class="small">SSH の接続先</text>
+  <rect x="200" y="283.6" width="560" height="64" rx="10" class="self"/>
+  <rect x="712.637" y="273.6" width="35.3628" height="20" rx="10" class="badge"/>
+  <text x="730.319" y="288.1" class="num">V0</text>
+  <text x="216" y="311.6" class="step">TypeScript の拡張機能</text>
+  <text x="216" y="333.6" class="detail">Workspace Extension。画面、選択、コマンド、URI とソース位置</text>
+  <rect x="200" y="393.6" width="560" height="64" rx="10" class="self"/>
+  <rect x="712.637" y="383.6" width="35.3628" height="20" rx="10" class="badge"/>
+  <text x="730.319" y="398.1" class="num">V0</text>
+  <text x="216" y="421.6" class="step">Python の読取サービス</text>
+  <text x="216" y="443.6" class="detail">レポートの検査とページ単位の読み出し（V0）、実行の起動と停止（V1）</text>
+  <path d="M260 221.6 V281.6" class="arrow both"/>
+  <path d="M479 221.6 V281.6" class="arrow both"/>
+  <path d="M660 221.6 V281.6" class="arrow both planned"/>
+  <path d="M480 349.6 V391.6" class="arrow both"/>
+  <text x="494" y="375.6" class="small">標準入出力で1行1件の JSON・待受ポートなし</text>
+  <path d="M220 459.6 V477.6 H151 V497.6" class="arrow"/>
+  <rect x="48" y="499.6" width="206" height="105.6" rx="10" class="result"/>
+  <rect x="206.637" y="489.6" width="35.3628" height="20" rx="10" class="badge"/>
+  <text x="224.319" y="504.1" class="num">V0</text>
+  <text x="64" y="527.6" class="step">保存済みレポート</text>
+  <text x="64" y="549.6" class="detail">結果、カバレッジ、フォー</text>
+  <text x="64" y="569.2" class="detail">マル、UNR、回帰の出力</text>
+  <path d="M373 459.6 V497.6" class="arrow planned"/>
+  <rect x="270" y="499.6" width="206" height="105.6" rx="10" class="later"/>
+  <rect x="428.637" y="489.6" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="446.319" y="504.1" class="num">V1</text>
+  <text x="286" y="527.6" class="step">実行と停止</text>
+  <text x="286" y="549.6" class="detail">kirimasim、2つのフォーマ</text>
+  <text x="286" y="569.2" class="detail">ル検証器、UNR、回帰</text>
+  <path d="M595 459.6 V497.6" class="arrow both planned"/>
+  <rect x="492" y="499.6" width="206" height="105.6" rx="10" class="later"/>
+  <rect x="650.637" y="489.6" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="668.319" y="504.1" class="num">V2</text>
+  <text x="508" y="527.6" class="step">Surfer</text>
+  <text x="508" y="549.6" class="detail">P13 の WCP クライアント</text>
+  <text x="508" y="569.2" class="detail">経由。最初はローカル</text>
+  <text x="508" y="588.8" class="detail">接続だけ</text>
+  <path d="M740 459.6 V477.6 H817 V497.6" class="arrow both planned"/>
+  <rect x="714" y="499.6" width="206" height="105.6" rx="10" class="later"/>
+  <rect x="847.558" y="489.6" width="60.4424" height="20" rx="10" class="badge-later"/>
+  <text x="877.779" y="504.1" class="num">V3–V4</text>
+  <text x="730" y="527.6" class="step">設計照会と実行制御</text>
+  <text x="730" y="571.6" class="detail">P8 の照会、P9 の制御、</text>
+  <text x="730" y="591.2" class="detail">P14 のデバッグ</text>
+</svg>

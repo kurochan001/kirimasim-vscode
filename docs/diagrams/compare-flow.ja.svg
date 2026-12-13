@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="573.8" viewBox="0 0 960 573.8">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">結果をまたいで同じ測定点を比べる（UI-09）</title>
+  <desc id="desc">手順1：シミュレーション結果、UNR の実行ディレクトリ、フォーマルのレポートを開く。それぞれに別の runId が付く。手順2：各結果で同じ測定点を選ぶ。例題では tb.dut.cp_10、UNR の id=state_10、フォーマルの top=fsm, kind=cover, id=cp_10。手順3：根拠を照合する。UNR の入力ハッシュと結果・カバレッジの実ファイル、測定点の種類・完全名・座標、フォーマル側の DUT とインスタンスの対応・初期値・仮定・サンプル条件を確認し、+idle を仮定に変換しない。根拠がそろえば同じ行に表示する。人が選んだだけの組は「来歴未確認」として別枠に置き、件数の統合、相手側の RTL への移動、除外への転用をしない。明らかな不一致はその箇所を示し、対応付けを拒否する。同梱のフォーマル例は DUT のハッシュを持たないので、例題では別枠になる。比較を解除すると各実行の表示に戻る。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="571.8" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">結果をまたいで同じ測定点を比べる（UI-09）</text>
+  <text x="32" y="74" class="note">比較は新しい検証結果を作りません。解除すると各実行の表示に戻ります。</text>
+  <rect x="32" y="100" width="540" height="83.6" rx="10" class="box"/>
+  <circle cx="56" cy="123" r="12" class="badge"/>
+  <text x="56" y="127.5" class="num">1</text>
+  <text x="78" y="128" class="step">3つの結果を開く</text>
+  <text x="78" y="150" class="detail">シミュレーション結果、UNR の実行ディレクトリ、フォーマルのレポート。</text>
+  <text x="78" y="169.6" class="detail">それぞれに別の <tspan class="mono" font-size="12.4">runId</tspan> が付きます。</text>
+  <path d="M302 185.6 V201.6" class="arrow"/>
+  <rect x="32" y="203.6" width="540" height="83.6" rx="10" class="box"/>
+  <circle cx="56" cy="226.6" r="12" class="badge"/>
+  <text x="56" y="231.1" class="num">2</text>
+  <text x="78" y="231.6" class="step">各結果で同じ測定点を選ぶ</text>
+  <text x="78" y="253.6" class="detail"><tspan class="mono" font-size="12.4">tb.dut.cp_10</tspan> ・ UNR の <tspan class="mono" font-size="12.4">id=state_10</tspan> ・ フォーマルの</text>
+  <text x="78" y="273.2" class="detail"><tspan class="mono" font-size="12.4">top=fsm, kind=cover, id=cp_10</tspan></text>
+  <path d="M302 289.2 V305.2" class="arrow"/>
+  <rect x="32" y="307.2" width="540" height="122.8" rx="10" class="box"/>
+  <circle cx="56" cy="330.2" r="12" class="badge"/>
+  <text x="56" y="334.7" class="num">3</text>
+  <text x="78" y="335.2" class="step">根拠を照合する</text>
+  <text x="78" y="357.2" class="detail">UNR の入力ハッシュと実ファイル、測定点の種類・完全名・座標、DUT とイ</text>
+  <text x="78" y="376.8" class="detail">ンスタンスの対応、初期値、仮定、サンプル条件。<tspan class="mono" font-size="12.4">+idle</tspan> を仮定に変換し</text>
+  <text x="78" y="396.4" class="detail">ません。</text>
+  <path d="M574 368.6 H602" class="thin"/>
+  <path d="M602 368.6 V251.4 H638" class="arrow"/>
+  <rect x="640" y="219.4" width="288" height="64" rx="10" class="result"/>
+  <text x="656" y="247.4" class="step">根拠がそろう</text>
+  <text x="656" y="269.4" class="detail">同じ行に表示</text>
+  <path d="M602 368.6 V358.8 H638" class="arrow"/>
+  <rect x="640" y="297.4" width="288" height="122.8" rx="10" class="stop"/>
+  <text x="656" y="325.4" class="step">人が選んだだけ</text>
+  <text x="656" y="347.4" class="detail">別枠に「来歴未確認」と表示。件数の統</text>
+  <text x="656" y="367" class="detail">合、相手側の RTL への移動、除外への転</text>
+  <text x="656" y="386.6" class="detail">用をしない</text>
+  <path d="M602 368.6 V476 H638" class="arrow"/>
+  <rect x="640" y="434.2" width="288" height="83.6" rx="10" class="refuse"/>
+  <text x="656" y="462.2" class="step">明らかな不一致</text>
+  <text x="656" y="484.2" class="detail">不一致の箇所を示し、対応付けを拒否</text>
+  <text x="32" y="541.8" class="small">同梱のフォーマル例は DUT のハッシュを持たないので、例題では別枠に入ります。</text>
+</svg>

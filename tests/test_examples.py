@@ -2,11 +2,16 @@
 
 import hashlib
 import json
+import re
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
-DOCS = Path(__file__).resolve().parents[1] / "docs"
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+DIAGRAMS = DOCS / "diagrams"
+SVG = {"svg": "http://www.w3.org/2000/svg"}
 EXAMPLE = DOCS / "example"
 SCAN = EXAMPLE / "scan"
 SIM = EXAMPLE / "runs" / "example"
@@ -80,6 +85,27 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(len(rows), hit["sample"] + 1)
         self.assertEqual([(r["hi"], r["lo"]) for r in rows], [(0, 0), (0, 1), (1, 0)])
         self.assertEqual([r["en"] for r in rows], [1, 1, 0])
+
+    def test_diagrams(self):
+        """Each figure has both languages, one viewBox, and alt text equal to its <desc>."""
+        alts = {}
+        for md in [*ROOT.glob("*.md"), *DOCS.rglob("*.md")]:
+            text = md.read_text(encoding="utf-8")
+            for alt, target in re.findall(r"!\[((?:[^\]\\]|\\.)*)\]\(([^)]*diagrams/[^)]+\.svg)\)", text):
+                alt = alt.replace("\\[", "[").replace("\\]", "]")
+                alts.setdefault((md.parent / target).resolve(), set()).add(alt)
+        english = sorted(p for p in DIAGRAMS.glob("*.svg") if not p.name.endswith(".ja.svg"))
+        japanese = sorted(DIAGRAMS.glob("*.ja.svg"))
+        self.assertTrue(english)
+        self.assertEqual([p.name[: -len(".ja.svg")] for p in japanese], [p.stem for p in english])
+        for en in english:
+            ja = en.with_name(en.stem + ".ja.svg")
+            roots = [ET.parse(path).getroot() for path in (en, ja)]
+            self.assertEqual(roots[0].get("viewBox"), roots[1].get("viewBox"), en.name)
+            for path, root in zip((en, ja), roots):
+                self.assertTrue(root.findtext("svg:title", namespaces=SVG), path.name)
+                desc = root.findtext("svg:desc", namespaces=SVG)
+                self.assertEqual(alts.get(path.resolve()), {desc}, path.name)
 
     def test_ipc_transcript_in_both_languages(self):
         self.assertEqual(transcript("interfaces.md"), transcript("interfaces.ja.md"))

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="735.6" viewBox="0 0 960 735.6">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">V0 の通信例：拡張機能と読取サービス</title>
+  <desc id="desc">拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties[0] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="733.6" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">V0 の通信例：拡張機能と読取サービス</text>
+  <text x="32" y="74" class="note">実線が要求、破線が応答です。<tspan class="mono" font-size="12.9">runId</tspan>、<tspan class="mono" font-size="12.9">itemId</tspan>、カーソルは応答から取ります。</text>
+  <rect x="32" y="98" width="196" height="40" rx="10" class="self"/>
+  <text x="130" y="124" class="step middle">拡張機能</text>
+  <rect x="500" y="98" width="220" height="40" rx="10" class="self"/>
+  <text x="610" y="124" class="step middle">読取サービス</text>
+  <rect x="754" y="98" width="168" height="40" rx="10" class="result"/>
+  <text x="838" y="124" class="code middle">report.json</text>
+  <path d="M130 138 V610" class="lifeline"/>
+  <path d="M610 138 V610" class="lifeline"/>
+  <path d="M838 138 V610" class="lifeline"/>
+  <path d="M132 202 H607" class="arrow"/>
+  <text x="144" y="194" class="small"><tspan class="mono" font-size="12">hello</tspan></text>
+  <text x="116" y="206" class="tag end">q1</text>
+  <path d="M608 232 H133" class="return"/>
+  <text x="596" y="224" class="small end"><tspan class="mono" font-size="12">capabilities</tspan>: open, list, detail, close</text>
+  <path d="M132 266 H607" class="arrow"/>
+  <text x="144" y="258" class="small"><tspan class="mono" font-size="12">results.open</tspan> <tspan class="mono" font-size="12">docs/example/report.json</tspan></text>
+  <text x="116" y="270" class="tag end">q3</text>
+  <path d="M612 300 H835" class="arrow"/>
+  <text x="624" y="292" class="small">読む・<tspan class="mono" font-size="12">schema</tspan> を検査</text>
+  <path d="M608 330 H133" class="return"/>
+  <text x="596" y="322" class="small end"><tspan class="mono" font-size="12">runId r1</tspan> · <tspan class="mono" font-size="12">formal</tspan> · total 2 · <tspan class="mono" font-size="12">INCONCLUSIVE</tspan></text>
+  <path d="M132 364 H607" class="arrow"/>
+  <text x="144" y="356" class="small"><tspan class="mono" font-size="12">results.list</tspan> limit 1</text>
+  <text x="116" y="368" class="tag end">q4</text>
+  <path d="M608 394 H133" class="return"/>
+  <text x="596" y="386" class="small end"><tspan class="mono" font-size="12">p1</tspan> cp_10 <tspan class="mono" font-size="12">COVERED</tspan> sample 2 · next <tspan class="mono" font-size="12">c1</tspan></text>
+  <path d="M132 428 H607" class="arrow"/>
+  <text x="144" y="420" class="small"><tspan class="mono" font-size="12">results.detail</tspan> <tspan class="mono" font-size="12">p1</tspan></text>
+  <text x="116" y="432" class="tag end">q5</text>
+  <path d="M608 458 H133" class="return"/>
+  <text x="596" y="450" class="small end">出典 <tspan class="mono" font-size="12">properties[0]</tspan> ・ <tspan class="mono" font-size="12">trace</tspan> 3行</text>
+  <path d="M132 492 H607" class="arrow"/>
+  <text x="144" y="484" class="small"><tspan class="mono" font-size="12">results.list</tspan> cursor <tspan class="mono" font-size="12">c1</tspan></text>
+  <text x="116" y="496" class="tag end">q6</text>
+  <path d="M608 522 H133" class="return"/>
+  <text x="596" y="514" class="small end"><tspan class="mono" font-size="12">p2</tspan> cp_11 <tspan class="mono" font-size="12">NOT_REACHED</tspan> · next <tspan class="mono" font-size="12">null</tspan></text>
+  <path d="M132 556 H607" class="arrow"/>
+  <text x="144" y="548" class="small"><tspan class="mono" font-size="12">results.close</tspan> <tspan class="mono" font-size="12">r1</tspan></text>
+  <text x="116" y="560" class="tag end">q7</text>
+  <path d="M608 586 H133" class="return"/>
+  <text x="596" y="578" class="small end"><tspan class="mono" font-size="12">closed: true</tspan></text>
+  <text x="596" y="346" class="small end"><tspan class="mono" font-size="12">observedExitCode: null</tspan></text>
+  <rect x="32" y="628" width="896" height="83.6" rx="10" class="stop"/>
+  <text x="48" y="656" class="step">失効した参照</text>
+  <text x="48" y="678" class="detail">カーソルは接続、ルート、<tspan class="mono" font-size="12.4">runId</tspan>、ビュー、フィルター、順序に結び付きます。<tspan class="mono" font-size="12.4">results.close</tspan> や再接続の後の <tspan class="mono" font-size="12.4">c1</tspan> は <tspan class="mono" font-size="12.4">STALE_REFERENCE</tspan> に</text>
+  <text x="48" y="697.6" class="detail">なります。古い選択の世代（A → B → A）への応答は破棄します。</text>
+</svg>

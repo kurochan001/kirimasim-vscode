@@ -36,6 +36,18 @@ To keep checking results apart from the display code. Values that could lose pre
 
 ## Reading the display and verdicts
 
+What each display says, and what it does not:
+
+| Display | What it says | What it does not say |
+|---|---|---|
+| Simulation: attempts, 0 successes | The stimulus never made the point hold | That the point cannot be reached |
+| Formal `COVERED` (per property) | A witness exists within the given depth | That the simulation hit the point |
+| `NOT_REACHED`, `INCONCLUSIVE` | Nothing was decided within the given depth | That the point is unreachable |
+| `BOUNDED_SAFE` | No violation within the given depth | Safety beyond that depth |
+| UNR `MISS / NOT_RUN` | The simulation missed the point; reachability was not checked | Whether the point can be reached |
+| Exit code 0 | The process ended with 0 | That the run passed |
+| Provenance unverified | A person selected the pair | That the results come from the same design |
+
 ### The simulation missed a point, but formal verification says `COVERED`. Which is right?
 
 Both are, under different conditions. The example simulation holds the input with `+idle`, so it never reaches `cp_10`. Formal verification left the input `en` free and searched for an input sequence that advances to `10`. The extension shows the two side by side, but reading the formal `COVERED` leaves the simulation's success count at 0. The next step is to replay the witness on the original DUT and add it to the tests.
@@ -55,6 +67,8 @@ Grounds showing that the two results came from the same design. The extension ch
 ### How many ns is sample 2?
 
 The formal result alone does not say. A sample is the number of an observation point at a clock, not a time. Only when a replayed waveform records rising edges at 5, 15 and 25 ns, and the correspondence of observation points is also confirmed, is sample 2 linked to 25 ns (MAP-03).
+
+![The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.](diagrams/samples-and-time.svg)
 
 ### The exit code is 0, but it is not shown as passed
 
@@ -86,7 +100,7 @@ By the `schema` field inside: `kirimasim-formal/1` for formal and `kirimasim-unr
 
 ### The UNR output is shown as "incomplete"
 
-Because `manifest.json` is missing, or it says `complete=false`. `scan` writes its three outputs and then, last, the completion record. If a file changes after the completion record, or a hash does not match, the output is shown separately as "inconsistent". In neither case is it merged with other results.
+Because `manifest.json` is missing, or it says `complete=false`. `scan` writes its three outputs and then, last, the completion record. If a file changes after the completion record, or a hash does not match, the output is shown separately as "inconsistent". In neither case is it merged with other results. The order of the checks is shown in the [figure in the interfaces](interfaces.md#io-04-unr).
 
 ### What happens if I edit the RTL or a result file after opening it?
 
@@ -128,7 +142,7 @@ Run the following directly under the repository. It uses only the Python 3.12 st
 python3 tests/test_examples.py
 ```
 
-It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions.
+It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions, and that every [diagram](diagrams/README.md) exists in both languages with one `viewBox` and alternative text equal to its description.
 
 ### May I reformat the JSON of the fixed data?
 

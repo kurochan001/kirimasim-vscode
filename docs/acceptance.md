@@ -19,6 +19,8 @@ These tests are run after implementation. Checking the documents and the data fo
 
 The first two samples advance with `en=1`, and the upper and lower bits are never both 1. The `en=0` of the last sample does not change the `10` already observed at that sample. Even if `11` can be ruled out by an invariant in this example, the JSON the view receives contains no unbounded proof. Showing `UNREACHABLE` fails the test.
 
+![The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.](diagrams/samples-and-time.svg)
+
 ### Laying out the three kinds of saved results
 
 Open the repository as the workspace, and try the [UI-09 comparison steps](spec.md#ui-09-comparison-steps-in-v0) with the inputs below. The results still hold their original relative paths. If asked for the working directory of the simulation, choose `docs/example`.
@@ -38,6 +40,14 @@ To check the fixed data alone, run `python3 tests/test_examples.py` directly und
 ## 2. List of tests
 
 The stage of each test is given in the second column. V0 runs T01–T11, T18, T21–T24 and T26–T35. From V1 on, the tests of that stage and of all earlier stages are run again. Broken data are always made in a temporary copy, and the hashes of the original artifacts are confirmed to match before and after the test. When only a contradiction in content is tested for UNR, the hashes in the manifest of the temporary copy are also updated.
+
+| Stage | Tests | Count |
+|---|---|---:|
+| V0 | T01–T11, T18, T21–T24, T26–T35 | 26 |
+| V1 | T12–T15, T36–T38, T40 | 8 |
+| V2 | T16, T17, T39 | 3 |
+| V3 | T19, T25 | 2 |
+| V4 | T20 | 1 |
 
 | ID | Stage and requirement | Input or operation | Expected result |
 |---|---|---|---|

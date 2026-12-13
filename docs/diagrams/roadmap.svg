@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="408" viewBox="0 0 960 408">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">Stages and what each depends on</title>
+  <desc id="desc">Five stages from left to right. V0, next, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="406" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">Stages and what each depends on</text>
+  <text x="32" y="74" class="note">V0–V4 are this repository's proposal. M0–M5 of P14 are a separate plan of the main project.</text>
+  <rect x="32" y="102" width="164" height="144.8" rx="10" class="self"/>
+  <rect x="148.637" y="92" width="35.3628" height="20" rx="10" class="badge"/>
+  <text x="166.319" y="106.5" class="num">V0</text>
+  <text x="48" y="130" class="step">View and</text>
+  <text x="48" y="152" class="step">compare</text>
+  <text x="48" y="174" class="detail">Saved simulation,</text>
+  <text x="48" y="193.6" class="detail">formal and UNR U0</text>
+  <text x="48" y="213.2" class="detail">results</text>
+  <path d="M197 174.4 H213" class="arrow"/>
+  <rect x="215" y="102" width="164" height="144.8" rx="10" class="later"/>
+  <rect x="331.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="349.319" y="106.5" class="num">V1</text>
+  <text x="231" y="130" class="step">Run and inspect</text>
+  <text x="231" y="152" class="detail">Run and stop,</text>
+  <text x="231" y="171.6" class="detail">hierarchy, line and</text>
+  <text x="231" y="191.2" class="detail">branch coverage,</text>
+  <text x="231" y="210.8" class="detail">regression results</text>
+  <path d="M380 174.4 H396" class="arrow"/>
+  <rect x="398" y="102" width="164" height="144.8" rx="10" class="later"/>
+  <rect x="514.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="532.319" y="106.5" class="num">V2</text>
+  <text x="414" y="130" class="step">Waveforms</text>
+  <text x="414" y="152" class="detail">Signals and times to</text>
+  <text x="414" y="171.6" class="detail">Surfer</text>
+  <path d="M563 174.4 H579" class="arrow"/>
+  <rect x="581" y="102" width="164" height="144.8" rx="10" class="later"/>
+  <rect x="697.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="715.319" y="106.5" class="num">V3</text>
+  <text x="597" y="130" class="step">Schematic</text>
+  <text x="597" y="152" class="detail">RTL, schematic and</text>
+  <text x="597" y="171.6" class="detail">waveform of a</text>
+  <text x="597" y="191.2" class="detail">selected signal</text>
+  <path d="M746 174.4 H762" class="arrow"/>
+  <rect x="764" y="102" width="164" height="144.8" rx="10" class="later"/>
+  <rect x="880.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="898.319" y="106.5" class="num">V4</text>
+  <text x="780" y="130" class="step">Paused values</text>
+  <text x="780" y="152" class="detail">Values over time;</text>
+  <text x="780" y="171.6" class="detail">UNR proofs</text>
+  <text x="48" y="268.8" class="tag">next</text>
+  <text x="32" y="292.8" class="small">Depends on</text>
+  <rect x="32" y="302.8" width="164" height="81.2" rx="10" class="box"/>
+  <text x="48" y="328.8" class="detail">Nothing new: no</text>
+  <text x="48" y="348.4" class="detail">checker, Surfer or</text>
+  <text x="48" y="368" class="detail">schematic</text>
+  <rect x="215" y="302.8" width="164" height="81.2" rx="10" class="group"/>
+  <text x="231" y="328.8" class="detail">Supported version</text>
+  <text x="231" y="348.4" class="detail">of each CLI; P8</text>
+  <text x="231" y="368" class="detail">M1, P12</text>
+  <path d="M297 300.8 V248.8" class="arrow planned"/>
+  <rect x="398" y="302.8" width="164" height="81.2" rx="10" class="group"/>
+  <text x="414" y="328.8" class="detail">P13 of the main</text>
+  <text x="414" y="348.4" class="detail">project (WCP)</text>
+  <path d="M480 300.8 V248.8" class="arrow planned"/>
+  <rect x="581" y="302.8" width="164" height="81.2" rx="10" class="group"/>
+  <text x="597" y="328.8" class="detail">P14 M0</text>
+  <text x="597" y="348.4" class="detail">measurement; M1–</text>
+  <text x="597" y="368" class="detail">M3 contracts</text>
+  <path d="M663 300.8 V248.8" class="arrow planned"/>
+  <rect x="764" y="302.8" width="164" height="81.2" rx="10" class="group"/>
+  <text x="780" y="328.8" class="detail">P9 and P14 M4–M5;</text>
+  <text x="780" y="348.4" class="detail">UNR U2 for proofs</text>
+  <path d="M846 300.8 V248.8" class="arrow planned"/>
+</svg>

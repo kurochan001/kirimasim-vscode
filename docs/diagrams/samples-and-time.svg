@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="573.6" viewBox="0 0 960 573.6">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">Samples of the cp_10 witness and replay time</title>
+  <desc id="desc">The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="571.6" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">Samples of the cp_10 witness and replay time</text>
+  <text x="32" y="74" class="note">The formal result has sample numbers only. Times exist only in a replay record of the original DUT.</text>
+  <text x="32" y="120" class="step"><tspan class="mono" font-size="14.7">trace</tspan> in <tspan class="mono" font-size="14.7">report.json</tspan></text>
+  <text x="48" y="154" class="tag">sample</text>
+  <rect x="220" y="134" width="170" height="30" rx="0" class="cellhead"/>
+  <text x="305" y="154" class="tag middle">0</text>
+  <rect x="390" y="134" width="170" height="30" rx="0" class="cellhead"/>
+  <text x="475" y="154" class="tag middle">1</text>
+  <rect x="560" y="134" width="170" height="30" rx="0" class="cellhead"/>
+  <text x="645" y="154" class="tag middle">2</text>
+  <text x="48" y="184" class="code">en</text>
+  <rect x="220" y="164" width="170" height="30" rx="0" class="cell"/>
+  <text x="305" y="184" class="code middle">1</text>
+  <rect x="390" y="164" width="170" height="30" rx="0" class="cell"/>
+  <text x="475" y="184" class="code middle">1</text>
+  <rect x="560" y="164" width="170" height="30" rx="0" class="hl"/>
+  <text x="645" y="184" class="code middle">0</text>
+  <text x="48" y="214" class="code">hi</text>
+  <rect x="220" y="194" width="170" height="30" rx="0" class="cell"/>
+  <text x="305" y="214" class="code middle">0</text>
+  <rect x="390" y="194" width="170" height="30" rx="0" class="cell"/>
+  <text x="475" y="214" class="code middle">0</text>
+  <rect x="560" y="194" width="170" height="30" rx="0" class="hl"/>
+  <text x="645" y="214" class="code middle">1</text>
+  <text x="48" y="244" class="code">lo</text>
+  <rect x="220" y="224" width="170" height="30" rx="0" class="cell"/>
+  <text x="305" y="244" class="code middle">0</text>
+  <rect x="390" y="224" width="170" height="30" rx="0" class="cell"/>
+  <text x="475" y="244" class="code middle">1</text>
+  <rect x="560" y="224" width="170" height="30" rx="0" class="hl"/>
+  <text x="645" y="244" class="code middle">0</text>
+  <text x="48" y="274" class="code">{hi,lo}</text>
+  <rect x="220" y="254" width="170" height="30" rx="0" class="cell"/>
+  <text x="305" y="274" class="code middle">00</text>
+  <rect x="390" y="254" width="170" height="30" rx="0" class="cell"/>
+  <text x="475" y="274" class="code middle">01</text>
+  <rect x="560" y="254" width="170" height="30" rx="0" class="hl"/>
+  <text x="645" y="274" class="code middle">10</text>
+  <text x="48" y="304" class="code">cp_10</text>
+  <rect x="220" y="284" width="170" height="30" rx="0" class="cell"/>
+  <text x="305" y="304" class="code middle">—</text>
+  <rect x="390" y="284" width="170" height="30" rx="0" class="cell"/>
+  <text x="475" y="304" class="code middle">—</text>
+  <rect x="560" y="284" width="170" height="30" rx="0" class="hl"/>
+  <text x="645" y="304" class="code middle">holds</text>
+  <text x="756" y="154" class="small">One row per sample:</text>
+  <text x="756" y="172" class="small"><tspan class="mono" font-size="12">sample + 1</tspan> = 3 rows.</text>
+  <text x="756" y="190" class="small">Values are 0 or 1.</text>
+  <text x="32" y="344" class="step">Replay record of the original DUT</text>
+  <text x="48" y="394" class="code">clk</text>
+  <path d="M220 400 H305 V370 H390 V400 H475 V370 H560 V400 H645 V370 H730" class="wave"/>
+  <path d="M220 422 H740" class="thin"/>
+  <path d="M220 417 V427" class="thin"/>
+  <text x="220" y="442" class="code middle">0 ns</text>
+  <path d="M305 417 V427" class="thin"/>
+  <text x="305" y="442" class="code middle">5 ns</text>
+  <path d="M475 417 V427" class="thin"/>
+  <text x="475" y="442" class="code middle">15 ns</text>
+  <path d="M645 417 V427" class="thin"/>
+  <text x="645" y="442" class="code middle">25 ns</text>
+  <text x="48" y="426" class="small">time</text>
+  <path d="M305 316 V366" class="thin planned"/>
+  <path d="M475 316 V366" class="thin planned"/>
+  <path d="M645 316 V366" class="thin planned"/>
+  <text x="313" y="336" class="tag">linked only after confirmation</text>
+  <text x="756" y="380" class="small">Rising edges at 5, 15 and</text>
+  <text x="756" y="398" class="small">25 ns in the replay of the</text>
+  <text x="756" y="416" class="small">example.</text>
+  <rect x="32" y="466" width="896" height="83.6" rx="10" class="stop"/>
+  <text x="48" y="494" class="step"><tspan class="mono" font-size="14.7">sample=2</tspan> is not 2 ns</text>
+  <text x="48" y="516" class="detail">Sample 2 is linked to 25 ns only when a replay records these edges and the observation points are confirmed to match (MAP-03).</text>
+  <text x="48" y="535.6" class="detail">Until then the extension shows sample numbers only.</text>
+</svg>

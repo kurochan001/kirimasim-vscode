@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="768" viewBox="0 0 960 768">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">Opening a UNR scan run directory (IO-04)</title>
+  <desc id="desc">The checks applied in order when a scan run directory is opened. 1: manifest.json exists and says complete=true; otherwise the output is incomplete. 2: the manifest has schema kirimasim-unr.manifest/1 and command=scan, and outputs lists points.json, report.json and review-candidates.json directly in the directory, once each. 3: the SHA-256 of the raw bytes matches, and exactly those bytes are parsed. 4: each file's schema, report.mode=scan, unique IDs, results joined by ID, and per-class counts recounted against selected. 5: the exit code is 2 if any point is MAPPING_ERROR, else 4 if any is NO_ATTEMPT or UNSUPPORTED, else 0, and the manifest and the report agree with it. A failure in steps 2 to 5 makes the output inconsistent. Incomplete and inconsistent outputs are not merged with other results. A complete, consistent output shows every row, even with exit code 2 or 4; missing counters stay unknown and U0 has no review candidates.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="766" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">Opening a UNR scan run directory (IO-04)</text>
+  <text x="32" y="74" class="note">Each check runs only if the previous one passed. <tspan class="mono" font-size="12.9">report.json</tspan> alone is never judged complete.</text>
+  <rect x="32" y="100" width="560" height="42" rx="10" class="box"/>
+  <text x="48" y="128" class="step">Run directory of <tspan class="mono" font-size="14.7">scan</tspan></text>
+  <path d="M312 144 V160" class="arrow"/>
+  <rect x="32" y="162" width="560" height="64" rx="10" class="box"/>
+  <circle cx="56" cy="185" r="12" class="badge"/>
+  <text x="56" y="189.5" class="num">1</text>
+  <text x="78" y="190" class="step">Completion record</text>
+  <text x="78" y="212" class="detail"><tspan class="mono" font-size="12.4">manifest.json</tspan> exists and says <tspan class="mono" font-size="12.4">complete=true</tspan></text>
+  <path d="M312 228.0 V244.0" class="arrow"/>
+  <rect x="32" y="246" width="560" height="103.2" rx="10" class="box"/>
+  <circle cx="56" cy="269" r="12" class="badge"/>
+  <text x="56" y="273.5" class="num">2</text>
+  <text x="78" y="274" class="step">Manifest</text>
+  <text x="78" y="296" class="detail"><tspan class="mono" font-size="12.4">schema=kirimasim-unr.manifest/1</tspan>, <tspan class="mono" font-size="12.4">command=scan</tspan>; <tspan class="mono" font-size="12.4">outputs</tspan> lists</text>
+  <text x="78" y="315.6" class="detail"><tspan class="mono" font-size="12.4">points.json</tspan>, <tspan class="mono" font-size="12.4">report.json</tspan> and <tspan class="mono" font-size="12.4">review-candidates.json</tspan> directly, once</text>
+  <text x="78" y="335.2" class="detail">each</text>
+  <path d="M312 351.2 V367.2" class="arrow"/>
+  <rect x="32" y="369.2" width="560" height="64" rx="10" class="box"/>
+  <circle cx="56" cy="392.2" r="12" class="badge"/>
+  <text x="56" y="396.7" class="num">3</text>
+  <text x="78" y="397.2" class="step">Hashes</text>
+  <text x="78" y="419.2" class="detail">SHA-256 of the raw bytes matches; exactly those bytes are parsed</text>
+  <path d="M312 435.2 V451.2" class="arrow"/>
+  <rect x="32" y="453.2" width="560" height="83.6" rx="10" class="box"/>
+  <circle cx="56" cy="476.2" r="12" class="badge"/>
+  <text x="56" y="480.7" class="num">4</text>
+  <text x="78" y="481.2" class="step">Contents</text>
+  <text x="78" y="503.2" class="detail">Each <tspan class="mono" font-size="12.4">schema</tspan>, <tspan class="mono" font-size="12.4">report.mode=scan</tspan>, unique IDs, <tspan class="mono" font-size="12.4">results</tspan> joined by ID,</text>
+  <text x="78" y="522.8" class="detail">per-class counts recounted against <tspan class="mono" font-size="12.4">selected</tspan></text>
+  <path d="M312 538.8 V554.8" class="arrow"/>
+  <rect x="32" y="556.8" width="560" height="83.6" rx="10" class="box"/>
+  <circle cx="56" cy="579.8" r="12" class="badge"/>
+  <text x="56" y="584.3" class="num">5</text>
+  <text x="78" y="584.8" class="step">Exit code</text>
+  <text x="78" y="606.8" class="detail">2 if any <tspan class="mono" font-size="12.4">MAPPING_ERROR</tspan>, else 4 if any <tspan class="mono" font-size="12.4">NO_ATTEMPT</tspan> or <tspan class="mono" font-size="12.4">UNSUPPORTED</tspan>, else 0;</text>
+  <text x="78" y="626.4" class="detail">the manifest and the report agree</text>
+  <path d="M312 642.4 V658.4" class="arrow"/>
+  <rect x="32" y="660.4" width="560" height="83.6" rx="10" class="result"/>
+  <text x="48" y="688.4" class="step">Show every row</text>
+  <text x="48" y="710.4" class="detail">Also with exit code 2 or 4. Missing counters stay unknown; U0 has 0 review</text>
+  <text x="48" y="730" class="detail">candidates.</text>
+  <rect x="668" y="152.2" width="260" height="83.6" rx="10" class="stop"/>
+  <text x="684" y="180.2" class="step">Incomplete</text>
+  <text x="684" y="202.2" class="detail">Diagnostics only. Not merged with</text>
+  <text x="684" y="221.8" class="detail">other results.</text>
+  <path d="M594 194 H666" class="arrow"/>
+  <text x="630" y="187" class="small middle">no</text>
+  <rect x="668" y="391.6" width="260" height="103.2" rx="10" class="refuse"/>
+  <text x="684" y="419.6" class="step">Inconsistent</text>
+  <text x="684" y="441.6" class="detail">The file, the field and the reason</text>
+  <text x="684" y="461.2" class="detail">are shown. Not merged with other</text>
+  <text x="684" y="480.8" class="detail">results.</text>
+  <path d="M594 297.6 H644 V405.6 H666" class="arrow"/>
+  <text x="604" y="290.6" class="small">no</text>
+  <path d="M594 401.2 H644 V405.6 H666" class="arrow"/>
+  <text x="604" y="394.2" class="small">no</text>
+  <path d="M594 495 H644 V480.8 H666" class="arrow"/>
+  <text x="604" y="488" class="small">no</text>
+  <path d="M594 598.6 H644 V480.8 H666" class="arrow"/>
+  <text x="604" y="591.6" class="small">no</text>
+</svg>

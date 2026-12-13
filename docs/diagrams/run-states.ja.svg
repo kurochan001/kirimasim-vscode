@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="585.6" viewBox="0 0 960 585.6">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">実行の状態（RUN-03、V1 から）</title>
+  <desc id="desc">実行は「待機」から始まり、起動すると「実行中」、起動できなければ「起動失敗」になる。「実行中」から終了を確認すると「終了」、停止を求めると「停止要求中」になる。「停止要求中」から終了を確認すると「取消」になるが、先に自然終了を確認した場合は「終了」を優先する。「実行中」か「停止要求中」に接続が切れると「終了未確認」となり、再接続後に完了記録を確認し直す。PID だけを根拠に停止や再実行はしない。プロセスの状態は検証結果と独立で、終了値0で終わった実行も打ち切り、診断、判定を確認する。遅れて届いた通知で別の実行を更新しない。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="583.6" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">実行の状態（RUN-03、V1 から）</text>
+  <text x="32" y="74" class="note">停止要求を受け付けただけでは、取消は完了しません。</text>
+  <rect x="40" y="138" width="170" height="48" rx="24" class="box"/>
+  <text x="125" y="168" class="step middle">待機</text>
+  <rect x="290" y="138" width="170" height="48" rx="24" class="self"/>
+  <text x="375" y="168" class="step middle">実行中</text>
+  <rect x="740" y="138" width="188" height="48" rx="24" class="result"/>
+  <text x="834" y="168" class="step middle">終了</text>
+  <rect x="40" y="278" width="170" height="48" rx="24" class="refuse"/>
+  <text x="125" y="308" class="step middle">起動失敗</text>
+  <rect x="480" y="278" width="190" height="48" rx="24" class="stop"/>
+  <text x="575" y="308" class="step middle">停止要求中</text>
+  <rect x="740" y="278" width="188" height="48" rx="24" class="result"/>
+  <text x="834" y="308" class="step middle">取消</text>
+  <rect x="330" y="398" width="240" height="48" rx="24" class="refuse"/>
+  <text x="450" y="428" class="step middle">終了未確認</text>
+  <path d="M212 162 H288" class="arrow"/>
+  <text x="250" y="154" class="small middle">起動</text>
+  <path d="M125 188 V276" class="arrow"/>
+  <text x="135" y="212" class="small">起動できない</text>
+  <path d="M462 162 H738" class="arrow"/>
+  <text x="600" y="154" class="small middle">終了を確認</text>
+  <path d="M410 188 V302 H478" class="arrow"/>
+  <text x="420" y="254" class="small">停止を要求</text>
+  <path d="M672 302 H738" class="arrow"/>
+  <text x="705" y="344" class="small middle">終了を確認</text>
+  <path d="M620 276 V228 H834 V188" class="arrow"/>
+  <text x="632" y="222" class="small">先に自然終了を確認</text>
+  <path d="M345 188 V396" class="arrow"/>
+  <path d="M560 328 V396" class="arrow"/>
+  <text x="355" y="384" class="small">接続が切れた</text>
+  <text x="570" y="384" class="small">接続が切れた</text>
+  <text x="596" y="412" class="small">再接続後に完了記録を確認し直します。PID だけを根</text>
+  <text x="596" y="430" class="small">拠に停止や再実行をしません。</text>
+  <rect x="32" y="478" width="896" height="83.6" rx="10" class="box"/>
+  <text x="48" y="506" class="step">プロセスの状態と検証結果は独立</text>
+  <text x="48" y="528" class="detail">終了値0で終わった実行も、打ち切り、診断、判定を確認します。遅れて届いた通知で、別の実行の画面を更新しません。</text>
+</svg>

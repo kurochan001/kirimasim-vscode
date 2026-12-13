@@ -16,6 +16,19 @@ The first goal of V0 is to open the [formal example](docs/example/report.json) w
 4. Extend to simulation results and `directives`, the fork's VCD references, and UNR's completion record with its three files. Use UI-09 to lay the three kinds side by side, and confirm that `MISS` and a witness can coexist and that missing evidence or provenance is not filled in.
 5. Run the V0 tests that apply, and record the OS, tool versions, procedure and unconfirmed points in the README and in this file. Present as available only the features that can actually be provided.
 
+The eight tests to automate first in step 2:
+
+| Test | Requirement | What it checks |
+|---|---|---|
+| T01 | IO-03 | Opening `docs/example/report.json` gives the expected Runs and Formal views, and no checker is started |
+| T04 | IO-03 | Sample 3, a duplicate label and zero targets are each reported as inconsistent |
+| T08 | IO-01 | An unknown schema, a duplicate key, truncated JSON and a same-name file of another kind are quarantined |
+| T11 | IPC-01 | An unsupported protocol version and a service exit while reading; a reconnect negotiates again |
+| T22 | ENV-03 | In an untrusted folder, a command invoked directly starts neither Python nor a CLI |
+| T23 | ENV-04–06 | Missing Python, invalid references, links outside the allowed scope and command URIs |
+| T27 | IO-03 | Depths 1, 2, 256 and 257, a Boolean `sample`, broken traces and a VCD of another label |
+| T33 | IPC-01 | The two pages of the exchange example, A → B → A, a filter change and a stale cursor |
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -30,6 +30,8 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 | V3 | 本体 P14 に基づく回路図と、RTL・波形との対応 | 未着手 |
 | V4 | 一時停止した実行の値と時系列の追跡、UNR の証明の表示 | 未着手 |
 
+![左から右へ5つの段階。次に着手する V0 は、保存済みのシミュレーション、フォーマル、UNR U0 の結果を閲覧・比較し、新しい前提は要らない（検証器、Surfer、回路図は不要）。V1 は実行と階層、行・分岐カバレッジ、回帰結果を扱い、各 CLI の対応版、P8 M1、P12 が前提。V2 は信号と時刻を Surfer に渡し、本体の P13 が前提。V3 は選択した信号の RTL・回路図・波形を対応させ、P14 M0 の計測と M1〜M3 の契約が前提。V4 は一時停止した値を時系列で追い、P9 と P14 M4〜M5、証明の表示には UNR U2 が前提。V0〜V4 はこのリポジトリの案で、P14 の M0〜M5 は本体の別の計画。](docs/diagrams/roadmap.ja.svg)
+
 完了条件は[仕様書第7節](docs/spec.ja.md#7-実装順と完了条件)にあります。V0〜V4 はこのリポジトリの段階の案で、本体 P14 の M0〜M5 とは別の計画です。
 
 ## 最初の利用場面
@@ -43,6 +45,8 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 ## 同梱の例で確認できること
 
 [シミュレーション](docs/example/runs/example/idle-result.json)では `cp_10` は4試行で成功0回です。[UNR の scan](docs/example/scan/report.json) はこの点を「未達・到達性は未検査」と記録します。一方、入力を自由にした[フォーマル例](docs/example/report.json)ではサンプル2で到達します。もう一つの `cp_11` は深さ3で到達例がなく、全体は未決着です。
+
+![UNR の例題 fsm.sv の状態 {hi,lo}。2つのレジスタの初期値は0。en=1 のとき 00 から 01、01 から 10、10 から 00 へ進み、11 からは 00 へ移る。en=0 のときはどの状態もとどまる。11 に入る遷移はない。cp_10（状態 10）の到達例は en=1 を2回与え、サンプル2で 10 に達する。+idle のシミュレーションは en を0のままにするので、cp_10 と cp_11 はともに試行4回・成功0回。en を自由にした深さ3のフォーマル検証は cp_10 をサンプル2で COVERED、cp_11 を NOT_REACHED とし、全体は INCONCLUSIVE。UNR の scan は2点とも MISS / NOT_RUN と記録する。どの結果にも非有界の証明はないので、拡張機能は cp_11 を未決着と表示し、UNREACHABLE とは表示しない。](docs/diagrams/fsm-example.ja.svg)
 
 | 測定点 | シミュレーション | 深さ3のフォーマル | UNR の scan |
 | --- | --- | --- | --- |
@@ -59,7 +63,7 @@ Python 3.12 以降の標準ライブラリだけで動きます。VS Code、kiri
 python3 tests/test_examples.py
 ```
 
-UNR の完了記録のハッシュ、シミュレーション結果と scan の整合、フォーマル例の到達例、[入出力仕様](docs/interfaces.ja.md)の通信例を検査します。通信例が日本語版と英語版で同じであることも確かめます。2026年12月14日に、macOS（arm64）の Python 3.12.14 と 3.14.7 で全件の成功を確認しました。
+UNR の完了記録のハッシュ、シミュレーション結果と scan の整合、フォーマル例の到達例、[入出力仕様](docs/interfaces.ja.md)の通信例を検査します。通信例が日本語版と英語版で同じであることと、各[図](docs/diagrams/README.ja.md)に両方の言語版があり、`viewBox` が同じで、代替テキストが説明文と一致することも確かめます。2026年12月14日に、macOS（arm64）の Python 3.12.14 と 3.14.7 で全件の成功を確認しました。
 
 UNR の固定データは生のバイト列のハッシュを持つので、改行は LF のまま保ち、整形し直さないでください。
 
@@ -74,11 +78,14 @@ UNR の固定データは生のバイト列のハッシュを持つので、改�
 | [受け入れ試験](docs/acceptance.ja.md) | FSM の例、正常系と異常系、WSL・SSH での試験 |
 | [用語集](docs/glossary.ja.md) | 段階、VS Code、通信、来歴、シミュレーション、フォーマル検証、UNR、回帰テストの言葉 |
 | [FAQ](docs/faq.ja.md) | 判定の読み方、入力ファイル、環境と安全、開発への参加 |
+| [図](docs/diagrams/README.ja.md) | 資料で使う SVG の図の一覧と、保守のしかた |
 | [開発引き継ぎ](HANDOFF.ja.md) | Claude Code が最初に実装する範囲と完了条件 |
 
 ## kirimasim シリーズ
 
 このリポジトリは kirimasim シリーズの一つとして、VS Code 側の拡張案を定めます。本体の承認状態や各検証器の出力仕様は変えません。
+
+![左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは V0 で scan の実行ディレクトリ（manifest.json と3ファイル）を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。Surfer には V2 で P13 の WCP クライアントからつなぐ。拡張機能はこれらのファイルを読むだけで、書き換えない。](docs/diagrams/related-repositories.ja.svg)
 
 | リポジトリ | この拡張機能との関係 |
 | --- | --- |
