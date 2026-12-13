@@ -89,6 +89,19 @@ class MemoryFiles implements vscode.FileSystemProvider {
 
 async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
   const uri = (rel: string) => vscode.Uri.joinPath(folder.uri, rel);
+  const formalItem = (label: string) => until(`the item ${label}`, async () => {
+    const [run] = await children(api.formal);
+    if (run?.type !== 'run' || run.entry.state !== 'open') {
+      return undefined;
+    }
+    const [, covers] = await children(api.formal, run);
+    return (await children(api.formal, covers)).find((n) => n.type === 'item' && n.item.id === label);
+  });
+  const showDetails = async (node: Node) => {
+    await vscode.commands.executeCommand('kirimasim.showDetails', node);
+    return until('the details', () => vscode.window.activeTextEditor?.document.uri.scheme === 'kirimasim-detail'
+      ? vscode.window.activeTextEditor.document : undefined);
+  };
 
   await step('T01 open the formal example', async () => {
     const entry = await api.open(uri('docs/example/report.json'));
@@ -108,6 +121,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(itemLabels(covers), ['cp_10', 'cp_11']);
     const item = api.formal.getTreeItem(covers[0]);
     assert.match(String(item.description), /COVERED · sample 2/);
+    assert.equal(api.formal.getTreeItem(covers[1]).description, 'NOT_REACHED · within depth 3');
     assert.doesNotMatch(JSON.stringify(covers.map((n) => api.formal.getTreeItem(n))), /UNREACHABLE/);
   });
 
@@ -218,6 +232,53 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await until('withheld evidence', () => /CHANGED/.test(doc.getText()) && !/sample \| en/.test(doc.getText()));
     await vscode.commands.executeCommand('kirimasim.reopenResults', run);
     await until('reopened', () => entry.state === 'open');
+  });
+
+  await step('RUN-05 unsaved edits withhold the evidence, and a revert shows it again', async () => {
+    const doc = await showDetails(await formalItem('cp_10'));
+    await until('the trace', () => /sample \| en/.test(doc.getText()));
+    const report = await vscode.workspace.openTextDocument(uri('docs/example/report.json'));
+    await vscode.window.showTextDocument(report, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(report.uri, new vscode.Position(0, 0), ' ');
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    assert.ok(report.isDirty);
+    await until('withheld for unsaved edits', () => /UNSAVED EDITS/.test(doc.getText()) && !/sample \| en/.test(doc.getText()));
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await until('reverted', () => (!report.isDirty ? true : undefined));
+    await until('the trace again', () => /sample \| en/.test(doc.getText()) && !/UNSAVED/.test(doc.getText()));
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
+
+  await step('a details tab of an earlier connection never shows another item', async () => {
+    const doc = await showDetails(await formalItem('cp_10'));
+    await until('the trace', () => /sample \| en/.test(doc.getText()));
+    const entry = api.registry.all().find((e) => e.opened?.kind === 'formal' && e.rootKey === folder.uri.toString());
+    assert.ok(entry);
+    const before = entry.connection;
+    api.services.release(entry.rootKey);
+    await until('disconnected', () => (entry.state === 'disconnected' ? true : undefined));
+    await until('the tab says so', () => /connection to the reader service was lost/.test(doc.getText()));
+    await vscode.commands.executeCommand('kirimasim.reopenResults', { type: 'run', view: 'kirimasim.runs', entry } as Node);
+    await until('reopened on a new connection', () => (entry.state === 'open' && entry.connection !== before ? true : undefined));
+    assert.equal(entry.runId, 'r1', 'the new connection numbers its runs from r1 again');
+    await until('the old tab is not reused', () => /closed or opened again/.test(doc.getText()));
+    // Other runs of that root lost their connection too; open them again for the later steps.
+    for (const other of api.registry.all().filter((e) => e.state === 'disconnected')) {
+      await vscode.commands.executeCommand('kirimasim.reopenResults', { type: 'run', view: 'kirimasim.runs', entry: other } as Node);
+    }
+    assert.ok(api.registry.all().every((e) => e.state === 'open' || e.state === 'quarantined'));
+  });
+
+  await step('a watched name with glob characters still invalidates its run', async () => {
+    const odd = uri('docs/example/run[1]/report.json');
+    await vscode.workspace.fs.copy(uri('docs/example/report.json'), odd);
+    const entry = await api.open(odd);
+    assert.equal(entry?.state, 'open');
+    const text = Buffer.from(await vscode.workspace.fs.readFile(odd)).toString('utf8');
+    await vscode.workspace.fs.writeFile(odd, Buffer.from(text + '\n'));
+    await until('changed state', () => (entry.state === 'changed' ? true : undefined));
+    await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry } as Node);
   });
 
   await step('ENV-06 a file outside the workspace folder is refused', async () => {

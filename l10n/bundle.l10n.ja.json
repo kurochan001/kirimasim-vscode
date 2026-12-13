@@ -149,6 +149,7 @@
   "status = {0}": "判定 = {0}",
   "unconfirmed: no plan was given": "未確認：計画がない",
   "unknown": "不明",
+  "within depth {0}": "深さ {0} まで",
   "{0} (from {1})": "{0}（{1} から）",
   "{0} at {1} ({2} steps of {3})": "{1} に {0}（{3} 単位で {2}）",
   "{0} attempts · {1} matches": "試行 {0} · 一致 {1}",

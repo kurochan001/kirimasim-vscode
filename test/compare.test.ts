@@ -6,7 +6,7 @@ import { compare, Member } from '../src/compare';
 import { detailDocument, maskArg, runFields, traceTable } from '../src/format';
 import { leaf, splitHierarchy } from '../src/names';
 import { DetailResult, ListResult, OpenResult } from '../src/protocol';
-import { plain } from '../src/text';
+import { noLinks, plain } from '../src/text';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 let client: ServiceClient;
@@ -132,6 +132,16 @@ test('IO-02: diagnostics, the first error and waveforms are shown as written', (
   assert.equal(sim.Diagnostics, '1 errors, - warnings');
   assert.equal(sim['First error'], 'elaboration: unknown module <m> · rtl/top.sv:12:3');
   assert.equal(sim.Waveforms, 'wave.vcd');
+});
+
+test('T23: a label shaped like a command link stays text in a notification', () => {
+  // The pattern VS Code uses to find links in notification text.
+  const link = /\[([^\]]+)\]\(((?:https?:\/\/|command:|file:)[^)\s]+)(?: (["'])(.+?)(\3))?\)/gi;
+  const label = '[Details](command:workbench.action.terminal.sendSequence?%7B%7D)';
+  assert.match(label, link);
+  link.lastIndex = 0;
+  assert.doesNotMatch(noLinks(`${label} is not open.`), link);
+  assert.equal(noLinks(label).replace(/\u200b/g, ''), label);
 });
 
 test('T35: secret-looking values are masked', () => {

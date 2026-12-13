@@ -8,8 +8,21 @@ import { CLIENT_CODES, DetailResult, ErrorBody, Json, ListResult, OpenResult, Se
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, rootKey, Services } from './services';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
+import { noLinks } from './text';
 
 const t = vscode.l10n.t;
+
+/** Every notification goes through these, as its text may quote result files. */
+const inform = (message: string, ...items: string[]) => vscode.window.showInformationMessage(noLinks(message), ...items);
+const warn = (message: string, ...items: string[]) => vscode.window.showWarningMessage(noLinks(message), ...items);
+
+/** A point to compare; `runId` and `connection` are those it was listed under, when known. */
+export interface CompareKey {
+  runKey: string;
+  itemId: string;
+  runId?: string;
+  connection?: number;
+}
 
 /** What the commands need; exported for the integration tests. */
 export interface Api {
@@ -19,7 +32,7 @@ export interface Api {
   formal: ItemsProvider;
   coverage: ItemsProvider;
   open(uri: vscode.Uri, cwd?: string): Promise<RunEntry | undefined>;
-  compareKeys(keys: Array<{ runKey: string; itemId: string }>): Promise<void>;
+  compareKeys(keys: CompareKey[]): Promise<void>;
 }
 
 function relative(root: string, file: string): string {
@@ -44,6 +57,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (entry.state !== 'quarantined') {
         registry.update(entry, { state: 'disconnected', note: t('Connection lost ({0}). Reopen to read again; nothing is rerun.', reason.code) });
       }
+    }
+    for (const entry of registry.forConnection(key, connection)) {
+      details.refreshRun(entry.key);
     }
     if (comparison.comparison?.members.some((m) => registry.get(m.runKey)?.connection === connection)) {
       comparison.set(undefined, t('The comparison was cleared because the connection to the reader service was lost.'));
@@ -80,7 +96,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       return true;
     }
     const actions = uri ? [t('Open as Text'), t('Manage Workspace Trust')] : [t('Manage Workspace Trust')];
-    void vscode.window.showWarningMessage(
+    void warn(
       t('Kirimasim reads results only in a trusted workspace. In Restricted Mode no service or tool is started; files can still be opened as text.'),
       ...actions,
     ).then((choice) => {
@@ -107,12 +123,18 @@ export function activate(context: vscode.ExtensionContext): Api {
     unwatch(entry);
     const list: vscode.Disposable[] = [];
     for (const rel of sourcesOf(entry)) {
-      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, rel));
+      // A pattern is a glob, so a name with glob characters is watched through its directory.
+      const target = vscode.Uri.joinPath(folder.uri, rel);
+      const base = path.posix.basename(rel);
+      const literal = !/[[\]{}*?!]/.test(base);
+      const dir = vscode.Uri.joinPath(folder.uri, path.posix.dirname(rel));
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(dir, literal ? base : '*'));
+      const mine = (uri: vscode.Uri) => literal || uri.fsPath === target.fsPath;
       const reason = (what: string) => t('{0} was {1} after it was opened.', rel, what);
       list.push(watcher,
-        watcher.onDidChange(() => invalidate(entry, reason(t('changed')))),
-        watcher.onDidDelete(() => invalidate(entry, reason(t('deleted')))),
-        watcher.onDidCreate(() => invalidate(entry, reason(t('replaced')))));
+        watcher.onDidChange((uri) => mine(uri) && invalidate(entry, reason(t('changed')))),
+        watcher.onDidDelete((uri) => mine(uri) && invalidate(entry, reason(t('deleted')))),
+        watcher.onDidCreate((uri) => mine(uri) && invalidate(entry, reason(t('replaced')))));
     }
     watchers.set(entry.key, list);
   }
@@ -130,7 +152,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const where = body.field ? ` (${body.field})` : '';
     const message = t('{0} was not opened: {1}{2}', body.path ?? entryPath, body.message, where);
     const actions = uri ? [t('Open as Text'), t('Show Log')] : [t('Show Log')];
-    void vscode.window.showWarningMessage(message, ...actions).then((choice) => {
+    void warn(message, ...actions).then((choice) => {
       if (choice === t('Open as Text') && uri) {
         void vscode.window.showTextDocument(uri, { preview: true });
       } else if (choice === t('Show Log')) {
@@ -161,7 +183,8 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (replace) {
         // A failed reload keeps the earlier result and its invalidation (RUN-05).
         registry.update(replace, { note: t('Reopening failed: {0}: {1}', body.code, body.message) });
-      } else if (body.code !== CLIENT_CODES.unavailable && body.code !== CLIENT_CODES.disconnected) {
+      } else if (!([CLIENT_CODES.unavailable, CLIENT_CODES.disconnected, CLIENT_CODES.timeout] as string[]).includes(body.code)) {
+        // Only a file found faulty is quarantined; a lost or slow service says nothing about it.
         registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, state: 'quarantined', error: body });
       }
       reportError(rel, uri, error);
@@ -169,6 +192,11 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     if (services.current(key) !== client || !vscode.workspace.workspaceFolders?.some((f) => rootKey(f) === key)) {
       // The folder was removed or its service replaced while reading (ENV-08): show nothing of it.
+      return undefined;
+    }
+    if (replace && registry.get(replace.key) !== replace) {
+      // Closed while it was being reopened: release the new run too, and show nothing.
+      await client.request('results.close', { runId: opened.runId }).catch(() => undefined);
       return undefined;
     }
     let entry: RunEntry;
@@ -208,7 +236,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   async function askWorkingDirectory(folder: vscode.WorkspaceFolder, entry: RunEntry): Promise<void> {
     const runId = entry.runId;
     const choose = t('Choose the Working Directory…');
-    const choice = await vscode.window.showInformationMessage(
+    const choice = await inform(
       t('The working directory of {0} cannot be recovered from its --result argument, so its coverage was not read. Choose the directory the run was started in?', entry.path),
       choose, t('Keep without Coverage'));
     if (choice !== choose) {
@@ -224,7 +252,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     const root = folderPath(folder);
     if (!root || vscode.workspace.getWorkspaceFolder(dir)?.uri.toString() !== folder.uri.toString()) {
-      void vscode.window.showWarningMessage(t('The working directory must be inside the same workspace folder.'));
+      void warn(t('The working directory must be inside the same workspace folder.'));
       return;
     }
     if (registry.get(entry.key) !== entry || entry.runId !== runId || !trusted()) {
@@ -240,7 +268,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const folder = vscode.workspace.getWorkspaceFolder(uri);
     const root = folder ? folderPath(folder) : undefined;
     if (!folder || !root) {
-      void vscode.window.showWarningMessage(
+      void warn(
         t('{0} is not inside a workspace folder of files on this host. Only results inside an open folder are read.', uri.fsPath || uri.toString()));
       return undefined;
     }
@@ -266,22 +294,57 @@ export function activate(context: vscode.ExtensionContext): Api {
     return out;
   }
 
-  async function compareKeys(keys: Array<{ runKey: string; itemId: string }>): Promise<void> {
+  async function compareKeys(keys: CompareKey[]): Promise<void> {
     const members: Member[] = [];
-    for (const { runKey, itemId } of keys) {
-      const entry = registry.get(runKey);
+    const seen: Array<{ entry: RunEntry; runId: string | undefined; connection: number | undefined }> = [];
+    const usable = (entry: RunEntry | undefined, key: CompareKey): entry is RunEntry => !!entry?.opened && entry.state === 'open'
+      && (key.runId === undefined || key.runId === entry.runId)
+      && (key.connection === undefined || key.connection === entry.connection);
+    for (const key of keys) {
+      const entry = registry.get(key.runKey);
       const client = entry && services.current(entry.rootKey);
-      if (!entry?.opened || !client || client.connection !== entry.connection) {
-        throw ServiceError.of(CLIENT_CODES.disconnected, t('{0} is not open.', runKey));
+      if (!usable(entry, key) || !client || client.connection !== entry.connection) {
+        throw ServiceError.of('STALE_REFERENCE', t('{0} is not open.', entry?.path ?? key.runKey));
       }
-      const detail = await client.request<DetailResult>('results.detail', { runId: entry.runId as string, itemId });
+      seen.push({ entry, runId: entry.runId, connection: entry.connection });
+      const detail = await client.request<DetailResult>('results.detail', { runId: entry.runId as string, itemId: key.itemId });
       if (detail.changed) {
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', entry.path));
       }
-      members.push({ key: `${runKey}/${itemId}`, runKey, runKind: entry.opened.kind, runLabel: runLabel(entry), run: entry.opened, detail });
+      members.push({ key: `${key.runKey}/${key.itemId}`, runKey: key.runKey, runKind: entry.opened!.kind, runLabel: runLabel(entry), run: entry.opened!, detail });
+    }
+    // A run closed, reopened or changed while the details were read invalidates the whole comparison.
+    for (const s of seen) {
+      if (registry.get(s.entry.key) !== s.entry || s.entry.state !== 'open' || s.entry.runId !== s.runId || s.entry.connection !== s.connection) {
+        throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', s.entry.path));
+      }
     }
     comparison.set(compare(members, t));
     void vscode.commands.executeCommand('kirimasim.comparison.focus');
+  }
+
+  const dirty = new Set<string>();
+  function dirtyChanged(doc: vscode.TextDocument, isDirty = doc.isDirty): void {
+    const key = doc.uri.toString();
+    if (doc.uri.scheme === DETAIL_SCHEME || dirty.has(key) === isDirty) {
+      return;
+    }
+    if (isDirty) {
+      dirty.add(key);
+    } else {
+      dirty.delete(key);
+    }
+    const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+    const root = folder && folderPath(folder);
+    if (!folder || !root) {
+      return;
+    }
+    const rel = relative(root, doc.uri.fsPath);
+    for (const entry of registry.forRoot(rootKey(folder))) {
+      if (sourcesOf(entry).includes(rel)) {
+        details.refreshRun(entry.key);
+      }
+    }
   }
 
   const register = (id: string, fn: (...args: never[]) => unknown) =>
@@ -295,7 +358,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!target) {
       const folders = (vscode.workspace.workspaceFolders ?? []).filter((f) => folderPath(f));
       if (!folders.length) {
-        void vscode.window.showWarningMessage(t('Open a folder of files on this host to read results. Without one, files can only be viewed as text.'));
+        void warn(t('Open a folder of files on this host to read results. Without one, files can only be viewed as text.'));
         return;
       }
       const picked = await vscode.window.showOpenDialog({
@@ -368,8 +431,12 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (node?.type !== 'item' || !trusted()) {
       return;
     }
-    const d = describeItem(node.kind, node.item);
-    const doc = await vscode.workspace.openTextDocument(detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`));
+    const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
+    const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`);
+    if (vscode.workspace.textDocuments.some((doc) => doc.uri.toString() === uri.toString())) {
+      details.refresh(uri);
+    }
+    const doc = await vscode.workspace.openTextDocument(uri);
     await vscode.window.showTextDocument(doc, { preview: true });
   });
 
@@ -395,7 +462,7 @@ export function activate(context: vscode.ExtensionContext): Api {
           String(item.name), String(source[0]), String(source[1]), String(source[2]))
         : t('{0} has no position in the result.', String(item.name ?? item.id));
     }
-    void vscode.window.showInformationMessage(message);
+    void inform(message);
   });
 
   register('kirimasim.filterFormal', async () => {
@@ -434,7 +501,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     const roots = [...counts].filter(([, n]) => n >= 2).map(([key]) => key);
     if (!roots.length) {
-      void vscode.window.showInformationMessage(t('Open at least two results in the same workspace folder to compare them.'));
+      void inform(t('Open at least two results in the same workspace folder to compare them.'));
       return;
     }
     let root = roots[0];
@@ -446,7 +513,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       root = pick.key;
     }
-    const choices: Array<vscode.QuickPickItem & { runKey?: string; itemId?: string }> = [];
+    const choices: Array<vscode.QuickPickItem & { key?: CompareKey }> = [];
     for (const entry of registry.open(root).filter((e) => e.state === 'open')) {
       const items = await itemsOf(entry).catch(() => []);
       if (!items.length) {
@@ -455,8 +522,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       choices.push({ label: `${runLabel(entry)} (${entry.opened?.kind})`, kind: vscode.QuickPickItemKind.Separator });
       const kind = entry.opened?.kind === 'formal' ? 'formal' : entry.opened?.kind === 'unr' ? 'unr' : 'coverage';
       for (const { item } of items) {
-        const d = describeItem(kind, item);
-        choices.push({ label: d.label, description: d.description, runKey: entry.key, itemId: item.itemId });
+        const d = describeItem(kind, item, entry.opened?.depth);
+        choices.push({ label: d.label, description: d.description,
+          key: { runKey: entry.key, itemId: item.itemId, runId: entry.runId, connection: entry.connection } });
       }
     }
     const picked = await vscode.window.showQuickPick(choices, {
@@ -466,16 +534,16 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!picked) {
       return;
     }
-    const chosen = picked.filter((p) => p.runKey && p.itemId) as Array<{ runKey: string; itemId: string }>;
+    const chosen = picked.map((p) => p.key).filter((k): k is CompareKey => !!k);
     const runsChosen = new Set(chosen.map((c) => c.runKey));
     if (chosen.length < 2 || runsChosen.size !== chosen.length) {
-      void vscode.window.showWarningMessage(t('Choose at least two points, at most one from each run.'));
+      void warn(t('Choose at least two points, at most one from each run.'));
       return;
     }
     try {
-      await compareKeys(chosen.map((c) => ({ runKey: c.runKey, itemId: c.itemId })));
+      await compareKeys(chosen);
     } catch (error) {
-      void vscode.window.showWarningMessage(errorBody(error).message);
+      void warn(errorBody(error).message);
     }
   });
 
@@ -497,6 +565,10 @@ export function activate(context: vscode.ExtensionContext): Api {
         }
       }
     }),
+    // RUN-05: an input that gains or loses unsaved edits changes what its details may show.
+    vscode.workspace.onDidChangeTextDocument((event) => dirtyChanged(event.document)),
+    vscode.workspace.onDidSaveTextDocument((doc) => dirtyChanged(doc)),
+    vscode.workspace.onDidCloseTextDocument((doc) => dirtyChanged(doc, false)),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       // Granting trust starts nothing; the views only show their trusted state.
       runs.refresh();
@@ -507,7 +579,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         coverage.reset();
       }
     }),
-    { dispose: () => [...watchers.keys()].forEach((key) => { const e = registry.get(key); if (e) { unwatch(e); } }) },
+    { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
   return { registry, services, comparison, formal, coverage, open, compareKeys };

@@ -50,19 +50,24 @@ function issuesText(item: ListItem): string[] {
   return (item.issues ?? []).map((i) => `${i.code}: ${i.message}`);
 }
 
-export function describeItem(kind: string, item: ListItem): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
+/** How an item reads in a list. `depth` is the run's, shown with bounded verdicts (IO-03). */
+export function describeItem(kind: string, item: ListItem, depth?: unknown): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
   if (kind === 'formal') {
     const status = str(item.status);
     const parts = [status];
     if (item.sample !== undefined) {
       parts.push(t('sample {0}', str(item.sample)));
     }
+    if ((status === 'BOUNDED_SAFE' || status === 'NOT_REACHED') && depth !== undefined) {
+      // Bounded: nothing is claimed beyond the depth, so the icon is not the one for a pass.
+      parts.push(t('within depth {0}', str(depth)));
+    }
     if (item.evidence === 'unverified') {
       parts.push(t('evidence unverified'));
     }
     const icon = item.evidence === 'unverified' ? themed('warning', WARN)
       : status === 'COVERED' ? themed('pass', PASS)
-        : status === 'BOUNDED_SAFE' ? themed('verified', PASS)
+        : status === 'BOUNDED_SAFE' ? themed('shield')
           : status === 'FAILED' ? themed('error', FAIL)
             : status === 'INCONCLUSIVE' || status === 'NOT_REACHED' ? themed('question', QUIET)
               : themed('warning', WARN);
@@ -358,7 +363,7 @@ export class ComparisonProvider implements vscode.TreeDataProvider<Node> {
 
 export function memberText(member: Member): string {
   const kind = member.runKind === 'unr' ? 'unr' : member.runKind === 'formal' ? 'formal' : 'coverage';
-  const d = describeItem(kind, member.detail as ListItem);
+  const d = describeItem(kind, member.detail as ListItem, member.run.depth);
   return `${member.runLabel}: ${d.text}`;
 }
 
@@ -433,7 +438,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       return item;
     }
     case 'item': {
-      const d = describeItem(node.kind, node.item);
+      const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
       const item = new vscode.TreeItem(d.label, vscode.TreeItemCollapsibleState.None);
       item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.item.itemId}`;
       item.description = d.description;

@@ -9,3 +9,12 @@ export const plain: Translate = (message, ...args) =>
     const value = args[Number(index)];
     return value === undefined ? whole : String(value);
   });
+
+/**
+ * Text for a notification. VS Code turns `[text](command:...)` in a notification into a link that runs
+ * the command, and labels and messages come from result files (ENV-09, T23). A zero-width space
+ * between `]` and `(` keeps the text as it reads and leaves no link.
+ */
+export function noLinks(text: string): string {
+  return text.replace(/\]\(/g, ']​(');
+}

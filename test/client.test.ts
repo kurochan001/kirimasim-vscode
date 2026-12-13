@@ -146,6 +146,17 @@ test('T11: an unsupported protocol version stops the connection', async () => {
   assert.equal(c.state, 'closed');
 });
 
+test('a failed hello closes the connection, so the next use starts a new one', async () => {
+  for (const [mode, code] of [['mute', 'TIMEOUT'], ['refuse', 'INTERNAL_ERROR']]) {
+    const c = fake(mode, { timeoutMs: 300 });
+    await rejects(c.start(), code);
+    assert.ok(c.closed, `${mode}: the connection is closed`);
+    assert.equal(c.closed?.code, code);
+    assert.equal(c.pendingCount, 0);
+    await rejects(c.request('results.list', {}), code);
+  }
+});
+
 test('a broken frame or a partial last line is never a response', async () => {
   await rejects(fake('broken').start(), 'DISCONNECTED');
   const logs: string[] = [];

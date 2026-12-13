@@ -1,6 +1,6 @@
 // Read-only documents with the details of an item, including the trace table (UI-02).
-// The details are requested again each time the document is shown, so the service checks
-// the inputs just before evidence is used (RUN-05).
+// The details are requested again each time the document is shown, and when an input gains or
+// loses unsaved edits, so the service checks the inputs just before evidence is used (RUN-05).
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -13,7 +13,8 @@ export const DETAIL_SCHEME = 'kirimasim-detail';
 const t = vscode.l10n.t;
 
 export function detailUri(entry: RunEntry, itemId: string, label: string): vscode.Uri {
-  const query = new URLSearchParams({ run: entry.key, runId: entry.runId ?? '', item: itemId });
+  // The connection is part of the address: a new service numbers its runs from r1 again.
+  const query = new URLSearchParams({ run: entry.key, conn: String(entry.connection ?? ''), runId: entry.runId ?? '', item: itemId });
   return vscode.Uri.from({ scheme: DETAIL_SCHEME, path: `/${label.replace(/[\\/]/g, '_')}.txt`, query: query.toString() });
 }
 
@@ -22,6 +23,11 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   readonly onDidChange = this.changed.event;
 
   constructor(private readonly registry: RunRegistry, private readonly services: Services) {}
+
+  /** Ask VS Code to read one document again, as showing an open document does not. */
+  refresh(uri: vscode.Uri): void {
+    this.changed.fire(uri);
+  }
 
   /** Ask VS Code to read again every open details document of a run. */
   refreshRun(runKey: string): void {
@@ -49,7 +55,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const q = new URLSearchParams(uri.query);
     const entry = this.registry.get(q.get('run') ?? '');
     const itemId = q.get('item') ?? '';
-    if (!entry || !entry.opened || entry.runId !== q.get('runId')) {
+    if (!entry || !entry.opened || entry.runId !== q.get('runId') || String(entry.connection ?? '') !== q.get('conn')) {
       return t('This run was closed or opened again. Open the item again from the view.') + '\n';
     }
     const client = this.services.current(entry.rootKey);

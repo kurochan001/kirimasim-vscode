@@ -58,10 +58,10 @@ The eight tests to automate first in step 2:
 | T10 | Automated | `test_reader_ipc` (501 items), `client.test` (A → B → A) |
 | T11, T33, T34 | Automated | `test_reader_ipc`, `client.test` |
 | T22 | Automated | The VS Code suite in Restricted Mode |
-| T23 | Automated | `test_reader_ipc` (references and a command URI), `client.test` (Python missing or too old) |
+| T23 | Automated | `test_reader_ipc` (references and a command URI), `client.test` (Python missing or too old), `compare.test` (a label shaped like a command link stays text in notifications) |
 | T31 | Automated | `compare.test`, the VS Code suite |
 | T09 | Partly | A position with only a file number opens no file (the VS Code suite). V0 inputs carry no source table, so the joins and changed RTL of T09 cannot arise yet |
-| T32 | Partly | A changed, deleted or unsaved input and a link to the outside withhold the evidence (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
+| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
 | T35 | Partly | Removing a root while reading and a virtual root (the VS Code suite). Secret-looking arguments are masked and logs hold no parameters (`compare.test`, `client.test`, `test_reader_ipc`). Granting trust is handled in the code but not tested, as a test cannot grant it |
 | T18 | Not applicable yet | No V0 input carries a source table, so the extension never opens RTL; it shows the original position and the reason (MAP-01) |
 | T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). WSL and SSH have not been tried |
@@ -73,6 +73,7 @@ Unconfirmed:
 - On Linux, `check.sh` passes in [CI](.github/workflows/ci.yml) (Ubuntu 24.04), but the suite inside VS Code has been run only on macOS. The lower bound VS Code 1.90 has not been tried.
 - UI-03 asks for a filter by instance as well. The protocol's `filter` has only `kind` and `status`, so V0 filters by kind; the example has a single instance.
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
+- A `results.open` that times out is released and its file is not quarantined, but if the service answers late, that run stays open in the service until the service stops.
 
 ## Boundaries and future work
 

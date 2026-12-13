@@ -124,7 +124,14 @@ export class ServiceClient {
     child.stdin?.on('error', () => {
       // A closed pipe is reported by the close event.
     });
-    const hello = await this.request<HelloResult>('hello', {});
+    let hello: HelloResult;
+    try {
+      hello = await this.request<HelloResult>('hello', {});
+    } catch (error) {
+      // A connection that cannot negotiate is closed, so that the next use starts a new one.
+      throw this.fail(error instanceof ServiceError ? error
+        : ServiceError.of(CLIENT_CODES.disconnected, `hello failed: ${String(error)}`));
+    }
     if (!Array.isArray(hello.capabilities)) {
       throw this.fail(ServiceError.of(CLIENT_CODES.unsupportedProtocol, 'hello did not return capabilities'));
     }

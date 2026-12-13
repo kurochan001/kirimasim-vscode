@@ -27,6 +27,10 @@ for line in sys.stdin:
     elif mode == "broken":
         out.write("this is not json\n")
         out.flush()
+    elif mode == "mute":
+        pass
+    elif mode == "refuse":
+        send({"v": 1, "id": rid, "error": {"code": "INTERNAL_ERROR", "message": "cannot start", "retryable": False}})
     elif mode == "big":
         send({"v": 1, "id": rid, "result": {"capabilities": ["x" * 5000]}})
     elif request["method"] == "hello":
