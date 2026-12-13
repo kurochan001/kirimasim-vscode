@@ -96,6 +96,15 @@ class SimulationTests(ReaderCase):
                                                                                "text": "40 ns"}}))
         self.assertEqual(self.fails("INVALID_INPUT", "results.open", path=path)["field"], "end.time.steps")
 
+    def test_the_same_coverage_file_twice_is_read_once(self):
+        doc = json.loads((self.root / "docs/example/runs/example/drive-result.json").read_text())
+        doc["files"]["coverage"] = ["runs/example/drive.json", "./runs/example/drive.json"]
+        self.put("docs/example/twice-result.json", doc)
+        opened = self.ok("results.open", path="docs/example/twice-result.json", cwd="docs/example")
+        self.assertEqual(opened["total"], 2)
+        self.assertEqual([c["state"] for c in opened["coverage"]], ["loaded", "unreadable"])
+        self.assertIn("read once", opened["warnings"][0]["message"])
+
     def test_broken_coverage_is_a_warning_of_the_run(self):
         (self.root / "docs/example/runs/example/idle.json").write_text("{", encoding="utf-8")
         opened = self.ok("results.open", path="docs/example/runs/example/idle-result.json")

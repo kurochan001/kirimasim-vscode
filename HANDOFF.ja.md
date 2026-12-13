@@ -45,7 +45,7 @@ V0 の最初の目標は、`kirimasim.openResults` から[フォーマル例](do
 | ルートごとに1つのサービス | ワークスペースフォルダーで最初に開いたときに、そのフォルダーを `--root` としてサービスを起動し、参照はすべてその中で解決します（ENV-06）。フォルダーを外すと、そのサービスだけを止めます |
 | 上限 | 1行 1 MiB、ファイル 64 MiB、JSON の深さ 64、1ページ 500 件です。[入出力仕様の第4節](docs/interfaces.ja.md#4-拡張機能と-python-サービスの内部通信案)に記録しました |
 
-`./check.sh` は Python の試験46件、TypeScript の試験19件、翻訳の検査を実行します。`npm run test:vscode` は [`test/vscode/suite.ts`](test/vscode/suite.ts) を VS Code 1.150 の中で、信頼した状態と制限モードで1回ずつ実行します。どちらも macOS 27.2（arm64）、Python 3.12.14 と 3.14.7、Node.js 26.13 で通りました。
+`./check.sh` は Python の試験53件、TypeScript の試験22件、翻訳の検査を実行します。`npm run test:vscode` は [`test/vscode/suite.ts`](test/vscode/suite.ts) を VS Code 1.150 の中で、信頼した状態と制限モードで1回ずつ実行します。どちらも macOS 27.2（arm64）、Python 3.12.14 と 3.14.7、Node.js 26.13 で通りました。
 
 | V0 の試験 | 状態 | 場所 |
 |---|---|---|
@@ -73,6 +73,7 @@ V0 の最初の目標は、`kirimasim.openResults` から[フォーマル例](do
 - Linux では [CI](.github/workflows/ci.yml)（Ubuntu 24.04）で `check.sh` が通りますが、VS Code の中で動かす試験は macOS でしか実行していません。下限の VS Code 1.90 は試していません。
 - UI-03 はインスタンスでの絞り込みも求めています。通信の `filter` には `kind` と `status` しかないので、V0 は種類で絞り込みます。例題のインスタンスは1つだけです。
 - アクティビティバーのアイコン `media/kirimasim.svg` は仮のもので、VSIX は作っていません。
+- 上限の 64 MiB に近いファイルの解析には数秒かかり、1 GB を超えるメモリーを使うことがあります。サービスは要求を1件ずつ処理するので、その間ほかの要求は待ちます。
 - 期限切れの `results.open` は解放し、そのファイルを隔離しません。ただしサービスが遅れて応答した場合、その実行はサービスが止まるまでサービス内に開いたまま残ります。
 
 ## 境界と将来の作業

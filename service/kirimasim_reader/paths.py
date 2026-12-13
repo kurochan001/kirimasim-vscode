@@ -71,12 +71,34 @@ class Root:
     def is_dir(self, real: str) -> bool:
         return os.path.isdir(real)
 
+    def _open(self, real: str) -> int:
+        """Open ``real`` by walking down from the root without following any link.
+
+        ``resolve`` checked the real path, but a directory on the way may be replaced by a link
+        before the file is opened. Opening each component relative to its parent, with
+        ``O_NOFOLLOW``, makes such a link fail instead of leading outside the root.
+        """
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        directory = getattr(os, "O_DIRECTORY", 0)
+        rel = os.path.relpath(real, self.real)
+        parts = [] if rel == os.curdir else rel.split(os.sep)
+        if not parts or os.pardir in parts:
+            return os.open(self.real, os.O_RDONLY | directory)
+        fd = os.open(self.real, os.O_RDONLY | directory)
+        try:
+            for part in parts[:-1]:
+                child = os.open(part, os.O_RDONLY | directory | nofollow, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            return os.open(parts[-1], os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0), dir_fd=fd)
+        finally:
+            os.close(fd)
+
     def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT) -> FileBytes:
         """Read a regular file inside the root, once, and hash exactly the bytes read."""
         rel = self.rel(real)
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         try:
-            fd = os.open(real, flags)
+            fd = self._open(real)
         except FileNotFoundError:
             raise ReaderError(missing, f"{rel} does not exist", path=rel, field=field,
                               retryable=missing == INCOMPLETE) from None
@@ -106,13 +128,3 @@ class Root:
             os.close(fd)
         data = b"".join(chunks)
         return FileBytes(rel=rel, real=real, data=data, sha256=hashlib.sha256(data).hexdigest())
-
-    def size(self, real: str) -> int | None:
-        """The size of a regular file reached without links, or None."""
-        try:
-            info = os.lstat(real)
-        except OSError:
-            return None
-        if not stat.S_ISREG(info.st_mode):
-            return None
-        return info.st_size

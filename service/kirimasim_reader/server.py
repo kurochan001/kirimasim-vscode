@@ -167,7 +167,16 @@ class Service:
             handler = self.methods.get(method) if isinstance(method, str) else None
             if handler is None:
                 raise ReaderError("UNAVAILABLE", f"method {method!r} is not available", field="method")
-            return {"v": PROTOCOL, "id": request_id, "result": handler(params)}
+            result = handler(params)
+            if len(strictjson.dumps(result).encode("utf-8")) + 64 + len(request_id.encode("utf-8")) > self.max_frame_bytes:
+                # The answer cannot be sent. A run opened for it is released, as its runId never arrives.
+                if method == "results.open":
+                    self.store.close(result.get("runId"))
+                retry = ("Request a smaller page with limit" if method == "results.list"
+                         else "Open the file as text; this answer does not fit in one response")
+                raise ReaderError(LIMIT_EXCEEDED, f"the response is larger than {self.max_frame_bytes} bytes",
+                                  limit=self.max_frame_bytes, retry=retry)
+            return {"v": PROTOCOL, "id": request_id, "result": result}
         except ReaderError as exc:
             return {"v": PROTOCOL, "id": request_id, "error": exc.to_json()}
         except Exception as exc:  # A fault of the reader itself: report it, keep serving.
@@ -177,7 +186,18 @@ class Service:
                               "retryable": False}}
 
     def encode(self, response: dict[str, Any]) -> bytes:
-        data = strictjson.dumps(response).encode("utf-8")
+        try:
+            data = strictjson.dumps(response).encode("utf-8")
+        except (UnicodeEncodeError, ValueError, TypeError) as exc:
+            # Never reached with strict input; if it is, answer once instead of ending the service.
+            log(f"a response could not be encoded: {type(exc).__name__}")
+            request_id = response.get("id") if isinstance(response.get("id"), str) else None
+            fallback = {"v": PROTOCOL, "id": request_id,
+                        "error": {"code": "INTERNAL_ERROR", "message": "the response could not be encoded", "retryable": False}}
+            try:
+                return strictjson.dumps(fallback).encode("utf-8")
+            except UnicodeEncodeError:
+                return strictjson.dumps({**fallback, "id": None}).encode("utf-8")
         if len(data) <= self.max_frame_bytes:
             return data
         error = ReaderError(LIMIT_EXCEEDED, f"the response is larger than {self.max_frame_bytes} bytes",

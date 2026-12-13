@@ -1,7 +1,8 @@
 """Strict JSON for external input (IO-01).
 
 Rejected: invalid UTF-8, a byte order mark, duplicate keys, ``NaN`` and ``Infinity``,
-numbers that overflow to infinity, nesting deeper than the limit, and broken JSON.
+numbers that overflow to infinity, nesting deeper than the limit, lone UTF-16 surrogates
+in strings, and broken JSON.
 Integer checks never accept ``True`` or ``False``, which are ``int`` in Python.
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from typing import Any
 
 from .errors import INVALID_INPUT, LIMIT_EXCEEDED, ReaderError
@@ -41,31 +43,40 @@ def _float(text: str) -> float:
     return value
 
 
-def _depth(text: str, limit: int) -> None:
-    depth = 0
-    in_string = False
-    escaped = False
-    for ch in text:
-        if in_string:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
-                in_string = False
-        elif ch == '"':
-            in_string = True
-        elif ch in "[{":
-            depth += 1
-            if depth > limit:
-                raise ReaderError(
-                    LIMIT_EXCEEDED,
-                    f"JSON is nested deeper than {limit} levels",
-                    limit=limit,
-                    retry="Check that the file is the expected output; the limit is fixed for this service",
-                )
-        elif ch in "]}":
-            depth -= 1
+# json.loads joins escaped surrogate pairs, so any surrogate left in a string stands alone.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _too_deep(limit: int) -> ReaderError:
+    return ReaderError(
+        LIMIT_EXCEEDED,
+        f"JSON is nested deeper than {limit} levels",
+        limit=limit,
+        retry="Check that the file is the expected output; the limit is fixed for this service",
+    )
+
+
+def _walk(value: Any, limit: int) -> None:
+    """One pass over the parsed value: the nesting limit, and no lone surrogate.
+
+    A lone surrogate such as ``"\\ud800"`` is not text and cannot be sent as UTF-8.
+    """
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, str):
+            if _LONE_SURROGATE.search(item):
+                raise ReaderError(INVALID_INPUT, "a string contains a lone UTF-16 surrogate")
+        elif isinstance(item, dict):
+            if depth + 1 > limit:
+                raise _too_deep(limit)
+            for key, child in item.items():
+                stack.append((key, depth + 1))
+                stack.append((child, depth + 1))
+        elif isinstance(item, list):
+            if depth + 1 > limit:
+                raise _too_deep(limit)
+            stack.extend((child, depth + 1) for child in item)
 
 
 def loads(data: bytes, *, max_depth: int = DEFAULT_MAX_DEPTH) -> Any:
@@ -76,15 +87,18 @@ def loads(data: bytes, *, max_depth: int = DEFAULT_MAX_DEPTH) -> Any:
         raise ReaderError(INVALID_INPUT, f"not UTF-8 at byte {exc.start}") from None
     if text.startswith("﻿"):
         raise ReaderError(INVALID_INPUT, "a byte order mark is not allowed")
-    _depth(text, max_depth)
     try:
-        return json.loads(text, object_pairs_hook=_pairs, parse_constant=_constant, parse_float=_float)
+        value = json.loads(text, object_pairs_hook=_pairs, parse_constant=_constant, parse_float=_float)
     except _Duplicate as exc:
         raise ReaderError(INVALID_INPUT, f"duplicate key {exc.args[0]!r}", field=str(exc.args[0])) from None
     except json.JSONDecodeError as exc:
         raise ReaderError(INVALID_INPUT, f"broken JSON at line {exc.lineno} column {exc.colno}: {exc.msg}") from None
-    except (ValueError, RecursionError) as exc:
+    except RecursionError:
+        raise _too_deep(max_depth) from None
+    except ValueError as exc:
         raise ReaderError(INVALID_INPUT, f"unacceptable JSON value: {exc}") from None
+    _walk(value, max_depth)
+    return value
 
 
 def dumps(value: Any) -> str:

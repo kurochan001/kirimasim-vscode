@@ -6,6 +6,7 @@ import json
 import os
 import unittest
 
+from kirimasim_reader.errors import ReaderError
 from support import ROOT, ReaderCase, run_service, write_json
 
 
@@ -141,6 +142,36 @@ class ExchangeTests(ReaderCase):
         report.symlink_to(outside)
         detail = self.ok("results.detail", runId=run, itemId="p1")
         self.assertIn("leaves the root", detail["changed"]["reason"])
+
+    def test_env06_a_directory_replaced_by_a_link_after_the_check(self):
+        inside = self.root / "d"
+        inside.mkdir()
+        (inside / "r.json").write_text((self.root / "docs/example/report.json").read_text(encoding="utf-8"))
+        outside = self.root.parent / "outside"
+        outside.mkdir()
+        (outside / "r.json").write_text("{}")
+        real = self.service.root.resolve("d/r.json")
+        inside.rename(self.root / "d-real")
+        inside.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ReaderError) as caught:
+            self.service.root.read(real)
+        self.assertEqual(caught.exception.code, "REFUSED")
+
+    def test_lone_surrogates_are_refused_and_the_service_goes_on(self):
+        self.put("s.json", {**self.report(), "top": "\udc80"})
+        self.assertIn("surrogate", self.fails("INVALID_INPUT", "results.open", path="s.json")["message"])
+        line = b'{"v":1,"id":"\\ud800","method":"hello","params":{}}'
+        response = json.loads(self.service.encode(self.service.handle(line)))
+        self.assertEqual((response["id"], response["error"]["code"]), (None, "INVALID_INPUT"))
+        self.ok("hello")
+
+    def test_an_open_that_cannot_be_answered_leaves_no_run(self):
+        doc = self.report()
+        doc["assumptions"] = [f"assumption_{i:08d}" for i in range(80_000)]
+        self.put("big.json", doc)
+        error = self.fails("LIMIT_EXCEEDED", "results.open", path="big.json")
+        self.assertIn("as text", error["retry"])
+        self.assertEqual(self.service.store.runs, {})
 
 
 class ProcessTests(unittest.TestCase):

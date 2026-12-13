@@ -63,8 +63,13 @@ def _check_trace(trace: Any, sample: int, field: str) -> str | None:
     return None
 
 
-def _check_vcd(root: Root, base: str, vcd: Any, top: str, label: str, field: str) -> str | None:
-    """The reason the fork's VCD reference is unusable, or None (IO-03)."""
+def _check_vcd(root: Root, base: str, vcd: Any, top: str, label: str, field: str,
+               vcds: list[Source]) -> str | None:
+    """The reason the fork's VCD reference is unusable, or None (IO-03).
+
+    A usable VCD is read and hashed like the report, and added to ``vcds``, so that it is
+    checked again before its evidence is used (RUN-05).
+    """
     if not isinstance(vcd, str):
         return f"{field} must be a string"
     expected = f"work/{top}.{label}.vcd"
@@ -72,13 +77,12 @@ def _check_vcd(root: Root, base: str, vcd: Any, top: str, label: str, field: str
         return f"{field} is {vcd!r}; the evidence of {label} is {expected!r}"
     try:
         real = root.resolve(vcd, base=base, field=field)
+        file = root.read(real, field=field)
     except ReaderError as exc:
         return exc.message
-    size = root.size(real)
-    if size is None:
-        return f"{root.rel(real)} is missing or not a regular file"
-    if size == 0:
-        return f"{root.rel(real)} is empty"
+    if not file.data:
+        return f"{file.rel} is empty"
+    vcds.append(Source(file.rel, file.sha256))
     return None
 
 
@@ -106,6 +110,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
         labels[name] = "assume"
 
     items: list[Item] = []
+    vcds: list[Source] = []
     seen_status: list[str] = []
     kinds: list[str] = []
     for index, raw in enumerate(properties):
@@ -154,7 +159,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
                 elif "vcd" not in prop:
                     reason = f"{prefix}.vcd is missing"
                 else:
-                    reason = _check_vcd(root, base, prop["vcd"], top, label, f"{prefix}.vcd")
+                    reason = _check_vcd(root, base, prop["vcd"], top, label, f"{prefix}.vcd", vcds)
             if reason is None:
                 if backend == "native":
                     detail["trace"] = prop["trace"]
@@ -197,7 +202,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
             raise check.inconsistent("assumption_depth_raw", f"assumption_depth_raw {raw} is outside 0..{depth - 1}")
         summary["assumptionDepthRaw"] = raw
     return Opened(kind="formal", summary=summary, views={"formal": items}, warnings=warnings,
-                  sources=[Source(source.rel, source.sha256)])
+                  sources=[Source(source.rel, source.sha256), *vcds])
 
 
 def _check_overall(status: str, states: list[str], kinds: list[str], warnings: list[dict[str, Any]]) -> None:

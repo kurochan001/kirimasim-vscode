@@ -12,10 +12,10 @@ from collections import Counter
 from typing import Any
 
 from . import check, strictjson
-from .errors import INCOMPLETE, INTEGRITY_ERROR, UNSUPPORTED_SCHEMA, ReaderError
+from .errors import INCOMPLETE, INTEGRITY_ERROR, INVALID_INPUT, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
-from .strictjson import is_u64
+from .strictjson import is_int, is_u64
 
 MANIFEST = "kirimasim-unr.manifest/1"
 OUTPUTS = {
@@ -156,6 +156,20 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
         raise exc.at(review_rel)
     if candidates:
         raise _bad(review_rel, "candidates", "U0 has no review candidates; candidates must be empty")
+    warnings_early: list[dict[str, Any]] = []
+
+    # Provenance for UI-09. A role given more than once is left out rather than one of them chosen,
+    # so the comparison shows the grounds as missing.
+    roles = Counter(e["role"] for e in inputs)
+    provenance_inputs = {e["role"]: e["sha256"] for e in inputs if e["role"] in ("result", "coverage") and roles[e["role"]] == 1}
+    for role in ("result", "coverage"):
+        if roles[role] > 1:
+            warnings_early.append({"code": "AMBIGUOUS_INPUT", "message": f"the manifest lists {roles[role]} {role} inputs; "
+                                   "the provenance of the points is not confirmed", "source": "kirimasim-vscode"})
+    simulation_record = report.get("simulation")
+    if simulation_record is not None and not isinstance(simulation_record, dict):
+        raise ReaderError(INVALID_INPUT, "simulation must be an object", path=report_rel, field="simulation")
+    design = (simulation_record or {}).get("design")
 
     by_id: dict[str, tuple[int, dict[str, Any]]] = {}
     for index, raw in enumerate(results):
@@ -247,8 +261,7 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
         detail = {"origin": f"{points_rel}#{prefix}", **listed_row, "message": message,
                   "source": {"plan": plan_source, "coverage": cov_source},
                   "warnings": point_warnings, "resultWarnings": result.get("warnings", []), **keys,
-                  "provenance": {"inputs": {e["role"]: e["sha256"] for e in inputs if e["role"] in ("result", "coverage")},
-                                 "design": (report.get("simulation") or {}).get("design")}}
+                  "provenance": {"inputs": provenance_inputs, "design": design}}
         items.append(Item(row=listed_row, detail=detail))
 
     extra = sorted(set(by_id) - seen)
@@ -256,14 +269,17 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
         raise _bad(report_rel, "results", "results has rows without a point: " + ", ".join(extra))
     if selected != len(items):
         raise _bad(report_rel, "selected", f"selected is {selected}, but there are {len(items)} points")
-    for name in CLASSES:
-        given = scan_counts.get(name)
-        if given != scans[name]:
-            raise _bad(report_rel, f"scan_counts.{name}", f"scan_counts.{name} is {given!r}; the points give {scans[name]}")
-    for name in VERDICTS:
-        given = verdict_counts.get(name)
-        if given != verdicts[name]:
-            raise _bad(report_rel, f"verdict_counts.{name}", f"verdict_counts.{name} is {given!r}; the results give {verdicts[name]}")
+    for table, names, counted, what in (("scan_counts", CLASSES, scans, "points"),
+                                        ("verdict_counts", VERDICTS, verdicts, "results")):
+        given_table = scan_counts if table == "scan_counts" else verdict_counts
+        unknown = sorted(set(given_table) - set(names))
+        if unknown:
+            raise _bad(report_rel, f"{table}.{unknown[0]}", f"{table} has a class U0 does not write: {', '.join(unknown)}")
+        for name in names:
+            given = given_table.get(name)
+            # True == 1 and 1.0 == 1 in Python, so the type is checked as well (IO-01).
+            if not is_int(given) or given != counted[name]:
+                raise _bad(report_rel, f"{table}.{name}", f"{table}.{name} is {given!r}; the {what} give {counted[name]}")
 
     # 5. The exit code.
     expected = expected_exit(set(scans))
@@ -272,7 +288,7 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
     if report_exit != expected:
         raise _bad(report_rel, "exit_code", f"exit_code is {report_exit}; the points give {expected}")
 
-    warnings = []
+    warnings = list(warnings_early)
     for w in report.get("warnings", []) if isinstance(report.get("warnings"), list) else []:
         if isinstance(w, dict) and isinstance(w.get("code"), str):
             warnings.append({"code": w["code"], "message": w.get("message") if isinstance(w.get("message"), str) else w["code"],

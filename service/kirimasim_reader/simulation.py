@@ -189,6 +189,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
 
     items: list[Item] = []
     coverage_out = []
+    read_coverage_paths: set[str] = set()
     for index, ref in enumerate(coverage_refs):
         entry: dict[str, Any] = {"reference": ref}
         field = f"files.coverage[{index}]"
@@ -199,6 +200,11 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         else:
             try:
                 real = root.resolve(ref, base=base, field=field)
+                if real in read_coverage_paths:
+                    # The same file under another spelling: its points are not counted twice.
+                    raise ReaderError(INVALID_INPUT, f"{ref} is {root.rel(real)} again; it is read once",
+                                      path=root.rel(real), field=field)
+                read_coverage_paths.add(real)
                 file = root.read(real, field=field)
                 cov_doc = strictjson.loads(file.data, max_depth=max_depth)
                 if not isinstance(cov_doc, dict) or cov_doc.get("schema") != COVERAGE_SCHEMA:

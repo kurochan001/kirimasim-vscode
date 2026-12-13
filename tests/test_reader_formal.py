@@ -99,7 +99,23 @@ class FormalTests(ReaderCase):
         os.remove(self.root / "t02/removed/work/fsm.cp_10.vcd")
         first, _ = self.all_items(self.ok("results.open", path=path)["runId"], "formal")
         self.assertEqual(first["evidence"], "unverified")
-        self.assertIn("missing", first["issues"][0]["message"])
+        self.assertIn("does not exist", first["issues"][0]["message"])
+
+    def test_run05_fork_vcd_checked_again(self):
+        run = self.ok("results.open", path=self.fork("run05"))["runId"]
+        self.assertEqual(self.ok("results.detail", runId=run, itemId="p1")["vcd"], "work/fsm.cp_10.vcd")
+        vcd = self.root / "run05/work/fsm.cp_10.vcd"
+        vcd.write_bytes(b"")
+        detail = self.ok("results.detail", runId=run, itemId="p1")
+        self.assertNotIn("vcd", detail)
+        self.assertEqual(detail["changed"]["path"], "run05/work/fsm.cp_10.vcd")
+        outside = self.root.parent / "outside.vcd"
+        outside.write_bytes(b"$date x $end\n")
+        vcd.unlink()
+        vcd.symlink_to(outside)
+        detail = self.ok("results.detail", runId=run, itemId="p1")
+        self.assertNotIn("vcd", detail)
+        self.assertIn("leaves the root", detail["changed"]["reason"])
 
         for name, kwargs, words in (("empty", {"body": b""}, "empty"),
                                     ("other", {"vcd": "work/fsm.cp_11.vcd"}, "evidence of cp_10"),

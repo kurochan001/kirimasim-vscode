@@ -45,7 +45,7 @@ The eight tests to automate first in step 2:
 | One service per root | The service starts at the first open in a workspace folder, with that folder as `--root`, and every reference is resolved inside it (ENV-06). Removing the folder stops only its service |
 | Limits | 1 MiB a line, 64 MiB a file, a JSON depth of 64 and 500 items a page, as recorded in [section 4 of the interfaces](docs/interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) |
 
-`./check.sh` runs 46 Python tests, 19 TypeScript tests and the translation check. `npm run test:vscode` runs [`test/vscode/suite.ts`](test/vscode/suite.ts) in VS Code 1.150, once trusted and once in Restricted Mode. Both passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13.
+`./check.sh` runs 53 Python tests, 22 TypeScript tests and the translation check. `npm run test:vscode` runs [`test/vscode/suite.ts`](test/vscode/suite.ts) in VS Code 1.150, once trusted and once in Restricted Mode. Both passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13.
 
 | V0 test | Status | Where |
 |---|---|---|
@@ -73,6 +73,7 @@ Unconfirmed:
 - On Linux, `check.sh` passes in [CI](.github/workflows/ci.yml) (Ubuntu 24.04), but the suite inside VS Code has been run only on macOS. The lower bound VS Code 1.90 has not been tried.
 - UI-03 asks for a filter by instance as well. The protocol's `filter` has only `kind` and `status`, so V0 filters by kind; the example has a single instance.
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
+- A file near the 64 MiB limit takes seconds and can take more than 1 GB of memory to parse, and the service answers one request at a time, so other requests wait meanwhile.
 - A `results.open` that times out is released and its file is not quarantined, but if the service answers late, that run stays open in the service until the service stops.
 
 ## Boundaries and future work

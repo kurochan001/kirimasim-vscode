@@ -127,6 +127,37 @@ class UnrTests(ReaderCase):
         write_json(codes / "manifest.json", manifest)
         self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="t30/codes")["field"], "exit_code")
 
+    def _edited_scan(self, name, points, change, *, file="report.json"):
+        scan = scan_dir(self.root / name, points)
+        doc = json.loads((scan / file).read_text())
+        change(doc)
+        write_json(scan / file, doc)
+        rehash(scan)
+        return name
+
+    def test_io01_counts_are_integers_of_known_classes(self):
+        hit = [{"id": "a", "scan": "HIT", "counters": {"attempts": 3, "successes": 1, "vacuous": 0}}]
+        booleans = self._edited_scan("io01/booleans", hit, lambda r: r["scan_counts"].update(
+            {k: (True if k == "HIT" else False) for k in r["scan_counts"]}))
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=booleans)["field"], "scan_counts.HIT")
+        fractions = self._edited_scan("io01/fractions", hit, lambda r: r["verdict_counts"].update(
+            {k: (1.0 if k == "NOT_RUN" else 0) for k in r["verdict_counts"]}))
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=fractions)["field"], "verdict_counts.NOT_RUN")
+        extra = self._edited_scan("io01/extra", hit, lambda r: r["scan_counts"].update(BOGUS=0))
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=extra)["field"], "scan_counts.BOGUS")
+        wrong = self._edited_scan("io01/simulation", hit, lambda r: r.update(simulation="x"))
+        self.assertEqual(self.fails("INVALID_INPUT", "results.open", path=wrong)["field"], "simulation")
+
+    def test_ui09_an_input_role_given_twice_confirms_nothing(self):
+        scan = scan_dir(self.root / "roles", [{"id": "a", "scan": "MISS"}])
+        manifest = json.loads((scan / "manifest.json").read_text())
+        manifest["inputs"].append({"role": "coverage", "path": "c2.json", "sha256": "c" * 64})
+        write_json(scan / "manifest.json", manifest)
+        opened, (item,) = self.open_scan("roles")
+        self.assertIn("AMBIGUOUS_INPUT", [w["code"] for w in opened["warnings"]])
+        inputs = self.ok("results.detail", runId=opened["runId"], itemId=item["itemId"])["provenance"]["inputs"]
+        self.assertEqual(sorted(inputs), ["result"])
+
     def test_review_candidates_must_be_empty_in_u0(self):
         scan = scan_dir(self.root / "u0", [{"id": "a", "scan": "MISS"}])
         write_json(scan / "review-candidates.json", {"schema": "kirimasim-unr.review/1", "candidates": [{"id": "a"}]})
