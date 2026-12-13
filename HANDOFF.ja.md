@@ -70,7 +70,8 @@ V0 の最初の目標は、`kirimasim.openResults` から[フォーマル例](do
 未確認の点です。
 
 - WSL2 と Remote SSH は試していません。拡張機能は `vscode.env.remoteName` があるときだけ `vscode-remote` のフォルダーを受け付けます。そのとき拡張機能のホストがリモート側で動く、という前提です。
-- Linux のホストと、下限の VS Code 1.90 は試していません。
+- Linux では [CI](.github/workflows/ci.yml)（Ubuntu 24.04）で `check.sh` が通りますが、VS Code の中で動かす試験は macOS でしか実行していません。下限の VS Code 1.90 は試していません。
+- UI-03 はインスタンスでの絞り込みも求めています。通信の `filter` には `kind` と `status` しかないので、V0 は種類で絞り込みます。例題のインスタンスは1つだけです。
 - アクティビティバーのアイコン `media/kirimasim.svg` は仮のもので、VSIX は作っていません。
 
 ## 境界と将来の作業

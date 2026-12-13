@@ -117,6 +117,18 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
         rows.push([t('Timing violations'), str(r.timing_violations)]);
       }
     }
+    if (isObject(o.diagnostics)) {
+      rows.push([t('Diagnostics'), t('{0} errors, {1} warnings', str(o.diagnostics.errors), str(o.diagnostics.warnings))]);
+    }
+    if (isObject(o.firstError)) {
+      // IO-02: shown as written; the position is text, and no file is opened from it (MAP-01).
+      const fe = o.firstError;
+      const where = [fe.file, fe.line, fe.column].filter((v) => v !== undefined).map(str).join(':');
+      rows.push([t('First error'), [[fe.kind, fe.message].filter((v) => v !== undefined).map(str).join(': '), where].filter(Boolean).join(' · ')]);
+    }
+    const files = isObject(o.files) ? o.files : undefined;
+    const waves = files && Array.isArray(files.waveforms) ? files.waveforms.map(str) : [];
+    rows.push([t('Waveforms'), waves.length ? waves.join(', ') : t('none')]);
     const base = isObject(o.base) ? o.base : undefined;
     rows.push([t('Working directory of the run'), base ? t('{0} (from {1})', str(base.path), str(base.from)) : t('not known')]);
     for (const c of Array.isArray(o.coverage) ? o.coverage.filter(isObject) : []) {

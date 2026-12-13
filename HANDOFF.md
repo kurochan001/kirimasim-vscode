@@ -70,7 +70,8 @@ The eight tests to automate first in step 2:
 Unconfirmed:
 
 - WSL2 and Remote SSH have not been tried. The extension accepts a `vscode-remote` folder only when `vscode.env.remoteName` is set, on the assumption that the extension host then runs on the remote side.
-- Linux hosts and the lower bound VS Code 1.90 have not been tried.
+- On Linux, `check.sh` passes in [CI](.github/workflows/ci.yml) (Ubuntu 24.04), but the suite inside VS Code has been run only on macOS. The lower bound VS Code 1.90 has not been tried.
+- UI-03 asks for a filter by instance as well. The protocol's `filter` has only `kind` and `status`, so V0 filters by kind; the example has a single instance.
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
 
 ## Boundaries and future work

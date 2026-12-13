@@ -118,6 +118,20 @@ test('run fields of the first view (T01)', () => {
   const sim = Object.fromEntries(runFields({ kind: 'simulation', path: 'x', rootName: 'r', opened: runs.sim as never }, plain));
   assert.equal(sim.End, 'finish at 40 ns (40 steps of 1ns)');
   assert.match(sim.Arguments, /\+idle/);
+  assert.equal(sim.Waveforms, 'none');
+  assert.equal(sim.Diagnostics, '0 errors, 0 warnings');
+});
+
+test('IO-02: diagnostics, the first error and waveforms are shown as written', () => {
+  const opened = {
+    ...runs.sim, diagnostics: { errors: '1', warnings: null },
+    firstError: { kind: 'elaboration', message: 'unknown module <m>', file: 'rtl/top.sv', line: 12, column: 3 },
+    files: { waveforms: ['wave.vcd'], coverage: [] },
+  };
+  const sim = Object.fromEntries(runFields({ kind: 'simulation', path: 'x', rootName: 'r', opened: opened as never }, plain));
+  assert.equal(sim.Diagnostics, '1 errors, - warnings');
+  assert.equal(sim['First error'], 'elaboration: unknown module <m> · rtl/top.sv:12:3');
+  assert.equal(sim.Waveforms, 'wave.vcd');
 });
 
 test('T35: secret-looking values are masked', () => {
