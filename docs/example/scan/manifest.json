@@ -1,0 +1,67 @@
+{
+  "schema": "kirimasim-unr.manifest/1",
+  "complete": true,
+  "command": "scan",
+  "argv": [
+    "scan",
+    "docs/example/plan.json",
+    "--out",
+    "scan"
+  ],
+  "tool": {
+    "name": "kirimasim-unr",
+    "version": "0.1.0.dev0"
+  },
+  "key_version": "kirimasim-unr.keys/1",
+  "conditions": {
+    "python": "3.12.16",
+    "simulation_directory": "--result の引数と結果ファイルの場所から復元"
+  },
+  "plan": {
+    "path": "docs/example/plan.json",
+    "sha256": "20a16419d74416a2cf47719b10a6d87ea3537306fc1fe824155ed08a025e04f6"
+  },
+  "input_path_base": "plan_directory",
+  "inputs": [
+    {
+      "role": "result",
+      "path": "../../runs/example/idle-result.json",
+      "sha256": "c76a3efcc1f8e34c396ffef083411766051b33955cbe0589018d051bba011bbf"
+    },
+    {
+      "role": "coverage",
+      "path": "../../runs/example/idle.json",
+      "sha256": "e36adc2b818455ddc4150051e5baa52470e5f6640a836ed6ac932b033ae79b55"
+    },
+    {
+      "role": "simulation-source",
+      "path": "fsm.sv",
+      "sha256": "d8a57690d768ba13a700eef1c16960ac6992ccc37db5c4ce199684b9ff088000"
+    },
+    {
+      "role": "simulation-source",
+      "path": "tb.sv",
+      "sha256": "88178396e4f3bce2842777bb16a52103747cb6b28eafacfdb1736e2c19d89dfc"
+    },
+    {
+      "role": "formal-source",
+      "path": "fsm.sv",
+      "sha256": "d8a57690d768ba13a700eef1c16960ac6992ccc37db5c4ce199684b9ff088000"
+    }
+  ],
+  "exit_code": 0,
+  "outputs": [
+    {
+      "path": "points.json",
+      "sha256": "7a3ad29fe835d81446d852bfb89465aff1a996d6679177bc7edc940e4f45f9d8"
+    },
+    {
+      "path": "report.json",
+      "sha256": "30c57d35a2990998138d7f80e5496c0ad871bfd0e736a2c9ae189fe0e71e3cb8"
+    },
+    {
+      "path": "review-candidates.json",
+      "sha256": "2f0f6ac7d38b911138ce8d763cd26edfa6de73b533a8cfc688fe3fb1f28d146d"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+# Preserve the raw SHA-256 digests in the UNR fixture on every checkout.
+docs/example/**/*.json text eol=lf
