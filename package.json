@@ -1,0 +1,292 @@
+{
+  "name": "kirimasim-vscode",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "publisher": "kirimasim",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kurochan001/kirimasim-vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Testing",
+    "Other"
+  ],
+  "keywords": [
+    "SystemVerilog",
+    "formal verification",
+    "coverage",
+    "kirimasim"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./out/src/extension.js",
+  "l10n": "./l10n",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%untrusted.description%",
+      "restrictedConfigurations": [
+        "kirimasim.pythonPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "%virtual.description%"
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kirimasim",
+          "title": "%container.title%",
+          "icon": "media/kirimasim.svg"
+        }
+      ]
+    },
+    "views": {
+      "kirimasim": [
+        {
+          "id": "kirimasim.runs",
+          "name": "%view.runs%"
+        },
+        {
+          "id": "kirimasim.formal",
+          "name": "%view.formal%"
+        },
+        {
+          "id": "kirimasim.coverage",
+          "name": "%view.coverage%"
+        },
+        {
+          "id": "kirimasim.comparison",
+          "name": "%view.comparison%"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "kirimasim.runs",
+        "contents": "%welcome.runs%",
+        "when": "isWorkspaceTrusted"
+      },
+      {
+        "view": "kirimasim.runs",
+        "contents": "%welcome.untrusted%",
+        "when": "!isWorkspaceTrusted"
+      },
+      {
+        "view": "kirimasim.comparison",
+        "contents": "%welcome.comparison%"
+      }
+    ],
+    "commands": [
+      {
+        "command": "kirimasim.openResults",
+        "title": "%command.openResults%",
+        "category": "Kirimasim",
+        "icon": "$(folder-opened)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.compareResults",
+        "title": "%command.compareResults%",
+        "category": "Kirimasim",
+        "icon": "$(diff)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.closeResults",
+        "title": "%command.closeResults%",
+        "category": "Kirimasim",
+        "icon": "$(close)"
+      },
+      {
+        "command": "kirimasim.clearComparison",
+        "title": "%command.clearComparison%",
+        "category": "Kirimasim",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "kirimasim.goToSource",
+        "title": "%command.goToSource%",
+        "category": "Kirimasim",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "kirimasim.showDetails",
+        "title": "%command.showDetails%",
+        "category": "Kirimasim",
+        "icon": "$(table)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.reopenResults",
+        "title": "%command.reopenResults%",
+        "category": "Kirimasim",
+        "icon": "$(refresh)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.filterFormal",
+        "title": "%command.filter%",
+        "category": "Kirimasim",
+        "icon": "$(filter)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.filterCoverage",
+        "title": "%command.filter%",
+        "category": "Kirimasim",
+        "icon": "$(filter)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.openAsText",
+        "title": "%command.openAsText%",
+        "category": "Kirimasim",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "kirimasim.showLog",
+        "title": "%command.showLog%",
+        "category": "Kirimasim"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "kirimasim.showDetails",
+          "when": "false"
+        },
+        {
+          "command": "kirimasim.goToSource",
+          "when": "false"
+        },
+        {
+          "command": "kirimasim.reopenResults",
+          "when": "false"
+        },
+        {
+          "command": "kirimasim.openAsText",
+          "when": "false"
+        },
+        {
+          "command": "kirimasim.filterCoverage",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "kirimasim.openResults",
+          "when": "view == kirimasim.runs",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kirimasim.compareResults",
+          "when": "view == kirimasim.runs || view == kirimasim.comparison",
+          "group": "navigation@2"
+        },
+        {
+          "command": "kirimasim.filterFormal",
+          "when": "view == kirimasim.formal",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kirimasim.filterCoverage",
+          "when": "view == kirimasim.coverage",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kirimasim.clearComparison",
+          "when": "view == kirimasim.comparison",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "kirimasim.reopenResults",
+          "when": "view == kirimasim.runs && viewItem =~ /^run/",
+          "group": "inline@1"
+        },
+        {
+          "command": "kirimasim.closeResults",
+          "when": "view == kirimasim.runs && viewItem =~ /^run/",
+          "group": "inline@2"
+        },
+        {
+          "command": "kirimasim.openAsText",
+          "when": "view == kirimasim.runs && viewItem =~ /^run/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kirimasim.showDetails",
+          "when": "viewItem =~ /^item/",
+          "group": "inline@1"
+        },
+        {
+          "command": "kirimasim.goToSource",
+          "when": "viewItem =~ /^item/",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "kirimasim.openResults",
+          "when": "isWorkspaceTrusted && (explorerResourceIsFolder || resourceExtname == .json)",
+          "group": "navigation@90"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "%config.title%",
+      "properties": {
+        "kirimasim.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "%config.pythonPath%"
+        },
+        "kirimasim.requestTimeoutSeconds": {
+          "type": "number",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 600,
+          "markdownDescription": "%config.requestTimeoutSeconds%"
+        },
+        "kirimasim.pageSize": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 1,
+          "maximum": 500,
+          "markdownDescription": "%config.pageSize%"
+        },
+        "kirimasim.maxFileMegabytes": {
+          "type": "integer",
+          "default": 64,
+          "minimum": 1,
+          "maximum": 4096,
+          "markdownDescription": "%config.maxFileMegabytes%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -p . --watch",
+    "test": "tsc -p . && node --test \"out/test/*.test.js\" && node scripts/check-l10n.mjs",
+    "test:vscode": "tsc -p . && node out/test/vscode/run.js"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.90.0",
+    "typescript": "5.9.3"
+  }
+}

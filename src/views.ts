@@ -1,0 +1,497 @@
+// Tree views: Runs (UI-01), Formal (UI-02), Coverage / UNR (UI-03) and the UI-09 comparison.
+// Every label, description and tooltip is plain text taken from the results (ENV-07).
+
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { Comparison, Edge, Member } from './compare';
+import { noteLines, runFields } from './format';
+import { Generations } from './generation';
+import { ListItem, ListResult, ServiceError } from './protocol';
+import { RunEntry, RunRegistry, viewOf } from './runs';
+import { Services } from './services';
+
+const t = vscode.l10n.t;
+
+export type Node =
+  | { type: 'run'; view: string; entry: RunEntry }
+  | { type: 'field'; label: string; value: string; icon?: string }
+  | { type: 'group'; view: string; entry: RunEntry; group: string }
+  | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem }
+  | { type: 'more'; view: string; entry: RunEntry; group: string }
+  | { type: 'message'; label: string; icon: string }
+  | { type: 'section'; section: 'rows' | 'unverified' | 'mismatches' | 'stale' }
+  | { type: 'row'; row: Comparison['rows'][number] }
+  | { type: 'edge'; edge: Edge; mismatch: boolean }
+  | { type: 'member'; member: Member }
+  | { type: 'lines'; label: string; lines: string[] };
+
+function base(p: string): string {
+  return path.posix.basename(p) || p;
+}
+
+export function runLabel(entry: RunEntry): string {
+  return base(entry.path);
+}
+
+function themed(icon: string, color?: string): vscode.ThemeIcon {
+  return new vscode.ThemeIcon(icon, color ? new vscode.ThemeColor(color) : undefined);
+}
+
+const PASS = 'testing.iconPassed';
+const FAIL = 'testing.iconFailed';
+const WARN = 'list.warningForeground';
+const QUIET = 'disabledForeground';
+
+function str(value: unknown): string {
+  return value === null || value === undefined ? '-' : typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+function issuesText(item: ListItem): string[] {
+  return (item.issues ?? []).map((i) => `${i.code}: ${i.message}`);
+}
+
+export function describeItem(kind: string, item: ListItem): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
+  if (kind === 'formal') {
+    const status = str(item.status);
+    const parts = [status];
+    if (item.sample !== undefined) {
+      parts.push(t('sample {0}', str(item.sample)));
+    }
+    if (item.evidence === 'unverified') {
+      parts.push(t('evidence unverified'));
+    }
+    const icon = item.evidence === 'unverified' ? themed('warning', WARN)
+      : status === 'COVERED' ? themed('pass', PASS)
+        : status === 'BOUNDED_SAFE' ? themed('verified', PASS)
+          : status === 'FAILED' ? themed('error', FAIL)
+            : status === 'INCONCLUSIVE' || status === 'NOT_REACHED' ? themed('question', QUIET)
+              : themed('warning', WARN);
+    const label = str(item.id);
+    return { label, description: parts.join(' · '), icon, text: `${label}: ${parts.join(', ')}` };
+  }
+  if (kind === 'unr') {
+    const scan = str(item.scan);
+    const counters = item.counters as { [k: string]: unknown } | null | undefined;
+    const parts = [str(item.name), scan, t('reachability {0}', str(item.verdict))];
+    if (counters) {
+      parts.push(t('{0}/{1}/{2} attempts/successes/vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous)));
+    } else {
+      parts.push(t('counters unknown'));
+    }
+    const icon = scan === 'HIT' ? themed('pass', PASS) : scan === 'MISS' ? themed('circle-large-outline', WARN)
+      : scan === 'MAPPING_ERROR' ? themed('error', FAIL) : themed('circle-slash', QUIET);
+    const label = str(item.id);
+    return { label, description: parts.join(' · '), icon, text: `${label}: ${parts.join(', ')}` };
+  }
+  const name = str(item.name);
+  const sequence = item.kind === 'cover-sequence';
+  const description = sequence
+    ? t('{0} attempts · {1} matches', str(item.attempts), str(item.matches))
+    : t('{0} attempts · {1} successes · {2} vacuous', str(item.attempts), str(item.successes), str(item.vacuous));
+  const hit = sequence ? item.matches !== '0' : item.successes !== '0';
+  const icon = item.issues?.length ? themed('warning', WARN) : hit ? themed('pass', PASS)
+    : item.attempts === '0' ? themed('circle-slash', QUIET) : themed('circle-large-outline', WARN);
+  return { label: name, description, icon, text: `${name}: ${description}` };
+}
+
+interface PageState {
+  items: ListItem[];
+  next: string | null;
+  total: number;
+  matched: number;
+  error?: string;
+}
+
+/** Shared by the Formal and the Coverage / UNR views: runs, groups and pages of items. */
+export class ItemsProvider implements vscode.TreeDataProvider<Node> {
+  private readonly changed = new vscode.EventEmitter<Node | undefined>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private readonly pages = new Map<string, PageState>();
+  private readonly gens = new Generations();
+  filter: { [key: string]: string } = {};
+
+  constructor(
+    readonly viewId: string,
+    private readonly views: string[],
+    private readonly registry: RunRegistry,
+    private readonly services: Services,
+    private readonly pageSize: () => number,
+  ) {}
+
+  refresh(): void {
+    this.changed.fire(undefined);
+  }
+
+  setFilter(filter: { [key: string]: string }): void {
+    this.filter = filter;
+    this.reset();
+  }
+
+  /** Forget every page: a new generation for each list, so late answers are discarded. */
+  reset(): void {
+    for (const key of this.pages.keys()) {
+      this.gens.next(this.genKey(key));
+    }
+    this.pages.clear();
+    this.refresh();
+  }
+
+  private pageKey(entry: RunEntry, group: string): string {
+    return `${entry.key}|${entry.runId}|${group}|${JSON.stringify(this.filter)}`;
+  }
+
+  private genKey(pageKey: string): string {
+    return pageKey.split('|').slice(0, 3).join('|');
+  }
+
+  getTreeItem(node: Node): vscode.TreeItem {
+    return treeItem(node, this.viewId, this.pages, (e, g) => this.pageKey(e, g));
+  }
+
+  async getChildren(node?: Node): Promise<Node[]> {
+    if (!node) {
+      return this.registry.all()
+        .filter((e) => e.opened && this.views.includes(viewOf(e.opened.kind) ?? ''))
+        .map((entry) => ({ type: 'run', view: this.viewId, entry }));
+    }
+    if (node.type === 'run') {
+      const { entry } = node;
+      if (entry.state === 'disconnected') {
+        return [{ type: 'message', label: t('The connection was lost. Reopen the results to read them again.'), icon: 'debug-disconnect' }];
+      }
+      if (entry.opened?.kind === 'formal') {
+        return ['assert', 'cover'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
+      }
+      return this.pageNodes(entry, 'all');
+    }
+    if (node.type === 'group') {
+      return this.pageNodes(node.entry, node.group);
+    }
+    return [];
+  }
+
+  private async pageNodes(entry: RunEntry, group: string): Promise<Node[]> {
+    const key = this.pageKey(entry, group);
+    let state = this.pages.get(key);
+    if (!state) {
+      state = await this.fetch(entry, group, undefined);
+      if (!state) {
+        return [];
+      }
+    }
+    const kind = viewOf(entry.opened?.kind ?? '') === 'unr' ? 'unr' : entry.opened?.kind === 'formal' ? 'formal' : 'coverage';
+    const nodes: Node[] = state.items.map((item) => ({ type: 'item', view: this.viewId, entry, kind, item }));
+    if (state.next) {
+      nodes.push({ type: 'more', view: this.viewId, entry, group });
+    }
+    if (state.error) {
+      nodes.push({ type: 'message', label: state.error, icon: 'error' });
+    } else if (!state.items.length) {
+      nodes.push({ type: 'message', label: Object.keys(this.filter).length ? t('No item matches the filter.') : t('No items.'), icon: 'info' });
+    }
+    return nodes;
+  }
+
+  /** Read one page. Returns undefined when the answer belongs to an older selection. */
+  private async fetch(entry: RunEntry, group: string, cursor: string | undefined): Promise<PageState | undefined> {
+    const key = this.pageKey(entry, group);
+    const gk = this.genKey(key);
+    const generation = cursor === undefined ? this.gens.next(gk) : this.gens.peek(gk);
+    const previous = this.pages.get(key);
+    const filter = { ...this.filter, ...(group === 'all' ? {} : { kind: group }) };
+    let state: PageState;
+    try {
+      const client = this.services.current(entry.rootKey);
+      if (!client || client.connection !== entry.connection || !entry.runId || !entry.opened) {
+        throw ServiceError.of('DISCONNECTED', t('The connection was lost. Reopen the results to read them again.'));
+      }
+      const params: { [key: string]: string | number | { [key: string]: string } } = {
+        runId: entry.runId, view: viewOf(entry.opened.kind) as string, filter, limit: this.pageSize(),
+      };
+      if (cursor) {
+        params.cursor = cursor;
+      }
+      const page = await client.request<ListResult>('results.list', params);
+      if (page.runId !== entry.runId) {
+        return undefined;
+      }
+      state = {
+        items: [...(cursor && previous ? previous.items : []), ...page.items],
+        next: page.next, total: page.total, matched: page.matched,
+      };
+    } catch (error) {
+      const message = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
+      state = { items: previous && cursor ? previous.items : [], next: null, total: previous?.total ?? 0, matched: previous?.matched ?? 0, error: message };
+    }
+    if (!this.gens.isCurrent(gk, generation) || this.pageKey(entry, group) !== key) {
+      return undefined;
+    }
+    this.pages.set(key, state);
+    this.refresh();
+    return state;
+  }
+
+  async loadMore(entry: RunEntry, group: string): Promise<void> {
+    const state = this.pages.get(this.pageKey(entry, group));
+    if (state?.next) {
+      await this.fetch(entry, group, state.next);
+    }
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+}
+
+export class RunsProvider implements vscode.TreeDataProvider<Node> {
+  private readonly changed = new vscode.EventEmitter<Node | undefined>();
+  readonly onDidChangeTreeData = this.changed.event;
+
+  constructor(private readonly registry: RunRegistry) {}
+
+  refresh(): void {
+    this.changed.fire(undefined);
+  }
+
+  getTreeItem(node: Node): vscode.TreeItem {
+    return treeItem(node, 'kirimasim.runs');
+  }
+
+  getChildren(node?: Node): Node[] {
+    if (!node) {
+      return this.registry.all().map((entry) => ({ type: 'run', view: 'kirimasim.runs', entry }));
+    }
+    if (node.type !== 'run') {
+      return [];
+    }
+    const { entry } = node;
+    const out: Node[] = [];
+    if (entry.note) {
+      out.push({ type: 'message', label: entry.note, icon: entry.state === 'disconnected' ? 'debug-disconnect' : 'warning' });
+    }
+    if (entry.state === 'quarantined' && entry.error) {
+      const e = entry.error;
+      out.push(
+        { type: 'field', label: t('Workspace folder'), value: entry.rootName },
+        { type: 'field', label: t('Input'), value: entry.path },
+        { type: 'field', label: t('Code'), value: e.code, icon: 'error' },
+        { type: 'field', label: t('File'), value: e.path ?? entry.path },
+        { type: 'field', label: t('Field'), value: e.field ?? '-' },
+        { type: 'field', label: t('Reason'), value: e.message },
+      );
+      return out;
+    }
+    if (entry.opened) {
+      const view = { kind: entry.opened.kind, path: entry.path, rootName: entry.rootName, opened: entry.opened };
+      out.push(...runFields(view, t).map(([label, value]): Node => ({ type: 'field', label, value })));
+      out.push(...noteLines(entry.opened, t).map((line): Node => ({ type: 'message', label: line.replace(/^- /, ''), icon: 'warning' })));
+    }
+    return out;
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+}
+
+export class ComparisonProvider implements vscode.TreeDataProvider<Node> {
+  private readonly changed = new vscode.EventEmitter<Node | undefined>();
+  readonly onDidChangeTreeData = this.changed.event;
+  comparison: Comparison | undefined;
+  staleReason: string | undefined;
+
+  set(comparison: Comparison | undefined, staleReason?: string): void {
+    this.comparison = comparison;
+    this.staleReason = staleReason;
+    this.changed.fire(undefined);
+  }
+
+  involves(runKey: string): boolean {
+    return !!this.comparison?.members.some((m) => m.runKey === runKey);
+  }
+
+  getTreeItem(node: Node): vscode.TreeItem {
+    return treeItem(node, 'kirimasim.comparison', undefined, undefined, this.comparison);
+  }
+
+  getChildren(node?: Node): Node[] {
+    const c = this.comparison;
+    if (!node) {
+      if (!c) {
+        return this.staleReason ? [{ type: 'message', label: this.staleReason, icon: 'warning' }] : [];
+      }
+      return [
+        { type: 'section', section: 'rows' },
+        { type: 'section', section: 'unverified' },
+        { type: 'section', section: 'mismatches' },
+      ];
+    }
+    if (!c) {
+      return [];
+    }
+    switch (node.type) {
+      case 'section':
+        if (node.section === 'rows') {
+          return c.rows.map((row): Node => ({ type: 'row', row }));
+        }
+        if (node.section === 'unverified') {
+          return c.unverified.map((edge): Node => ({ type: 'edge', edge, mismatch: false }));
+        }
+        return c.mismatches.map((edge): Node => ({ type: 'edge', edge, mismatch: true }));
+      case 'row':
+        return [...node.row.members.map((member): Node => ({ type: 'member', member })),
+          { type: 'lines', label: t('Grounds'), lines: node.row.grounds }];
+      case 'edge':
+        return [{ type: 'member', member: node.edge.a }, { type: 'member', member: node.edge.b },
+          { type: 'lines', label: node.mismatch ? t('Differences') : t('Missing grounds'), lines: node.edge.reasons }];
+      case 'lines':
+        return node.lines.map((line): Node => ({ type: 'message', label: line, icon: 'dash' }));
+      default:
+        return [];
+    }
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+}
+
+export function memberText(member: Member): string {
+  const kind = member.runKind === 'unr' ? 'unr' : member.runKind === 'formal' ? 'formal' : 'coverage';
+  const d = describeItem(kind, member.detail as ListItem);
+  return `${member.runLabel}: ${d.text}`;
+}
+
+function runDescription(entry: RunEntry): string {
+  const o = entry.opened;
+  if (entry.state === 'quarantined') {
+    return t('quarantined: {0}', entry.error?.code ?? '-');
+  }
+  if (!o) {
+    return '';
+  }
+  const parts: string[] = [];
+  if (o.kind === 'formal') {
+    parts.push(t('formal'), str(o.top), str(o.status));
+  } else if (o.kind === 'simulation') {
+    const end = o.end as { reason?: string; time?: { text?: string } } | null;
+    parts.push(t('simulation'), end ? `${str(end.reason)} ${str(end.time?.text)}` : str(o.stage));
+  } else if (o.kind === 'unr') {
+    parts.push(t('UNR scan'), t('exit code {0}', str(o.exitCode)));
+  } else {
+    parts.push(str(o.kind));
+  }
+  if (entry.state === 'changed') {
+    parts.push(t('changed'));
+  } else if (entry.state === 'disconnected') {
+    parts.push(t('disconnected'));
+  }
+  return parts.join(' · ');
+}
+
+function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pageKey?: (e: RunEntry, g: string) => string,
+  comparison?: Comparison): vscode.TreeItem {
+  switch (node.type) {
+    case 'run': {
+      const { entry } = node;
+      const runs = viewId === 'kirimasim.runs';
+      const item = new vscode.TreeItem(runLabel(entry), runs ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
+      item.id = `${viewId}/${entry.key}/${entry.runId ?? ''}`;
+      item.description = runDescription(entry);
+      item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
+      item.contextValue = `run.${entry.state}`;
+      item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
+        : entry.state === 'changed' ? themed('warning', WARN)
+          : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
+            : themed(entry.opened?.kind === 'formal' ? 'symbol-event' : entry.opened?.kind === 'unr' ? 'checklist' : 'pulse');
+      item.accessibilityInformation = { label: `${item.label}, ${item.description}` };
+      return item;
+    }
+    case 'field': {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+      item.description = node.value;
+      item.tooltip = `${node.label}: ${node.value}`;
+      if (node.icon) {
+        item.iconPath = themed(node.icon);
+      }
+      item.accessibilityInformation = { label: `${node.label}: ${node.value}` };
+      return item;
+    }
+    case 'group': {
+      const label = node.group === 'assert' ? t('Asserts') : t('Covers');
+      const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.group}`;
+      const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
+      if (state) {
+        item.description = t('{0} shown of {1} matching, {2} in the run', state.items.length, state.matched, state.total);
+      }
+      return item;
+    }
+    case 'item': {
+      const d = describeItem(node.kind, node.item);
+      const item = new vscode.TreeItem(d.label, vscode.TreeItemCollapsibleState.None);
+      item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.item.itemId}`;
+      item.description = d.description;
+      item.iconPath = d.icon;
+      item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
+      item.contextValue = `item.${node.kind}`;
+      item.accessibilityInformation = { label: d.text };
+      item.command = { command: 'kirimasim.showDetails', title: t('Show Details'), arguments: [node] };
+      return item;
+    }
+    case 'more': {
+      const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
+      const item = new vscode.TreeItem(t('Load more ({0} of {1} shown)', state?.items.length ?? 0, state?.matched ?? 0));
+      item.iconPath = themed('ellipsis');
+      item.command = { command: 'kirimasim.loadMore', title: t('Load more'), arguments: [node] };
+      return item;
+    }
+    case 'message': {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+      item.iconPath = themed(node.icon);
+      item.tooltip = node.label;
+      return item;
+    }
+    case 'section': {
+      const counts = {
+        rows: [t('Same row: the grounds are complete'), comparison?.rows.length ?? 0],
+        unverified: [t('Provenance unverified: counts are not merged'), comparison?.unverified.length ?? 0],
+        mismatches: [t('Mismatch: the mapping is refused'), comparison?.mismatches.length ?? 0],
+        stale: [t('Cleared'), 0],
+      } as const;
+      const [label, count] = counts[node.section];
+      const item = new vscode.TreeItem(label, count ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+      item.description = String(count);
+      item.iconPath = themed(node.section === 'rows' ? 'link' : node.section === 'mismatches' ? 'error' : 'question',
+        node.section === 'rows' ? PASS : node.section === 'mismatches' ? FAIL : WARN);
+      return item;
+    }
+    case 'row': {
+      const first = node.row.members[0];
+      const item = new vscode.TreeItem(str(first.detail.name ?? first.detail.id), vscode.TreeItemCollapsibleState.Expanded);
+      item.description = t('{0} results', node.row.members.length);
+      item.iconPath = themed('link', PASS);
+      return item;
+    }
+    case 'edge': {
+      const label = `${node.edge.a.runLabel} ↔ ${node.edge.b.runLabel}`;
+      const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Collapsed);
+      item.description = `${str(node.edge.a.detail.name ?? node.edge.a.detail.id)} ↔ ${str(node.edge.b.detail.name ?? node.edge.b.detail.id)}`;
+      item.iconPath = node.mismatch ? themed('error', FAIL) : themed('question', WARN);
+      item.tooltip = node.edge.reasons.join('\n');
+      return item;
+    }
+    case 'member': {
+      const text = memberText(node.member);
+      const item = new vscode.TreeItem(text, vscode.TreeItemCollapsibleState.None);
+      item.tooltip = text;
+      item.iconPath = themed('circle-small');
+      return item;
+    }
+    case 'lines': {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
+      item.iconPath = themed('list-unordered');
+      return item;
+    }
+  }
+}

@@ -1,0 +1,11 @@
+// Translation hook. The VS Code layer passes vscode.l10n.t; tests use `plain`.
+// Every message is a single-quoted string literal as the first argument of t, so that scripts/check-l10n.mjs
+// can check that the Japanese bundle has each one.
+
+export type Translate = (message: string, ...args: Array<string | number | boolean>) => string;
+
+export const plain: Translate = (message, ...args) =>
+  message.replace(/\{(\d+)\}/g, (whole, index: string) => {
+    const value = args[Number(index)];
+    return value === undefined ? whole : String(value);
+  });

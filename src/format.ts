@@ -1,0 +1,205 @@
+// Text shown to people: summaries of runs, the trace table and the details of an item.
+// Values from result files are always shown as plain text (ENV-07, ENV-09).
+
+import { Issue, isObject } from './protocol';
+import { Translate } from './text';
+
+/** Exit codes the specification gives for each overall formal verdict (IO-03). */
+export const FORMAL_EXIT: { [status: string]: number } = {
+  BOUNDED_SAFE: 0, COVERED: 0, FAILED: 1, INCONSISTENT: 2, INCONCLUSIVE: 4,
+};
+
+const SECRET = /pass(word)?|secret|token|key|credential|auth/i;
+
+/** Hide the values of options that look secret (ENV-09). */
+export function maskArg(arg: string): string {
+  const match = /^([+-]{1,2}[^=]+)=(.*)$/.exec(arg);
+  if (match && SECRET.test(match[1])) {
+    return `${match[1]}=***`;
+  }
+  return arg;
+}
+
+export function shellWords(args: string[]): string {
+  return args.map(maskArg).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
+}
+
+function str(value: unknown): string {
+  if (value === null || value === undefined) {
+    return '-';
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  return JSON.stringify(value);
+}
+
+function pad(text: string, width: number, right = false): string {
+  const fill = ' '.repeat(Math.max(0, width - [...text].length));
+  return right ? fill + text : text + fill;
+}
+
+/** The native checker's trace as a table of samples. Rows are samples, never times (MAP-03). */
+export function traceTable(trace: unknown, t: Translate): string[] {
+  if (!Array.isArray(trace) || !trace.length || !trace.every(isObject)) {
+    return [t('(no trace)')];
+  }
+  const rows = trace as Array<{ [name: string]: unknown }>;
+  const names = Object.keys(rows[0]);
+  const header = [t('sample'), ...names];
+  const body = rows.map((row, index) => [String(index), ...names.map((n) => str(row[n]))]);
+  const widths = header.map((h, i) => Math.max([...h].length, ...body.map((r) => [...r[i]].length)));
+  const line = (cells: string[]) => cells.map((c, i) => pad(c, widths[i], true)).join(' | ');
+  return [line(header), widths.map((w) => '-'.repeat(w)).join('-+-'), ...body.map(line)];
+}
+
+export function issueLines(issues: unknown, t: Translate): string[] {
+  if (!Array.isArray(issues)) {
+    return [];
+  }
+  return issues.filter(isObject).map((i) => t('- {0}: {1}', str((i as Issue).code), str((i as Issue).message)));
+}
+
+export interface RunView {
+  kind: string;
+  path: string;
+  rootName: string;
+  opened: { [key: string]: unknown };
+}
+
+/** Field rows of a run, for the Runs view (UI-01) and the top of a details document. */
+export function runFields(run: RunView, t: Translate): Array<[string, string]> {
+  const o = run.opened;
+  const rows: Array<[string, string]> = [
+    [t('Workspace folder'), run.rootName],
+    [t('Input'), run.path],
+    [t('Run ID'), str(o.runId)],
+  ];
+  const observed = o.observedExitCode === null || o.observedExitCode === undefined
+    ? t('not obtained') : str(o.observedExitCode);
+  if (run.kind === 'formal') {
+    const status = str(o.status);
+    rows.push(
+      [t('Kind'), t('formal ({0})', str(o.backend))],
+      [t('Top'), str(o.top)],
+      [t('Depth'), t('{0} samples (0 to {1})', str(o.depth), typeof o.depth === 'number' ? o.depth - 1 : '-')],
+      [t('Overall verdict'), status],
+      [t('Exit code expected by the specification'), FORMAL_EXIT[status] === undefined ? '-' : String(FORMAL_EXIT[status])],
+      [t('Exit code of the process'), observed],
+      [t('Assumptions'), Array.isArray(o.assumptions) && o.assumptions.length ? o.assumptions.map(str).join(', ') : t('none')],
+      [t('Targets complete'), t('unconfirmed: no plan was given')],
+    );
+    if (o.firstIllegal !== undefined) {
+      rows.push([t('First sample without a legal path'), str(o.firstIllegal)]);
+    }
+    if (o.assumptionDepthRaw !== undefined) {
+      rows.push([t('assumption_depth_raw (as written)'), t('{0}; nothing is concluded from 0', str(o.assumptionDepthRaw))]);
+    }
+  } else if (run.kind === 'simulation') {
+    const end = isObject(o.end) ? o.end : undefined;
+    const time = end && isObject(end.time) ? end.time : undefined;
+    const tool = isObject(o.tool) ? o.tool : {};
+    rows.push(
+      [t('Kind'), t('simulation')],
+      [t('Stage'), str(o.stage)],
+      [t('End'), end ? t('{0} at {1} ({2} steps of {3})', str(end.reason), str(time?.text), str(time?.steps), str(time?.precision)) : t('not obtained')],
+      [t('Exit code in the file'), str(o.exitCode)],
+      [t('Exit code of the process'), observed],
+      [t('Tool'), [tool.name, tool.version, tool.commit].filter(Boolean).map(str).join(' ')],
+      [t('Seed'), str(o.seed)],
+      [t('Arguments'), Array.isArray(o.args) ? shellWords(o.args.map(str)) : '-'],
+    );
+    if (isObject(o.reports)) {
+      const r = o.reports;
+      rows.push([t('Reports'), t('$info {0}, $warning {1}, $error {2}, $fatal {3}', str(r.info), str(r.warning), str(r.error), str(r.fatal))]);
+      rows.push([t('Assertion failures'), r.assertion_failures === null ? t('unknown') : str(r.assertion_failures)]);
+      if (r.timing_violations !== null && r.timing_violations !== undefined) {
+        rows.push([t('Timing violations'), str(r.timing_violations)]);
+      }
+    }
+    const base = isObject(o.base) ? o.base : undefined;
+    rows.push([t('Working directory of the run'), base ? t('{0} (from {1})', str(base.path), str(base.from)) : t('not known')]);
+    for (const c of Array.isArray(o.coverage) ? o.coverage.filter(isObject) : []) {
+      rows.push([t('Coverage {0}', str(c.reference)), c.state === 'loaded' ? t('read, SHA-256 {0}', str(c.sha256).slice(0, 12)) : str(c.reason)]);
+    }
+  } else if (run.kind === 'unr') {
+    const sc = isObject(o.scanCounts) ? o.scanCounts : {};
+    const tool = isObject(o.tool) ? o.tool : {};
+    rows.push(
+      [t('Kind'), t('UNR scan (U0)')],
+      [t('Exit code in the manifest'), str(o.exitCode)],
+      [t('Exit code of the process'), observed],
+      [t('Points'), Object.entries(sc).map(([k, v]) => `${k} ${str(v)}`).join(', ')],
+      [t('Reachability'), t('not run in U0')],
+      [t('Review candidates'), str(o.candidates)],
+      [t('Tool'), [tool.name, tool.version].filter(Boolean).map(str).join(' ')],
+    );
+  } else if (run.kind === 'coverage') {
+    rows.push([t('Kind'), t('coverage file')]);
+  }
+  return rows;
+}
+
+export function noteLines(opened: { [key: string]: unknown }, t: Translate): string[] {
+  const notes = [...(Array.isArray(opened.notes) ? opened.notes : []), ...(Array.isArray(opened.warnings) ? opened.warnings : [])];
+  return issueLines(notes, t);
+}
+
+/** The details document of one item. */
+export function detailDocument(run: RunView, detail: { [key: string]: unknown }, t: Translate, extra: string[] = []): string {
+  const lines: string[] = [];
+  const title = str(detail.id ?? detail.name);
+  lines.push(title, '='.repeat(Math.max(3, [...title].length)), '');
+  if (isObject(detail.changed)) {
+    lines.push(t('CHANGED: {0}', str(detail.changed.reason)),
+      t('The evidence is withheld. Reopen the results to read the current files.'), '');
+  }
+  lines.push(...extra);
+  if (run.kind === 'formal') {
+    lines.push(t('Kind: {0}', str(detail.kind)), t('Verdict: {0}', str(detail.status)));
+    if (detail.sample !== undefined) {
+      lines.push(t('Sample: {0} (a formal sample number, not a time)', str(detail.sample)));
+    }
+    lines.push(t('Origin: {0} in {1}', str(detail.origin), run.path));
+    if (detail.vcd !== undefined) {
+      lines.push(t('Evidence: VCD {0} (relative to the report)', str(detail.vcd)));
+    }
+  } else if (run.kind === 'unr') {
+    const counters = isObject(detail.counters) ? detail.counters : undefined;
+    const source = isObject(detail.source) ? detail.source : {};
+    lines.push(
+      t('Point: {0} ({1})', str(detail.id), str(detail.kind)),
+      t('Full name: {0}', str(detail.name)),
+      t('Scan: {0}; reachability: {1} ({2})', str(detail.scan), str(detail.verdict), str(detail.reason)),
+      t('Counters: {0}', counters ? t('{0} attempts, {1} successes, {2} vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous)) : t('unknown')),
+      t('Position in the plan: {0}; in the coverage: {1} (file number, line, column)', str(source.plan), str(source.coverage)),
+      t('Origin: {0}', str(detail.origin)),
+    );
+    if (detail.message) {
+      lines.push(t('Message: {0}', str(detail.message)));
+    }
+  } else {
+    lines.push(t('Kind: {0}', str(detail.kind)), t('Full name: {0}', str(detail.name)));
+    if (detail.kind === 'cover-sequence') {
+      lines.push(t('{0} attempts, {1} matches', str(detail.attempts), str(detail.matches)));
+    } else {
+      lines.push(t('{0} attempts, {1} successes, {2} vacuous', str(detail.attempts), str(detail.successes), str(detail.vacuous)));
+    }
+    lines.push(t('Position: {0} (file number, line, column)', str(detail.source)), t('Origin: {0}', str(detail.origin)));
+  }
+  const issues = issueLines(detail.issues, t);
+  if (issues.length) {
+    lines.push('', t('Issues:'), ...issues);
+  }
+  if (Array.isArray(detail.trace)) {
+    lines.push('', t('Trace: one row per formal sample. Samples are not times (MAP-03).'), '', ...traceTable(detail.trace, t));
+  }
+  const p = isObject(detail.provenance) ? detail.provenance : undefined;
+  if (p) {
+    lines.push('', t('Provenance:'));
+    for (const [name, value] of Object.entries(p)) {
+      lines.push(`- ${name}: ${typeof value === 'object' && value !== null ? JSON.stringify(value) : str(value)}`);
+    }
+  }
+  return lines.join('\n') + '\n';
+}

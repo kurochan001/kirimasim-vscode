@@ -8,7 +8,7 @@ These tests are run after implementation. Checking the documents and the data fo
 
 ## 1. Checking the first view
 
-[report.json](example/report.json) is test data built along the lines of the [UNR FSM example (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/README.md). It uses the native checker's inline `trace`, so that it can be used in an environment without RTL or checkers. Once the views are implemented, open this file with `kirimasim.openResults`.
+[report.json](example/report.json) is test data built along the lines of the [UNR FSM example (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/README.md). It uses the native checker's inline `trace`, so that it can be used in an environment without RTL or checkers. Open this file with `kirimasim.openResults`; `npm run test:vscode` does so in T01.
 
 | View | Expected display |
 |---|---|

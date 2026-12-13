@@ -1,0 +1,233 @@
+// The connection to one reader service process (IPC-01). It has no dependency on VS Code,
+// so that it can be tested with Node.js alone.
+
+import { ChildProcess, spawn as nodeSpawn, SpawnOptions } from 'node:child_process';
+import { LineDecoder } from './framing';
+import {
+  CLIENT_CODES,
+  ErrorBody,
+  HelloResult,
+  isObject,
+  Json,
+  PROTOCOL_VERSION,
+  ServiceError,
+} from './protocol';
+
+export interface ClientOptions {
+  /** The Python interpreter. Never taken from a path written in a report. */
+  python: string;
+  /** The service entry point, main.py inside the extension. */
+  script: string;
+  /** The workspace folder this service reads. */
+  root: string;
+  maxFrameBytes: number;
+  maxFileBytes?: number;
+  timeoutMs: number;
+  log?: (line: string) => void;
+  spawn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess;
+}
+
+interface Pending {
+  method: string;
+  resolve: (value: Json) => void;
+  reject: (error: ServiceError) => void;
+  timer: NodeJS.Timeout;
+}
+
+export type ClientState = 'new' | 'starting' | 'ready' | 'closed';
+
+let connections = 0;
+
+export class ServiceClient {
+  /** Changes for every process, so that answers from an old connection are told apart. */
+  readonly connection = ++connections;
+  state: ClientState = 'new';
+  capabilities: string[] = [];
+  private child: ChildProcess | undefined;
+  private readonly pending = new Map<string, Pending>();
+  private nextId = 1;
+  private stderrTail: string[] = [];
+  private closeReason: ServiceError | undefined;
+  private readonly closeListeners: Array<(reason: ServiceError) => void> = [];
+  private starting: Promise<HelloResult> | undefined;
+
+  constructor(private readonly options: ClientOptions) {}
+
+  onClose(listener: (reason: ServiceError) => void): void {
+    this.closeListeners.push(listener);
+  }
+
+  get closed(): ServiceError | undefined {
+    return this.closeReason;
+  }
+
+  start(): Promise<HelloResult> {
+    if (!this.starting) {
+      this.starting = this.launch();
+    }
+    return this.starting;
+  }
+
+  private async launch(): Promise<HelloResult> {
+    const o = this.options;
+    this.state = 'starting';
+    const args = ['-I', '-B', o.script, '--root', o.root, '--max-frame-bytes', String(o.maxFrameBytes)];
+    if (o.maxFileBytes !== undefined) {
+      args.push('--max-file-bytes', String(o.maxFileBytes));
+    }
+    const spawn = o.spawn ?? nodeSpawn;
+    let child: ChildProcess;
+    try {
+      child = spawn(o.python, args, { cwd: o.root, stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true });
+    } catch (error) {
+      throw this.fail(ServiceError.of(CLIENT_CODES.unavailable, `Python could not be started: ${String(error)}`));
+    }
+    this.child = child;
+    const decoder = new LineDecoder(o.maxFrameBytes);
+    child.stdout?.on('data', (chunk: Buffer) => {
+      for (const event of decoder.push(chunk)) {
+        if (event.kind === 'overflow') {
+          this.fail(ServiceError.of(CLIENT_CODES.limitExceeded,
+            `a response is larger than ${o.maxFrameBytes} bytes; the connection was closed`));
+          return;
+        }
+        this.receive(event.text);
+      }
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString('utf8').split(/\r?\n/)) {
+        if (line) {
+          this.stderrTail = [...this.stderrTail.slice(-19), line];
+          o.log?.(`[service ${this.connection}] ${line}`);
+        }
+      }
+    });
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      const message = error.code === 'ENOENT'
+        ? `Python was not found: ${o.python}`
+        : `the service could not be started: ${error.message}`;
+      this.fail(ServiceError.of(CLIENT_CODES.unavailable, message, { cause: error.code ?? null }));
+    });
+    child.on('close', (code, signal) => {
+      if (decoder.pending) {
+        o.log?.(`[service ${this.connection}] ${decoder.pending} bytes without a newline were discarded`);
+      }
+      const tail = this.stderrTail.join('\n');
+      const tooOld = /Python \d+\.\d+ or later is required[^\n]*/.exec(tail);
+      if (tooOld) {
+        this.fail(ServiceError.of(CLIENT_CODES.unavailable, tooOld[0].replace(/^kirimasim-reader: /, '')));
+      } else {
+        const how = signal ? `signal ${signal}` : `exit code ${code}`;
+        this.fail(ServiceError.of(CLIENT_CODES.disconnected, `the reader service ended (${how})`, { retryable: true }));
+      }
+    });
+    child.stdin?.on('error', () => {
+      // A closed pipe is reported by the close event.
+    });
+    const hello = await this.request<HelloResult>('hello', {});
+    if (!Array.isArray(hello.capabilities)) {
+      throw this.fail(ServiceError.of(CLIENT_CODES.unsupportedProtocol, 'hello did not return capabilities'));
+    }
+    this.capabilities = hello.capabilities.filter((c): c is string => typeof c === 'string');
+    this.state = 'ready';
+    return hello;
+  }
+
+  /** Send one request. Over-limit requests are refused here, and nothing is left pending. */
+  request<T>(method: string, params: { [key: string]: Json }, timeoutMs = this.options.timeoutMs): Promise<T> {
+    if (this.closeReason) {
+      return Promise.reject(this.closeReason);
+    }
+    if (method !== 'hello' && this.state === 'ready' && !this.capabilities.includes(method)) {
+      return Promise.reject(ServiceError.of(CLIENT_CODES.unavailable, `the service does not offer ${method}`));
+    }
+    const id = `q${this.nextId++}`;
+    const line = JSON.stringify({ v: PROTOCOL_VERSION, id, method, params });
+    const bytes = Buffer.byteLength(line, 'utf8');
+    if (bytes > this.options.maxFrameBytes) {
+      return Promise.reject(ServiceError.of(CLIENT_CODES.limitExceeded,
+        `the request is ${bytes} bytes; the limit is ${this.options.maxFrameBytes}`,
+        { limit: this.options.maxFrameBytes }));
+    }
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) {
+          this.options.log?.(`${method} ${id} timed out after ${timeoutMs} ms; the request was released`);
+          reject(ServiceError.of(CLIENT_CODES.timeout, `no response to ${method} within ${timeoutMs / 1000} s`,
+            { retryable: true }));
+        }
+      }, timeoutMs);
+      this.pending.set(id, { method, resolve: resolve as (v: Json) => void, reject, timer });
+      this.child?.stdin?.write(line + '\n');
+    });
+  }
+
+  private receive(text: string): void {
+    let message: unknown;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      this.fail(ServiceError.of(CLIENT_CODES.disconnected, 'the service sent a broken frame; the connection was closed'));
+      return;
+    }
+    if (!isObject(message) || message.v !== PROTOCOL_VERSION) {
+      const v = isObject(message) ? JSON.stringify(message.v ?? null) : '?';
+      this.fail(ServiceError.of(CLIENT_CODES.unsupportedProtocol,
+        `the service speaks protocol version ${v}; this extension speaks ${PROTOCOL_VERSION}`));
+      return;
+    }
+    const id = message.id;
+    const entry = typeof id === 'string' ? this.pending.get(id) : undefined;
+    if (!entry || typeof id !== 'string') {
+      // A late answer after a timeout, a duplicate, or an unknown id: never applied.
+      const code = isObject(message.error) ? ` (${String(message.error.code)})` : '';
+      this.options.log?.(`ignored a response for ${JSON.stringify(id ?? null)}${code}`);
+      return;
+    }
+    this.pending.delete(id);
+    clearTimeout(entry.timer);
+    if (isObject(message.error)) {
+      const body = message.error as unknown as ErrorBody;
+      entry.reject(new ServiceError({
+        ...body,
+        code: String(body.code),
+        message: String(body.message),
+        retryable: body.retryable === true,
+      }));
+    } else if ('result' in message) {
+      entry.resolve(message.result as Json);
+    } else {
+      entry.reject(ServiceError.of(CLIENT_CODES.disconnected, `the response to ${entry.method} has neither result nor error`));
+    }
+  }
+
+  /** End the connection: every pending request fails with `reason`, and nothing is resent. */
+  private fail(reason: ServiceError): ServiceError {
+    if (this.closeReason) {
+      return this.closeReason;
+    }
+    this.closeReason = reason;
+    this.state = 'closed';
+    for (const [id, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      this.options.log?.(`${entry.method} ${id} ended: ${reason.code}`);
+      entry.reject(reason);
+    }
+    this.pending.clear();
+    if (this.child && this.child.exitCode === null && !this.child.killed) {
+      this.child.kill();
+    }
+    for (const listener of this.closeListeners) {
+      listener(reason);
+    }
+    return reason;
+  }
+
+  get pendingCount(): number {
+    return this.pending.size;
+  }
+
+  dispose(): void {
+    this.fail(ServiceError.of(CLIENT_CODES.disconnected, 'the reader service was stopped', { retryable: true }));
+  }
+}

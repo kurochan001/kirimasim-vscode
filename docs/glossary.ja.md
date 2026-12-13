@@ -46,7 +46,7 @@
 | カーソル（`cursor`） | 一覧の次のページを取るための値です。接続、ルート、`runId`、ビュー、フィルター、順序に結び付き、条件が変わると `STALE_REFERENCE` になります |
 | 世代 | 選択を切り替えるたびに拡張機能が進める番号です。古い世代への応答は画面に反映しません |
 | `observedExitCode` | 拡張機能が実際に観測したプロセスの終了値です。保存済みのファイルを開いただけなら `null`（未取得）です |
-| エラーコード | `INVALID_INPUT`（入力形式の不正）、`UNSUPPORTED_SCHEMA`（未知の版）、`INCOMPLETE`（未完了）、`INTEGRITY_ERROR`（出力の不整合）、`UNRESOLVED_SOURCE`（ソース位置が未確定）、`STALE_REFERENCE`（失効した参照）、`LIMIT_EXCEEDED`（上限超過）、`TIMEOUT`（応答期限切れ）、`UNAVAILABLE`（機能がない）です |
+| エラーコード | `INVALID_INPUT`（入力形式の不正）、`UNSUPPORTED_SCHEMA`（未知の版）、`INCOMPLETE`（未完了）、`INTEGRITY_ERROR`（出力の不整合）、`UNRESOLVED_SOURCE`（ソース位置が未確定）、`STALE_REFERENCE`（失効した参照）、`LIMIT_EXCEEDED`（上限超過）、`TIMEOUT`（応答期限切れ）、`UNAVAILABLE`（機能がない）、`UNSUPPORTED_PROTOCOL`（非対応の通信版）、`REFUSED`（許可範囲外の参照）、`INTERNAL_ERROR`（読取サービスの不具合）です。拡張機能は自身で `DISCONNECTED`（接続切れ）を加えます |
 
 ## 結果の扱い
 

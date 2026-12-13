@@ -231,6 +231,8 @@ Parameters and fields of `results.list`:
 | `REFUSED` | A reference outside the allowed scope (ENV-06): a URI, an absolute path, an escape to a parent, a link that leaves the root, or something other than a regular file |
 | `INTERNAL_ERROR` | A fault of the reader itself. Only that request fails, and the service goes on |
 
+The extension ends requests with `DISCONNECTED` when the connection is lost or a frame is broken; the service never sends this code. The V0 implementation and its tests use these limits: 1 MiB a line in each direction, 64 MiB a file (the setting `kirimasim.maxFileMegabytes`), a JSON nesting depth of 64, and at most 500 items a page.
+
 ## 5. Mapping sources, signals and time
 
 **MAP-01**　Check the workspace, the design identifier, the top, the instance, the source mapping table, the signal or property, and the bit range. The first element of `source=[file,line,column]` is the number in the publisher's source table; do not assume it is an index into the source array of a plan. Without a source table or an explicit mapping table, avoid guessing a position and opening the editor there. A formal output with only a label never leads to another instance with the same name.

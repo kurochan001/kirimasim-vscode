@@ -12,7 +12,7 @@ Answers to common questions. The grounds are in the specification; where this FA
 
 ### Can I install it now?
 
-No (as of 2026-12-14). There is only draft specification 0.2, fixed data for checking, and a Python check of their consistency. There is no VSIX of the extension, and nothing is published on the Marketplace. The scope of the first implementation is in the [development handoff](../HANDOFF.md).
+Not as a release (as of 2026-12-14). V0 is being implemented, and it can be tried from the source: open the repository in VS Code and start **Run Extension**, as the [README](../README.md#building-and-testing) explains. There is no VSIX of the extension, and nothing is published on the Marketplace. The progress is in the [development handoff](../HANDOFF.md#progress).
 
 ### What will it be able to do?
 
@@ -130,7 +130,7 @@ No. Sending designs outside is out of scope, and the Webview uses no external CD
 
 ### What happens without Python?
 
-Only the features that use the service are disabled, and the original text can still be opened. Saved results can be read even without a checker (ENV-04). The reader service is planned to run on the Python 3.12 standard library; how it is distributed is not decided yet.
+Only the features that use the service are disabled, and the original text can still be opened. Saved results can be read even without a checker (ENV-04). The reader service runs on the Python 3.12 or later standard library; with no Python, or one that is too old, the extension says so and starts nothing else. The setting `kirimasim.pythonPath` chooses the interpreter, and is ignored in Restricted Mode. How the service is distributed is not decided yet.
 
 ## Contributing
 
@@ -143,6 +143,8 @@ python3 tests/test_examples.py
 ```
 
 It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions, and that every [diagram](diagrams/README.md) exists in both languages with one `viewBox` and alternative text equal to its description.
+
+`./check.sh` runs this check together with the tests of the reader service and, after `npm ci`, those of the extension. How to run the tests inside VS Code is in the [README](../README.md#building-and-testing).
 
 ### May I reformat the JSON of the fixed data?
 

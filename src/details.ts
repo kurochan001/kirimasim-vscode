@@ -1,0 +1,84 @@
+// Read-only documents with the details of an item, including the trace table (UI-02).
+// The details are requested again each time the document is shown, so the service checks
+// the inputs just before evidence is used (RUN-05).
+
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { detailDocument } from './format';
+import { DetailResult, ServiceError } from './protocol';
+import { RunEntry, RunRegistry, sourcesOf } from './runs';
+import { folderPath, Services } from './services';
+
+export const DETAIL_SCHEME = 'kirimasim-detail';
+const t = vscode.l10n.t;
+
+export function detailUri(entry: RunEntry, itemId: string, label: string): vscode.Uri {
+  const query = new URLSearchParams({ run: entry.key, runId: entry.runId ?? '', item: itemId });
+  return vscode.Uri.from({ scheme: DETAIL_SCHEME, path: `/${label.replace(/[\\/]/g, '_')}.txt`, query: query.toString() });
+}
+
+export class DetailsProvider implements vscode.TextDocumentContentProvider {
+  private readonly changed = new vscode.EventEmitter<vscode.Uri>();
+  readonly onDidChange = this.changed.event;
+
+  constructor(private readonly registry: RunRegistry, private readonly services: Services) {}
+
+  /** Ask VS Code to read again every open details document of a run. */
+  refreshRun(runKey: string): void {
+    for (const doc of vscode.workspace.textDocuments) {
+      if (doc.uri.scheme === DETAIL_SCHEME && new URLSearchParams(doc.uri.query).get('run') === runKey) {
+        this.changed.fire(doc.uri);
+      }
+    }
+  }
+
+  /** Inputs with unsaved edits in an editor (RUN-05). */
+  private dirtySources(entry: RunEntry): string[] {
+    const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
+    const root = folder ? folderPath(folder) : undefined;
+    if (!root) {
+      return [];
+    }
+    const wanted = new Set(sourcesOf(entry).map((rel) => path.resolve(root, rel)));
+    return vscode.workspace.textDocuments
+      .filter((d) => d.isDirty && d.uri.scheme === folder?.uri.scheme && wanted.has(d.uri.fsPath))
+      .map((d) => path.relative(root, d.uri.fsPath));
+  }
+
+  async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
+    const q = new URLSearchParams(uri.query);
+    const entry = this.registry.get(q.get('run') ?? '');
+    const itemId = q.get('item') ?? '';
+    if (!entry || !entry.opened || entry.runId !== q.get('runId')) {
+      return t('This run was closed or opened again. Open the item again from the view.') + '\n';
+    }
+    const client = this.services.current(entry.rootKey);
+    if (!client || client.connection !== entry.connection) {
+      return t('The connection to the reader service was lost. Reopen the results to read them again.') + '\n';
+    }
+    let detail: DetailResult;
+    try {
+      detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId });
+    } catch (error) {
+      const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
+      return t('The details could not be read: {0}', e) + '\n';
+    }
+    const extra: string[] = [];
+    const dirty = this.dirtySources(entry);
+    let shown: { [key: string]: unknown } = detail;
+    if (dirty.length) {
+      extra.push(t('UNSAVED EDITS: {0}. The evidence is withheld until the file is saved and the results are reopened.', dirty.join(', ')), '');
+      const { trace: _trace, vcd: _vcd, ...rest } = detail;
+      shown = rest;
+    }
+    if (entry.state === 'changed' && !detail.changed) {
+      extra.push(t('CHANGED: {0}', entry.note ?? ''), '');
+    }
+    const view = { kind: entry.opened.kind, path: entry.path, rootName: entry.rootName, opened: entry.opened };
+    return detailDocument(view, shown, t, extra);
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+}

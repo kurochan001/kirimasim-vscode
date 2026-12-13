@@ -1,0 +1,51 @@
+"""A misbehaving stand-in for the reader service, for the client tests. FAKE_MODE selects the fault."""
+
+import json
+import os
+import sys
+import time
+
+mode = os.environ.get("FAKE_MODE", "")
+out = sys.stdout
+
+
+def send(obj):
+    out.write(json.dumps(obj) + "\n")
+    out.flush()
+
+
+if mode == "old":
+    sys.stderr.write("kirimasim-reader: Python 3.12 or later is required; this is 3.8.0\n")
+    sys.exit(3)
+
+held = []
+for line in sys.stdin:
+    request = json.loads(line)
+    rid = request["id"]
+    if mode == "v2":
+        send({"v": 2, "id": rid, "result": {"capabilities": []}})
+    elif mode == "broken":
+        out.write("this is not json\n")
+        out.flush()
+    elif mode == "big":
+        send({"v": 1, "id": rid, "result": {"capabilities": ["x" * 5000]}})
+    elif request["method"] == "hello":
+        send({"v": 1, "id": rid, "result": {"capabilities": ["results.open", "results.list", "results.detail", "results.close"]}})
+    elif mode == "exit":
+        sys.stderr.write("fake: exiting while reading\n")
+        sys.exit(1)
+    elif mode == "slow":
+        held.append(rid)
+        if len(held) == 2:
+            # Answer the first request late, after its deadline, then the second in time.
+            send({"v": 1, "id": held[0], "result": {"late": True}})
+            send({"v": 1, "id": held[1], "result": {"late": False}})
+    elif mode == "dup":
+        send({"v": 1, "id": rid, "result": {"n": 1}})
+        send({"v": 1, "id": rid, "result": {"n": 2}})
+        send({"v": 1, "id": "unknown", "result": {"n": 3}})
+    elif mode == "partial":
+        out.write('{"v":1,"id":"' + rid + '","res')
+        out.flush()
+        time.sleep(0.2)
+        sys.exit(0)

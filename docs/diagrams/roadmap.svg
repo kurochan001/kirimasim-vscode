@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="408" viewBox="0 0 960 408">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">Stages and what each depends on</title>
-  <desc id="desc">Five stages from left to right. V0, next, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.</desc>
+  <desc id="desc">Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -92,7 +92,7 @@
   <text x="780" y="130" class="step">Paused values</text>
   <text x="780" y="152" class="detail">Values over time;</text>
   <text x="780" y="171.6" class="detail">UNR proofs</text>
-  <text x="48" y="268.8" class="tag">next</text>
+  <text x="48" y="268.8" class="tag">in progress</text>
   <text x="32" y="292.8" class="small">Depends on</text>
   <rect x="32" y="302.8" width="164" height="81.2" rx="10" class="box"/>
   <text x="48" y="328.8" class="detail">Nothing new: no</text>

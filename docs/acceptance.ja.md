@@ -8,7 +8,7 @@
 
 ## 1. 最初の画面を確認する
 
-[report.json](example/report.json) は [UNR の FSM 例](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/README.md) に沿って作ったテスト用データです。RTL や検証器がない環境でも利用できるように、独自版のインライン `trace` を使っています。画面の実装後に `kirimasim.openResults` でこのファイルを開きます。
+[report.json](example/report.json) は [UNR の FSM 例](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/README.md) に沿って作ったテスト用データです。RTL や検証器がない環境でも利用できるように、独自版のインライン `trace` を使っています。このファイルは `kirimasim.openResults` で開きます。`npm run test:vscode` は T01 でこれを行います。
 
 | 画面 | 期待する表示 |
 |---|---|

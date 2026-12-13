@@ -2,17 +2,17 @@
 
 [English](README.md)
 
-[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [固定データを検査する](#固定データを検査する) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
+[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [固定データを検査する](#固定データを検査する) · [ビルドと試験](#ビルドと試験) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
-[![拡張機能は未実装](https://img.shields.io/badge/extension-not%20implemented-875400)](#開発の状況)
-[![VS Code のデスクトップ版が対象](https://img.shields.io/badge/VS%20Code-desktop-007ACC)](docs/spec.ja.md#1-目的と設計判断)
-[![拡張機能は TypeScript で作る予定](https://img.shields.io/badge/TypeScript-planned-3178C6?logo=typescript&logoColor=white)](docs/spec.ja.md#3-構成と責務)
+[![拡張機能は V0 を実装中](https://img.shields.io/badge/extension-V0%20in%20progress-875400)](#開発の状況)
+[![VS Code 1.90 以降のデスクトップ版が対象](https://img.shields.io/badge/VS%20Code-1.90%2B%20desktop-007ACC)](docs/spec.ja.md#1-目的と設計判断)
+[![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](#ビルドと試験)
 [![Python 3.12 以降](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#固定データを検査する)
 [![対象は Linux・macOS・WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.ja.md#1-目的と設計判断)
 [![ライセンス：Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調べる拡張機能の設計資料です。たとえば、未達の cover を選び、その RTL を開き、到達する入力列が既に見つかっているか確認する一連の操作を目指します。
+kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調べる拡張機能の設計資料と、実装中の V0 です。たとえば、未達の cover を選び、その RTL を開き、到達する入力列が既に見つかっているか確認する一連の操作を目指します。
 
 シミュレーション、フォーマル検証、UNR の結果を、同じ設計のものだと確かめられた範囲でだけ並べます。足りない来歴や証拠を推測で補わず、未決着の結果を証明済みとは表示しません。結果ファイルは読むだけで、書き換えも除外の適用もしません。[シミュレータ本体の kirimasim](https://github.com/kurochan001/kirimasim) · [要求・動作仕様書](docs/spec.ja.md)
 
@@ -20,17 +20,17 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 
 ## 開発の状況
 
-**仕様案 0.2 · 2026年12月14日**　現在は仕様策定段階です。インストールできる拡張機能や VSIX はまだありません。リポジトリには、仕様書3本、シミュレーション・フォーマル・UNR の固定データ、その整合を確かめる Python の検査があります。最初に実装する範囲は[開発引き継ぎ](HANDOFF.ja.md)にあります。
+**仕様案 0.2 · 2026年12月14日**　V0 を実装中です。読取サービス（Python 3.12 以降、標準ライブラリのみ）と拡張機能（TypeScript）は、同梱のシミュレーション、フォーマル、UNR の例を開き、VS Code の中での実行を含む自動試験に通ります。公開した拡張機能や VSIX はまだなく、WSL や SSH 経由では試していません。リポジトリには仕様書3本と、整合の検査付きの固定データもあります。進み具合と未確認の点は[開発引き継ぎ](HANDOFF.ja.md#進捗)にあります。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
-| V0 | 保存済みのシミュレーション結果と cover 文、フォーマル2方式、UNR U0 の閲覧と比較。検証器は起動しない | 仕様と固定データあり。実装は次に着手 |
+| V0 | 保存済みのシミュレーション結果と cover 文、フォーマル2方式、UNR U0 の閲覧と比較。検証器は起動しない | 実装中。同梱の例で動作。未公開 |
 | V1 | 実行と停止、`inspect` による階層、行・分岐を含むカバレッジ、保存された回帰結果 | 未着手 |
 | V2 | 本体 P13 による Surfer との波形連携 | 未着手 |
 | V3 | 本体 P14 に基づく回路図と、RTL・波形との対応 | 未着手 |
 | V4 | 一時停止した実行の値と時系列の追跡、UNR の証明の表示 | 未着手 |
 
-![左から右へ5つの段階。次に着手する V0 は、保存済みのシミュレーション、フォーマル、UNR U0 の結果を閲覧・比較し、新しい前提は要らない（検証器、Surfer、回路図は不要）。V1 は実行と階層、行・分岐カバレッジ、回帰結果を扱い、各 CLI の対応版、P8 M1、P12 が前提。V2 は信号と時刻を Surfer に渡し、本体の P13 が前提。V3 は選択した信号の RTL・回路図・波形を対応させ、P14 M0 の計測と M1〜M3 の契約が前提。V4 は一時停止した値を時系列で追い、P9 と P14 M4〜M5、証明の表示には UNR U2 が前提。V0〜V4 はこのリポジトリの案で、P14 の M0〜M5 は本体の別の計画。](docs/diagrams/roadmap.ja.svg)
+![左から右へ5つの段階。実装中の V0 は、保存済みのシミュレーション、フォーマル、UNR U0 の結果を閲覧・比較し、新しい前提は要らない（検証器、Surfer、回路図は不要）。V1 は実行と階層、行・分岐カバレッジ、回帰結果を扱い、各 CLI の対応版、P8 M1、P12 が前提。V2 は信号と時刻を Surfer に渡し、本体の P13 が前提。V3 は選択した信号の RTL・回路図・波形を対応させ、P14 M0 の計測と M1〜M3 の契約が前提。V4 は一時停止した値を時系列で追い、P9 と P14 M4〜M5、証明の表示には UNR U2 が前提。V0〜V4 はこのリポジトリの案で、P14 の M0〜M5 は本体の別の計画。](docs/diagrams/roadmap.ja.svg)
 
 完了条件は[仕様書第7節](docs/spec.ja.md#7-実装順と完了条件)にあります。V0〜V4 はこのリポジトリの段階の案で、本体 P14 の M0〜M5 とは別の計画です。
 
@@ -67,6 +67,35 @@ UNR の完了記録のハッシュ、シミュレーション結果と scan の�
 
 UNR の固定データは生のバイト列のハッシュを持つので、改行は LF のまま保ち、整形し直さないでください。
 
+## ビルドと試験
+
+拡張機能はデスクトップ版の VS Code 1.90 以降で、読取サービスは Python 3.12 以降で動きます。ビルドには Node.js 20 以降と npm が必要です。リポジトリのルートで次を実行します。
+
+```bash
+npm ci                 # 開発用パッケージを入れる
+./check.sh             # 読取サービス、固定データ、拡張機能の順に検査する
+npm run test:vscode    # VS Code の中で T01、T05、T08、T22、T31、T32 を信頼・制限の両モードで試す
+```
+
+`check.sh` は Python の試験を実行し、`node_modules` があれば `npm test` も実行します。`npm test` は、TypeScript のコンパイル、クライアントと比較の試験、すべてのメッセージに日本語訳があることの検査です。インタープリターは `PYTHON` で選べます。`npm run test:vscode` は、インストール済みの VS Code を新しいプロファイルと `docs/example` の一時コピーで起動します。VS Code が通常の場所にない場合は `VSCODE_BINARY` を設定してください。VS Code のダウンロードはしません。
+
+拡張機能を試すには、リポジトリを VS Code で開いて **Run Extension**（F5）を起動します。開発用のウィンドウで `docs/example` が開くので、**Kirimasim: 結果を開く…** で `report.json`、`runs/example/idle-result.json`、フォルダー `scan` を読めます。読取サービスは単独でも使えます。標準入力に1行1件の JSON の要求を渡します。
+
+```bash
+printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report.json"}}' \
+  | python3 -I -B service/main.py --root docs/example
+```
+
+2026年12月14日に、macOS 27.2（arm64）、Python 3.12.14 と 3.14.7、Node.js 26.13、VS Code 1.150 で、すべての検査に通りました。
+
+| パス | 内容 |
+| --- | --- |
+| [`service/`](service) | 読取サービス。厳密な JSON、ルート内に限った参照、フォーマル・シミュレーション・UNR の読み取り、IPC-01 |
+| [`src/`](src) | 拡張機能。サービスのクライアント、Runs・Formal・Coverage / UNR・比較のビュー、詳細、UI-09 の比較 |
+| [`tests/`](tests) | 固定データ、読み取り、通信の Python の試験 |
+| [`test/`](test) | クライアントと比較の TypeScript の試験と、VS Code の中で動く試験 |
+| [`l10n/`](l10n)、`package.nls*.json` | メッセージと拡張機能の登録項目の日本語訳 |
+
 ## 資料
 
 資料はすべて英語版と日本語版があります。英語版が正本で、食い違ったときは英語版に従います。
@@ -102,4 +131,4 @@ UNR の固定データは生のバイト列のハッシュを持つので、改�
 
 Apache License 2.0 with LLVM Exceptions（`Apache-2.0 WITH LLVM-exception`）です。本体 P14 の提案どおり、kirimasim と同じライセンスです。[正式な LICENSE](LICENSE)、[読み物用の写し](LICENSE.md)、[日本語参照訳](LICENSE.ja.md)を参照してください。別の表示がないファイルはこのライセンスです。
 
-公開の予定と依存パッケージの選定は未確定です。現時点では配布物も依存パッケージもありません。
+公開の予定は未確定で、配布物はありません。読取サービスは Python の標準ライブラリだけを使い、拡張機能には実行時の依存がありません。ビルドと試験では次の開発用パッケージを使い、いずれもライセンスは両立します：TypeScript 5.9（Apache-2.0）、`@types/vscode` 1.90 と `@types/node` 20（MIT）、`@types/node` が必要とする `undici-types`（MIT）。

@@ -4,7 +4,7 @@
 
 2026年12月14日 · Claude Code 向け
 
-最初に [仕様書](docs/spec.ja.md)、[入出力仕様](docs/interfaces.ja.md)、[受け入れ試験](docs/acceptance.ja.md) を確認してください。仕様案 0.2 にはシミュレーション、フォーマル、UNR の固定データと [Python の検査](tests/test_examples.py) があります。拡張機能と読取サービスは未実装です。
+最初に [仕様書](docs/spec.ja.md)、[入出力仕様](docs/interfaces.ja.md)、[受け入れ試験](docs/acceptance.ja.md) を確認してください。仕様案 0.2 にはシミュレーション、フォーマル、UNR の固定データと [Python の検査](tests/test_examples.py) があります。読取サービスと拡張機能は実装中です。[進捗](#進捗)を見てください。
 
 ## 最初の作業
 
@@ -28,6 +28,49 @@ V0 の最初の目標は、`kirimasim.openResults` から[フォーマル例](do
 | T23 | ENV-04〜06 | Python の欠落、無効な参照、許可範囲外へのリンク、コマンド URI |
 | T27 | IO-03 | 深さ1・2・256・257、真偽値の `sample`、壊れた trace、別ラベルの VCD |
 | T33 | IPC-01 | 通信例の2ページ、A → B → A、フィルター変更、失効したカーソル |
+
+## 進捗
+
+2026年12月14日時点です。最初の作業の手順1〜4を実装し、手順5は一部を終えました。公開したものはありません。
+
+- [`service/`](service) は、Python 3.12 の標準ライブラリで動く読取サービスです。フォーマル2方式のレポート、カバレッジの `directives` を含むシミュレーション結果、UNR U0 の実行ディレクトリについて、`hello`、`results.open`、`results.list`、`results.detail`、`results.close` を実装しています。[通信例](docs/interfaces.ja.md#v0-の通信例)をそのとおりに再現します。
+- [`src/`](src) は Workspace Extension です。Runs・Formal・Coverage / UNR・比較のビュー、読み取り専用のテキストによる詳細（`trace` はサンプル表）、根拠付きの UI-09 の比較、Python もツールも起動しない制限モード、英語と日本語のメッセージがあります。
+- T05 の `drive` の実行を `docs/example/runs/example/drive-*.json` と `docs/example/scan-drive/` として同梱しました。`idle` の scan と同じ版の kirimasim-unr を Python 3.12.14 で使って作りました。`idle` の scan も作り直し、同梱の `points.json` と `report.json` が完全に再現することを確かめました。
+
+| 選択 | 理由 |
+|---|---|
+| VS Code `^1.90.0` | `@types/vscode` 1.90 でコンパイルしており、使う API はすべてそれより古い版からあります。ワークスペースの信頼（1.57）、`vscode.l10n`（1.73）、Tree View、テキスト文書の内容提供、ファイル監視です。試したのは VS Code 1.150 だけで、下限そのものは未確認です |
+| Python 3.12 以降 | 仕様が Python 3.12 を挙げており、UNR のデータを書いた kirimasim-unr もこの版で動きます。サービスは標準ライブラリだけを使います。古い Python では `service/main.py` が1行の説明と終了値3で止まり、拡張機能は `UNAVAILABLE` と表示します。3.12.14 と 3.14.7 で試しました |
+| 実行時の npm パッケージなし | 使うのは [README](README.ja.md#ライセンス) に挙げた開発用パッケージだけです。`@vscode/test-electron` は取り込まず、`npm run test:vscode` はインストール済みの VS Code を起動します |
+| ルートごとに1つのサービス | ワークスペースフォルダーで最初に開いたときに、そのフォルダーを `--root` としてサービスを起動し、参照はすべてその中で解決します（ENV-06）。フォルダーを外すと、そのサービスだけを止めます |
+| 上限 | 1行 1 MiB、ファイル 64 MiB、JSON の深さ 64、1ページ 500 件です。[入出力仕様の第4節](docs/interfaces.ja.md#4-拡張機能と-python-サービスの内部通信案)に記録しました |
+
+`./check.sh` は Python の試験46件、TypeScript の試験19件、翻訳の検査を実行します。`npm run test:vscode` は [`test/vscode/suite.ts`](test/vscode/suite.ts) を VS Code 1.150 の中で、信頼した状態と制限モードで1回ずつ実行します。どちらも macOS 27.2（arm64）、Python 3.12.14 と 3.14.7、Node.js 26.13 で通りました。
+
+| V0 の試験 | 状態 | 場所 |
+|---|---|---|
+| T01 | 自動化済み | `test_reader_formal`、VS Code の試験 |
+| T02、T03、T04、T27、T28 | 自動化済み | `test_reader_formal` |
+| T05 | 自動化済み | `test_reader_unr`、VS Code の試験 |
+| T06、T29、T30 | 自動化済み | `test_reader_unr` |
+| T07、T26 | 自動化済み | `test_reader_simulation` |
+| T08 | 自動化済み | `test_reader_unr`、`test_reader_ipc`、VS Code の試験 |
+| T10 | 自動化済み | `test_reader_ipc`（501件）、`client.test`（A → B → A） |
+| T11、T33、T34 | 自動化済み | `test_reader_ipc`、`client.test` |
+| T22 | 自動化済み | 制限モードでの VS Code の試験 |
+| T23 | 自動化済み | `test_reader_ipc`（参照とコマンド URI）、`client.test`（Python がない、または古い） |
+| T31 | 自動化済み | `compare.test`、VS Code の試験 |
+| T32 | 一部 | 変更・削除・未保存の入力と、外部へのリンクで証拠を表示しないこと（`test_reader_ipc`、VS Code の試験）。V0 は RTL を開かないので、失効させる装飾はまだありません |
+| T35 | 一部 | 秘密に見える引数を伏せ、ログに引数を残さないこと（`compare.test`、`client.test`、`test_reader_ipc`）。信頼の付与、仮想ルート、読取中のルート削除はコードで扱っていますが、試験はまだです |
+| T09、T18 | まだ対象外 | V0 の入力にはソース表がないので、拡張機能は RTL を開かず、元の位置と理由を示します（MAP-01） |
+| T21 | 未実施 | 2つのルートと WSL・SSH が必要です |
+| T24 | 未実施 | キーボード操作とハイコントラストは手で確認します |
+
+未確認の点です。
+
+- WSL2 と Remote SSH は試していません。拡張機能は `vscode.env.remoteName` があるときだけ `vscode-remote` のフォルダーを受け付けます。そのとき拡張機能のホストがリモート側で動く、という前提です。
+- Linux のホストと、下限の VS Code 1.90 は試していません。
+- アクティビティバーのアイコン `media/kirimasim.svg` は仮のもので、VSIX は作っていません。
 
 ## 境界と将来の作業
 

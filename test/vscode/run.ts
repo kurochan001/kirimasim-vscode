@@ -1,0 +1,64 @@
+// Runs the integration suite in a real VS Code: once trusted, once in Restricted Mode.
+// Usage: npm run test:vscode   (VSCODE_BINARY selects the VS Code executable)
+// Each run uses a new user data directory and a temporary copy of docs/example.
+
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const CANDIDATES = [
+  process.env.VSCODE_BINARY,
+  '/Applications/Visual Studio Code.app/Contents/MacOS/Code',
+  '/Applications/Visual Studio Code.app/Contents/MacOS/Electron',
+  '/usr/share/code/code',
+  '/usr/bin/code',
+].filter((p): p is string => !!p);
+
+function binary(): string {
+  const found = CANDIDATES.find((p) => existsSync(p));
+  if (!found) {
+    throw new Error(`VS Code was not found; set VSCODE_BINARY (tried ${CANDIDATES.join(', ')})`);
+  }
+  return found;
+}
+
+function runMode(mode: 'trusted' | 'untrusted'): boolean {
+  const tmp = mkdtempSync(path.join(tmpdir(), `kirimasim-vscode-${mode}-`));
+  try {
+    const workspace = path.join(tmp, 'workspace');
+    cpSync(path.join(ROOT, 'docs', 'example'), path.join(workspace, 'docs', 'example'), { recursive: true });
+    const user = path.join(tmp, 'user');
+    mkdirSync(path.join(user, 'User'), { recursive: true });
+    const settings = mode === 'trusted'
+      ? { 'security.workspace.trust.enabled': false }
+      : { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never', 'security.workspace.trust.emptyWindow': false };
+    writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
+      ...settings, 'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
+      'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',
+    }));
+    const report = path.join(tmp, 'report.txt');
+    const result = spawnSync(binary(), [
+      workspace,
+      `--user-data-dir=${user}`,
+      `--extensions-dir=${path.join(tmp, 'extensions')}`,
+      `--extensionDevelopmentPath=${ROOT}`,
+      `--extensionTestsPath=${path.join(ROOT, 'out', 'test', 'vscode', 'suite.js')}`,
+      '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry',
+      ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
+    ], {
+      env: { ...process.env, KIRIMASIM_TEST_MODE: mode, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
+      stdio: 'inherit', timeout: 180_000,
+    });
+    const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
+    process.stdout.write(`--- ${mode} ---\n${text}\n`);
+    return result.status === 0 && text.includes('ALL PASSED');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+const modes = (process.argv[2] ? [process.argv[2]] : ['trusted', 'untrusted']) as Array<'trusted' | 'untrusted'>;
+const ok = modes.map(runMode).every(Boolean);
+process.exit(ok ? 0 : 1);

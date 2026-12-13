@@ -46,7 +46,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Cursor (`cursor`) | A value for getting the next page of a list. It is bound to the connection, the root, the `runId`, the view, the filter and the order; when any of them changes, it gets `STALE_REFERENCE` |
 | Generation | A number the extension advances every time the selection changes. Responses for an old generation are not applied to the view |
 | `observedExitCode` | The process exit code that the extension actually observed. When a saved file was only opened, it is `null` (not obtained) |
-| Error codes | `INVALID_INPUT` (malformed input), `UNSUPPORTED_SCHEMA` (unknown version), `INCOMPLETE` (output not complete), `INTEGRITY_ERROR` (inconsistent output), `UNRESOLVED_SOURCE` (source position not determined), `STALE_REFERENCE` (stale reference), `LIMIT_EXCEEDED` (over a limit), `TIMEOUT` (response deadline passed), `UNAVAILABLE` (feature not present) |
+| Error codes | `INVALID_INPUT` (malformed input), `UNSUPPORTED_SCHEMA` (unknown version), `INCOMPLETE` (output not complete), `INTEGRITY_ERROR` (inconsistent output), `UNRESOLVED_SOURCE` (source position not determined), `STALE_REFERENCE` (stale reference), `LIMIT_EXCEEDED` (over a limit), `TIMEOUT` (response deadline passed), `UNAVAILABLE` (feature not present), `UNSUPPORTED_PROTOCOL` (protocol version not supported), `REFUSED` (reference outside the allowed scope), `INTERNAL_ERROR` (fault of the reader). The extension itself adds `DISCONNECTED` (connection lost) |
 
 ## Handling results
 

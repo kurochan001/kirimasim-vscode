@@ -4,7 +4,7 @@
 
 2026-12-14 · For Claude Code
 
-Start by reading the [specification](docs/spec.md), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md). Draft specification 0.2 comes with fixed simulation, formal and UNR data and a [Python check](tests/test_examples.py). The extension and the reader service are not implemented yet.
+Start by reading the [specification](docs/spec.md), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md). Draft specification 0.2 comes with fixed simulation, formal and UNR data and a [Python check](tests/test_examples.py). The reader service and the extension are being implemented; see [Progress](#progress).
 
 ## First work
 
@@ -28,6 +28,49 @@ The eight tests to automate first in step 2:
 | T23 | ENV-04–06 | Missing Python, invalid references, links outside the allowed scope and command URIs |
 | T27 | IO-03 | Depths 1, 2, 256 and 257, a Boolean `sample`, broken traces and a VCD of another label |
 | T33 | IPC-01 | The two pages of the exchange example, A → B → A, a filter change and a stale cursor |
+
+## Progress
+
+2026-12-14. Steps 1 to 4 of the first work are implemented, and step 5 is partly done. Nothing has been released.
+
+- [`service/`](service) is the reader service on the Python 3.12 standard library. It implements `hello`, `results.open`, `results.list`, `results.detail` and `results.close` for the reports of both formal checkers, simulation results with the `directives` of their coverage, and UNR U0 run directories. It reproduces the [exchange example](docs/interfaces.md#v0-exchange-example) exactly.
+- [`src/`](src) is the Workspace Extension: the Runs, Formal, Coverage / UNR and Comparison views; details as read-only text, with `trace` as a table of samples; the UI-09 comparison with its grounds; Restricted Mode, which starts neither Python nor a tool; messages in English and Japanese.
+- The `drive` run of T05 is bundled as `docs/example/runs/example/drive-*.json` and `docs/example/scan-drive/`, made with the same version of kirimasim-unr as the `idle` scan under Python 3.12.14. Making the `idle` scan again reproduced the bundled `points.json` and `report.json` exactly.
+
+| Choice | Reason |
+|---|---|
+| VS Code `^1.90.0` | The code compiles against `@types/vscode` 1.90, and every API it uses is older: workspace trust (1.57), `vscode.l10n` (1.73), tree views, text document content providers and file system watchers. Only VS Code 1.150 has been tried, so the lower bound itself is unconfirmed |
+| Python 3.12 or later | The specification names Python 3.12, and kirimasim-unr, which wrote the UNR data, runs on it. The service uses only the standard library. `service/main.py` refuses an older Python with exit code 3 and a one-line message, which the extension shows as `UNAVAILABLE`. Tried with 3.12.14 and 3.14.7 |
+| No runtime npm package | Only the development packages listed in the [README](README.md#license) are used. `@vscode/test-electron` is not taken in: `npm run test:vscode` starts the installed VS Code |
+| One service per root | The service starts at the first open in a workspace folder, with that folder as `--root`, and every reference is resolved inside it (ENV-06). Removing the folder stops only its service |
+| Limits | 1 MiB a line, 64 MiB a file, a JSON depth of 64 and 500 items a page, as recorded in [section 4 of the interfaces](docs/interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) |
+
+`./check.sh` runs 46 Python tests, 19 TypeScript tests and the translation check. `npm run test:vscode` runs [`test/vscode/suite.ts`](test/vscode/suite.ts) in VS Code 1.150, once trusted and once in Restricted Mode. Both passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13.
+
+| V0 test | Status | Where |
+|---|---|---|
+| T01 | Automated | `test_reader_formal`, the VS Code suite |
+| T02, T03, T04, T27, T28 | Automated | `test_reader_formal` |
+| T05 | Automated | `test_reader_unr`, the VS Code suite |
+| T06, T29, T30 | Automated | `test_reader_unr` |
+| T07, T26 | Automated | `test_reader_simulation` |
+| T08 | Automated | `test_reader_unr`, `test_reader_ipc`, the VS Code suite |
+| T10 | Automated | `test_reader_ipc` (501 items), `client.test` (A → B → A) |
+| T11, T33, T34 | Automated | `test_reader_ipc`, `client.test` |
+| T22 | Automated | The VS Code suite in Restricted Mode |
+| T23 | Automated | `test_reader_ipc` (references and a command URI), `client.test` (Python missing or too old) |
+| T31 | Automated | `compare.test`, the VS Code suite |
+| T32 | Partly | A changed, deleted or unsaved input and a link to the outside withhold the evidence (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
+| T35 | Partly | Secret-looking arguments are masked and logs hold no parameters (`compare.test`, `client.test`, `test_reader_ipc`). Granting trust, a virtual root and removing a root while reading are handled in the code but not tested |
+| T09, T18 | Not applicable yet | No V0 input carries a source table, so the extension never opens RTL; it shows the original position and the reason (MAP-01) |
+| T21 | Not yet | Needs two roots, WSL and SSH |
+| T24 | Not yet | Keyboard use and high contrast are to be checked by hand |
+
+Unconfirmed:
+
+- WSL2 and Remote SSH have not been tried. The extension accepts a `vscode-remote` folder only when `vscode.env.remoteName` is set, on the assumption that the extension host then runs on the remote side.
+- Linux hosts and the lower bound VS Code 1.90 have not been tried.
+- The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
 
 ## Boundaries and future work
 

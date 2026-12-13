@@ -2,17 +2,17 @@
 
 [日本語](README.ja.md)
 
-[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
+[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
-[![Extension: not implemented](https://img.shields.io/badge/extension-not%20implemented-875400)](#development-status)
-[![Target: VS Code desktop](https://img.shields.io/badge/VS%20Code-desktop-007ACC)](docs/spec.md#1-purpose-and-design-decisions)
-[![TypeScript: planned for the extension](https://img.shields.io/badge/TypeScript-planned-3178C6?logo=typescript&logoColor=white)](docs/spec.md#3-structure-and-responsibilities)
+[![Extension: V0 in progress](https://img.shields.io/badge/extension-V0%20in%20progress-875400)](#development-status)
+[![Target: VS Code 1.90+ desktop](https://img.shields.io/badge/VS%20Code-1.90%2B%20desktop-007ACC)](docs/spec.md#1-purpose-and-design-decisions)
+[![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](#building-and-testing)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#checking-the-fixed-data)
 [![Target platforms: Linux, macOS and WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.md#1-purpose-and-design-decisions)
 [![License: Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
+kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and its V0 implementation in progress. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
 
 The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. It only reads result files; it neither rewrites them nor applies exclusions. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
 
@@ -20,17 +20,17 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　The project is at the specification stage. There is no installable extension or VSIX yet. The repository holds three specification documents, fixed simulation, formal and UNR data, and a Python check of their consistency. The scope of the first implementation is in the [development handoff](HANDOFF.md).
+**Draft specification 0.2 · 2026-12-14**　V0 is being implemented. The reader service (Python 3.12+, standard library only) and the extension (TypeScript) open the bundled simulation, formal and UNR examples, and pass their automated tests, including runs inside VS Code. There is no released extension or VSIX yet, and the extension has not been tried on WSL or over SSH. The repository also holds three specification documents and fixed data with a check of their consistency. The progress and what is still unconfirmed are in the [development handoff](HANDOFF.md#progress).
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | Specification and fixed data ready. Implementation is next |
+| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Works on the bundled examples; not released |
 | V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | Not started |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
-![Five stages from left to right. V0, next, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
+![Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
 
 The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
 
@@ -67,6 +67,35 @@ It checks the hashes of the UNR completion record, the consistency of the simula
 
 The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF and do not reformat them.
 
+## Building and testing
+
+The extension runs on VS Code 1.90 or later on the desktop, and the reader service on Python 3.12 or later. Building needs Node.js 20 or later and npm. Run these at the root of the repository:
+
+```bash
+npm ci                 # install the development packages
+./check.sh             # the reader service, the fixed data, then the extension
+npm run test:vscode    # T01, T05, T08, T22, T31 and T32 inside VS Code, trusted and restricted
+```
+
+`check.sh` runs the Python tests and, when `node_modules` exists, `npm test`: the TypeScript compilation, the tests of the client and the comparison, and a check that every message has its Japanese translation. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and a temporary copy of `docs/example`; set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code.
+
+To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
+
+```bash
+printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report.json"}}' \
+  | python3 -I -B service/main.py --root docs/example
+```
+
+On 2026-12-14 every check passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7, Node.js 26.13 and VS Code 1.150.
+
+| Path | Contents |
+| --- | --- |
+| [`service/`](service) | The reader service: strict JSON, references confined to the root, the formal, simulation and UNR readers, and IPC-01 |
+| [`src/`](src) | The extension: the service client, the Runs, Formal, Coverage / UNR and Comparison views, details, and the UI-09 comparison |
+| [`tests/`](tests) | Python tests of the fixed data, the readers and the protocol |
+| [`test/`](test) | TypeScript tests of the client and the comparison, and the suite that runs inside VS Code |
+| [`l10n/`](l10n), `package.nls*.json` | Japanese translations of the messages and of the contributions |
+
 ## Documents
 
 Every document is in English and Japanese. The English version is authoritative; where the two differ, follow the English version.
@@ -102,4 +131,4 @@ The documents refer to the [P13 waveform integration plan](https://github.com/ku
 
 kirimasim-vscode is licensed under the Apache License 2.0 with LLVM Exceptions (`Apache-2.0 WITH LLVM-exception`), the same license as kirimasim, as P14 of the main project proposes. See the [canonical LICENSE](LICENSE), the [reading copy](LICENSE.md) and the [Japanese reference translation](LICENSE.ja.md). Files without a separate notice are under this license.
 
-Publication plans and the choice of dependency packages are not decided yet. At present there is no distribution and no dependency package.
+Publication plans are not decided yet, and nothing is distributed. The reader service uses only the Python standard library, and the extension has no runtime dependency. Building and testing use these development packages, whose licenses are compatible: TypeScript 5.9 (Apache-2.0), `@types/vscode` 1.90 and `@types/node` 20 (MIT), and `undici-types`, required by `@types/node` (MIT).
