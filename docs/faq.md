@@ -1,0 +1,147 @@
+# kirimasim-vscode FAQ
+
+[日本語](faq.ja.md) · [README](../README.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
+
+2026-12-14 · Matches draft specification 0.2
+
+Answers to common questions. The grounds are in the specification; where this FAQ disagrees with it, the specification holds. The [glossary](glossary.md) explains the terms.
+
+[In general](#in-general) · [Reading the display and verdicts](#reading-the-display-and-verdicts) · [Input files](#input-files) · [Environments and safety](#environments-and-safety) · [Contributing](#contributing)
+
+## In general
+
+### Can I install it now?
+
+No (as of 2026-12-14). There is only draft specification 0.2, fixed data for checking, and a Python check of their consistency. There is no VSIX of the extension, and nothing is published on the Marketplace. The scope of the first implementation is in the [development handoff](../HANDOFF.md).
+
+### What will it be able to do?
+
+The first stage, V0, opens saved simulation results, results of both formal methods and the output of UNR U0 scan, and lays the same points side by side. For example, for `cp_10`, which the simulation missed, you can see in one view whether formal verification found a witness, and jump to the RTL from points whose mapping to the source has been confirmed. Running and stopping, hierarchy, regression results, waveforms in Surfer and schematics come from V1 on. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
+
+### Does it replace the CLIs of kirimasim and the checkers?
+
+No. Simulation, verification, replay and regression verdicts are the responsibility of each CLI, and the CLIs can still be used on their own. The extension is an entry point that reads and lays out their results. V0 starts no checker. When V1 adds running, command strings left in reports are still never re-executed; the settings are checked and the arguments assembled again.
+
+### How does it differ from P14 (integrated debugging) of the main project?
+
+They are separate pieces of work. V0–V4 are this repository's proposed stages, and M0–M5 of P14 are a plan of the main project. V0 handles only viewing saved results, and does not assume that the design DB or the Python service described in P14 already exist. When P14 features become available, the extension delegates to them instead of implementing them twice.
+
+### Why a VS Code extension rather than a separate application?
+
+Because source editing, search, diffs, the terminal and remote connections can be left to the editor. You can investigate the RTL in the same window while looking at verification results. Only the schematic, which needs dedicated drawing, is proposed as a Webview.
+
+### Why put a Python service in between?
+
+To keep checking results apart from the display code. Values that could lose precision, such as counters, seeds and time in steps, are checked as integers on the Python side and passed to the views as decimal strings. In V1 the service also starts and stops processes. It also makes it easier to delegate to the Python service that P14 of the main project proposes, once that is available. Communication goes over standard input and output, and no listening port is opened.
+
+## Reading the display and verdicts
+
+### The simulation missed a point, but formal verification says `COVERED`. Which is right?
+
+Both are, under different conditions. The example simulation holds the input with `+idle`, so it never reaches `cp_10`. Formal verification left the input `en` free and searched for an input sequence that advances to `10`. The extension shows the two side by side, but reading the formal `COVERED` leaves the simulation's success count at 0. The next step is to replay the witness on the original DUT and add it to the tests.
+
+### Why is `cp_11` not shown as unreachable?
+
+Because there is no proof of unreachability. The native checker's `NOT_REACHED` means "no witness was found up to depth 3" and says nothing about longer behavior. The fork's `INCONCLUSIVE` is the same. The extension never reinterprets a checker's output as `UNREACHABLE` or `PROVEN`; in the acceptance tests, showing that is a failure.
+
+### There is a formal witness, but UNR still says `MISS / NOT_RUN`
+
+Because U0 `scan` does not check reachability. `NOT_RUN` means the reachability verdict was not run, and the reason is `SCAN_ONLY`. A formal result opened separately never rewrites UNR's verdict. UNR itself searches for witnesses from U1a on.
+
+### It says "provenance unverified". What is missing?
+
+Grounds showing that the two results came from the same design. The extension checks input hashes, the kind, full name and coordinates of the point, the mapping between DUT and instance, initial values, assumptions and so on, and puts a pair in the same row only when the grounds are complete. The bundled formal example has no DUT hash, so even a pair that a person selects is provenance unverified. Such a pair goes in a separate box, without merged counts, without automatic navigation to the counterpart's RTL, and without reuse for exclusions.
+
+### How many ns is sample 2?
+
+The formal result alone does not say. A sample is the number of an observation point at a clock, not a time. Only when a replayed waveform records rising edges at 5, 15 and 25 ns, and the correspondence of observation points is also confirmed, is sample 2 linked to 25 ns (MAP-03).
+
+### The exit code is 0, but it is not shown as passed
+
+Because the process exit code and the verification result are different things. For example, a run with `--max-time-ok` that ends at its time limit exits with 0, yet the simulation was cut off partway. A run that ended after analysis alone also exits with 0 without having simulated. The extension checks the end reason, the diagnostics and the verdicts before showing a result.
+
+### A count is shown as "unknown"
+
+Because the original file recorded it as unknown, or the value is missing. For example, `assertion_failures=null` means the count is unknown because it includes a `$error` of unknown origin. The extension never fills in missing values with 0; 0, `null` and not obtained are each shown distinctly.
+
+### I cannot jump to the source
+
+Because there are no grounds for the position. The first element of `source=[file,line,column]` is not a file name but a number in the publisher's source table; without the source table or a mapping table, the file cannot be determined. The extension also never jumps from a label-only formal result to another instance with the same name. When it cannot navigate, it shows the information needed and the original coordinates.
+
+## Input files
+
+### Which file should I open?
+
+| Result | What to open |
+|---|---|
+| Simulation | The file kirimasim wrote with `--result` (`kirimasim.result/1`). Coverage is followed from `files.coverage` |
+| Formal verification | The checker's `report.json` (`kirimasim-formal/1`) |
+| UNR | The run directory of `scan`. `report.json` alone is never judged complete |
+
+`docs/example` in this repository has an example of each of the three. The steps to try them are in [section 1 of the acceptance tests](acceptance.md#1-checking-the-first-view).
+
+### Every file is called `report.json`. How are they told apart?
+
+By the `schema` field inside: `kirimasim-formal/1` for formal and `kirimasim-unr.report/1` for UNR. An unknown version, a missing required field, a duplicate key or broken JSON quarantines only that input, and the file name, the field at fault and the reason are shown. Other results already shown stay.
+
+### The UNR output is shown as "incomplete"
+
+Because `manifest.json` is missing, or it says `complete=false`. `scan` writes its three outputs and then, last, the completion record. If a file changes after the completion record, or a hash does not match, the output is shown separately as "inconsistent". In neither case is it merged with other results.
+
+### What happens if I edit the RTL or a result file after opening it?
+
+V0 keeps the content as of opening. Just before evidence or RTL is opened, it checks the reference, the content and any unsaved edits again. When it finds a change, it invalidates the affected comparisons, navigation, decorations and diagnostics, and shows "changed". Reloading checks the file under a new `runId`; even if that fails, the earlier result and its invalidation stay visible.
+
+### Does the extension rewrite result files or apply exclusions?
+
+No. Raw results, coverage and review records are read-only. A comparison creates no new verification result, and `kirimasim.closeResults` deletes no files. Applying coverage exclusions is the responsibility of kirimasim-regress, and UNR's review candidates are distinct from approvals.
+
+## Environments and safety
+
+### Where can I use it?
+
+The initial targets are workspaces opened in desktop VS Code on local Linux, on macOS, and on WSL2 from Windows 11. Remote SSH is tested as a setup in which the execution side and the display side are different hosts. Whether each tool works natively on Windows is confirmed tool by tool. Running in a browser alone is out of scope. The minimum supported VS Code version is decided while prototyping.
+
+### On WSL or an SSH host, where does the extension run?
+
+On the same side as the workspace. It runs as a Workspace Extension, and the service and CLIs start in the same environment as the workspace. Remote paths are never replaced with paths of the local OS, and a local file with the same name is never opened. Remote waveforms are not transferred to the local machine automatically.
+
+### What happens if I open a folder I do not trust?
+
+In Restricted Mode, only the extension's description and ordinary text display are allowed. The Python service, external tools, Webview scripts and execution paths set by the workspace are all disabled. Even a command invoked directly checks trust and the root at its entry point. Granting trust later never starts a held operation by itself.
+
+### Are designs or logs ever sent outside?
+
+No. Sending designs outside is out of scope, and the Webview uses no external CDN and no telemetry. External URLs, command URIs and links outside the allowed roots found in results are refused, and links in logs are treated as strings. Secret values are masked in diagnostic logs by default.
+
+### What happens without Python?
+
+Only the features that use the service are disabled, and the original text can still be opened. Saved results can be read even without a checker (ENV-04). The reader service is planned to run on the Python 3.12 standard library; how it is distributed is not decided yet.
+
+## Contributing
+
+### How do I run the check of the fixed data?
+
+Run the following directly under the repository. It uses only the Python 3.12 standard library and needs neither VS Code, kirimasim nor a checker.
+
+```bash
+python3 tests/test_examples.py
+```
+
+It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions.
+
+### May I reformat the JSON of the fixed data?
+
+Do not reformat the UNR fixtures. `manifest.json` holds the SHA-256 of the raw bytes of each file, so changing whitespace or line endings alone breaks the hashes. Line endings stay LF, as `.gitattributes` also specifies. Tests with broken data use a temporary copy.
+
+### What must not go into test data?
+
+Non-public RTL, users' absolute paths, credentials, and logs or waveforms from real projects.
+
+### Are there rules for editing the documents?
+
+Change the English version (`X.md`) and the Japanese version (`X.ja.md`) in the same commit. The English version is authoritative; where the two differ, follow it. Identifiers, JSON field names, state names and exchange examples are written the same way in both. Translations of terms follow the [glossary](glossary.md).
+
+### What is the license?
+
+The Apache License 2.0 with LLVM Exceptions (`Apache-2.0 WITH LLVM-exception`), the same as kirimasim. The canonical text is [LICENSE](../LICENSE). Before any dependency is taken in, its license is checked for compatibility and the notices to display are confirmed. Publication plans are not decided yet (as of 2026-12-14).

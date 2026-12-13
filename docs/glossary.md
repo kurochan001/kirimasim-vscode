@@ -1,0 +1,147 @@
+# kirimasim-vscode glossary
+
+[日本語](glossary.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
+
+2026-12-14 · Matches draft specification 0.2
+
+Short explanations of the terms used in the documents of this extension. The exact definitions are in the [specification](spec.md) and the [interfaces](interfaces.md); where this glossary disagrees with them, the specification holds. Examples are taken from the bundled [formal example](example/report.json), [simulation result](example/runs/example/idle-result.json) and [UNR scan](example/scan/report.json).
+
+[Position and stages](#position-and-stages) · [VS Code terms](#vs-code-terms) · [Reader service and protocol](#reader-service-and-protocol) · [Handling results](#handling-results) · [Simulation and coverage](#simulation-and-coverage) · [Formal verification](#formal-verification) · [UNR](#unr) · [Regression tests](#regression-tests) · [Future integration](#future-integration) · [Requirement and test IDs](#requirement-and-test-ids)
+
+## Position and stages
+
+| Term | Meaning |
+|---|---|
+| kirimasim series | The repositories built around the SystemVerilog simulator kirimasim. This extension reads the results that each tool saved and lays them side by side |
+| Main project | The repository of the simulator kirimasim. Plan numbers such as P8 and P12–P14 refer to its plans |
+| Fork | kirimasim-formal, the fork of InFormal. Its reports say `backend=informal`. It writes witnesses and counterexamples as VCD |
+| Native checker | kirimasim-formal-native, implemented independently with slang and Z3. Its reports say `backend=native`. It writes witnesses and counterexamples as a `trace` inside the report |
+| Both formal methods | The two checkers, the fork and the native checker. Their result format follows the [shared specification of kirimasim-formal-tests (Japanese)](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
+| V0–V4 | The proposed development stages of this repository. V0 views and compares saved results; V1 adds running and stopping, hierarchy, coverage and regression; V2 integrates Surfer; V3 adds schematics; V4 traces paused values |
+| P13, P14 | Plans of the main project. P13 is the waveform integration with Surfer, and its plan is approved. P14 is the integrated debugging proposal. M0–M5 of P14 are a separate plan from V0–V4 |
+| U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension shows only stages that the publisher has implemented and that were confirmed with example inputs |
+
+## VS Code terms
+
+| Term | Meaning |
+|---|---|
+| Workspace Extension | An extension that runs on the workspace side, including WSL and SSH hosts. The proposal sets `extensionKind` to `["workspace"]`, so that processing happens in the same environment as the files and tools |
+| Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with views such as Runs, Formal and Coverage / UNR |
+| Tree View | VS Code's standard tree list. Runs and Formal in V0 are built with it |
+| Webview | A panel in which the extension draws HTML. The only initial candidate is the schematic, with a CSP and checks of messages |
+| Workspace Trust, Restricted Mode | VS Code opens untrusted folders in Restricted Mode. There, this extension allows only its description and text display, and starts neither the service nor external tools |
+| Root (workspace folder) | One folder added to the workspace. Settings, the service and caches are kept per root. Files that a result may refer to are limited to allowed roots |
+| Remote (WSL2, Remote SSH) | A setup in which the files and tools are in another environment. The scheme and authority of URIs are kept, and remote paths are never replaced with local ones |
+| Virtual workspace | A file system that cannot be handled as real files on the same host. Only text viewing is allowed |
+
+## Reader service and protocol
+
+| Term | Meaning |
+|---|---|
+| Reader service (Python service) | A Python 3.12 process that checks result files and reads them page by page. It runs on the standard library alone. In V0 it never starts a checker |
+| IPC-01 | The proposed protocol between the extension and the reader service: one UTF-8 JSON message per line over standard input and output, with no listening port |
+| `hello` and `capabilities` | The capability negotiation done first on a connection. The service returns the list of operations it provides, and the extension enables only those |
+| `runId` | An ID that the service assigns every time results are opened. Reading the same file again gives a new ID. In V1 one is also assigned to every run |
+| `itemId` | The ID of an item (a property or a point) within a run. It is distinct from labels and from displayed row numbers |
+| Cursor (`cursor`) | A value for getting the next page of a list. It is bound to the connection, the root, the `runId`, the view, the filter and the order; when any of them changes, it gets `STALE_REFERENCE` |
+| Generation | A number the extension advances every time the selection changes. Responses for an old generation are not applied to the view |
+| `observedExitCode` | The process exit code that the extension actually observed. When a saved file was only opened, it is `null` (not obtained) |
+| Error codes | `INVALID_INPUT` (malformed input), `UNSUPPORTED_SCHEMA` (unknown version), `INCOMPLETE` (output not complete), `INTEGRITY_ERROR` (inconsistent output), `UNRESOLVED_SOURCE` (source position not determined), `STALE_REFERENCE` (stale reference), `LIMIT_EXCEEDED` (over a limit), `TIMEOUT` (response deadline passed), `UNAVAILABLE` (feature not present) |
+
+## Handling results
+
+| Term | Meaning |
+|---|---|
+| Saved results | Files that a checker or another tool has already written. V0 only reads them and never rewrites them |
+| `schema` | The field that gives the kind and version of a JSON file, for example `kirimasim-formal/1`. Kinds are told apart by this field, not by file names |
+| Quarantine | Keeping a broken input, or an input of an unknown version, apart from the other results. The file name, the field at fault and the reason are shown |
+| Not obtained, `null`, 0 | "No value was obtained", "recorded as unknown" and "it happened zero times" mean different things. Missing values are never filled in with 0 |
+| Provenance | The record of which design, tool version, inputs and conditions a result came from |
+| Provenance unverified | The state in which it cannot be shown with grounds that results belong to the same design. A pair that a person merely selected goes in a separate box, without merged counts or automatic navigation to the counterpart |
+| Changed | The state in which a referenced file was replaced, edited or deleted after it was opened |
+| Invalidation | Disabling comparisons, navigation, decorations and diagnostics that have become stale. The original result and the fact that it was invalidated stay visible |
+| Evidence | Data that back a counterexample or a witness: the native checker's `trace` or the fork's VCD |
+| Evidence unverified | The state in which evidence cannot be used, for example because it is missing, has the wrong number of rows, or refers to another target. The verdict is kept, and navigation to and replay of the evidence are disabled |
+| Origin (`origin`) | Where in the original file a displayed value came from, for example `properties[0]` |
+| Comparison (UI-09) | Laying out the same point from separate runs. It creates no new verification result, and clearing it returns to the display of each run |
+
+## Simulation and coverage
+
+| Term | Meaning |
+|---|---|
+| `kirimasim.result/1` | The run result that kirimasim writes with `--result`. It holds the stage reached, the exit code, the end reason, counts and related files |
+| `kirimasim.coverage/1` | The measurements that kirimasim writes with `--coverage`. V0 reads `directives`; V1 extends to bins and code instrumentation (`code`) |
+| `kirimasim.introspect/1` | Static information about the design that `kirimasim inspect` writes to standard output: hierarchy, ports and parameters. Handled in V1 |
+| `stage` and `end.reason` | How far the run progressed, and how the simulation ended. `finish`, `quiescent`, `stop`, `time_limit` and others are distinguished |
+| Cut-off | The simulation stopped partway, for example at a time limit. Under `--max-time-ok` it is still shown as a cut-off even with exit code 0 |
+| `assertion_failures` | The number of failures of assert / assume without `else`. `null` means the count is unknown, which is different from 0 |
+| Cover statement (`cover property`) | An SVA statement that counts whether a situation occurred. In the example, `cp_10` counts entering state `10` |
+| Attempts, successes, vacuous successes | `attempts`, `successes` and `vacuous`. A vacuous success is one in which the antecedent never held; it does not count as a real hit |
+| Full hierarchical name | The name formed by joining instance names from the top module, for example `tb.dut.cp_10` |
+| plusarg | A run-time argument such as `+idle`. In the example, `+idle` selects a stimulus that holds the input |
+| `source=[file,line,column]` | The number in the publisher's source table, and the line and column. The first element is a number, not a file name, so without the source table the file cannot be identified |
+| Code coverage | How many times lines and branches were executed, in the `code.definitions=code-1` format. Handled in V1 |
+
+## Formal verification
+
+| Term | Meaning |
+|---|---|
+| BMC (bounded model checking) | A method that unrolls the circuit in time up to a given length and searches for counterexamples and witnesses. It guarantees nothing beyond that length |
+| Depth and sample | A sample is an observation point at each clock, numbered from 0. Depth N examines samples 0 to N−1. A sample number is not a time in ns |
+| assert, assume, cover | An assert is a property that must hold, an assume is an assumption that narrows the search, and a cover is a situation you want to know can happen |
+| Counterexample, witness | A counterexample is an input sequence that breaks an assert; a witness is an input sequence that reaches a cover |
+| `trace` | The table of signal values that the native checker writes directly into the report. It has `sample + 1` rows, and every row has the same set of signals |
+| VCD | A waveform file format. The fork writes evidence to `work/<top>.<id>.vcd` |
+| Overall and individual verdicts | The report's overall `status` and each property's `properties[].status` are separate fields |
+| `BOUNDED_SAFE` | Asserts exist and no violation was found up to the given depth. It says nothing about safety beyond that depth |
+| `COVERED` | Overall: only covers were checked and all were reached. Individually: a witness was found for that cover |
+| `FAILED` | A counterexample was found |
+| `INCONSISTENT` | Under the assumptions, no path of the required length exists. Shorter counterexamples are kept |
+| `INCONCLUSIVE` | Undecided: some item could be neither reached nor violated. Not a proof of unreachability |
+| `NOT_REACHED` | The native checker found no witness for the cover within the given depth. Not a proof of unreachability |
+| `UNREACHABLE`, `PROVEN` | Labels that mean proven. The extension never produces them unless a checker's output contains them |
+| `first_illegal`, `assumption_depth_raw` | The first sample at which no legal path remains (native checker), and the related raw value (fork) |
+
+## UNR
+
+| Term | Meaning |
+|---|---|
+| UNR | Short for unreachability. kirimasim-unr is a tool that sorts the coverage points a simulation missed into points with a witness, points proven unreachable, and undecided points |
+| U0 `scan` | The stage that only reads simulation results and classifies the points named in a plan. It does not check reachability |
+| Run directory | The output location of `scan`. It receives `points.json`, `report.json`, `review-candidates.json` and, last, `manifest.json` |
+| `manifest.json` (completion record) | The file that declares the output complete. It holds `complete=true` and the SHA-256 of each output and input. Without it, the output is incomplete |
+| `HIT`, `MISS`, `NO_ATTEMPT`, `UNSUPPORTED`, `MAPPING_ERROR` | The classes of `scan`: hit; attempted but 0 successes; 0 attempts; outside U0; matching failed |
+| `NOT_RUN` and `SCAN_ONLY` | The reachability verdict was not run, and the reason: only a scan was done |
+| Review candidate | A point judged unreachable, put forward so that a person can decide whether to exclude it. Always 0 in U0, and distinct from an approval |
+| `SOURCE_CHANGE_NOT_DETECTABLE` | A warning that U0 cannot detect RTL rewritten after the simulation |
+
+## Regression tests
+
+| Term | Meaning |
+|---|---|
+| kirimasim-regress | The regression tool that reruns tests along a verification plan. The extension reads its results from V1 |
+| `regression.json` and `results.jsonl` | The record of a regression run, and the per-test results, one per line. The two are read as a pair |
+| Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
+| Known failure, skip | A fail with `known=true`, and a result with `class="not run"` whose reason starts with `skipped:` |
+
+## Future integration
+
+| Term | Meaning |
+|---|---|
+| Surfer | An external waveform viewer. In V2, signals and times are handed to it. The extension does not build its own waveform viewer |
+| WCP | The Waveform Control Protocol, through which a client tells Surfer what to show. In P13 it is concentrated in a WCP client inside the service |
+| SIR | kirimasim's intermediate representation. The proposal is for schematics to use a connection graph derived from SIR (V3) |
+| elkjs | A library for automatic graph layout. Proposed for laying out schematics; its license and version are checked before it is taken in |
+| `kirimasim.debug` | The tentative name of the integrated debugging service proposed in P14. It is not assumed to exist yet |
+
+## Requirement and test IDs
+
+| Prefix | Where it is defined |
+|---|---|
+| UI-xx | Requirements for views and operations, [specification section 4](spec.md#4-views-and-operations). UI-09 is the comparison procedure of V0 |
+| RUN-xx | Requirements for running and storing, [specification section 5](spec.md#5-running-and-storing) |
+| ENV-xx | Requirements for environments and failures, [specification section 6](spec.md#6-execution-environments-and-behavior-on-failure) |
+| IO-xx | Rules for reading reports, [interfaces section 2](interfaces.md#2-rules-for-reading-reports) |
+| IPC-01 | Protocol between the extension and the service, [interfaces section 4](interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) |
+| MAP-xx | Mapping sources, signals and time, [interfaces section 5](interfaces.md#5-mapping-sources-signals-and-time) |
+| Txx | Acceptance tests, [acceptance tests section 2](acceptance.md#2-list-of-tests). The second column gives the stage and the requirement ID |

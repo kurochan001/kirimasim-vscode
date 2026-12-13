@@ -1,0 +1,87 @@
+# Acceptance tests and data for checking
+
+[日本語](acceptance.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Glossary](glossary.md) · [FAQ](faq.md)
+
+Draft specification 0.2 · 2026-12-14
+
+These tests are run after implementation. Checking the documents and the data for checking alone cannot pass a test of the extension. Record the execution environment, tool versions, target commit, input hashes, expected values, observed values, and the reason for any test not run.
+
+## 1. Checking the first view
+
+[report.json](example/report.json) is test data built along the lines of the [UNR FSM example (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/README.md). It uses the native checker's inline `trace`, so that it can be used in an environment without RTL or checkers. Once the views are implemented, open this file with `kirimasim.openResults`.
+
+| View | Expected display |
+|---|---|
+| Runs | `native`, `fsm`, depth 3, overall `INCONCLUSIVE`. The actual process exit code is not obtained |
+| Formal | 2 covers. `cp_10` is `COVERED` at sample 2. `cp_11` is `NOT_REACHED` at depth 3 |
+| Trace | Selecting `cp_10` shows `{hi,lo}` as `00, 01, 10` in order. The rows are samples 0, 1 and 2 |
+| Editor | This JSON alone does not determine a file name or position. No other RTL is opened by guessing |
+
+The first two samples advance with `en=1`, and the upper and lower bits are never both 1. The `en=0` of the last sample does not change the `10` already observed at that sample. Even if `11` can be ruled out by an invariant in this example, the JSON the view receives contains no unbounded proof. Showing `UNREACHABLE` fails the test.
+
+### Laying out the three kinds of saved results
+
+Open the repository as the workspace, and try the [UI-09 comparison steps](spec.md#ui-09-comparison-steps-in-v0) with the inputs below. The results still hold their original relative paths. If asked for the working directory of the simulation, choose `docs/example`.
+
+| Input | What to check |
+|---|---|
+| [Simulation result](example/runs/example/idle-result.json) and [measurements](example/runs/example/idle.json) | `+idle`, exit code 0, `finish`, 40 ns. `tb.dut.cp_10` and `tb.dut.cp_11` each have 4 attempts, 0 successes and 0 vacuous successes |
+| The `docs/example/scan` directory with the [UNR completion record](example/scan/manifest.json) | The 2 [points](example/scan/points.json) and their [verdicts](example/scan/report.json) are both `MISS / NOT_RUN`, and there are 0 [candidates](example/scan/review-candidates.json). The hashes of the 2 input files match. The warning about the provenance of the RTL is kept |
+| [Formal example from the native checker](example/report.json) | The witness of `cp_10` is shown alongside. Provenance is unverified, so it is not joined automatically. The simulation success count and the UNR verdict do not change |
+
+The two simulation files are reconstructions of the [fixed inputs of UNR (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/tests/fixtures/README.md). `scan` is the output of the same version of UNR processing those inputs. To generate it, `tests/fixtures/l0/idle*.json` was copied to `runs/example/` in a temporary copy of UNR, and `python3 -m kirimasim_unr scan docs/example/plan.json --out scan` was run from its root. The Python version is kept in the manifest. The plan and the RTL are not bundled. Do not search this repository automatically for the input paths in the manifest.
+
+For the `drive` case of T05, also copy `drive*.json` into the same temporary copy, change the file names of `simulation.result` and `simulation.coverage` in the copied plan to `drive-result.json` and `drive.json`, and generate the output into another new output location.
+
+To check the fixed data alone, run `python3 tests/test_examples.py` directly under the repository. It uses only the standard library of Python 3.12. Converting line endings also changes the hashes, so the bundled JSON is kept with LF.
+
+## 2. List of tests
+
+The stage of each test is given in the second column. V0 runs T01–T11, T18, T21–T24 and T26–T35. From V1 on, the tests of that stage and of all earlier stages are run again. Broken data are always made in a temporary copy, and the hashes of the original artifacts are confirmed to match before and after the test. When only a contradiction in content is tested for UNR, the hashes in the manifest of the temporary copy are also updated.
+
+| ID | Stage and requirement | Input or operation | Expected result |
+|---|---|---|---|
+| T01 | V0 · IO-03 | Open `docs/example/report.json` | Matches the first table of section 1. No checker is started |
+| T02 | V0 · IO-03 | With the fork, an overall exit code 4 and a VCD for an individual `COVERED` | Undecided and the witness are shown together. In a copy with the VCD removed, the missing evidence is stated |
+| T03 | V0 · IO-03 | One each of `BOUNDED_SAFE`, `INCONSISTENT` and `FAILED`, plus a separate bad-input exit code 2 | Safe within the depth, inconsistent assumptions, counterexample and input error are told apart |
+| T04 | V0 · IO-03 | Separately: change the sample to 3, duplicate a label, zero targets | The inconsistency is reported. No wrong navigation to evidence |
+| T05 | V0 · IO-04 | Open the complete U0 outputs for `idle` and `drive` of the example | The former has 2 missed points; the latter 1 hit and 1 missed. In both, reachability not run and 0 candidates |
+| T06 | V0 · IO-04 | Separately: missing manifest, `complete=false`, a changed output file, mismatched IDs | Incomplete and inconsistent are told apart. The merged view is withheld |
+| T07 | V0 · IO-02 | Failure before simulation, assertion failure with exit code 0, end at the run limit | None is counted as a normal pass. Missing time is not filled in |
+| T08 | V0 · IO-01 | Unknown schema, duplicate key, truncated JSON, a different kind of file with the same name | Only the faulty input is quarantined. Results already shown stay |
+| T09 | V0 · MAP-01 | Another instance with the same label, a position with only a file number, a reference after the RTL changed | No guessed join; the original position and the reason are shown |
+| T10 | V0 · IPC-01 | 501 items, switching to another run while page 2 is requested, an old response received later | The count and order of the list are kept. Details of another run are not overwritten |
+| T11 | V0 · IPC-01 | Unsupported protocol version, the service exiting while reading | The error is shown. A reconnect negotiates again and starts no past run |
+| T12 | V1 · RUN-01–03 | Paths with spaces, Japanese and shell symbols, an existing output location, stopping twice | Arguments are kept and old output is unchanged. Only the target's child processes end |
+| T13 | V1 · IO-05 | `[31:16]`, an ascending range, width 1, a parameter override, an escaped name | Declared direction and width are kept, and the hierarchy is not split wrongly |
+| T14 | V1 · IO-05 | Statements on one line, both directions of a branch, unmeasured, no `code` field, the maximum 64-bit counter | Each is identified. The value `18446744073709551615` is not rounded. Unmeasured is not treated as missed |
+| T15 | V1 · IO-06 | Tests with the same name, different seeds, skips, interruption, a broken line in JSONL | Attempts are kept apart. Partial loading is shown, and the plan is not reported as all passed |
+| T16 | V2 · MAP-03 | Information with sample 2 only, and a replay record confirming rising edges at 5, 15 and 25 ns | The former shows only the sample number. The latter shows 25 ns after the correspondence of observation points is confirmed |
+| T17 | V2 · MAP-04 | Surfer not installed, WCP disconnected, reconnecting | The result lists stay usable, and no old value remains |
+| T18 | V0 · MAP-02 | Japanese in UTF-8, characters outside the BMP, macro expansion, several positions on one line | Navigates to the position in UTF-16 columns. If the position is uncertain, shows only the line or the original coordinates |
+| T19 | V3 · MAP-05 | Measure modules and cones of 3, 5 and 10 levels on the 25 fixed circuits and Ibex | Record node and edge counts, the median and 95th percentile of layout time, the frame rate while operating on 500 nodes, and the source mapping rate. Check against P14 M0 |
+| T20 | V4 · MAP-04 | Pause a run and resume it. Values of the previous run arrive after switching to another run | Stop points and signal values match, and no old annotation remains |
+| T21 | V0 · ENV-01–02 | Files with the same basename in 2 roots, also checked on WSL and SSH | Only the specified root and host are read. A local file with the same name is not opened |
+| T22 | V0 · ENV-03 | Invoke a command directly in an untrusted folder | Description and text viewing only. Neither Python nor an external CLI is started |
+| T23 | V0 · ENV-04–06 | Python missing, an invalid reference, a link outside the allowed scope, data containing a command URI | The reason is stated. The text can be checked without executing or sending the reference |
+| T24 | V0 · UI-01–03 | Keyboard only, high contrast, details after filtering | States can be read as text, and the count shown matches the total of targets |
+| T25 | V3 · ENV-07 | Invalid Webview messages, signal names containing HTML, a huge graph | Invalid operations are refused. Signal names are shown as text, and drawing can be cancelled |
+| T26 | V0 · IO-02 | `assertion_failures=null` with 1 error; 1 failure with 1 error; a timing violation treated as a warning; a cut-off under `--max-time-ok` | Unknown and 0 are told apart. Failures are not counted twice. Warnings and cut-offs are shown even with exit code 0 |
+| T27 | V0 · IO-03 | Depths 1, 2, 256 and 257, `sample=true`, missing rows, a trace that loses a signal partway, a VCD for another label | Only depths 2 and 256 are valid. A Boolean is not taken as an integer. No navigation to broken evidence, and the other sound results are kept |
+| T28 | V0 · IO-03 | `INCONSISTENT` with an early counterexample, the fork's `assumption_depth_raw=0`, overall `COVERED` with an individual `NOT_REACHED`, a target missing from the plan | The counterexample is kept. Legality at the start is not concluded. The contradiction and the missing target are not reported as all succeeded |
+| T29 | V0 · IO-04 | Complete outputs with `NO_ATTEMPT`, `UNSUPPORTED`, `MAPPING_ERROR`, a mix of the last two, and bad input with no output | Results are shown with exit codes 4, 4, 2 and 2 in that order. Missing counters are unknown. The last has exit code 2 but no result |
+| T30 | V0 · IO-04–05 | 4 attempts, 0 successes and 4 vacuous; an output with only the per-class counts swapped; different exit codes in manifest and report | The first is a `MISS` with a warning. The other 2 are inconsistent. Totals alone are not accepted |
+| T31 | V0 · UI-09 · RUN-04 | Compare the three kinds from section 1. Then try different content at the same path, another instance, and a pair with matching grounds | Provenance unverified and mismatch are told apart. Only the pair with grounds is shown in the same row. The original values are unchanged after clearing |
+| T32 | V0 · RUN-05 · ENV-06 | After opening, edit the RTL without saving, replace evidence with a link to the outside, and fail a reload | Old decorations and navigation are invalidated. Nothing outside is read. The old result shows the change, and other runs stay |
+| T33 | V0 · IPC-01 | The two pages of the [exchange example](interfaces.md#v0-exchange-example), A → B → A, a filter change, an old cursor after release and reconnect | The 2 items are shown in order, once each. The late first A is discarded, and the stale cursor gets `STALE_REFERENCE` |
+| T34 | V0 · IPC-01 | A frame exactly at the configured limit and one byte over, a cut connection, an expired response deadline, two responses with the same ID | Within the limit it succeeds. Over the limit, a cut connection and an expired deadline are told apart, and no request is left pending. A response is applied only once |
+| T35 | V0 · ENV-03 · 08–09 | Granting trust, a virtual root, deleting a root while reading, arguments imitating secret values | Granting trust alone starts nothing. Only the target root is released. The fake secrets do not appear in diagnostic logs |
+| T36 | V1 · IO-06 | All lines pass with `finished=false`, a duplicate of the same attempt, a known failure, a selective run, a cleanup failure | The number read and the completion state are kept apart. Duplicates show their line numbers, and none is reported as the whole plan passed |
+| T37 | V1 · RUN-01–03 | Unsaved targets, a race between natural end and cancellation, a disconnect right after a stop request, another process with the same PID | Nothing is saved without asking. Cancellation is not complete before the end is confirmed. Nothing is stopped or rerun right after reconnecting |
+| T38 | V1 · IO-04 | Specify a run with waveforms and code instrumentation, and a run for U0, separately | The former shows the arguments that are not accepted, and only the latter is scanned. Saved arguments are unchanged |
+| T39 | V2 · MAP-04 | The same Surfer in use by another root or another client | On a conflict, no setting or existing connection is changed. Result viewing continues |
+| T40 | V1 · IO-05 | Empty ports, interfaces, scalars, `[0:0]`, multidimensional packed / unpacked, parameters containing X/Z | Empty ports keep their position too. No missing width is filled in, and declared shapes, bit strings and override sources are kept |
+
+## 3. Overall judgment
+
+A stage fails if there is even one case of navigating to the wrong design or time, showing an undecided result as proven, starting a run without permission, overwriting an input, or reading a file without authority. Dependencies not installed and environments not tested are stated explicitly as unconfirmed. Display tests of the UI and integration tests on real machines are recorded separately.
