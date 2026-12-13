@@ -1,0 +1,146 @@
+"""UNR scan run directories (IO-04): T05, T06, T08 (in part), T29, T30."""
+
+from __future__ import annotations
+
+import json
+import os
+import unittest
+
+from support import ReaderCase, rehash, scan_dir, write_json
+
+
+class UnrTests(ReaderCase):
+    def open_scan(self, rel: str) -> tuple[dict, list[dict]]:
+        opened = self.ok("results.open", path=rel)
+        return opened, self.all_items(opened["runId"], "unr")
+
+    def test_t05_idle_and_drive(self):
+        opened, items = self.open_scan("docs/example/scan")
+        self.assertEqual((opened["kind"], opened["exitCode"], opened["candidates"]), ("unr", 0, 0))
+        self.assertEqual([(i["id"], i["scan"], i["verdict"]) for i in items],
+                         [("state_10", "MISS", "NOT_RUN"), ("state_11", "MISS", "NOT_RUN")])
+        self.assertIn("SOURCE_CHANGE_NOT_DETECTABLE", [w["code"] for w in opened["warnings"]])
+        opened, items = self.open_scan("docs/example/scan-drive")
+        self.assertEqual([(i["id"], i["scan"], i["verdict"], i["counters"]["successes"]) for i in items],
+                         [("state_10", "HIT", "NOT_RUN", "1"), ("state_11", "MISS", "NOT_RUN", "0")])
+        self.assertEqual((opened["scanCounts"]["HIT"], opened["scanCounts"]["MISS"], opened["candidates"]), (1, 1, 0))
+
+    def test_open_through_manifest_file(self):
+        opened = self.ok("results.open", path="docs/example/scan/manifest.json")
+        self.assertEqual(opened["kind"], "unr")
+
+    def test_t06_incomplete_and_inconsistent(self):
+        scan = self.root / "docs/example/scan"
+        manifest = json.loads((scan / "manifest.json").read_text(encoding="utf-8"))
+
+        manifest_false = dict(manifest, complete=False)
+        write_json(scan / "manifest.json", manifest_false)
+        self.assertEqual(self.fails("INCOMPLETE", "results.open", path="docs/example/scan")["field"], "complete")
+
+        os.remove(scan / "manifest.json")
+        error = self.fails("INCOMPLETE", "results.open", path="docs/example/scan")
+        self.assertIn("manifest.json", error["message"])
+        self.assertTrue(error["retryable"])
+
+        write_json(scan / "manifest.json", manifest)
+        os.utime(scan / "manifest.json")
+        # The bundled manifest is compact; rewriting changes nothing the reader checks.
+        self.ok("results.open", path="docs/example/scan")
+
+        points = json.loads((scan / "points.json").read_text(encoding="utf-8"))
+        points["points"][0]["id"] = "state_99"
+        write_json(scan / "points.json", points)
+        error = self.fails("INTEGRITY_ERROR", "results.open", path="docs/example/scan")
+        self.assertEqual((error["path"], error["field"]), ("docs/example/scan/points.json", "sha256"))
+
+        rehash(scan)
+        error = self.fails("INTEGRITY_ERROR", "results.open", path="docs/example/scan")
+        self.assertIn("state_99", error["message"])
+
+    def test_t08_report_alone_is_not_a_result(self):
+        error = self.fails("INCOMPLETE", "results.open", path="docs/example/scan/report.json")
+        self.assertIn("run directory", error["message"])
+
+    def test_manifest_lists(self):
+        scan = self.root / "docs/example/scan"
+        manifest = json.loads((scan / "manifest.json").read_text(encoding="utf-8"))
+        for name, outputs in (
+            ("duplicate", manifest["outputs"] + [manifest["outputs"][0]]),
+            ("missing", manifest["outputs"][:2]),
+            ("nested", [dict(manifest["outputs"][0], path="sub/points.json")] + manifest["outputs"][1:]),
+        ):
+            with self.subTest(name):
+                write_json(scan / "manifest.json", dict(manifest, outputs=outputs))
+                self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="docs/example/scan")["path"],
+                                 "docs/example/scan/manifest.json")
+        write_json(scan / "manifest.json", dict(manifest, command="analyze"))
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="docs/example/scan")["field"], "command")
+        write_json(scan / "manifest.json", dict(manifest, schema="kirimasim-unr.manifest/2"))
+        self.fails("UNSUPPORTED_SCHEMA", "results.open", path="docs/example/scan")
+
+    def test_output_replaced_by_a_link(self):
+        scan = self.root / "docs/example/scan"
+        outside = self.root.parent / "report.json"
+        outside.write_bytes((scan / "report.json").read_bytes())
+        (scan / "report.json").unlink()
+        (scan / "report.json").symlink_to(outside)
+        self.assertEqual(self.fails("REFUSED", "results.open", path="docs/example/scan")["code"], "REFUSED")
+
+    def test_t29_exit_codes(self):
+        cases = [
+            ("no-attempt", [{"id": "a", "scan": "MISS"},
+                            {"id": "b", "scan": "NO_ATTEMPT", "counters": {"attempts": 0, "successes": 0, "vacuous": 0}}], 4),
+            ("unsupported", [{"id": "a", "scan": "UNSUPPORTED", "kind": "cover-sequence", "counters": None}], 4),
+            ("mapping", [{"id": "a", "scan": "MAPPING_ERROR", "counters": None}], 2),
+            ("mixed", [{"id": "a", "scan": "UNSUPPORTED", "counters": None},
+                       {"id": "b", "scan": "MAPPING_ERROR", "reason": "SOURCE_MISMATCH", "counters": None}], 2),
+        ]
+        for name, points, code in cases:
+            with self.subTest(name):
+                scan_dir(self.root / "t29" / name, points)
+                opened, items = self.open_scan(f"t29/{name}")
+                self.assertEqual(opened["exitCode"], code)
+                self.assertEqual(len(items), len(points), "every row is shown even with exit code 2 or 4")
+                for item in items:
+                    if item["scan"] in ("UNSUPPORTED", "MAPPING_ERROR"):
+                        self.assertIsNone(item["counters"], "missing counters stay unknown")
+        # Bad input left no complete output: only the diagnostics remain.
+        (self.root / "t29/bad").mkdir()
+        (self.root / "t29/bad/stderr.log").write_text("plan.json: bad input\n")
+        self.fails("INCOMPLETE", "results.open", path="t29/bad")
+
+    def test_t30_counts(self):
+        scan_dir(self.root / "t30/vacuous", [{"id": "a", "scan": "MISS", "counters": {"attempts": 4, "successes": 0, "vacuous": 4}}])
+        _, (item,) = self.open_scan("t30/vacuous")
+        self.assertEqual((item["scan"], item["issues"][0]["code"]), ("MISS", "VACUOUS_SUCCESSES_ONLY"))
+
+        swapped = scan_dir(self.root / "t30/swapped", [{"id": "a", "scan": "MISS"}, {"id": "b", "scan": "MISS"}])
+        report = json.loads((swapped / "report.json").read_text())
+        report["scan_counts"].update(HIT=2, MISS=0)
+        write_json(swapped / "report.json", report)
+        rehash(swapped)
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="t30/swapped")["field"], "scan_counts.HIT")
+
+        codes = scan_dir(self.root / "t30/codes", [{"id": "a", "scan": "MISS"}])
+        manifest = json.loads((codes / "manifest.json").read_text())
+        manifest["exit_code"] = 4
+        write_json(codes / "manifest.json", manifest)
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="t30/codes")["field"], "exit_code")
+
+    def test_review_candidates_must_be_empty_in_u0(self):
+        scan = scan_dir(self.root / "u0", [{"id": "a", "scan": "MISS"}])
+        write_json(scan / "review-candidates.json", {"schema": "kirimasim-unr.review/1", "candidates": [{"id": "a"}]})
+        rehash(scan)
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="u0")["field"], "candidates")
+
+    def test_detail_has_provenance(self):
+        opened, items = self.open_scan("docs/example/scan")
+        detail = self.ok("results.detail", runId=opened["runId"], itemId=items[0]["itemId"])
+        self.assertEqual(detail["provenance"]["inputs"]["result"],
+                         "c76a3efcc1f8e34c396ffef083411766051b33955cbe0589018d051bba011bbf")
+        self.assertEqual(detail["source"]["coverage"], [0, 12, 3])
+        self.assertEqual(detail["origin"], "docs/example/scan/points.json#points[0]")
+
+
+if __name__ == "__main__":
+    unittest.main()

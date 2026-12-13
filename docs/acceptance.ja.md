@@ -33,7 +33,7 @@
 
 シミュレーションの2ファイルは [UNR の固定入力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/tests/fixtures/README.md) の再構成データです。`scan` は同じ版の UNR でこの入力を処理した出力です。生成時は UNR の一時コピーで `tests/fixtures/l0/idle*.json` を `runs/example/` に複製し、ルートから `python3 -m kirimasim_unr scan docs/example/plan.json --out scan` を実行しました。Python の版は manifest に残ります。計画と RTL は同梱していません。manifest の入力パスをこのリポジトリから自動探索しないでください。
 
-T05 の `drive` は同じ一時コピーに `drive*.json` も複製し、コピーした計画の `simulation.result` と `simulation.coverage` のファイル名を `drive-result.json` と `drive.json` に替え、別の新規出力先で生成します。
+T05 の `drive` は、同じ一時コピーに `drive*.json` も複製し、計画のコピーの `simulation.result` と `simulation.coverage` のファイル名を `drive-result.json` と `drive.json` に替え、別の新規出力先 `scan-drive` に生成しました。[drive の入力](example/runs/example/drive-result.json)と [`scan-drive` ディレクトリ](example/scan-drive/manifest.json)を同梱しています。同じ手順で `scan` を作り直すと、`points.json` と `report.json` は同梱のものと一致します。
 
 固定データだけの検査はリポジトリ直下で `python3 tests/test_examples.py` を実行します。Python 3.12 の標準ライブラリだけを使います。改行の変換でもハッシュは変わるため、同梱の JSON は LF で保持します。
 

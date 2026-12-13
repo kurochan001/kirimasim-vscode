@@ -1,0 +1,227 @@
+"""The IPC-01 loop: one UTF-8 JSON message per line on standard input and output.
+
+Standard output carries only responses. Diagnostics go to standard error, and they never
+contain parameters, environment variables or file contents (ENV-09).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import traceback
+from typing import Any, BinaryIO, Callable
+
+from . import PROTOCOL, VERSION, formal, simulation, strictjson, unr
+from .errors import (
+    INCOMPLETE,
+    INVALID_INPUT,
+    LIMIT_EXCEEDED,
+    UNSUPPORTED_PROTOCOL,
+    UNSUPPORTED_SCHEMA,
+    ReaderError,
+)
+from .model import Opened
+from .paths import DEFAULT_MAX_FILE_BYTES, Root
+from .runs import Store
+
+DEFAULT_MAX_FRAME_BYTES = 1024 * 1024
+CAPABILITIES = ["results.open", "results.list", "results.detail", "results.close"]
+UNR_PARTS = {"kirimasim-unr.report/1", "kirimasim-unr.points/1", "kirimasim-unr.review/1"}
+KNOWN_FAMILIES = {
+    "kirimasim-formal": formal.SCHEMA,
+    "kirimasim.result": simulation.SCHEMA,
+    "kirimasim.coverage": simulation.COVERAGE_SCHEMA,
+    "kirimasim-unr.manifest": unr.MANIFEST,
+}
+
+
+def log(message: str) -> None:
+    sys.stderr.write(f"kirimasim-reader: {message}\n")
+    sys.stderr.flush()
+
+
+class Service:
+    def __init__(self, root: Root, *, max_frame_bytes: int, max_json_depth: int) -> None:
+        self.root = root
+        self.max_frame_bytes = max_frame_bytes
+        self.max_json_depth = max_json_depth
+        self.store = Store()
+        self.seen_ids: set[str] = set()
+        self.methods: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+            "hello": self.hello,
+            "results.open": self.open,
+            "results.list": self.list,
+            "results.detail": self.detail,
+            "results.close": self.close,
+        }
+
+    # -- methods ---------------------------------------------------------------
+
+    def hello(self, params: dict[str, Any]) -> dict[str, Any]:
+        return {"capabilities": list(CAPABILITIES)}
+
+    def open(self, params: dict[str, Any]) -> dict[str, Any]:
+        path = params.get("path")
+        cwd = params.get("cwd")
+        if cwd is not None and not isinstance(cwd, str):
+            raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
+        real = self.root.resolve(path, field="path")
+        if self.root.is_dir(real):
+            opened = unr.read(real, self.root, self.max_json_depth)
+        else:
+            opened = self._open_file(real, cwd)
+        run = self.store.add(opened)
+        return {"runId": run.run_id, "kind": opened.kind, "total": opened.total, "warnings": opened.warnings,
+                **opened.summary}
+
+    def _open_file(self, real: str, cwd: str | None) -> Opened:
+        file = self.root.read(real, field="path")
+        try:
+            doc = strictjson.loads(file.data, max_depth=self.max_json_depth)
+        except ReaderError as exc:
+            raise exc.at(file.rel)
+        schema = doc.get("schema") if isinstance(doc, dict) else None
+        try:
+            if schema == formal.SCHEMA:
+                return formal.read(doc, file, self.root, os.path.dirname(real))
+            if schema == simulation.SCHEMA:
+                return simulation.read(doc, file, self.root, cwd, self.max_json_depth)
+            if schema == simulation.COVERAGE_SCHEMA:
+                return simulation.read_coverage_only(doc, file)
+        except ReaderError as exc:
+            raise exc.at(file.rel)
+        if schema == unr.MANIFEST:
+            return unr.read(os.path.dirname(real), self.root, self.max_json_depth)
+        if schema in UNR_PARTS:
+            raise ReaderError(INCOMPLETE, f"{file.rel} is part of a UNR run; open the run directory instead",
+                              path=file.rel, field="schema")
+        if not isinstance(schema, str):
+            raise ReaderError(INVALID_INPUT, f"{file.rel} has no schema string; it is not a known result",
+                              path=file.rel, field="schema")
+        family = schema.rsplit("/", 1)[0]
+        if family in KNOWN_FAMILIES:
+            raise ReaderError(UNSUPPORTED_SCHEMA, f"{file.rel}: {schema} is not supported ({KNOWN_FAMILIES[family]} is)",
+                              path=file.rel, field="schema")
+        raise ReaderError(UNSUPPORTED_SCHEMA, f"{file.rel}: schema {schema!r} is not a result this reader knows",
+                          path=file.rel, field="schema")
+
+    def list(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.store.page(params)
+
+    def detail(self, params: dict[str, Any]) -> dict[str, Any]:
+        run = self.store.get(params.get("runId"))
+        item_id = params.get("itemId")
+        item = self.store.item(run, item_id)
+        out: dict[str, Any] = {"runId": run.run_id, "itemId": item_id}
+        changed = self._changed(run.opened)
+        if changed is None:
+            out.update(item.detail)
+        else:
+            out.update({k: v for k, v in item.detail.items() if k not in item.evidence})
+            out["changed"] = changed
+        return out
+
+    def _changed(self, opened: Opened) -> dict[str, Any] | None:
+        """Check the inputs again just before evidence is used (RUN-05)."""
+        for source in opened.sources:
+            try:
+                real = self.root.resolve(source.rel)
+                now = self.root.read(real)
+            except ReaderError as exc:
+                return {"path": source.rel, "reason": exc.message}
+            if now.sha256 != source.sha256:
+                return {"path": source.rel, "reason": f"{source.rel} changed after it was opened"}
+        return None
+
+    def close(self, params: dict[str, Any]) -> dict[str, Any]:
+        self.store.close(params.get("runId"))
+        return {"closed": True}
+
+    # -- framing -----------------------------------------------------------------
+
+    def handle(self, line: bytes) -> dict[str, Any]:
+        request_id: Any = None
+        try:
+            try:
+                message = strictjson.loads(line, max_depth=self.max_json_depth)
+            except ReaderError as exc:
+                raise ReaderError(INVALID_INPUT, f"the request is not valid JSON: {exc.message}") from None
+            if not isinstance(message, dict):
+                raise ReaderError(INVALID_INPUT, "a request must be a JSON object")
+            if isinstance(message.get("id"), str) and message["id"]:
+                request_id = message["id"]
+            version = message.get("v")
+            if version != PROTOCOL or type(version) is not int:
+                raise ReaderError(UNSUPPORTED_PROTOCOL, f"protocol version {version!r} is not supported",
+                                  supported=[PROTOCOL])
+            if request_id is None:
+                raise ReaderError(INVALID_INPUT, "id must be a non-empty string", field="id")
+            if request_id in self.seen_ids:
+                raise ReaderError(INVALID_INPUT, f"id {request_id} was already used in this connection", field="id")
+            self.seen_ids.add(request_id)
+            method = message.get("method")
+            params = message.get("params", {})
+            if not isinstance(params, dict):
+                raise ReaderError(INVALID_INPUT, "params must be an object", field="params")
+            handler = self.methods.get(method) if isinstance(method, str) else None
+            if handler is None:
+                raise ReaderError("UNAVAILABLE", f"method {method!r} is not available", field="method")
+            return {"v": PROTOCOL, "id": request_id, "result": handler(params)}
+        except ReaderError as exc:
+            return {"v": PROTOCOL, "id": request_id, "error": exc.to_json()}
+        except Exception as exc:  # A fault of the reader itself: report it, keep serving.
+            log("internal error\n" + "".join(traceback.format_exception(exc)).rstrip())
+            return {"v": PROTOCOL, "id": request_id,
+                    "error": {"code": "INTERNAL_ERROR", "message": f"the reader failed: {type(exc).__name__}",
+                              "retryable": False}}
+
+    def encode(self, response: dict[str, Any]) -> bytes:
+        data = strictjson.dumps(response).encode("utf-8")
+        if len(data) <= self.max_frame_bytes:
+            return data
+        error = ReaderError(LIMIT_EXCEEDED, f"the response is larger than {self.max_frame_bytes} bytes",
+                            limit=self.max_frame_bytes,
+                            retry="Request a smaller page with limit, or open the file as text")
+        return strictjson.dumps({"v": PROTOCOL, "id": response.get("id"), "error": error.to_json()}).encode("utf-8")
+
+    def serve(self, stdin: BinaryIO, stdout: BinaryIO) -> int:
+        while True:
+            line = stdin.readline(self.max_frame_bytes + 1)
+            if not line:
+                return 0
+            if not line.endswith(b"\n"):
+                if len(line) <= self.max_frame_bytes:
+                    log("the last request has no newline; it is ignored")
+                    return 0
+                while line and not line.endswith(b"\n"):
+                    line = stdin.readline(1 << 16)
+                error = ReaderError(LIMIT_EXCEEDED, f"a request is larger than {self.max_frame_bytes} bytes",
+                                    limit=self.max_frame_bytes, retry="Send a smaller request")
+                response = {"v": PROTOCOL, "id": None, "error": error.to_json()}
+            else:
+                response = self.handle(line[:-1])
+            stdout.write(self.encode(response) + b"\n")
+            stdout.flush()
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="kirimasim-reader", description=__doc__)
+    parser.add_argument("--root", required=True, help="the workspace folder; every path is relative to it")
+    parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
+    parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
+    parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
+    args = parser.parse_args(argv)
+    try:
+        root = Root(args.root, max_file_bytes=args.max_file_bytes)
+    except ValueError:
+        log("the root is not a directory")
+        return 2
+    stdout = sys.stdout.buffer
+    sys.stdout = sys.stderr  # Anything printed by mistake must not reach the protocol channel.
+    log(f"{VERSION} protocol {PROTOCOL} on Python {sys.version.split()[0]}")
+    service = Service(root, max_frame_bytes=args.max_frame_bytes, max_json_depth=args.max_json_depth)
+    try:
+        return service.serve(sys.stdin.buffer, stdout)
+    except BrokenPipeError:
+        return 0

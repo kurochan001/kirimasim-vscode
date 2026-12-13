@@ -1,0 +1,87 @@
+{
+  "schema": "kirimasim-unr.report/1",
+  "mode": "scan",
+  "exit_code": 0,
+  "selected": 2,
+  "unselected": 0,
+  "unselected_by_kind": {
+    "directives": {
+      "cover-property": 0,
+      "cover-sequence": 0
+    },
+    "points": {
+      "coverpoint-bin": 0,
+      "cross-bin": 0,
+      "coverpoint-default-bin": 0
+    },
+    "unmeasured": {
+      "coverpoint-bin": 0,
+      "cross-bin": 0
+    }
+  },
+  "scan_counts": {
+    "HIT": 1,
+    "MISS": 1,
+    "NO_ATTEMPT": 0,
+    "UNSUPPORTED": 0,
+    "MAPPING_ERROR": 0
+  },
+  "verdict_counts": {
+    "REACHABLE": 0,
+    "UNREACHABLE": 0,
+    "INCONCLUSIVE": 0,
+    "INCONSISTENT": 0,
+    "UNSUPPORTED": 0,
+    "DISAGREEMENT": 0,
+    "ERROR": 0,
+    "NOT_RUN": 2,
+    "MAPPING_ERROR": 0
+  },
+  "results": [
+    {
+      "id": "state_10",
+      "scan": "HIT",
+      "verdict": "NOT_RUN",
+      "reason": "SCAN_ONLY",
+      "backends": {},
+      "evidence": [],
+      "warnings": []
+    },
+    {
+      "id": "state_11",
+      "scan": "MISS",
+      "verdict": "NOT_RUN",
+      "reason": "SCAN_ONLY",
+      "backends": {},
+      "evidence": [],
+      "warnings": []
+    }
+  ],
+  "simulation": {
+    "tool": {
+      "name": "kirimasim",
+      "version": "0.6.1",
+      "commit": "2772e55f5980",
+      "slang": "1340a98f"
+    },
+    "seed": 0,
+    "options": [
+      "--state=4"
+    ],
+    "plusargs": [
+      "+drive"
+    ],
+    "end_reason": "finish",
+    "design": "2ccfb185e4faa153e1f02e0459244db8c4994e512126fb9152716fd6eed558b4",
+    "warnings": {
+      "diagnostics": 0,
+      "reports": 0
+    }
+  },
+  "warnings": [
+    {
+      "code": "SOURCE_CHANGE_NOT_DETECTABLE",
+      "message": "結果ファイルは入力の内容のハッシュを持たないので、シミュレーションの後で RTL が書き換えられても U0 は検出できません。manifest.json のハッシュは読んだ時点の値です。この結果を証明の根拠に使わないでください"
+    }
+  ]
+}

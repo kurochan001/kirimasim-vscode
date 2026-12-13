@@ -1,0 +1,297 @@
+"""The run directory of ``kirimasim-unr scan`` for U0 (IO-04).
+
+``report.json`` alone is never judged complete. The checks run in the order of the
+figure in the interfaces: completion record, manifest, hashes, contents, exit code.
+Incomplete and inconsistent outputs raise ``ReaderError`` and are never merged.
+"""
+
+from __future__ import annotations
+
+import os
+from collections import Counter
+from typing import Any
+
+from . import check, strictjson
+from .errors import INCOMPLETE, INTEGRITY_ERROR, UNSUPPORTED_SCHEMA, ReaderError
+from .model import Item, Opened, Source
+from .paths import FileBytes, Root
+from .strictjson import is_u64
+
+MANIFEST = "kirimasim-unr.manifest/1"
+OUTPUTS = {
+    "points.json": "kirimasim-unr.points/1",
+    "report.json": "kirimasim-unr.report/1",
+    "review-candidates.json": "kirimasim-unr.review/1",
+}
+SCHEMAS = set(OUTPUTS.values()) | {MANIFEST}
+CLASSES = ("HIT", "MISS", "NO_ATTEMPT", "UNSUPPORTED", "MAPPING_ERROR")
+VERDICTS = ("REACHABLE", "UNREACHABLE", "INCONCLUSIVE", "INCONSISTENT", "UNSUPPORTED", "DISAGREEMENT",
+            "ERROR", "NOT_RUN", "MAPPING_ERROR")
+COUNTER_KEYS = ("attempts", "successes", "vacuous")
+
+
+def _bad(rel: str, field: str, message: str) -> ReaderError:
+    return ReaderError(INTEGRITY_ERROR, message, path=rel, field=field)
+
+
+def _schema(doc: Any, rel: str, expected: str) -> dict[str, Any]:
+    obj = check.obj(doc, "")
+    found = obj.get("schema")
+    if found != expected:
+        if isinstance(found, str) and found.split("/")[0] == expected.split("/")[0]:
+            raise ReaderError(UNSUPPORTED_SCHEMA, f"{rel}: schema {found} is not supported ({expected} is)",
+                              path=rel, field="schema")
+        raise _bad(rel, "schema", f"{rel}: schema must be {expected}, not {found!r}")
+    return obj
+
+
+def _expected_verdict(scan: str, point_reason: Any) -> tuple[str, Any]:
+    if scan in ("HIT", "MISS"):
+        return "NOT_RUN", "SCAN_ONLY"
+    if scan == "NO_ATTEMPT":
+        return "NOT_RUN", "NO_ATTEMPT"
+    if scan == "UNSUPPORTED":
+        return "UNSUPPORTED", point_reason or "UNSUPPORTED"
+    return "MAPPING_ERROR", point_reason or "MAPPING_ERROR"
+
+
+def expected_exit(classes: set[str]) -> int:
+    """2 if any MAPPING_ERROR, else 4 if any NO_ATTEMPT or UNSUPPORTED, else 0."""
+    if "MAPPING_ERROR" in classes:
+        return 2
+    if classes & {"NO_ATTEMPT", "UNSUPPORTED"}:
+        return 4
+    return 0
+
+
+def read(directory: str, root: Root, max_depth: int) -> Opened:
+    """Open a scan run directory, given as a real path inside the root."""
+    dir_rel = root.rel(directory)
+
+    def rel(name: str) -> str:
+        return name if dir_rel == "." else f"{dir_rel}/{name}"
+
+    # 1. The completion record.
+    manifest_real = root.resolve("manifest.json", base=directory)
+    manifest_file = root.read(manifest_real, missing=INCOMPLETE)
+    try:
+        manifest = check.obj(strictjson.loads(manifest_file.data, max_depth=max_depth), "")
+    except ReaderError as exc:
+        raise exc.at(manifest_file.rel)
+    complete = manifest.get("complete")
+    if complete is not True:
+        raise ReaderError(INCOMPLETE, f"{manifest_file.rel} does not record complete=true", path=manifest_file.rel,
+                          field="complete", retryable=complete is False)
+
+    # 2. The manifest.
+    try:
+        _schema(manifest, manifest_file.rel, MANIFEST)
+        command = check.text(manifest, "command")
+        if command != "scan":
+            raise _bad(manifest_file.rel, "command", f"command is {command!r}; U0 reads the output of scan")
+        manifest_exit = check.integer(manifest, "exit_code")
+        outputs = check.array(manifest, "outputs")
+        listed: dict[str, str] = {}
+        for index, raw in enumerate(outputs):
+            prefix = f"outputs[{index}]"
+            entry = check.obj(raw, prefix)
+            name = check.text(entry, "path", prefix)
+            digest = check.text(entry, "sha256", prefix)
+            if name not in OUTPUTS:
+                raise _bad(manifest_file.rel, f"{prefix}.path",
+                           f"{name!r} is not one of the three outputs, directly in the directory")
+            if name in listed:
+                raise _bad(manifest_file.rel, f"{prefix}.path", f"{name} is listed twice")
+            listed[name] = digest
+        missing = sorted(set(OUTPUTS) - set(listed))
+        if missing:
+            raise _bad(manifest_file.rel, "outputs", "outputs does not list " + ", ".join(missing))
+        inputs = []
+        for index, raw in enumerate(check.array(manifest, "inputs")):
+            prefix = f"inputs[{index}]"
+            entry = check.obj(raw, prefix)
+            inputs.append({"role": check.text(entry, "role", prefix), "path": check.text(entry, "path", prefix),
+                           "sha256": check.text(entry, "sha256", prefix)})
+    except ReaderError as exc:
+        raise exc.at(manifest_file.rel)
+
+    # 3. The hashes: parse exactly the bytes whose digest matched.
+    files: dict[str, FileBytes] = {}
+    docs: dict[str, dict[str, Any]] = {}
+    for name, schema in OUTPUTS.items():
+        real = root.resolve(name, base=directory, field=f"outputs.{name}")
+        if os.path.dirname(real) != directory:
+            raise _bad(rel(name), "path", f"{name} is not directly in the run directory")
+        file = root.read(real, missing=INTEGRITY_ERROR)
+        if file.sha256 != listed[name]:
+            raise _bad(file.rel, "sha256", f"{name} does not match the SHA-256 in manifest.json")
+        files[name] = file
+    for name, schema in OUTPUTS.items():
+        try:
+            docs[name] = _schema(strictjson.loads(files[name].data, max_depth=max_depth), files[name].rel, schema)
+        except ReaderError as exc:
+            raise exc.at(files[name].rel)
+
+    # 4. The contents.
+    points_rel, report_rel, review_rel = (files[n].rel for n in OUTPUTS)
+    try:
+        points = check.array(docs["points.json"], "points")
+    except ReaderError as exc:
+        raise exc.at(points_rel)
+    report = docs["report.json"]
+    try:
+        mode = check.text(report, "mode")
+        if mode != "scan":
+            raise _bad(report_rel, "mode", f"mode is {mode!r}; U0 reads scan")
+        report_exit = check.integer(report, "exit_code")
+        selected = check.integer(report, "selected")
+        results = check.array(report, "results")
+        scan_counts = check.obj(check.member(report, "scan_counts"), "scan_counts")
+        verdict_counts = check.obj(check.member(report, "verdict_counts"), "verdict_counts")
+    except ReaderError as exc:
+        raise exc.at(report_rel)
+    try:
+        candidates = check.array(docs["review-candidates.json"], "candidates")
+    except ReaderError as exc:
+        raise exc.at(review_rel)
+    if candidates:
+        raise _bad(review_rel, "candidates", "U0 has no review candidates; candidates must be empty")
+
+    by_id: dict[str, tuple[int, dict[str, Any]]] = {}
+    for index, raw in enumerate(results):
+        prefix = f"results[{index}]"
+        try:
+            row = check.obj(raw, prefix)
+            rid = check.text(row, "id", prefix)
+        except ReaderError as exc:
+            raise exc.at(report_rel)
+        if rid in by_id:
+            raise _bad(report_rel, f"{prefix}.id", f"result {rid} appears twice")
+        by_id[rid] = (index, row)
+
+    items: list[Item] = []
+    scans: Counter[str] = Counter()
+    verdicts: Counter[str] = Counter()
+    seen: set[str] = set()
+    for index, raw in enumerate(points):
+        prefix = f"points[{index}]"
+        try:
+            point = check.obj(raw, prefix)
+            pid = check.text(point, "id", prefix)
+            kind = check.text(point, "kind", prefix)
+            name = check.text(point, "name", prefix)
+            label = check.text(point, "label", prefix, optional=True, empty=True)
+            scan = check.text(point, "scan", prefix)
+            point_reason = point.get("reason")
+            if point_reason is not None and not isinstance(point_reason, str):
+                raise check.wrong_type(f"{prefix}.reason", "a string or null", point_reason)
+            message = point.get("message") if isinstance(point.get("message"), str) else None
+            src = check.obj(check.member(point, "source", prefix), f"{prefix}.source")
+            plan_source = check.source_triple(src.get("plan"), f"{prefix}.source.plan", nullable=True)
+            cov_source = check.source_triple(src.get("coverage"), f"{prefix}.source.coverage", nullable=True)
+            raw_counters = check.member(point, "counters", prefix)
+            counters = None
+            if raw_counters is not None:
+                c = check.obj(raw_counters, f"{prefix}.counters")
+                counters = {k: check.counter(c, k, f"{prefix}.counters") for k in COUNTER_KEYS}
+            point_warnings = check.array(point, "warnings", prefix)
+            keys = {k: point.get(k) for k in ("point_key", "model_key", "run_key")}
+        except ReaderError as exc:
+            raise exc.at(points_rel)
+        if pid in seen:
+            raise _bad(points_rel, f"{prefix}.id", f"point {pid} appears twice")
+        seen.add(pid)
+        if scan not in CLASSES:
+            raise _bad(points_rel, f"{prefix}.scan", f"{pid}: scan class {scan!r} is not known")
+        if pid not in by_id:
+            raise _bad(report_rel, "results", f"point {pid} has no row in results")
+        rindex, result = by_id[pid]
+        rprefix = f"results[{rindex}]"
+        try:
+            r_scan = check.text(result, "scan", rprefix)
+            verdict = check.text(result, "verdict", rprefix)
+            reason = check.text(result, "reason", rprefix)
+        except ReaderError as exc:
+            raise exc.at(report_rel)
+        if r_scan != scan:
+            raise _bad(report_rel, f"{rprefix}.scan", f"{pid}: scan is {r_scan} in report.json but {scan} in points.json")
+        if (verdict, reason) != _expected_verdict(scan, point_reason):
+            raise _bad(report_rel, f"{rprefix}.verdict",
+                       f"{pid}: {scan} must have verdict and reason {_expected_verdict(scan, point_reason)}, not {(verdict, reason)}")
+        if counters is not None:
+            attempts, successes, vacuous = (int(counters[k]) for k in COUNTER_KEYS)
+            wrong = None
+            if successes + vacuous > attempts:
+                wrong = "successes and vacuous exceed attempts"
+            elif scan == "HIT" and successes == 0:
+                wrong = "HIT needs at least one non-vacuous success"
+            elif scan == "MISS" and (attempts == 0 or successes > 0):
+                wrong = "MISS needs attempts and no non-vacuous success"
+            elif scan == "NO_ATTEMPT" and attempts != 0:
+                wrong = "NO_ATTEMPT needs zero attempts"
+            if wrong:
+                raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {wrong}")
+        elif scan in ("HIT", "MISS"):
+            raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {scan} needs counters")
+        scans[scan] += 1
+        verdicts[verdict] += 1
+        issues = []
+        if scan == "MISS" and counters is not None and counters["vacuous"] != "0":
+            issues.append({"code": "VACUOUS_SUCCESSES_ONLY",
+                           "message": f"{name} succeeded only vacuously ({counters['vacuous']} times)"})
+        listed_row: dict[str, Any] = {"id": pid, "kind": kind, "name": name, "label": label, "scan": scan,
+                                      "verdict": verdict, "reason": reason, "pointReason": point_reason,
+                                      "counters": counters}
+        if issues:
+            listed_row["issues"] = issues
+        detail = {"origin": f"{points_rel}#{prefix}", **listed_row, "message": message,
+                  "source": {"plan": plan_source, "coverage": cov_source},
+                  "warnings": point_warnings, "resultWarnings": result.get("warnings", []), **keys,
+                  "provenance": {"inputs": {e["role"]: e["sha256"] for e in inputs if e["role"] in ("result", "coverage")},
+                                 "design": (report.get("simulation") or {}).get("design")}}
+        items.append(Item(row=listed_row, detail=detail))
+
+    extra = sorted(set(by_id) - seen)
+    if extra:
+        raise _bad(report_rel, "results", "results has rows without a point: " + ", ".join(extra))
+    if selected != len(items):
+        raise _bad(report_rel, "selected", f"selected is {selected}, but there are {len(items)} points")
+    for name in CLASSES:
+        given = scan_counts.get(name)
+        if given != scans[name]:
+            raise _bad(report_rel, f"scan_counts.{name}", f"scan_counts.{name} is {given!r}; the points give {scans[name]}")
+    for name in VERDICTS:
+        given = verdict_counts.get(name)
+        if given != verdicts[name]:
+            raise _bad(report_rel, f"verdict_counts.{name}", f"verdict_counts.{name} is {given!r}; the results give {verdicts[name]}")
+
+    # 5. The exit code.
+    expected = expected_exit(set(scans))
+    if manifest_exit != expected:
+        raise _bad(manifest_file.rel, "exit_code", f"exit_code is {manifest_exit}; the points give {expected}")
+    if report_exit != expected:
+        raise _bad(report_rel, "exit_code", f"exit_code is {report_exit}; the points give {expected}")
+
+    warnings = []
+    for w in report.get("warnings", []) if isinstance(report.get("warnings"), list) else []:
+        if isinstance(w, dict) and isinstance(w.get("code"), str):
+            warnings.append({"code": w["code"], "message": w.get("message") if isinstance(w.get("message"), str) else w["code"],
+                             "source": "kirimasim-unr"})
+    sim = report.get("simulation") if isinstance(report.get("simulation"), dict) else {}
+    tool = manifest.get("tool") if isinstance(manifest.get("tool"), dict) else {}
+    summary = {
+        "mode": "scan",
+        "exitCode": manifest_exit,
+        "observedExitCode": None,
+        "selected": selected,
+        "scanCounts": {k: scans[k] for k in CLASSES},
+        "verdictCounts": {k: verdicts[k] for k in VERDICTS},
+        "candidates": 0,
+        "tool": {k: tool[k] for k in ("name", "version") if isinstance(tool.get(k), str)},
+        "inputs": inputs,
+        "simulation": {k: (str(sim[k]) if k == "seed" and is_u64(sim[k]) else sim[k])
+                       for k in ("seed", "options", "plusargs", "end_reason", "design") if k in sim},
+        "files": [manifest_file.rel, points_rel, report_rel, review_rel],
+    }
+    sources = [Source(manifest_file.rel, manifest_file.sha256)] + [Source(f.rel, f.sha256) for f in files.values()]
+    return Opened(kind="unr", summary=summary, views={"unr": items}, warnings=warnings, sources=sources)

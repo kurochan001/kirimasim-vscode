@@ -1,0 +1,175 @@
+"""Formal reports (IO-03): T01, T02, T03, T04, T27, T28."""
+
+from __future__ import annotations
+
+import json
+import os
+import unittest
+
+from support import ReaderCase
+
+
+class FormalTests(ReaderCase):
+    def test_t01_first_view(self):
+        opened = self.ok("results.open", path="docs/example/report.json")
+        self.assertEqual((opened["kind"], opened["backend"], opened["top"], opened["depth"], opened["status"]),
+                         ("formal", "native", "fsm", 3, "INCONCLUSIVE"))
+        self.assertIsNone(opened["observedExitCode"])
+        items = self.all_items(opened["runId"], "formal")
+        self.assertEqual([(i["id"], i["kind"], i["status"], i.get("sample")) for i in items],
+                         [("cp_10", "cover", "COVERED", 2), ("cp_11", "cover", "NOT_REACHED", None)])
+        detail = self.ok("results.detail", runId=opened["runId"], itemId=items[0]["itemId"])
+        self.assertEqual([(r["hi"], r["lo"]) for r in detail["trace"]], [(0, 0), (0, 1), (1, 0)])
+        undecided = self.ok("results.detail", runId=opened["runId"], itemId=items[1]["itemId"])
+        self.assertNotIn("trace", undecided)
+        self.assertNotIn("UNREACHABLE", repr(undecided) + repr(opened))
+
+    def test_t04_inconsistencies_quarantine_the_report(self):
+        def sample3(doc):
+            doc["properties"][0]["sample"] = 3
+            doc["properties"][0]["trace"].append({"en": 0, "hi": 0, "lo": 0})
+
+        def duplicate(doc):
+            doc["properties"][1]["id"] = "cp_10"
+
+        def empty(doc):
+            doc["properties"] = []
+
+        for name, change, field in (("sample3", sample3, "properties[0].sample"),
+                                    ("duplicate", duplicate, "properties[1].id"),
+                                    ("empty", empty, "properties")):
+            with self.subTest(name):
+                path = self.variant(f"t04/{name}.json", change)
+                error = self.fails("INTEGRITY_ERROR", "results.open", path=path)
+                self.assertEqual((error["path"], error["field"]), (path, field))
+
+    def test_t27_depths_and_broken_evidence(self):
+        for depth, valid in ((1, False), (2, True), (256, True), (257, False)):
+            with self.subTest(depth=depth):
+                def change(doc, depth=depth):
+                    doc["depth"] = depth
+                    doc["properties"][0]["sample"] = 1
+                    doc["properties"][0]["trace"] = doc["properties"][0]["trace"][:2]
+                path = self.variant(f"t27/depth{depth}.json", change)
+                if valid:
+                    self.assertEqual(self.ok("results.open", path=path)["depth"], depth)
+                else:
+                    self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=path)["field"], "depth")
+
+        path = self.variant("t27/bool.json", lambda d: d["properties"][0].update(sample=True))
+        error = self.fails("INVALID_INPUT", "results.open", path=path)
+        self.assertEqual(error["field"], "properties[0].sample")
+        self.assertIn("Boolean", error["message"])
+
+        for name, change in (("rows", lambda d: d["properties"][0]["trace"].pop()),
+                             ("signal", lambda d: d["properties"][0]["trace"][2].pop("lo")),
+                             ("boolvalue", lambda d: d["properties"][0]["trace"][0].update(en=True)),
+                             ("missing", lambda d: d["properties"][0].pop("trace"))):
+            with self.subTest(name):
+                path = self.variant(f"t27/{name}.json", change)
+                opened = self.ok("results.open", path=path)
+                first, second = self.all_items(opened["runId"], "formal")
+                self.assertEqual((first["status"], first["evidence"]), ("COVERED", "unverified"))
+                self.assertEqual(first["issues"][0]["code"], "EVIDENCE_UNVERIFIED")
+                detail = self.ok("results.detail", runId=opened["runId"], itemId=first["itemId"])
+                self.assertNotIn("trace", detail)
+                self.assertEqual((second["status"], "evidence" in second), ("NOT_REACHED", False))
+
+    def fork(self, directory: str, *, vcd: str | None = "work/fsm.cp_10.vcd", body: bytes = b"$date\n$end\n") -> str:
+        doc = {"schema": "kirimasim-formal/1", "backend": "informal", "top": "fsm", "depth": 3,
+               "status": "INCONCLUSIVE", "assumptions": [], "assumption_depth_raw": 2,
+               "properties": [{"id": "cp_10", "kind": "cover", "status": "COVERED", "sample": 2},
+                              {"id": "cp_11", "kind": "cover", "status": "INCONCLUSIVE"}]}
+        if vcd is not None:
+            doc["properties"][0]["vcd"] = vcd
+        work = self.root / directory / "work"
+        work.mkdir(parents=True, exist_ok=True)
+        (work / "fsm.cp_10.vcd").write_bytes(body)
+        (work / "fsm.cp_11.vcd").write_bytes(body)
+        return self.put(f"{directory}/report.json", doc)
+
+    def test_t02_fork_vcd(self):
+        opened = self.ok("results.open", path=self.fork("t02/ok"))
+        self.assertEqual((opened["backend"], opened["status"], opened["assumptionDepthRaw"]), ("informal", "INCONCLUSIVE", 2))
+        first, second = self.all_items(opened["runId"], "formal")
+        self.assertEqual((first["status"], first["vcd"]), ("COVERED", "work/fsm.cp_10.vcd"))
+        self.assertEqual(second["status"], "INCONCLUSIVE")
+
+        path = self.fork("t02/removed")
+        os.remove(self.root / "t02/removed/work/fsm.cp_10.vcd")
+        first, _ = self.all_items(self.ok("results.open", path=path)["runId"], "formal")
+        self.assertEqual(first["evidence"], "unverified")
+        self.assertIn("missing", first["issues"][0]["message"])
+
+        for name, kwargs, words in (("empty", {"body": b""}, "empty"),
+                                    ("other", {"vcd": "work/fsm.cp_11.vcd"}, "evidence of cp_10"),
+                                    ("outside", {"vcd": "../../../outside.vcd"}, "evidence of cp_10")):
+            with self.subTest(name):
+                first, _ = self.all_items(self.ok("results.open", path=self.fork(f"t02/{name}", **kwargs))["runId"], "formal")
+                self.assertEqual(first["evidence"], "unverified")
+                self.assertIn(words, first["issues"][0]["message"])
+
+    def test_t02_vcd_link_outside_the_root(self):
+        path = self.fork("t02/link")
+        outside = self.root.parent / "outside.vcd"
+        outside.write_bytes(b"$end\n")
+        target = self.root / "t02/link/work/fsm.cp_10.vcd"
+        target.unlink()
+        target.symlink_to(outside)
+        first, _ = self.all_items(self.ok("results.open", path=path)["runId"], "formal")
+        self.assertEqual(first["evidence"], "unverified")
+        self.assertIn("leaves the root", first["issues"][0]["message"])
+
+    def test_t03_overall_verdicts(self):
+        cases = {
+            "BOUNDED_SAFE": [{"id": "a", "kind": "assert", "status": "BOUNDED_SAFE"},
+                             {"id": "c", "kind": "cover", "status": "COVERED", "sample": 0, "trace": [{"x": 1}]}],
+            "FAILED": [{"id": "a", "kind": "assert", "status": "FAILED", "sample": 1,
+                        "trace": [{"x": 0}, {"x": 1}]}],
+            "INCONSISTENT": [{"id": "a", "kind": "assert", "status": "FAILED", "sample": 0, "trace": [{"x": 1}]},
+                             {"id": "b", "kind": "assert", "status": "INCONCLUSIVE"}],
+        }
+        for status, properties in cases.items():
+            with self.subTest(status):
+                doc = {"schema": "kirimasim-formal/1", "backend": "native", "top": "m", "depth": 3,
+                       "assumptions": ["env"], "properties": properties, "status": status}
+                if status == "INCONSISTENT":
+                    doc["first_illegal"] = 1
+                opened = self.ok("results.open", path=self.put(f"t03/{status}.json", doc))
+                self.assertEqual(opened["status"], status)
+                if status == "INCONSISTENT":
+                    self.assertEqual(opened["firstIllegal"], 1)
+                    items = self.all_items(opened["runId"], "formal")
+                    self.assertEqual(items[0]["status"], "FAILED", "the early counterexample is kept")
+
+    def test_t28_contradictions(self):
+        path = self.variant("t28/covered.json", lambda d: d.update(status="COVERED"))
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=path)["field"], "status")
+        path = self.variant("t28/failed.json", lambda d: d.update(status="FAILED"))
+        self.fails("INTEGRITY_ERROR", "results.open", path=path)
+        # NOT_REACHED is the native checker's; from the fork it is a contradiction.
+        path = self.variant("t28/fork-not-reached.json", lambda d: d.update(backend="informal"))
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=path)["field"], "properties[1].status")
+
+    def test_t28_assumption_depth_raw_zero(self):
+        path = self.fork("t28/zero")
+        doc = json.loads((self.root / path).read_text(encoding="utf-8"))
+        doc["assumption_depth_raw"] = 0
+        self.put(path, doc)
+        opened = self.ok("results.open", path=path)
+        self.assertEqual(opened["assumptionDepthRaw"], 0)
+        self.assertNotIn("firstIllegal", opened)
+        self.assertEqual(opened["status"], "INCONCLUSIVE")
+
+    def test_unknown_status_is_shown_as_written(self):
+        path = self.variant("unknown.json", lambda d: d["properties"][1].update(status="MAYBE"))
+        opened = self.ok("results.open", path=path)
+        _, second = self.all_items(opened["runId"], "formal")
+        self.assertEqual((second["status"], second["issues"][0]["code"]), ("MAYBE", "UNKNOWN_STATUS"))
+        path = self.variant("unknown-covered.json", lambda d: (d["properties"][1].update(status="MAYBE"),
+                                                                d.update(status="COVERED")))
+        self.fails("INTEGRITY_ERROR", "results.open", path=path)
+
+
+if __name__ == "__main__":
+    unittest.main()

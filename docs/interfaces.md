@@ -227,6 +227,9 @@ Parameters and fields of `results.list`:
 | `LIMIT_EXCEEDED` | Input over a limit. The target, the limit and how to retry are given |
 | `TIMEOUT` | No response before the deadline. The request is released |
 | `UNAVAILABLE` | A feature that is not available |
+| `UNSUPPORTED_PROTOCOL` | A request whose `v` the service does not support. `supported` lists the versions it does |
+| `REFUSED` | A reference outside the allowed scope (ENV-06): a URI, an absolute path, an escape to a parent, a link that leaves the root, or something other than a regular file |
+| `INTERNAL_ERROR` | A fault of the reader itself. Only that request fails, and the service goes on |
 
 ## 5. Mapping sources, signals and time
 

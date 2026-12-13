@@ -32,20 +32,21 @@ def transcript(name):
 
 class ExampleTests(unittest.TestCase):
     def test_manifest(self):
-        manifest = read(SCAN / "manifest.json")
-        self.assertIs(manifest["complete"], True)
-        self.assertEqual((manifest["command"], manifest["exit_code"]), ("scan", 0))
-        outputs = manifest["outputs"]
-        self.assertCountEqual(
-            [entry["path"] for entry in outputs],
-            ["points.json", "report.json", "review-candidates.json"],
-        )
-        for entry in outputs:
-            data = (SCAN / entry["path"]).read_bytes()
-            self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"], entry["path"])
-        for role, name in (("result", "idle-result.json"), ("coverage", "idle.json")):
-            digests = [entry["sha256"] for entry in manifest["inputs"] if entry["role"] == role]
-            self.assertEqual(digests, [hashlib.sha256((SIM / name).read_bytes()).hexdigest()])
+        for scan, stem in ((SCAN, "idle"), (EXAMPLE / "scan-drive", "drive")):
+            manifest = read(scan / "manifest.json")
+            self.assertIs(manifest["complete"], True)
+            self.assertEqual((manifest["command"], manifest["exit_code"]), ("scan", 0))
+            outputs = manifest["outputs"]
+            self.assertCountEqual(
+                [entry["path"] for entry in outputs],
+                ["points.json", "report.json", "review-candidates.json"],
+            )
+            for entry in outputs:
+                data = (scan / entry["path"]).read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"], entry["path"])
+            for role, name in (("result", f"{stem}-result.json"), ("coverage", f"{stem}.json")):
+                digests = [entry["sha256"] for entry in manifest["inputs"] if entry["role"] == role]
+                self.assertEqual(digests, [hashlib.sha256((SIM / name).read_bytes()).hexdigest()])
 
     def test_idle_scan(self):
         result = read(SIM / "idle-result.json")
@@ -73,6 +74,12 @@ class ExampleTests(unittest.TestCase):
             self.assertEqual(point["counters"], {"attempts": 4, "successes": 0, "vacuous": 0})
             for key, value in point["counters"].items():
                 self.assertEqual(directive[key], value)
+
+    def test_drive_scan(self):
+        report = read(EXAMPLE / "scan-drive" / "report.json")
+        self.assertEqual(report["simulation"]["plusargs"], ["+drive"])
+        self.assertEqual((report["scan_counts"]["HIT"], report["scan_counts"]["MISS"]), (1, 1))
+        self.assertEqual(read(EXAMPLE / "scan-drive" / "review-candidates.json")["candidates"], [])
 
     def test_bounded_witness(self):
         report = read(EXAMPLE / "report.json")

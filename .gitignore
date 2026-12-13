@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+/node_modules/
+/out/
+/.vscode-test/
+*.vsix
+CLAUDE.local.md
+.claude/settings.local.json

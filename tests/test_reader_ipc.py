@@ -1,0 +1,201 @@
+"""IPC-01 against the reader: the documented exchange, pages, cursors, limits (T08, T10, T23, T32, T33, T34, T35)."""
+
+from __future__ import annotations
+
+import json
+import os
+import unittest
+
+from support import ROOT, ReaderCase, run_service, write_json
+
+
+def transcript() -> list[dict]:
+    text = (ROOT / "docs/interfaces.md").read_text(encoding="utf-8")
+    block = text.split("```jsonl\n")[1].split("\n```", 1)[0]
+    return [json.loads(line) for line in block.splitlines()]
+
+
+class ExchangeTests(ReaderCase):
+    def test_documented_exchange(self):
+        """Replay the V0 example, taking run IDs, item IDs and cursors from the responses."""
+        messages = transcript()
+        names: dict[str, str] = {}
+        for request, expected in zip(messages[::2], messages[1::2]):
+            params = json.loads(json.dumps(request["params"]))
+            for key in ("runId", "itemId", "cursor"):
+                if key in params:
+                    params[key] = names[params[key]]
+            line = json.dumps({**request, "params": params}).encode()
+            actual = json.loads(self.service.encode(self.service.handle(line)))
+            self.assertIn("result", actual, actual.get("error"))
+
+            def learn(doc, got):
+                if isinstance(doc, dict):
+                    for key, value in doc.items():
+                        if key in ("runId", "itemId", "next") and isinstance(value, str):
+                            names[value] = got[key]
+                        else:
+                            learn(value, got[key])
+                elif isinstance(doc, list):
+                    for a, b in zip(doc, got):
+                        learn(a, b)
+
+            learn(expected["result"], actual["result"])
+            rename = {v: k for k, v in names.items()}
+
+            def back(doc):
+                if isinstance(doc, dict):
+                    return {k: (rename.get(v, v) if k in ("runId", "itemId", "next") else back(v)) for k, v in doc.items()}
+                if isinstance(doc, list):
+                    return [back(v) for v in doc]
+                return doc
+
+            self.assertEqual({**actual, "result": back(actual["result"])}, expected)
+
+    def test_hello(self):
+        self.assertEqual(self.ok("hello")["capabilities"],
+                         ["results.open", "results.list", "results.detail", "results.close"])
+
+    def test_t33_cursors(self):
+        run = self.ok("results.open", path="docs/example/report.json")["runId"]
+        first = self.ok("results.list", runId=run, view="formal", filter={}, limit=1)
+        self.fails("STALE_REFERENCE", "results.list", runId=run, view="formal", filter={"kind": "cover"}, limit=1,
+                   cursor=first["next"])
+        second = self.ok("results.list", runId=run, view="formal", filter={}, limit=1, cursor=first["next"])
+        self.assertEqual([i["id"] for i in first["items"] + second["items"]], ["cp_10", "cp_11"])
+        filtered = self.ok("results.list", runId=run, view="formal", filter={"status": "NOT_REACHED"})
+        self.assertEqual((filtered["total"], filtered["matched"], [i["id"] for i in filtered["items"]]),
+                         (2, 1, ["cp_11"]))
+        self.ok("results.close", runId=run)
+        self.fails("STALE_REFERENCE", "results.list", runId=run, view="formal", filter={}, limit=1, cursor=first["next"])
+        self.fails("STALE_REFERENCE", "results.detail", runId=run, itemId="p1")
+        self.fails("STALE_REFERENCE", "results.close", runId=run)
+
+    def test_list_parameters(self):
+        run = self.ok("results.open", path="docs/example/report.json")["runId"]
+        for limit in (0, 501, True, 1.0):
+            with self.subTest(limit=limit):
+                self.assertEqual(self.fails("INVALID_INPUT", "results.list", runId=run, view="formal", limit=limit)["field"], "limit")
+        self.assertEqual(self.fails("INVALID_INPUT", "results.list", runId=run, view="unr")["field"], "view")
+        self.assertEqual(self.fails("INVALID_INPUT", "results.list", runId=run, view="formal", filter={"id": "x"})["field"], "filter.id")
+        self.assertEqual(self.ok("results.list", runId=run, view="formal")["matched"], 2)
+
+    def test_t10_501_items(self):
+        doc = {"schema": "kirimasim-formal/1", "backend": "native", "top": "m", "depth": 2, "assumptions": [],
+               "status": "INCONCLUSIVE",
+               "properties": [{"id": f"c{i:03d}", "kind": "cover", "status": "NOT_REACHED"} for i in range(501)]}
+        self.put("big.json", doc)
+        run = self.ok("results.open", path="big.json")["runId"]
+        first = self.ok("results.list", runId=run, view="formal", filter={}, limit=500)
+        second = self.ok("results.list", runId=run, view="formal", filter={}, limit=500, cursor=first["next"])
+        ids = [i["id"] for i in first["items"] + second["items"]]
+        self.assertEqual(ids, [f"c{i:03d}" for i in range(501)])
+        self.assertEqual(len({i["itemId"] for i in first["items"] + second["items"]}), 501)
+        self.assertIsNone(second["next"])
+
+    def test_t08_quarantine_keeps_other_runs(self):
+        run = self.ok("results.open", path="docs/example/report.json")["runId"]
+        (self.root / "bad").mkdir()
+        cases = {
+            "unknown.json": (b'{"schema":"other-tool/3"}', "UNSUPPORTED_SCHEMA"),
+            "newer.json": (b'{"schema":"kirimasim-formal/2"}', "UNSUPPORTED_SCHEMA"),
+            "dup.json": (b'{"schema":"kirimasim-formal/1","schema":"kirimasim-formal/1"}', "INVALID_INPUT"),
+            "cut.json": ((self.root / "docs/example/report.json").read_bytes()[:-30], "INVALID_INPUT"),
+            "nan.json": (b'{"schema":"kirimasim-formal/1","depth":NaN}', "INVALID_INPUT"),
+            "bom.json": (b'\xef\xbb\xbf{}', "INVALID_INPUT"),
+            "latin1.json": (b'{"a":"\xe9"}', "INVALID_INPUT"),
+            "noschema.json": (b'[]', "INVALID_INPUT"),
+            "deep.json": (b"[" * 100 + b"]" * 100, "LIMIT_EXCEEDED"),
+        }
+        for name, (data, code) in cases.items():
+            with self.subTest(name):
+                (self.root / "bad" / name).write_bytes(data)
+                error = self.fails(code, "results.open", path=f"bad/{name}")
+                self.assertEqual(error["path"], f"bad/{name}")
+        self.assertEqual(self.ok("results.list", runId=run, view="formal")["total"], 2)
+
+    def test_t23_references_outside_the_root(self):
+        outside = self.root.parent / "outside.json"
+        outside.write_bytes((self.root / "docs/example/report.json").read_bytes())
+        os.symlink(outside, self.root / "link.json")
+        for path in ("../outside.json", str(outside), "command:workbench.action.reloadWindow",
+                     "https://example.com/report.json", "link.json", "~/report.json"):
+            with self.subTest(path):
+                self.fails("REFUSED", "results.open", path=path)
+        os.mkfifo(self.root / "fifo.json")
+        self.fails("REFUSED", "results.open", path="fifo.json")
+
+    def test_t32_changed_input_withholds_evidence(self):
+        run = self.ok("results.open", path="docs/example/report.json")["runId"]
+        report = self.root / "docs/example/report.json"
+        doc = json.loads(report.read_text(encoding="utf-8"))
+        doc["properties"][0]["trace"][0]["en"] = 0
+        write_json(report, doc)
+        detail = self.ok("results.detail", runId=run, itemId="p1")
+        self.assertNotIn("trace", detail)
+        self.assertIn("changed", detail["changed"]["reason"])
+        self.assertEqual(detail["status"], "COVERED", "the old result stays visible with the change")
+        outside = self.root.parent / "evil.json"
+        outside.write_text("{}")
+        report.unlink()
+        report.symlink_to(outside)
+        detail = self.ok("results.detail", runId=run, itemId="p1")
+        self.assertIn("leaves the root", detail["changed"]["reason"])
+
+
+class ProcessTests(unittest.TestCase):
+    """The real service process: framing, limits and the protocol version (T11, T34, T35)."""
+
+    def test_frame_limits(self):
+        limit = 200
+        base = {"v": 1, "id": "q", "method": "hello", "params": {"pad": ""}}
+        empty = len(json.dumps(base, separators=(",", ":")))
+        exact = json.dumps({**base, "params": {"pad": "x" * (limit - empty)}}, separators=(",", ":")).encode()
+        over = json.dumps({**base, "id": "r", "params": {"pad": "y" * (limit - empty + 1)}}, separators=(",", ":")).encode()
+        self.assertEqual((len(exact), len(over)), (limit, limit + 1))
+        done = run_service(ROOT, [exact, over, b'{"v":1,"id":"after","method":"hello","params":{}}'],
+                           "--max-frame-bytes", str(limit))
+        lines = [json.loads(line) for line in done.stdout.splitlines()]
+        self.assertEqual(len(lines), 3)
+        self.assertIn("result", lines[0])
+        self.assertEqual((lines[1]["id"], lines[1]["error"]["code"], lines[1]["error"]["limit"]), (None, "LIMIT_EXCEEDED", limit))
+        self.assertEqual(lines[2]["id"], "after")
+
+    def test_response_over_the_limit(self):
+        request = b'{"v":1,"id":"q","method":"results.open","params":{"path":"docs/example/scan"}}'
+        done = run_service(ROOT, [request], "--max-frame-bytes", "300")
+        (line,) = done.stdout.splitlines()
+        self.assertLessEqual(len(line), 300)
+        self.assertEqual(json.loads(line)["error"]["code"], "LIMIT_EXCEEDED")
+
+    def test_t11_protocol_version_and_bad_frames(self):
+        done = run_service(ROOT, [b'{"v":2,"id":"q1","method":"hello","params":{}}', b"not json",
+                                  b'{"v":1,"id":"q1","method":"hello","params":{}}',
+                                  b'{"v":1,"id":"q1","method":"hello","params":{}}',
+                                  b'{"v":1,"id":"q2","method":"runs.start","params":{}}'])
+        first, broken, hello, again, unknown = (json.loads(line) for line in done.stdout.splitlines())
+        self.assertEqual((first["error"]["code"], first["error"]["supported"]), ("UNSUPPORTED_PROTOCOL", [1]))
+        self.assertEqual((broken["id"], broken["error"]["code"]), (None, "INVALID_INPUT"))
+        self.assertIn("result", hello)
+        self.assertEqual(again["error"]["code"], "INVALID_INPUT", "an id is used once per connection")
+        self.assertEqual(unknown["error"]["code"], "UNAVAILABLE", "V0 starts no run")
+
+    def test_t35_no_secrets_in_diagnostics(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = json.loads((ROOT / "docs/example/runs/example/idle-result.json").read_text())
+            doc["args"] += ["+password=hunter2-secret", "--token=tok-secret"]
+            Path(tmp, "r.json").write_text(json.dumps(doc))
+            done = run_service(Path(tmp), [b'{"v":1,"id":"q","method":"results.open","params":{"path":"r.json"}}'])
+            self.assertIn(b"hunter2-secret", done.stdout, "the result itself is shown")
+            self.assertNotIn(b"secret", done.stderr)
+            self.assertNotIn(tmp.encode(), done.stderr)
+
+    def test_root_must_exist(self):
+        done = run_service(ROOT, [], "--root", str(ROOT / "no-such-directory"))
+        self.assertEqual(done.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

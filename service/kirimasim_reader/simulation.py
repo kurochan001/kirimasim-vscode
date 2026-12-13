@@ -1,0 +1,231 @@
+"""Simulation results ``kirimasim.result/1`` (IO-02) and their coverage ``kirimasim.coverage/1`` (IO-05).
+
+The reader never decides that a test passed or failed. It reports what the file says,
+with notes that stop a run from being read as a normal pass: no simulation, a cut-off,
+reported errors, an unknown count of assertion failures, timing violations.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from . import check, strictjson
+from .errors import INVALID_INPUT, REFUSED, ReaderError
+from .model import Item, Opened, Source
+from .paths import FileBytes, Root
+
+SCHEMA = "kirimasim.result/1"
+COVERAGE_SCHEMA = "kirimasim.coverage/1"
+STAGES = ("command_line", "vpi_load", "sir_load", "elaboration", "lowering", "dpi_load", "native_build", "simulation")
+NORMAL_ENDS = ("finish", "quiescent", "stop")
+CUT_OFFS = ("time_limit", "wall_time_limit", "zero_time_limit", "resource_limit", "interrupted")
+ERROR_ENDS = ("fatal", "error", "internal")
+REPORT_KEYS = ("info", "warning", "error", "fatal")
+
+
+def _note(code: str, message: str, **extra: Any) -> dict[str, Any]:
+    return {"code": code, "message": message, **extra}
+
+
+def _time(value: Any, field: str) -> dict[str, str]:
+    t = check.obj(value, field)
+    steps = check.text(t, "steps", field)
+    if not steps.isascii() or not steps.isdigit():
+        raise ReaderError(INVALID_INPUT, f"{field}.steps must be a decimal string", field=f"{field}.steps")
+    return {"steps": steps, "precision": check.text(t, "precision", field), "text": check.text(t, "text", field)}
+
+
+def result_base(args: list[str], result_real: str, root: Root) -> str | None:
+    """The working directory of the run, recovered from ``--result`` and the file's location.
+
+    It is accepted only when it is unique: one relative ``--result`` whose path is the end
+    of the actual location. A match of the last component alone is not enough.
+    """
+    values = []
+    for index, arg in enumerate(args):
+        if arg.startswith("--result="):
+            values.append(arg[len("--result="):])
+        elif arg == "--result" and index + 1 < len(args):
+            values.append(args[index + 1])
+        elif arg == "--run-args":
+            break
+    if len(values) != 1:
+        return None
+    given = values[0]
+    if not given or os.path.isabs(given):
+        return None
+    parts = [p for p in os.path.normpath(given).split(os.sep) if p not in ("", ".")]
+    if len(parts) < 2 or ".." in parts:
+        return None
+    actual = result_real.split(os.sep)
+    if actual[-len(parts):] != parts:
+        return None
+    base = os.sep.join(actual[: -len(parts)]) or os.sep
+    if not (base == root.real or base.startswith(root.real.rstrip(os.sep) + os.sep)):
+        return None
+    return base
+
+
+def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]]:
+    """The ``directives`` of a functional coverage file (V0)."""
+    cov = check.obj(doc, "")
+    definitions = check.text(cov, "definitions")
+    design = check.text(cov, "design")
+    directives = check.array(cov, "directives")
+    info: dict[str, Any] = {"path": file.rel, "sha256": file.sha256, "definitions": definitions, "design": design}
+    if definitions != "functional-1":
+        info["note"] = f"definitions {definitions!r} are not read in V0"
+        return [], info
+    items: list[Item] = []
+    seen: set[tuple[str, str, tuple[int, ...]]] = set()
+    for index, raw in enumerate(directives):
+        prefix = f"directives[{index}]"
+        row = check.obj(raw, prefix)
+        kind = check.text(row, "kind", prefix)
+        name = check.text(row, "name", prefix)
+        source = check.source_triple(check.member(row, "source", prefix), f"{prefix}.source")
+        key = (kind, name, tuple(source))
+        if key in seen:
+            raise check.inconsistent(prefix, f"{kind} {name} at {source} appears twice")
+        seen.add(key)
+        fields: dict[str, Any] = {"kind": kind, "name": name, "source": source,
+                                  "attempts": check.counter(row, "attempts", prefix)}
+        issues = []
+        if kind == "cover-property":
+            fields["successes"] = check.counter(row, "successes", prefix)
+            fields["vacuous"] = check.counter(row, "vacuous", prefix)
+            attempts, successes, vacuous = (int(fields[k]) for k in ("attempts", "successes", "vacuous"))
+            if successes + vacuous > attempts:
+                raise check.inconsistent(prefix, f"{name}: successes {successes} and vacuous {vacuous} exceed attempts {attempts}")
+            if successes == 0 and vacuous > 0:
+                issues.append(_note("VACUOUS_SUCCESSES_ONLY", f"{name} succeeded only vacuously ({vacuous} times)"))
+        elif kind == "cover-sequence":
+            fields["matches"] = check.counter(row, "matches", prefix)
+        else:
+            issues.append(_note("UNKNOWN_KIND", f"kind {kind!r} is not known; counts are not read"))
+        listed = dict(fields)
+        if issues:
+            listed["issues"] = issues
+        detail = {"origin": f"{file.rel}#{prefix}", **listed,
+                  "provenance": {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}}
+        items.append(Item(row=listed, detail=detail))
+    return items, info
+
+
+def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: int) -> Opened:
+    res = check.obj(doc, "")
+    tool = check.obj(check.member(res, "tool"), "tool")
+    tool_out = {k: tool[k] for k in ("name", "version", "commit", "slang") if isinstance(tool.get(k), str)}
+    args = check.strings(res, "args")
+    seed = check.counter(res, "seed")
+    stage = check.text(res, "stage")
+    exit_code = check.integer(res, "exit_code")
+    files = check.obj(check.member(res, "files"), "files")
+    waveforms = check.strings(files, "waveforms", "files")
+    coverage_refs = check.strings(files, "coverage", "files")
+    check.obj(check.member(res, "timing"), "timing")
+
+    notes: list[dict[str, Any]] = []
+    summary: dict[str, Any] = {"tool": tool_out, "stage": stage, "exitCode": exit_code, "observedExitCode": None,
+                               "seed": seed, "args": args}
+    end = reports = None
+    if stage not in STAGES:
+        notes.append(_note("UNKNOWN_STAGE", f"stage {stage!r} is not known; shown as written"))
+    if stage == "simulation":
+        e = check.obj(check.member(res, "end"), "end")
+        end = {"reason": check.text(e, "reason", "end"), "time": _time(check.member(e, "time", "end"), "end.time")}
+        r = check.obj(check.member(res, "reports"), "reports")
+        reports = {k: check.counter(r, k, "reports") for k in REPORT_KEYS}
+        reports["assertion_failures"] = check.counter(r, "assertion_failures", "reports", nullable=True)
+        violations = check.counter(r, "timing_violations", "reports", optional=True)
+        reports["timing_violations"] = violations
+        reason = end["reason"]
+        if reason in CUT_OFFS:
+            notes.append(_note("CUT_OFF", f"the run was cut off ({reason}), whatever the exit code"))
+        elif reason in ERROR_ENDS:
+            notes.append(_note("ERROR_END", f"the run ended with {reason}"))
+        elif reason not in NORMAL_ENDS:
+            notes.append(_note("UNKNOWN_END_REASON", f"end reason {reason!r} is not known; shown as written"))
+        if reports["error"] != "0" or reports["fatal"] != "0":
+            notes.append(_note("ERRORS_REPORTED", f"$error {reports['error']}, $fatal {reports['fatal']}"))
+        if reports["assertion_failures"] is None:
+            notes.append(_note("ASSERTION_FAILURES_UNKNOWN",
+                               "the number of assertion failures is unknown (an $error of unknown origin)"))
+        elif reports["assertion_failures"] != "0":
+            notes.append(_note("ASSERTION_FAILURES", f"{reports['assertion_failures']} assertion failures"))
+        if violations not in (None, "0"):
+            notes.append(_note("TIMING_VIOLATIONS", f"{violations} timing violations (a warning)"))
+    else:
+        notes.append(_note("NOT_SIMULATED", f"no simulation ran; the last stage was {stage}"))
+    if exit_code != 0:
+        notes.append(_note("NONZERO_EXIT", f"the file records exit code {exit_code}"))
+    if isinstance(res.get("diagnostics"), dict):
+        d = res["diagnostics"]
+        summary["diagnostics"] = {k: check.counter(d, k, "diagnostics", optional=True) for k in ("errors", "warnings")}
+    if isinstance(res.get("first_error"), dict):
+        fe = res["first_error"]
+        summary["firstError"] = {k: fe[k] for k in ("kind", "message", "file", "line", "column", "scope")
+                                 if isinstance(fe.get(k), (str, int)) and not isinstance(fe.get(k), bool)}
+    summary["end"] = end
+    summary["reports"] = reports
+    summary["notes"] = notes
+    summary["files"] = {"waveforms": waveforms, "coverage": coverage_refs}
+    summary["result"] = {"path": source.rel, "sha256": source.sha256}
+
+    warnings: list[dict[str, Any]] = []
+    sources = [Source(source.rel, source.sha256)]
+    base = None
+    base_from = None
+    if cwd is not None:
+        base = root.resolve(cwd, field="cwd")
+        if not root.is_dir(base):
+            raise ReaderError(INVALID_INPUT, "cwd is not a directory inside the root", field="cwd")
+        base_from = "cwd"
+    else:
+        base = result_base(args, source.real, root)
+        base_from = "--result" if base else None
+    summary["base"] = {"path": root.rel(base), "from": base_from} if base else None
+
+    items: list[Item] = []
+    coverage_out = []
+    for index, ref in enumerate(coverage_refs):
+        entry: dict[str, Any] = {"reference": ref}
+        field = f"files.coverage[{index}]"
+        if base is None:
+            entry["state"] = "unresolved"
+            entry["reason"] = "the working directory of the run is not known; choose it to read the coverage"
+            warnings.append(_note("BASE_UNKNOWN", entry["reason"], field=field))
+        else:
+            try:
+                real = root.resolve(ref, base=base, field=field)
+                file = root.read(real, field=field)
+                cov_doc = strictjson.loads(file.data, max_depth=max_depth)
+                if not isinstance(cov_doc, dict) or cov_doc.get("schema") != COVERAGE_SCHEMA:
+                    raise ReaderError(INVALID_INPUT, f"{file.rel} is not {COVERAGE_SCHEMA}", path=file.rel)
+                cov_items, info = read_coverage(cov_doc, file)
+            except ReaderError as exc:
+                entry["state"] = "refused" if exc.code == REFUSED else "unreadable"
+                entry["reason"] = exc.message
+                entry["code"] = exc.code
+                warnings.append(_note("COVERAGE_UNREADABLE", exc.message, field=field, cause=exc.code))
+            else:
+                entry.update(state="loaded", **info)
+                sources.append(Source(file.rel, file.sha256))
+                for item in cov_items:
+                    item.row["file"] = file.rel
+                    item.detail["provenance"]["result"] = {"path": source.rel, "sha256": source.sha256}
+                items.extend(cov_items)
+        coverage_out.append(entry)
+    summary["coverage"] = coverage_out
+    return Opened(kind="simulation", summary=summary, views={"coverage": items}, warnings=warnings, sources=sources)
+
+
+def read_coverage_only(doc: Any, source: FileBytes) -> Opened:
+    items, info = read_coverage(doc, source)
+    for item in items:
+        item.row["file"] = source.rel
+    summary = {"coverage": [{"reference": source.rel, "state": "loaded", **info}], "observedExitCode": None}
+    return Opened(kind="coverage", summary=summary, views={"coverage": items},
+                  sources=[Source(source.rel, source.sha256)])
+
