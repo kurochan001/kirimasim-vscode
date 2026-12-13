@@ -1,6 +1,6 @@
 # 入出力と連携仕様
 
-仕様案 0.1 · 2026年12月14日 · [要求・動作仕様書](spec.ja.md) · [試験](acceptance.ja.md)
+仕様案 0.2 · 2026年12月14日 · [要求・動作仕様書](spec.ja.md) · [試験](acceptance.ja.md)
 
 ## 1. 参照した版
 
@@ -9,45 +9,57 @@
 | 提供元 | 確認した契約 |
 |---|---|
 | kirimasim | [CLI](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/CLI.md)、[設計照会](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/INTROSPECTION_SPEC.md)、[カバレッジ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/ASSERTION_COVERAGE_SPEC.md) |
-| kirimasim-formal | [InFormal フォークの追加 CLI](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/kirima/README.ja.md) |
-| kirimasim-formal-native | [slang＋Z3 版](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.ja.md) |
+| kirimasim-formal | [InFormal フォークの追加 CLI](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/kirima/README.ja.md)、[判定と VCD 参照の出力](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/crates/informal-cli/src/bin/kirimasim-formal.rs) |
+| kirimasim-formal-native | [slang＋Z3 版](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.ja.md)、[判定と trace の出力](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
 | kirimasim-formal-tests | [両検証器の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
 | kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py) |
-| kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.ja.md) |
+| kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
 | 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md) は計画承認済み、[P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.md) は提案段階 |
 
 ## 2. レポートの読取規則
 
 **IO-01 共通**　JSON は UTF-8 とし、ファイル名が同じ `report.json` でも `schema` で識別します。既知の版で追加された未知フィールドは無視できます。必須欄欠落、型違い、重複キー、未知の版、壊れた JSON ではその入力を隔離し、ファイル名、問題の欄、理由を表示します。未知の状態名は原文を示し、成功扱いしません。新規ディレクトリの読込で複数の候補が見つかれば選択させます。既存の実行結果は消しません。
 
+整数欄では `true`、`false`、小数を拒否します。`NaN` や `Infinity` も受理しません。カウンター、seed、時刻のステップ数など精度を失い得る値は Python 側で検査し、通信では10進文字列にします。未取得、`null`、ゼロを区別します。実測した終了値、ファイル内の終了値、仕様上の期待値が食い違う場合は出典を併記し、合格と集計しません。
+
 ### IO-02 シミュレーション
 
-`kirimasim.result/1` の `tool`、`stage`、`exit_code`、`args`、`seed`、診断を読みます。シミュレーション段階では `end.reason`、`end.time`、`reports` と `files` を確認します。終了コード0とテスト合格を分け、`assertion_failures`、エラー、時間制限での打ち切りを表示します。構文解析で止まった実行にシミュレーション時刻を補いません。
+`kirimasim.result/1` の `tool`、`stage`、`exit_code`、`args`、`seed`、`files`、`timing` を読みます。`diagnostics` と `first_error` は存在する場合に表示します。プロセスの終了値だけからテストの合否を決めません。
+
+| 入力 | Runs での扱い |
+|---|---|
+| `stage` が `simulation` 以外 | 到達した段階と終了理由を表示。解析のみで終了値0でもシミュレーションは未実施。`end` と `reports` を要求しない |
+| `stage=simulation` | `end.reason`、`end.time`、`reports` を確認。`finish`、`quiescent`、`stop` を区別。`--max-time-ok` で終了値0の `time_limit` も打ち切り |
+| `reports.assertion_failures=null` | 発生元不明の `$error` を含み件数不明。エラー数を残す。ゼロや破損として扱わない |
+| `reports.assertion_failures` が整数 | `else` のない assert / assume の失敗数。既に `reports.error` に含まれるため足し直さない。ゼロでも全アサーション成功とは限らない |
+| `reports.timing_violations` | 存在すれば件数を独立表示。警告扱いで終了値0のことがある。旧版で欄がなければ未取得 |
 
 `files.waveforms` と `files.coverage` の相対パスは実行時のディレクトリから解決します。履歴だけで基準が一意に復元できなければ選択を求めます。ファイルの末尾名だけで対応付けません。`end.time.steps` の10進文字列と精度を保持します。
 
 ### IO-03 フォーマル検証
 
-`kirimasim-formal/1` の `backend` は `informal` または `native` です。`top`、`depth`、`assumptions`、全体 `status`、`properties[]` を読みます。個別項目のキーは実行 ID、トップ、種類、ラベルです。深さ N のサンプル範囲は 0 から N−1 です。ラベルの重複、対象0件、範囲外の `sample` は形式の不整合として示します。
+`kirimasim-formal/1` の `backend` は `informal` または `native` です。`top`、`depth`、`assumptions`、全体 `status`、`properties[]` を読みます。参照版の深さ N は2〜256の整数で、`sample` は 0 から N−1 です。実行内ではトップとラベルで識別し、`kind` も照合します。assert、cover、仮定の間でも同じラベルを重複させません。対象0件、重複、範囲外の `sample` は不整合です。計画があれば対象と仮定の集合を照合し、欠落や余分な項目を表示します。計画がなければ対象の網羅性は未確認です。
 
 | 全体の判定 | 実行時の終了値 | 表示上の注意 |
 |---|---:|---|
-| `BOUNDED_SAFE` | 0 | 指定深さで違反なし。深さを必ず併記 |
-| `COVERED` | 0 | 必須 cover に到達 |
+| `BOUNDED_SAFE` | 0 | assert があり、指定深さで違反なし。必須 cover は全て到達。深さを併記 |
+| `COVERED` | 0 | cover だけを検査し、全て到達 |
 | `FAILED` | 1 | 反例あり。対象と証拠を開く |
 | `INCONSISTENT` | 2 | 仮定の下で必要な長さの経路なし。短い反例も保持 |
 | 入力不備・対象なし | 2 | レポートがないことがある。診断を提示 |
 | 実行エラー | 3 | 出力欠落や壊れた証拠を明示 |
 | `INCONCLUSIVE` | 4 | 未決着。個別に確認できた到達例を表示 |
 
-- `properties[].status` と全体の `status` は別欄です。実プロセスの終了値が不明な履歴には、推定した終了値を実測値として記載しません。
-- `vcd` はレポートのディレクトリ基準で検査します。`trace` はサンプル行の表で開き、存在しない物理時刻を作りません。証拠が欠落したら生の判定を保持し、証拠未確認の表示とします。
+- `properties[].status` と全体の `status` は別欄です。assert は `FAILED / BOUNDED_SAFE / INCONCLUSIVE`、cover は `COVERED / INCONCLUSIVE` と独自版の `NOT_REACHED` が対象です。例として全体 `COVERED` と個別 `NOT_REACHED` の混在は不整合です。全体 `INCONSISTENT` と早い反例の混在は有効です。
+- 独自版の `first_illegal` は合法な経路が初めてなくなったサンプルです。フォークの `assumption_depth_raw` は生の値を残し、0から「初回も不可能」「初回だけ合法」のどちらも断定しません。
+- 反例と到達例には `sample` と検証器に対応する証拠が必要です。独自版の `trace` は `sample + 1` 行、各行の信号集合は同一で、参照版では各値が整数の0か1です。フォークの `vcd` はレポートのディレクトリ基準の `work/<top>.<id>.vcd` と照合し、空ファイルも検出します。サンプル番号から物理時刻を作りません。
+- 証拠の欠落、行数違い、別対象の参照は該当項目に「証拠未確認」と理由を表示します。生の判定と他の正常な項目を残し、問題の証拠への移動と再生を止めます。形式検査だけで遷移や違反を検算済みとはしません。
 - 独自版の `NOT_REACHED` とフォークの `INCONCLUSIVE` の原文を保存します。両方とも到達不能の証明には使えません。各検証器の出力を任意に `PROVEN` や `UNREACHABLE` に変換しません。
-- 異なる実行の比較には同じ展開条件、初期値、仮定、対象、サンプルの範囲が必要です。BMC の未決着と別方式の到達は両立し得ます。独立した検算や再生を行ったという表示には、その記録が必要です。
+- 2つのフォーマル結果を同一条件での検証として比較するには、展開条件、初期値、仮定、対象、サンプルの範囲の一致が必要です。BMC の未決着と別方式の到達は両立し得ます。独立した検算や再生を行ったという表示には、その記録が必要です。
 
 ### IO-04 UNR
 
-U0 の入力は `scan` の実行ディレクトリです。`manifest.json` の `schema=kirimasim-unr.manifest/1`、`complete=true`、コマンド、終了値を確認します。`outputs` に記録された次の3ファイルについて、相対パスとファイルの生バイト列の SHA-256 を確認します。欠落、重複、差し替え、ハッシュ不一致の結果は未完了または不整合とし、統合表示しません。
+U0 の入力は `scan` の実行ディレクトリです。`report.json` 単独では完了と判定しません。`manifest.json` がない場合と `complete=false` は未完了です。`schema=kirimasim-unr.manifest/1`、`complete=true`、`command=scan` を確認し、`outputs` は次の3つの直下ファイルが各1回ずつであることを確認します。SHA-256 を計算した生バイト列をそのまま解析します。完了宣言後の欠落、重複、差し替え、ハッシュや内容の不一致は不整合です。未完了・不整合のどちらも統合表示しません。
 
 | ファイル | schema | 主な検査 |
 |---|---|---|
@@ -55,7 +67,19 @@ U0 の入力は `scan` の実行ディレクトリです。`manifest.json` の `
 | `report.json` | `kirimasim-unr.report/1` | `results` を ID で結合。抽出分類と判定の件数がそれぞれ `selected` と一致し、対象 ID の集合と各点の分類も一致 |
 | `review-candidates.json` | `kirimasim-unr.review/1` | U0 の `candidates` は空。候補と承認を混同しない |
 
-`HIT` は既達、`MISS` は未達、`NO_ATTEMPT` は試行なし、`UNSUPPORTED` は未対応、`MAPPING_ERROR` は照合エラーです。前二者は U0 では `verdict=NOT_RUN`、`reason=SCAN_ONLY` です。`SOURCE_CHANGE_NOT_DETECTABLE` 等の警告は画面に残します。`scan` 時点のソースのハッシュだけでシミュレーション時の同一性は保証できません。
+`report.mode=scan` を確認し、ID の重複を検出してから各行を照合します。`scan_counts` と `verdict_counts` は分類ごとに再集計します。`points[].reason` と `results[].reason` は意味が異なります。たとえば通常の未達では前者が `null`、後者が `SCAN_ONLY` です。
+
+| `scan` | 意味 | `results[].verdict` | `results[].reason` |
+|---|---|---|---|
+| `HIT` | 非空虚な成功あり | `NOT_RUN` | `SCAN_ONLY` |
+| `MISS` | 試行あり、成功0。空虚な成功のみなら警告を表示 | `NOT_RUN` | `SCAN_ONLY` |
+| `NO_ATTEMPT` | 試行0。クロックや無効化条件を確認 | `NOT_RUN` | `NO_ATTEMPT` |
+| `UNSUPPORTED` | U0 の対象外。例は cover sequence | `UNSUPPORTED` | `UNSUPPORTED_KIND` |
+| `MAPPING_ERROR` | 測定点の照合失敗 | `MAPPING_ERROR` | `NOT_FOUND`、`SOURCE_MISMATCH` など |
+
+**完了と終了値を分けます。** `MAPPING_ERROR` が1件でもあれば2、なければ `NO_ATTEMPT` または `UNSUPPORTED` があれば4、それ以外は0です。manifest と report の `exit_code` をこの順で照合します。2や4でも整合する完了出力なら全行を表示します。入力不備で完了出力がない場合は診断だけを示します。行の照合失敗と出力ファイル自体の不整合を区別します。
+
+対応する行がないときは `source.coverage`、`counters`、`point_key`、`run_key` が `null` になり得ます。回数を0に補いません。`SOURCE_FILE_NUMBER_CHANGED`、`VACUOUS_SUCCESSES_ONLY`、`SOURCE_CHANGE_NOT_DETECTABLE` 等を残します。`scan` 時点の入力ハッシュはシミュレーション時点の RTL の同一性を保証しません。
 
 U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発行元が実装し、入力例で確認できた段階で表示を追加します。未実装の `analyze` を既定コマンドに含めません。U0 が未達と報告しただけで除外候補を作ることはありません。
 
@@ -63,12 +87,14 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 `kirimasim.introspect/1` は `inspect` の標準出力から取得します。P8 M1 の静的情報に限ります。インスタンスの完全パス、ポートの宣言順と方向、型の `packed`・`unpacked`、範囲の `left`・`right`、値と型のパラメーターおよび上書き元を保持します。幅16の `[31:16]` を `[15:0]` と表示しません。エスケープ識別子の内部のドットや角括弧を階層区切りに使いません。
 
-`kirimasim.coverage/1` は機能カバレッジとコード計測を分けて読みます。
+空ポートも元の `index` に残し、interface ポートや空ポートにビット幅や方向を補いません。スカラーと `[0:0]`、多次元の各境界を区別します。パラメーターは `override` の区別と `value.bin` の幅、X/Z を保持します。`dec` がない値を0として表示しません。
+
+`kirimasim.coverage/1` は機能カバレッジとコード計測を分けて読みます。V0 では `definitions=functional-1` の `directives` を読み、V1 で bin とコード計測へ広げます。中断した実行の計測値は「途中まで」と明記します。
 
 | 場所 | 意味と注意 |
 |---|---|
 | `directives` | `cover-property` の `attempts`、`successes`、`vacuous` は別の値です。`cover-sequence` の `matches` と混ぜません |
-| `points` と `unmeasured` | bin 等の測定値と未計測の理由。必要ヒット数を確認して表示 |
+| `points` と `unmeasured` | `instance`・`point`・`bin` を識別し、`hits` と `at_least`、未計測の理由を表示。default bin は達成率に含めない |
 | `code.points` | `code.definitions=code-1` の行・分岐。種別、インスタンス、ソース位置、`ordinal` で識別し、`arm` と `count` を表示 |
 | `code.unmeasured` | `reason` を表示。実行回数ゼロの測定点と区別 |
 
@@ -76,11 +102,16 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 ### IO-06 回帰テスト
 
-読取の起点は `results.jsonl` です。`summary.md`、`junit.xml`、個別ログがあれば参照します。出力元の run ID、テスト、seed、判定、ログ位置を、入力版で得られる範囲で表示します。テスト名の重複や再実行を1件にまとめません。行ごとに検査して壊れた行番号を示し、その回帰を「一部のみ読込」とします。合否の再評価、Excel 再生成、カバレッジ除外の適用は回帰ツールの責務です。
+実行ディレクトリの次の2ファイルを組にします。`summary.md`、`junit.xml`、個別ログは補助資料です。
+
+- `regression.json`（`kirimasim-regress.regression/1`）の `finished`、`interrupted`、`cleanup_error`、計画の `digest`、選択範囲を確認します。中断・後始末失敗・未完了・完了情報欠落を区別します。選択実行や再実行は対象範囲を示します。
+- `results.jsonl`（各行 `kirimasim-regress.results/1`）は `kind, item, test, seed, attempt` の組で識別し、build と test を分けます。`attempt` は1以上です。同じ組の重複や壊れた行は行番号を示し、正常行だけを「一部のみ読込」として表示します。`known=true` の fail は既知の失敗、`class="not run"` かつ理由が `skipped:` で始まるものはスキップです。
+
+未完了で行がまだない状態と、完了宣言後に結果が欠けた状態を区別します。読み取れた全行が pass でも、計画の全件合格とは表示しません。合否の再評価、Excel 再生成、カバレッジ除外の適用は回帰ツールの責務です。
 
 ## 3. CLI 起動の仕様案
 
-下記は V1 で組み立てる引数の例です。`run-01` は新規の実行用親ディレクトリです。記録済みの `args` から実行を復元するときも、利用者の確認を経て新しい出力先を使います。別々のコマンドの例であり、一括実行スクリプトではありません。
+下記は V1 で組み立てる引数の例です。`run-01` は新規の実行用親ディレクトリです。記録済みの `args` は参照用です。再実行は対応する設定項目を検査して引数を組み立て直し、利用者の確認を経て新しい出力先を使います。別々のコマンドの例であり、一括実行スクリプトではありません。
 
 ```text
 kirimasim --state=4 --top=tb --result=run-01/result.json --coverage=run-01/coverage.json --code-coverage=line,branch --wave=run-01/waves.vcd fsm.sv tb.sv +idle
@@ -90,7 +121,15 @@ kirimasim-formal-native fsm 3 fsm.sv run-01/native
 kirimasim-unr scan docs/example/plan.json --out run-01/scan
 ```
 
-最後の例は UNR リポジトリの例題用です。`plan.json` が参照するシミュレーション出力を先に用意します。上の `run-01/result.json` を暗黙に参照しません。本体の版が `--code-coverage` を受け付けなければ、計測条件を黙って変更せず理由を示します。
+最初の例は波形とコードカバレッジ用です。**この結果をそのまま U0 の `scan` には使えません。** [U0 の入力検査](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/coverage.py) は `--wave` と `--code-coverage` を受け付けません。元の `args` を書き換えたり、オプションを黙って落としたりしません。
+
+最後の例には [UNR 例題の計画](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/plan.json) が指定する次の実行が必要です。UNR リポジトリ直下に新規の `runs/example` を用意し、出力が既にあれば停止します。
+
+```text
+kirimasim --state=4 --top=tb --coverage=runs/example/idle.json --result=runs/example/idle-result.json docs/example/fsm.sv docs/example/tb.sv +idle
+```
+
+U0 が受け付けるのは4値で `finish` まで完走し、エラーやアサーション失敗がない実行です。`assertion_failures=null` も対象外です。V0 の閲覧ではこれらの入力も理由付きで表示します。
 
 ## 4. 拡張機能と Python サービスの内部通信案
 
@@ -99,10 +138,13 @@ kirimasim-unr scan docs/example/plan.json --out run-01/scan
 | メソッド | 意味 |
 |---|---|
 | `hello` | プロトコル版と `capabilities` を返す。利用できる操作だけを有効化 |
-| `results.open` | ルートからの相対パスを受けて形式を検査し、`runId`、種別、件数、警告を返す |
+| `results.open` | ルートからの相対パス `path` を受けて形式を検査し、`runId`、種別、件数、警告を返す。関連ファイルの基準が必要なら利用者が確認したルート内の `cwd` を指定 |
 | `results.list` | `runId`、対象ビュー、絞り込み、`limit`、任意の `cursor` で参照。次ページがなければ `next=null` |
 | `results.detail` | 実行 ID と項目 ID から詳細、出典、証拠の参照を返す |
+| `results.close` | 閲覧用の `runId` と関連するカーソルを解放し、`closed=true` を返す。ジョブ停止と分ける |
 | `runs.start` ・ `runs.cancel` | V1 以降。許可済みの実行種別と検査済みの設定を受け取る。任意のシェル文字列は受け付けない |
+
+UI-09 の比較には、`results.detail` が返す出典を使います。シミュレーション側は読取時に計算した結果・計測値の SHA-256、UNR 側は `manifest.inputs` の `role=result` と `role=coverage` の SHA-256 を区別します。測定点とフォーマルの各欄は IO-03〜05 に従います。不足した来歴をラベルやファイル名から補いません。比較によって新しい検証結果は作りません。
 
 `id` は要求ごとに一意の文字列です。応答は同じ `id` と `result` または `error` の一方を持ちます。例は初回の機能交渉です。
 
@@ -111,7 +153,7 @@ kirimasim-unr scan docs/example/plan.json --out run-01/scan
 ```
 
 ```json
-{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail"]}}
+{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close"]}}
 ```
 
 応答の例です。エラー時には再試行の可否と理由を含めます。
@@ -120,10 +162,33 @@ kirimasim-unr scan docs/example/plan.json --out run-01/scan
 {"v":1,"id":"q2","error":{"code":"INCOMPLETE","message":"manifest.json がありません","retryable":true}}
 ```
 
-- `v` が未対応なら互換性エラーとし、実行機能を無効にします。上の版番号と各ツールの `schema` は独立です。
-- 非同期通知は `event`、`runId`、実行内の単調増加番号 `seq`、`data` を持ちます。`runs.progress`、`runs.log`、`runs.finished` を区別し、終端の後の進捗で結果を巻き戻しません。
-- ページは既定100件、上限500件を初期案とします。`cursor` は同一実行・同一フィルターでのみ有効です。実行を切り替えたら前の応答を現在の詳細欄へ反映しません。
-- 形式不正は `INVALID_INPUT`、未知版は `UNSUPPORTED_SCHEMA`、ソース位置の未確定は `UNRESOLVED_SOURCE`、出力不整合は `INTEGRITY_ERROR`、未完了は `INCOMPLETE`、機能不在は `UNAVAILABLE` とします。通信切断時は未完了の要求を終了し、再接続には再度 `hello` を要求します。
+### V0 の通信例
+
+リポジトリをルートにして [report.json](example/report.json) を開きます。奇数行が拡張機能の要求、偶数行がサービスの応答です。`r1`、`p1`、`c1` はこの接続内の例です。
+
+```jsonl
+{"v":1,"id":"q3","method":"results.open","params":{"path":"docs/example/report.json"}}
+{"v":1,"id":"q3","result":{"runId":"r1","kind":"formal","total":2,"warnings":[],"backend":"native","top":"fsm","depth":3,"status":"INCONCLUSIVE","assumptions":[],"observedExitCode":null}}
+{"v":1,"id":"q4","method":"results.list","params":{"runId":"r1","view":"formal","filter":{},"limit":1}}
+{"v":1,"id":"q4","result":{"runId":"r1","total":2,"matched":2,"items":[{"itemId":"p1","id":"cp_10","kind":"cover","status":"COVERED","sample":2}],"next":"c1"}}
+{"v":1,"id":"q5","method":"results.detail","params":{"runId":"r1","itemId":"p1"}}
+{"v":1,"id":"q5","result":{"runId":"r1","itemId":"p1","origin":"properties[0]","id":"cp_10","kind":"cover","status":"COVERED","sample":2,"trace":[{"en":1,"hi":0,"lo":0},{"en":1,"hi":0,"lo":1},{"en":0,"hi":1,"lo":0}]}}
+{"v":1,"id":"q6","method":"results.list","params":{"runId":"r1","view":"formal","filter":{},"limit":1,"cursor":"c1"}}
+{"v":1,"id":"q6","result":{"runId":"r1","total":2,"matched":2,"items":[{"itemId":"p2","id":"cp_11","kind":"cover","status":"NOT_REACHED"}],"next":null}}
+{"v":1,"id":"q7","method":"results.close","params":{"runId":"r1"}}
+{"v":1,"id":"q7","result":{"closed":true}}
+```
+
+- `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind` と `status` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
+- `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。
+- 拡張機能は要求ごとに接続、ビューと選択の世代を記録します。実行、項目、フィルターを切り替えるたびに世代を進めます。A → B → A と戻った場合も古い A の応答は破棄します。完了済みの `id` への重複応答や未知の `id` で画面を更新しません。
+
+### 障害時の扱い
+
+- `v` が未対応なら互換性エラーとし、サービスの利用を止めます。通信版と各ツールの `schema` は独立です。応答待ちに期限を設け、期限切れは `TIMEOUT` として要求を解放します。通信切断や壊れたフレームでは保留中の要求を終了し、再接続では再度 `hello` と結果の読込が必要です。実行要求は再送しません。
+- 1行のバイト数、ファイルサイズ、JSON の深さ、保持するログ量に上限を設けます。超過した入力は `LIMIT_EXCEEDED` とし、対象、上限、再試行方法を示します。途中までの JSON を正常応答としません。具体値は大規模入力の試験で決め、試験時の値を記録します。
+- 入力形式不正は `INVALID_INPUT`、未知版は `UNSUPPORTED_SCHEMA`、ソース位置の未確定は `UNRESOLVED_SOURCE`、出力不整合は `INTEGRITY_ERROR`、未完了は `INCOMPLETE`、機能不在は `UNAVAILABLE` とします。
+- V1 の非同期通知は `event`、`runId`、実行内の単調増加番号 `seq`、`data` を持ちます。`runs.progress`、`runs.log`、`runs.finished` を区別し、終端の後の進捗で結果を巻き戻しません。
 
 ## 5. ソース・信号・時間の対応
 
@@ -133,10 +198,10 @@ kirimasim-unr scan docs/example/plan.json --out run-01/scan
 
 **MAP-03**　フォーマルのサンプル、再生波形の時刻、シミュレーションの時刻を区別します。`sample=2` を `2 ns` と解釈しません。例題の再生時に立ち上がりが 5、15、25 ns と記録され、観測点の対応も確認できたときだけ、サンプル2を25 ns に結びます。波形の同一時刻内に更新前後の差がある場合は、観測区間を特定できるまで値を同一視しません。
 
-**MAP-04**　P13 の波形制御はサービス経由の WCP クライアントに集約します。当初の方向は VS Code での選択から Surfer への移動です。逆方向は該当イベントと対応版を確認してから追加し、通知元と選択番号で循環を防ぎます。切断や再開後は古い信号値を消します。4値の X/Z、ビット範囲、時間精度は保持します。
+**MAP-04**　P13 の波形制御はサービス経由の WCP クライアントに集約します。複数接続の互換性が確認できるまで Surfer の同じ接続先を使うルートは1つにします。別ルートや slang-server が使用中なら競合を案内し、既存の接続や設定を勝手に変更しません。当初の方向は VS Code での選択から Surfer への移動です。逆方向は該当イベントと対応版を確認してから追加し、通知元と選択番号で循環を防ぎます。切断や再開後は古い信号値を消します。4値の X/Z、ビット範囲、時間精度は保持します。
 
 **MAP-05**　回路図は P14 案に従い、ソース位置と階層パスを持つ SIR 由来のグラフを使います。P8 M1 の階層だけから論理の依存関係を推定しません。配置中も選択と中止を受け付け、大きいグラフは階層を折りたたみ、省略数を表示します。
 
 ## 6. VS Code 側の参照資料
 
-[Tree View](https://code.visualstudio.com/api/extension-guides/tree-view)、[Webview](https://code.visualstudio.com/api/extension-guides/webview)、[ワークスペースの信頼](https://code.visualstudio.com/api/extension-guides/workspace-trust)、[リモート開発](https://code.visualstudio.com/api/advanced-topics/remote-extensions) を実装の参照先とします。
+[Tree View](https://code.visualstudio.com/api/extension-guides/tree-view)、[Webview](https://code.visualstudio.com/api/extension-guides/webview)、[ワークスペースの信頼](https://code.visualstudio.com/api/extension-guides/workspace-trust)、[リモート開発](https://code.visualstudio.com/api/advanced-topics/remote-extensions)、[仮想ワークスペース](https://code.visualstudio.com/api/extension-guides/virtual-workspaces) を実装の参照先とします。
