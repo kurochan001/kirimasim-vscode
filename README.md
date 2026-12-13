@@ -77,7 +77,7 @@ npm ci                 # install the development packages
 npm run test:vscode    # the tests that need VS Code, trusted and in Restricted Mode
 ```
 
-`check.sh` runs the Python tests and, when `node_modules` exists, `npm test`: the TypeScript compilation, the tests of the client and the comparison, and a check that every message has its Japanese translation. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and two temporary copies of `docs/example` as two workspace folders; set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code.
+`check.sh` runs the Python tests and, when `node_modules` exists, `npm test`: the TypeScript compilation, the tests of the client and the comparison, and a check that every message has its Japanese translation. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and two temporary copies of `docs/example` as two workspace folders; set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code. On GitHub, [CI](.github/workflows/ci.yml) runs `check.sh` on Linux and macOS with Python 3.12 and 3.14 on every push; the suite inside VS Code is run locally.
 
 To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
 

@@ -141,7 +141,7 @@ The measurement plan for P14 M0 can be studied in parallel with the implementati
 
 ## 8. Open design decisions
 
-- The minimum supported VS Code version, how Python is distributed, and the search order for executables in each environment are decided while prototyping on local machines and WSL.
-- As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. The version of elkjs and the notices to display for its EPL-2.0 license are checked before any dependency is taken in. At present there is no distribution and no dependency package.
+- The minimum supported VS Code version, how Python is distributed, and the search order for executables in each environment are decided while prototyping on local machines and WSL. The V0 prototype declares VS Code 1.90 and Python 3.12 as lower bounds and uses `python3` on the `PATH` unless `kirimasim.pythonPath` is set; the reasons and what has been tried are in the [handoff](../HANDOFF.md#progress). WSL has not been tried yet.
+- As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. The version of elkjs and the notices to display for its EPL-2.0 license are checked before any dependency is taken in. At present there is no distribution and no runtime dependency; the development packages are listed in the [README](../README.md#license).
 - How far Surfer's cursor changes can be received, support for multiple clients, and safe waveform integration with another host are settled after measurement.
 - AI integration and public distribution of the extension are considered separately.

@@ -77,7 +77,7 @@ npm ci                 # 開発用パッケージを入れる
 npm run test:vscode    # VS Code が必要な試験を、信頼した状態と制限モードで実行する
 ```
 
-`check.sh` は Python の試験を実行し、`node_modules` があれば `npm test` も実行します。`npm test` は、TypeScript のコンパイル、クライアントと比較の試験、すべてのメッセージに日本語訳があることの検査です。インタープリターは `PYTHON` で選べます。`npm run test:vscode` は、インストール済みの VS Code を新しいプロファイルで起動し、`docs/example` の一時コピー2つを2つのワークスペースフォルダーとして開きます。VS Code が通常の場所にない場合は `VSCODE_BINARY` を設定してください。VS Code のダウンロードはしません。
+`check.sh` は Python の試験を実行し、`node_modules` があれば `npm test` も実行します。`npm test` は、TypeScript のコンパイル、クライアントと比較の試験、すべてのメッセージに日本語訳があることの検査です。インタープリターは `PYTHON` で選べます。`npm run test:vscode` は、インストール済みの VS Code を新しいプロファイルで起動し、`docs/example` の一時コピー2つを2つのワークスペースフォルダーとして開きます。VS Code が通常の場所にない場合は `VSCODE_BINARY` を設定してください。VS Code のダウンロードはしません。GitHub では、push のたびに [CI](.github/workflows/ci.yml) が Linux と macOS、Python 3.12 と 3.14 で `check.sh` を実行します。VS Code の中で動かす試験は手元で実行します。
 
 拡張機能を試すには、リポジトリを VS Code で開いて **Run Extension**（F5）を起動します。開発用のウィンドウで `docs/example` が開くので、**Kirimasim: 結果を開く…** で `report.json`、`runs/example/idle-result.json`、フォルダー `scan` を読めます。読取サービスは単独でも使えます。標準入力に1行1件の JSON の要求を渡します。
 
