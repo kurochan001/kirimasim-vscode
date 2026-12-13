@@ -1,0 +1,98 @@
+# kirimasim-vscode
+
+[English](README.md)
+
+[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [固定データを検査する](#固定データを検査する) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
+
+[![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
+[![拡張機能は未実装](https://img.shields.io/badge/extension-not%20implemented-875400)](#開発の状況)
+[![VS Code のデスクトップ版が対象](https://img.shields.io/badge/VS%20Code-desktop-007ACC)](docs/spec.ja.md#1-目的と設計判断)
+[![拡張機能は TypeScript で作る予定](https://img.shields.io/badge/TypeScript-planned-3178C6?logo=typescript&logoColor=white)](docs/spec.ja.md#3-構成と責務)
+[![Python 3.12 以降](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#固定データを検査する)
+[![対象は Linux・macOS・WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.ja.md#1-目的と設計判断)
+[![ライセンス：Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
+
+kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調べる拡張機能の設計資料です。たとえば、未達の cover を選び、その RTL を開き、到達する入力列が既に見つかっているか確認する一連の操作を目指します。
+
+シミュレーション、フォーマル検証、UNR の結果を、同じ設計のものだと確かめられた範囲でだけ並べます。足りない来歴や証拠を推測で補わず、未決着の結果を証明済みとは表示しません。結果ファイルは読むだけで、書き換えも除外の適用もしません。[シミュレータ本体の kirimasim](https://github.com/kurochan001/kirimasim) · [要求・動作仕様書](docs/spec.ja.md)
+
+言葉の意味は[用語集](docs/glossary.ja.md)に、よくある疑問への答えは [FAQ](docs/faq.ja.md) にあります。
+
+## 開発の状況
+
+**仕様案 0.2 · 2026年12月14日**　現在は仕様策定段階です。インストールできる拡張機能や VSIX はまだありません。リポジトリには、仕様書3本、シミュレーション・フォーマル・UNR の固定データ、その整合を確かめる Python の検査があります。最初に実装する範囲は[開発引き継ぎ](HANDOFF.ja.md)にあります。
+
+| 段階 | 内容 | 状態 |
+| --- | --- | --- |
+| V0 | 保存済みのシミュレーション結果と cover 文、フォーマル2方式、UNR U0 の閲覧と比較。検証器は起動しない | 仕様と固定データあり。実装は次に着手 |
+| V1 | 実行と停止、`inspect` による階層、行・分岐を含むカバレッジ、保存された回帰結果 | 未着手 |
+| V2 | 本体 P13 による Surfer との波形連携 | 未着手 |
+| V3 | 本体 P14 に基づく回路図と、RTL・波形との対応 | 未着手 |
+| V4 | 一時停止した実行の値と時系列の追跡、UNR の証明の表示 | 未着手 |
+
+完了条件は[仕様書第7節](docs/spec.ja.md#7-実装順と完了条件)にあります。V0〜V4 はこのリポジトリの段階の案で、本体 P14 の M0〜M5 とは別の計画です。
+
+## 最初の利用場面
+
+1. シミュレーション、フォーマル検証、UNR の保存済み結果を選びます。
+2. シミュレーションの未達点と、検証器が見つけた到達例を並べます。
+3. ソースとの対応を確認できた点から RTL に移動します。対応が不明なときは、必要な情報と元の座標を示します。
+
+その後、実行・停止、階層とカバレッジ、回帰結果、Surfer による波形表示、回路図とソースの連動へ広げます。コマンドラインからの検証は引き続き単独で実行できます。
+
+## 同梱の例で確認できること
+
+[シミュレーション](docs/example/runs/example/idle-result.json)では `cp_10` は4試行で成功0回です。[UNR の scan](docs/example/scan/report.json) はこの点を「未達・到達性は未検査」と記録します。一方、入力を自由にした[フォーマル例](docs/example/report.json)ではサンプル2で到達します。もう一つの `cp_11` は深さ3で到達例がなく、全体は未決着です。
+
+| 測定点 | シミュレーション | 深さ3のフォーマル | UNR の scan |
+| --- | --- | --- | --- |
+| `tb.dut.cp_10` | 成功0、試行4 | `COVERED`、サンプル2 | `MISS / NOT_RUN` |
+| `tb.dut.cp_11` | 成功0、試行4 | `NOT_REACHED` | `MISS / NOT_RUN` |
+
+[受け入れ試験](docs/acceptance.ja.md)には、この3つを並べたときの表示と、同じ設計だと確認できない場合の扱いを記載しています。
+
+## 固定データを検査する
+
+Python 3.12 以降の標準ライブラリだけで動きます。VS Code、kirimasim、検証器は要りません。リポジトリの直下で実行します。
+
+```bash
+python3 tests/test_examples.py
+```
+
+UNR の完了記録のハッシュ、シミュレーション結果と scan の整合、フォーマル例の到達例、[入出力仕様](docs/interfaces.ja.md)の通信例を検査します。通信例が日本語版と英語版で同じであることも確かめます。2026年12月14日に、macOS（arm64）の Python 3.12.14 と 3.14.7 で全件の成功を確認しました。
+
+UNR の固定データは生のバイト列のハッシュを持つので、改行は LF のまま保ち、整形し直さないでください。
+
+## 資料
+
+資料はすべて英語版と日本語版があります。英語版が正本で、食い違ったときは英語版に従います。
+
+| 資料 | 読みどころ |
+| --- | --- |
+| [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |
+| [入出力・連携仕様](docs/interfaces.ja.md) | 参照した版、JSON の読み方、Python サービスとの通信、信号と時刻の対応 |
+| [受け入れ試験](docs/acceptance.ja.md) | FSM の例、正常系と異常系、WSL・SSH での試験 |
+| [用語集](docs/glossary.ja.md) | 段階、VS Code、通信、来歴、シミュレーション、フォーマル検証、UNR、回帰テストの言葉 |
+| [FAQ](docs/faq.ja.md) | 判定の読み方、入力ファイル、環境と安全、開発への参加 |
+| [開発引き継ぎ](HANDOFF.ja.md) | Claude Code が最初に実装する範囲と完了条件 |
+
+## kirimasim シリーズ
+
+このリポジトリは kirimasim シリーズの一つとして、VS Code 側の拡張案を定めます。本体の承認状態や各検証器の出力仕様は変えません。
+
+| リポジトリ | この拡張機能との関係 |
+| --- | --- |
+| [kirimasim](https://github.com/kurochan001/kirimasim) | SystemVerilog シミュレータ本体です。V0 で結果ファイル（`--result`）とカバレッジ（`--coverage`）を読み、V1 から `inspect` と実行を扱います |
+| [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) | InFormal のフォークです。判定と、VCD の到達例・反例を読みます |
+| [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) | slang と Z3 による独自の検証器です。判定と、レポート内の `trace` を読みます |
+| [kirimasim-formal-tests](https://github.com/kurochan001/kirimasim-formal-tests) | 2つの検証器に共通の仕様と試験です。フォーマルの結果の形式はこれに従います |
+| [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | 未達のカバレッジ点を分類するツールです。V0 で U0 の `scan` の出力を読みます |
+| [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | 回帰テストのツールです。V1 から保存された回帰結果を読みます |
+
+[本体 P13 の波形連携計画](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 の統合デバッグ提案](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) を参照しています。各リポジトリの参照した版は[入出力仕様第1節](docs/interfaces.ja.md#1-参照した版)にあります。
+
+## ライセンス
+
+Apache License 2.0 with LLVM Exceptions（`Apache-2.0 WITH LLVM-exception`）です。本体 P14 の提案どおり、kirimasim と同じライセンスです。[正式な LICENSE](LICENSE)、[読み物用の写し](LICENSE.md)、[日本語参照訳](LICENSE.ja.md)を参照してください。別の表示がないファイルはこのライセンスです。
+
+公開の予定と依存パッケージの選定は未確定です。現時点では配布物も依存パッケージもありません。

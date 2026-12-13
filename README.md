@@ -1,28 +1,98 @@
 # kirimasim-vscode
 
-kirimasim シリーズの検証結果を VS Code で調べる拡張機能の設計資料です。たとえば、未達の cover を選び、その RTL を開き、到達する入力列が既に見つかっているか確認する一連の操作を目指します。
+[日本語](README.ja.md)
 
-**仕様案 0.2 · 2026年12月14日**　現在は仕様策定段階です。インストールできる拡張機能や VSIX はまだありません。
+[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-| 資料 | 読みどころ |
-|---|---|
-| [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |
-| [入出力・連携仕様](docs/interfaces.ja.md) | 参照した版、JSON の読み方、Python サービスとの通信、信号と時刻の対応 |
-| [受け入れ試験](docs/acceptance.ja.md) | FSM の例、正常系と異常系、WSL・SSH での試験 |
-| [開発引き継ぎ](HANDOFF.md) | Claude Code が最初に実装する範囲と完了条件 |
+[![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
+[![Extension: not implemented](https://img.shields.io/badge/extension-not%20implemented-875400)](#development-status)
+[![Target: VS Code desktop](https://img.shields.io/badge/VS%20Code-desktop-007ACC)](docs/spec.md#1-purpose-and-design-decisions)
+[![TypeScript: planned for the extension](https://img.shields.io/badge/TypeScript-planned-3178C6?logo=typescript&logoColor=white)](docs/spec.md#3-structure-and-responsibilities)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#checking-the-fixed-data)
+[![Target platforms: Linux, macOS and WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.md#1-purpose-and-design-decisions)
+[![License: Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-## 仕様案 0.2 で確認できる例
+kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
 
-[シミュレーション](docs/example/runs/example/idle-result.json)では `cp_10` は4試行で成功0回です。[UNR の scan](docs/example/scan/report.json) はこの点を「未達・到達性は未検査」と記録します。一方、入力を自由にした[フォーマル例](docs/example/report.json)ではサンプル2で到達します。もう一つの `cp_11` は深さ3で到達例がなく、全体は未決着です。
+The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. It only reads result files; it neither rewrites them nor applies exclusions. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
 
-[受け入れ試験](docs/acceptance.ja.md)には、この3つを並べたときの表示と、同じ設計だと確認できない場合の扱いを記載しています。`python3 tests/test_examples.py` で固定データと通信例を検査できます。VS Code や検証器は不要です。
+The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) answers common questions.
 
-## 最初の利用場面
+## Development status
 
-1. シミュレーション、フォーマル検証、UNR の保存済み結果を選びます。
-2. シミュレーションの未達点と、検証器が見つけた到達例を並べます。
-3. ソースとの対応を確認できた点から RTL に移動します。対応が不明なときは、必要な情報と元の座標を示します。
+**Draft specification 0.2 · 2026-12-14**　The project is at the specification stage. There is no installable extension or VSIX yet. The repository holds three specification documents, fixed simulation, formal and UNR data, and a Python check of their consistency. The scope of the first implementation is in the [development handoff](HANDOFF.md).
 
-その後、実行・停止、階層とカバレッジ、回帰結果、Surfer による波形表示、回路図とソースの連動へ広げます。コマンドラインからの検証は引き続き単独で実行できます。
+| Stage | Scope | Status |
+| --- | --- | --- |
+| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | Specification and fixed data ready. Implementation is next |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | Not started |
+| V2 | Waveform integration with Surfer through P13 of the main project | Not started |
+| V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
+| V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
-[本体 P13 の波形連携計画](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 の統合デバッグ提案](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) を参照しています。本資料では VS Code 側の拡張案を定めます。本体の承認状態や各検証器の出力仕様は変えません。
+The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
+
+## First use case
+
+1. Choose saved results of simulation, formal verification and UNR.
+2. Lay the points the simulation missed beside the witnesses the checkers found.
+3. Jump to the RTL from points whose mapping to the source has been confirmed. When the mapping is unknown, show the information needed and the original coordinates.
+
+After that, the scope extends to running and stopping, hierarchy and coverage, regression results, waveforms in Surfer, and linking schematics with the source. Verification from the command line can still be run on its own.
+
+## What the bundled example shows
+
+In the [simulation](docs/example/runs/example/idle-result.json), `cp_10` has 4 attempts and 0 successes. The [UNR scan](docs/example/scan/report.json) records this point as "missed, reachability not checked". In the [formal example](docs/example/report.json), with the input left free, it is reached at sample 2. The other point, `cp_11`, has no witness at depth 3, so the overall result is undecided.
+
+| Point | Simulation | Formal, depth 3 | UNR scan |
+| --- | --- | --- | --- |
+| `tb.dut.cp_10` | 0 successes, 4 attempts | `COVERED`, sample 2 | `MISS / NOT_RUN` |
+| `tb.dut.cp_11` | 0 successes, 4 attempts | `NOT_REACHED` | `MISS / NOT_RUN` |
+
+The [acceptance tests](docs/acceptance.md) describe the display when the three are laid side by side, and what happens when they cannot be confirmed to come from the same design.
+
+## Checking the fixed data
+
+The check runs on the Python 3.12+ standard library alone, without VS Code, kirimasim or a checker. Run it directly under the repository:
+
+```bash
+python3 tests/test_examples.py
+```
+
+It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](docs/interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions. On 2026-12-14 every test passed on macOS (arm64) with Python 3.12.14 and 3.14.7.
+
+The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF and do not reformat them.
+
+## Documents
+
+Every document is in English and Japanese. The English version is authoritative; where the two differ, follow the English version.
+
+| Document | Contents |
+| --- | --- |
+| [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |
+| [Interfaces and integration specification](docs/interfaces.md) | Versions referred to, how to read the JSON, the protocol with the Python service, mapping of signals and time |
+| [Acceptance tests](docs/acceptance.md) | The FSM example, normal and abnormal cases, tests on WSL and SSH |
+| [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
+| [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
+| [Development handoff](HANDOFF.md) | The scope Claude Code implements first, and its completion criteria |
+
+## The kirimasim series
+
+This repository defines, as part of the kirimasim series, the proposal for the VS Code side. It does not change the approval state of the main project or the output specifications of the checkers.
+
+| Repository | Relation to this extension |
+| --- | --- |
+| [kirimasim](https://github.com/kurochan001/kirimasim) | The SystemVerilog simulator. V0 reads its result file (`--result`) and coverage (`--coverage`); from V1 the extension also handles `inspect` and runs |
+| [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) | A fork of InFormal. The extension reads its verdicts and the witnesses and counterexamples in VCD |
+| [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) | A separate checker built on slang and Z3. The extension reads its verdicts and the `trace` inside its report |
+| [kirimasim-formal-tests](https://github.com/kurochan001/kirimasim-formal-tests) | The shared specification and tests of the two checkers. The format of formal results follows it |
+| [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | A tool that classifies missed coverage points. V0 reads the output of its U0 `scan` |
+| [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | The regression tool. From V1 the extension reads saved regression results |
+
+The documents refer to the [P13 waveform integration plan](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md) and the [P14 integrated debugging proposal](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.md) of the main project. The versions referred to for each repository are listed in [section 1 of the interfaces](docs/interfaces.md#1-versions-referred-to).
+
+## License
+
+kirimasim-vscode is licensed under the Apache License 2.0 with LLVM Exceptions (`Apache-2.0 WITH LLVM-exception`), the same license as kirimasim, as P14 of the main project proposes. See the [canonical LICENSE](LICENSE), the [reading copy](LICENSE.md) and the [Japanese reference translation](LICENSE.ja.md). Files without a separate notice are under this license.
+
+Publication plans and the choice of dependency packages are not decided yet. At present there is no distribution and no dependency package.

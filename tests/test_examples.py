@@ -16,6 +16,15 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def transcript(name):
+    """Return the lines of the single jsonl block in a document under docs/."""
+    text = (DOCS / name).read_text(encoding="utf-8")
+    blocks = text.split("```jsonl\n")
+    if len(blocks) != 2:
+        raise AssertionError(f"{name}: expected one jsonl block, found {len(blocks) - 1}")
+    return blocks[1].split("\n```", 1)[0].splitlines()
+
+
 class ExampleTests(unittest.TestCase):
     def test_manifest(self):
         manifest = read(SCAN / "manifest.json")
@@ -72,10 +81,11 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual([(r["hi"], r["lo"]) for r in rows], [(0, 0), (0, 1), (1, 0)])
         self.assertEqual([r["en"] for r in rows], [1, 1, 0])
 
+    def test_ipc_transcript_in_both_languages(self):
+        self.assertEqual(transcript("interfaces.md"), transcript("interfaces.ja.md"))
+
     def test_ipc_pages_and_detail(self):
-        spec = (DOCS / "interfaces.ja.md").read_text(encoding="utf-8")
-        block = spec.split("```jsonl\n", 1)[1].split("\n```", 1)[0]
-        messages = [json.loads(line) for line in block.splitlines()]
+        messages = [json.loads(line) for line in transcript("interfaces.md")]
         self.assertEqual(len(messages), 10)
         requests = messages[::2]
         self.assertEqual(

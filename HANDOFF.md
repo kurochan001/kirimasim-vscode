@@ -1,22 +1,25 @@
-# kirimasim-vscode 開発引き継ぎ
+# kirimasim-vscode development handoff
 
-2026年12月14日 · Claude Code 向け
+[日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-最初に [仕様書](docs/spec.ja.md)、[入出力仕様](docs/interfaces.ja.md)、[受け入れ試験](docs/acceptance.ja.md) を確認してください。仕様案 0.2 にはシミュレーション、フォーマル、UNR の固定データと [Python の検査](tests/test_examples.py) があります。拡張機能と読取サービスは未実装です。
+2026-12-14 · For Claude Code
 
-## 最初の作業
+Start by reading the [specification](docs/spec.md), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md). Draft specification 0.2 comes with fixed simulation, formal and UNR data and a [Python check](tests/test_examples.py). The extension and the reader service are not implemented yet.
 
-V0 の最初の目標は、`kirimasim.openResults` から[フォーマル例](docs/example/report.json)を開き、全体の未決着と `cp_10` の到達例を一緒に表示することです。回路図や検証器を用意せずに始められます。
+## First work
 
-1. ルートで `python3 tests/test_examples.py` を実行し、入力、UNR のハッシュ、通信例の整合を確認します。TypeScript の Workspace Extension と、Python 3.12 の標準ライブラリで動く結果読取サービスを試作します。最小版の VS Code と Python の選択理由を記録します。
-2. `hello` で機能を確認し、`results.open`、`results.list`、`results.detail`、`results.close` を実装します。先に T01、T04、T08、T11、T22、T23、T27、T33 を自動試験にします。IPC-01 の通信例をサービス相手に再現し、実行 ID とカーソルは応答から取得します。
-3. Tree View に Runs と Formal を追加します。結果に含まれない実行コードやソース位置を推定しません。`trace` はサンプル表にします。
-4. シミュレーション結果と `directives`、フォークの VCD 参照、UNR の完了記録と3ファイルへ広げます。UI-09 で3種類を並べ、`MISS` と到達例が両立すること、証拠や来歴の欠落を補わないことを確認します。
-5. V0 の該当試験を実施し、OS・ツール版・手順・未確認点を README と本ファイルに残します。実際に提供できる機能だけを利用可能と表示します。
+The first goal of V0 is to open the [formal example](docs/example/report.json) with `kirimasim.openResults` and show the overall undecided result together with the witness of `cp_10`. This can be started without a schematic or a checker.
 
-## 境界と将来の作業
+1. Run `python3 tests/test_examples.py` at the root and confirm that the inputs, the UNR hashes and the exchange example are consistent. Prototype a TypeScript Workspace Extension and a result reader service that runs on the Python 3.12 standard library. Record why the minimum VS Code version and the Python version were chosen.
+2. Confirm the features with `hello`, and implement `results.open`, `results.list`, `results.detail` and `results.close`. Automate T01, T04, T08, T11, T22, T23, T27 and T33 first. Reproduce the IPC-01 exchange example against the service, taking run IDs and cursors from the responses.
+3. Add Runs and Formal to the Tree View. Do not guess exit codes or source positions that the results do not contain. Show `trace` as a table of samples.
+4. Extend to simulation results and `directives`, the fork's VCD references, and UNR's completion record with its three files. Use UI-09 to lay the three kinds side by side, and confirm that `MISS` and a witness can coexist and that missing evidence or provenance is not filled in.
+5. Run the V0 tests that apply, and record the OS, tool versions, procedure and unconfirmed points in the README and in this file. Present as available only the features that can actually be provided.
 
-- 初期版では既存レポートの閲覧に集中します。サービス起動時にシミュレーション、フォーマル検証、UNR 解析を実行しません。
-- V1 から実行、階層、bin・コードカバレッジ、回帰へ広げます。本体 P8 M1 の静的照会と P12 の行・分岐が使える版は、[参照した版](docs/interfaces.ja.md) で確認してください。U0 の scan 用実行と波形・コード計測用実行を分けます。
-- P13 は Surfer 連携、P14 は統合デバッグの提案です。このリポジトリの V0 と本体 P14 の M0 は別作業です。P14 にある設計 DB や Python サービスが既に存在するとは仮定しません。
-- 非公開 RTL、ユーザーの絶対パス、認証情報、実案件のログや波形はテストデータに入れません。公開予定、ライセンス、依存パッケージの選定は未確定です。
+## Boundaries and future work
+
+- The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.
+- From V1, the scope extends to running, hierarchy, bin and code coverage, and regression. For the versions in which static queries of P8 M1 and lines and branches of P12 are available in the main project, see the [versions referred to](docs/interfaces.md#1-versions-referred-to). Keep runs for U0 scan separate from runs for waveform and code instrumentation.
+- P13 is the Surfer integration and P14 the integrated debugging proposal. V0 of this repository and M0 of P14 in the main project are separate pieces of work. Do not assume that the design DB or the Python service described in P14 already exist.
+- Do not put non-public RTL, users' absolute paths, credentials, or logs and waveforms from real projects into test data. The license is `Apache-2.0 WITH LLVM-exception`, the same as kirimasim; check that every dependency is compatible with it before taking it in. Publication and the choice of dependency packages are not decided yet.
+- Every document comes in English (`X.md`) and Japanese (`X.ja.md`), and the English version is authoritative. Change both in the same commit, and follow the [glossary](docs/glossary.md) for terms. `tests/test_examples.py` checks that the IPC-01 exchange example is identical in both versions of the interfaces.

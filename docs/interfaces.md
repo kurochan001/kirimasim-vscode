@@ -1,0 +1,209 @@
+# Interfaces and integration specification
+
+[日本語](interfaces.ja.md) · [README](../README.md) · [Specification](spec.md) · [Acceptance tests](acceptance.md) · [Glossary](glossary.md) · [FAQ](faq.md)
+
+Draft specification 0.2 · 2026-12-14
+
+## 1. Versions referred to
+
+These are the documents checked at design time. No particular commit is fetched automatically at run time. The formats defined by each publisher are kept apart from the proposal for communication inside the extension, described later.
+
+| Provider | Contracts checked |
+|---|---|
+| kirimasim | [CLI](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/CLI.md), [design introspection](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/INTROSPECTION_SPEC.md), [coverage](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/ASSERTION_COVERAGE_SPEC.md) |
+| kirimasim-formal | [CLI added by the InFormal fork (Japanese)](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/kirima/README.ja.md), [output of verdicts and VCD references](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/crates/informal-cli/src/bin/kirimasim-formal.rs) |
+| kirimasim-formal-native | [slang + Z3 checker](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.md), [output of verdicts and traces](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
+| kirimasim-formal-tests | [Shared specification of both checkers (Japanese)](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
+| kirimasim-unr | [Specification 0.2 (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md), [per-point output](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py), [publishing the completion record](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py) |
+| kirimasim-regress | [Regression output](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.md), [records](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py), [reading and identifying attempts](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
+| Future plans of the main project | [P13 waveform integration](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md): plan approved. [P14 integrated debugging](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.md): proposal |
+
+## 2. Rules for reading reports
+
+**IO-01 Common**　JSON is UTF-8, and inputs are identified by `schema` even when they share the file name `report.json`. Unknown fields added within a known version may be ignored. A missing required field, a wrong type, a duplicate key, an unknown version or broken JSON quarantines that input, and the file name, the field at fault and the reason are shown. An unknown state name is shown as written and never treated as success. If loading a new directory finds several candidates, the user chooses. Existing run results are not removed.
+
+Integer fields reject `true`, `false` and fractions. `NaN` and `Infinity` are not accepted either. Values that could lose precision, such as counters, seeds and time in steps, are checked on the Python side and sent as decimal strings. Not obtained, `null` and zero are distinguished. When the measured exit code, the exit code in the file and the value expected by the specification disagree, their sources are shown side by side and the run is not counted as a pass.
+
+### IO-02 Simulation
+
+From `kirimasim.result/1`, read `tool`, `stage`, `exit_code`, `args`, `seed`, `files` and `timing`. Show `diagnostics` and `first_error` when present. Never decide that a test passed or failed from the process exit code alone.
+
+| Input | Handling in Runs |
+|---|---|
+| `stage` is not `simulation` | Show the stage reached and the end reason. Analysis alone with exit code 0 still means no simulation was run. Do not require `end` or `reports` |
+| `stage=simulation` | Check `end.reason`, `end.time` and `reports`. Distinguish `finish`, `quiescent` and `stop`. A `time_limit` with exit code 0 under `--max-time-ok` is still a cut-off |
+| `reports.assertion_failures=null` | Includes a `$error` of unknown origin, so the count is unknown. Keep the error count. Do not treat it as zero or as broken |
+| `reports.assertion_failures` is an integer | The number of failures of assert / assume without `else`. They are already included in `reports.error`, so do not add them again. Zero does not mean every assertion succeeded |
+| `reports.timing_violations` | Show the count separately when present. It is a warning, and the exit code may be 0. If an older version lacks the field, it is not obtained |
+
+Relative paths in `files.waveforms` and `files.coverage` are resolved from the directory of the run. If the base cannot be recovered uniquely from the history alone, ask the user to choose. Never match by the last component of a file name alone. Keep the decimal string of `end.time.steps` and its precision.
+
+### IO-03 Formal verification
+
+`backend` in `kirimasim-formal/1` is `informal` or `native`. Read `top`, `depth`, `assumptions`, the overall `status` and `properties[]`. In the version referred to, the depth N is an integer from 2 to 256, and `sample` runs from 0 to N−1. Within a run, a property is identified by its top and label, and `kind` is also checked. The same label is not repeated even across asserts, covers and assumptions. Zero targets, duplicates and an out-of-range `sample` are inconsistencies. If a plan exists, check the sets of targets and assumptions against it and show missing and extra items. Without a plan, whether the targets are complete is unconfirmed.
+
+| Overall verdict | Exit code of the run | Notes for display |
+|---|---:|---|
+| `BOUNDED_SAFE` | 0 | Asserts exist and none is violated within the given depth. Every required cover is reached. Show the depth with it |
+| `COVERED` | 0 | Only covers were checked, and all were reached |
+| `FAILED` | 1 | A counterexample exists. Open the target and its evidence |
+| `INCONSISTENT` | 2 | Under the assumptions there is no path of the required length. Any short counterexample is also kept |
+| Bad input, no target | 2 | There may be no report. Present the diagnostics |
+| Run error | 3 | State missing output or broken evidence explicitly |
+| `INCONCLUSIVE` | 4 | Undecided. Show the witnesses that were confirmed individually |
+
+- `properties[].status` and the overall `status` are separate fields. For asserts the values are `FAILED / BOUNDED_SAFE / INCONCLUSIVE`; for covers they are `COVERED / INCONCLUSIVE` and, in the native checker, `NOT_REACHED`. For example, an overall `COVERED` mixed with an individual `NOT_REACHED` is an inconsistency. An overall `INCONSISTENT` mixed with an early counterexample is valid.
+- The native checker's `first_illegal` is the first sample at which no legal path remains. The fork's `assumption_depth_raw` keeps the raw value; from 0, neither "impossible from the start" nor "legal only at the start" is concluded.
+- A counterexample or witness needs a `sample` and evidence matching its checker. The native checker's `trace` has `sample + 1` rows, every row has the same set of signals, and in the version referred to every value is the integer 0 or 1. The fork's `vcd` is checked against `work/<top>.<id>.vcd` relative to the report's directory, and an empty file is also detected. No physical time is derived from a sample number.
+- Missing evidence, a wrong number of rows, or a reference to another target marks that item "evidence unverified" with the reason. The raw verdict and the other sound items are kept, and navigation to and replay of the faulty evidence are disabled. A format check alone does not mean the transitions or the violation were recomputed.
+- The original text of the native checker's `NOT_REACHED` and the fork's `INCONCLUSIVE` is stored. Neither can be used as a proof of unreachability. The output of a checker is never converted to `PROVEN` or `UNREACHABLE` on our own judgment.
+- Comparing two formal results as checks under the same conditions requires the same unrolling conditions, initial values, assumptions, targets and range of samples. An undecided BMC result and a reach by another method can both hold. Claiming that an independent recomputation or replay was done requires a record of it.
+
+### IO-04 UNR
+
+The input for U0 is the run directory of `scan`. `report.json` alone is never judged complete. A missing `manifest.json` or `complete=false` means incomplete. Check `schema=kirimasim-unr.manifest/1`, `complete=true` and `command=scan`, and check that `outputs` lists each of the three files below, directly in the directory, exactly once. Parse exactly the raw bytes whose SHA-256 was computed. A file that is missing, duplicated or replaced after completion was declared, or a mismatch of hash or content, is an inconsistency. Neither an incomplete nor an inconsistent output is shown in the merged view.
+
+| File | schema | Main checks |
+|---|---|---|
+| `points.json` | `kirimasim-unr.points/1` | Point ID, `name`, `label`, `source.plan` and `source.coverage`, `counters`, each key and the warnings |
+| `report.json` | `kirimasim-unr.report/1` | Join `results` by ID. The counts per scan class and per verdict each match `selected`, and the set of target IDs and the class of each point also match |
+| `review-candidates.json` | `kirimasim-unr.review/1` | In U0, `candidates` is empty. Never confuse candidates with approvals |
+
+Check `report.mode=scan`, detect duplicate IDs, and then check each row. Recount `scan_counts` and `verdict_counts` per class. `points[].reason` and `results[].reason` mean different things; for an ordinary miss, for example, the former is `null` and the latter `SCAN_ONLY`.
+
+| `scan` | Meaning | `results[].verdict` | `results[].reason` |
+|---|---|---|---|
+| `HIT` | At least one non-vacuous success | `NOT_RUN` | `SCAN_ONLY` |
+| `MISS` | Attempts, but 0 successes. If there were only vacuous successes, show a warning | `NOT_RUN` | `SCAN_ONLY` |
+| `NO_ATTEMPT` | 0 attempts. Check the clock and the disabling condition | `NOT_RUN` | `NO_ATTEMPT` |
+| `UNSUPPORTED` | Outside U0, for example a cover sequence | `UNSUPPORTED` | `UNSUPPORTED_KIND` |
+| `MAPPING_ERROR` | The point could not be matched | `MAPPING_ERROR` | `NOT_FOUND`, `SOURCE_MISMATCH` and others |
+
+**Keep completion and exit code apart.** If there is even one `MAPPING_ERROR`, the exit code is 2; otherwise it is 4 if there is a `NO_ATTEMPT` or `UNSUPPORTED`, and 0 in all other cases. Check the `exit_code` of the manifest and the report in this order. Even with 2 or 4, a complete and consistent output shows every row. If bad input left no complete output, show only the diagnostics. Distinguish a row that failed to match from an inconsistency of the output files themselves.
+
+When there is no matching row, `source.coverage`, `counters`, `point_key` and `run_key` may be `null`. Counts are not filled in as 0. Keep `SOURCE_FILE_NUMBER_CHANGED`, `VACUOUS_SUCCESSES_ONLY`, `SOURCE_CHANGE_NOT_DETECTABLE` and the like. The input hashes at the time of `scan` do not guarantee that the RTL is the same as at simulation time.
+
+Display for U1a (InFormal integration), U1b (comparison with the native checker) and U2 (proof checking) is added once the publisher has implemented them and they are confirmed with example inputs. The unimplemented `analyze` is not included in the default commands. A point that U0 merely reported as missed never becomes an exclusion candidate.
+
+### IO-05 Hierarchy and coverage
+
+`kirimasim.introspect/1` is taken from the standard output of `inspect`. It is limited to the static information of P8 M1. Keep the full paths of instances, the declaration order and direction of ports, `packed` and `unpacked` of types, `left` and `right` of ranges, and value and type parameters with their override sources. Do not show the 16-bit `[31:16]` as `[15:0]`. Do not use dots or brackets inside escaped identifiers as hierarchy separators.
+
+Keep empty ports at their original `index` too, and do not fill in a bit width or direction for interface ports or empty ports. Distinguish a scalar from `[0:0]`, and keep every bound of multidimensional types. For parameters, keep whether they were overridden (`override`), the width of `value.bin`, and X/Z. Do not show a value without `dec` as 0.
+
+`kirimasim.coverage/1` is read with functional coverage and code instrumentation kept apart. V0 reads the `directives` of `definitions=functional-1`, and V1 extends this to bins and code instrumentation. Measurements from an interrupted run are marked as partial.
+
+| Location | Meaning and notes |
+|---|---|
+| `directives` | `attempts`, `successes` and `vacuous` of `cover-property` are separate values. Do not mix them with `matches` of `cover-sequence` |
+| `points` and `unmeasured` | Identify by `instance`, `point` and `bin`, and show `hits`, `at_least` and the reason a point was not measured. Default bins are not included in the achievement rate |
+| `code.points` | Lines and branches of `code.definitions=code-1`. Identified by kind, instance, source position and `ordinal`; show `arm` and `count` |
+| `code.unmeasured` | Show `reason`. Distinguish it from a measured point executed zero times |
+
+The confirmed version of the main project includes P12 M1 and M2. In older versions, or with instrumentation disabled, the absence of `code` is normal. Lines and branches with zero counts are not turned into targets of UNR U0. Several statements on one line, and the directions of a branch, are not collapsed into one. 64-bit counters are read as integers in Python and passed to the views as decimal strings.
+
+### IO-06 Regression tests
+
+The following two files of a run directory are read as a pair. `summary.md`, `junit.xml` and the individual logs are supplementary material.
+
+- In `regression.json` (`kirimasim-regress.regression/1`), check `finished`, `interrupted`, `cleanup_error`, the plan's `digest` and the selected scope. Distinguish interrupted, cleanup failed, unfinished and missing completion information. A selective run or a rerun shows its scope.
+- `results.jsonl` (each line `kirimasim-regress.results/1`) is identified by the tuple `kind, item, test, seed, attempt`, with builds and tests kept apart. `attempt` is 1 or greater. A duplicate of the same tuple, or a broken line, is reported with its line number, and only the sound lines are shown as "partially loaded". A fail with `known=true` is a known failure, and one with `class="not run"` and a reason that starts with `skipped:` is a skip.
+
+Distinguish an unfinished run that has no lines yet from a run whose results are missing after completion was declared. Even if every line read is a pass, do not show the whole plan as passed. Re-evaluating pass and fail, regenerating Excel, and applying coverage exclusions are the regression tool's responsibility.
+
+## 3. Proposed CLI invocations
+
+The following are examples of argument lists assembled in V1. `run-01` is a new parent directory for the run. The recorded `args` are for reference only. A rerun checks the corresponding settings, assembles the arguments again, and uses a new output location after the user confirms. These are separate command examples, not a script to run in one go.
+
+```text
+kirimasim --state=4 --top=tb --result=run-01/result.json --coverage=run-01/coverage.json --code-coverage=line,branch --wave=run-01/waves.vcd fsm.sv tb.sv +idle
+kirimasim inspect --top=tb fsm.sv tb.sv --depth=all --format=json
+kirimasim-formal fsm 3 fsm.sv run-01/informal
+kirimasim-formal-native fsm 3 fsm.sv run-01/native
+kirimasim-unr scan docs/example/plan.json --out run-01/scan
+```
+
+The first example is for waveforms and code coverage. **Its result cannot be used as is for the U0 `scan`.** The [U0 input check](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/coverage.py) does not accept `--wave` or `--code-coverage`. The original `args` are not rewritten, and options are not silently dropped.
+
+The last example needs the following run, which the [UNR example plan](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/plan.json) specifies. Prepare a new `runs/example` directly under the UNR repository, and stop if output already exists there.
+
+```text
+kirimasim --state=4 --top=tb --coverage=runs/example/idle.json --result=runs/example/idle-result.json docs/example/fsm.sv docs/example/tb.sv +idle
+```
+
+U0 accepts only runs that completed to `finish` in four-state mode without errors or assertion failures. `assertion_failures=null` is also excluded. When viewing in V0, such inputs are still shown, with the reason.
+
+## 4. Proposed internal protocol between the extension and the Python service
+
+**IPC-01**　This is this repository's proposal. It is independent of the P9 control protocol and of WCP. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
+
+| Method | Meaning |
+|---|---|
+| `hello` | Returns the protocol version and `capabilities`. Only the operations available are enabled |
+| `results.open` | Takes `path`, relative to the root, checks the format, and returns `runId`, kind, counts and warnings. If related files need a base directory, pass a `cwd` inside the root that the user confirmed |
+| `results.list` | Queries by `runId`, target view, filter, `limit` and optional `cursor`. `next=null` when there is no next page |
+| `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID |
+| `results.close` | Releases a viewing `runId` and its cursors, and returns `closed=true`. Kept apart from stopping jobs |
+| `runs.start` · `runs.cancel` | From V1. Takes an allowed run kind and checked settings. Arbitrary shell strings are not accepted |
+
+The UI-09 comparison uses the origins returned by `results.detail`. On the simulation side, the SHA-256 of the result and measurement files is computed when reading; on the UNR side, the SHA-256 of `role=result` and `role=coverage` in `manifest.inputs` are kept apart. Points and formal fields follow IO-03 to IO-05. Missing provenance is never filled in from labels or file names. A comparison creates no new verification result.
+
+`id` is a string unique to each request. A response carries the same `id` and exactly one of `result` and `error`. The example is the initial capability negotiation.
+
+```json
+{"v":1,"id":"q1","method":"hello","params":{}}
+```
+
+```json
+{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close"]}}
+```
+
+An example of an error response. An error includes whether a retry may succeed and the reason.
+
+```json
+{"v":1,"id":"q2","error":{"code":"INCOMPLETE","message":"manifest.json is missing","retryable":true}}
+```
+
+### V0 exchange example
+
+With the repository as the root, open [report.json](example/report.json). Odd lines are requests from the extension and even lines are responses from the service. `r1`, `p1` and `c1` are examples valid within this connection.
+
+```jsonl
+{"v":1,"id":"q3","method":"results.open","params":{"path":"docs/example/report.json"}}
+{"v":1,"id":"q3","result":{"runId":"r1","kind":"formal","total":2,"warnings":[],"backend":"native","top":"fsm","depth":3,"status":"INCONCLUSIVE","assumptions":[],"observedExitCode":null}}
+{"v":1,"id":"q4","method":"results.list","params":{"runId":"r1","view":"formal","filter":{},"limit":1}}
+{"v":1,"id":"q4","result":{"runId":"r1","total":2,"matched":2,"items":[{"itemId":"p1","id":"cp_10","kind":"cover","status":"COVERED","sample":2}],"next":"c1"}}
+{"v":1,"id":"q5","method":"results.detail","params":{"runId":"r1","itemId":"p1"}}
+{"v":1,"id":"q5","result":{"runId":"r1","itemId":"p1","origin":"properties[0]","id":"cp_10","kind":"cover","status":"COVERED","sample":2,"trace":[{"en":1,"hi":0,"lo":0},{"en":1,"hi":0,"lo":1},{"en":0,"hi":1,"lo":0}]}}
+{"v":1,"id":"q6","method":"results.list","params":{"runId":"r1","view":"formal","filter":{},"limit":1,"cursor":"c1"}}
+{"v":1,"id":"q6","result":{"runId":"r1","total":2,"matched":2,"items":[{"itemId":"p2","id":"cp_11","kind":"cover","status":"NOT_REACHED"}],"next":null}}
+{"v":1,"id":"q7","method":"results.close","params":{"runId":"r1"}}
+{"v":1,"id":"q7","result":{"closed":true}}
+```
+
+- `total` is the total for the target view, `matched` the count after filtering, and `items` the current page. By default the order is that of the original file; `limit` is 1 to 500, with a default of 100. `filter={}` means all items, and `kind` and `status` are exact matches combined with AND. `itemId` is unique within a run, and labels or displayed row numbers are never reused as one.
+- A `cursor` is bound to the connection, the root, the `runId` as of loading, the view, the filter and the order. A cursor with different conditions, one already released, or one from before a reconnect gets `STALE_REFERENCE`; the first page of other data is never returned instead.
+- The extension records the connection, the view and the generation of the selection for each request. The generation advances every time the run, the item or the filter changes. Even after switching A → B → A, a response to the old A is discarded. A duplicate response to an `id` already completed, or a response with an unknown `id`, never updates the view.
+
+### Handling failures
+
+- If `v` is not supported, report a compatibility error and stop using the service. The protocol version and each tool's `schema` are independent. Waiting for a response has a deadline, and an expired request is released as `TIMEOUT`. On a lost connection or a broken frame, pending requests are ended; a reconnect requires `hello` and loading the results again. Run requests are never resent.
+- There are limits on the bytes per line, the file size, the JSON depth and the amount of log kept. Input over a limit gets `LIMIT_EXCEEDED`, with the target, the limit and how to retry. Partial JSON is never a normal response. The actual values are decided in tests with large inputs, and the values used in the test are recorded.
+- Malformed input is `INVALID_INPUT`, an unknown version `UNSUPPORTED_SCHEMA`, an undetermined source position `UNRESOLVED_SOURCE`, inconsistent output `INTEGRITY_ERROR`, an incomplete output `INCOMPLETE`, and a missing feature `UNAVAILABLE`.
+- Asynchronous notifications in V1 carry `event`, `runId`, a sequence number `seq` that increases monotonically within the run, and `data`. `runs.progress`, `runs.log` and `runs.finished` are distinguished, and progress that arrives after the end never rolls the result back.
+
+## 5. Mapping sources, signals and time
+
+**MAP-01**　Check the workspace, the design identifier, the top, the instance, the source mapping table, the signal or property, and the bit range. The first element of `source=[file,line,column]` is the number in the publisher's source table; do not assume it is an index into the source array of a plan. Without a source table or an explicit mapping table, avoid guessing a position and opening the editor there. A formal output with only a label never leads to another instance with the same name.
+
+**MAP-02**　Confirm the origin of coordinates and the unit of columns for each publisher's version, and convert them to VS Code's 0-based lines and UTF-16 columns. If there are no grounds for converting columns and only the file and line are certain, show only the line. Test macro expansion, includes, several statements on one line, and RTL edited after the run.
+
+**MAP-03**　Keep formal samples, times in a replayed waveform, and simulation times apart. Do not read `sample=2` as `2 ns`. Only when replaying the example records rising edges at 5, 15 and 25 ns, and the correspondence of the observation points is also confirmed, is sample 2 linked to 25 ns. When values at the same waveform time differ before and after an update, do not treat them as the same until the observation window is identified.
+
+**MAP-04**　P13 waveform control is concentrated in a WCP client in the service. Until compatibility with multiple connections is confirmed, only one root uses a given Surfer endpoint. If another root or slang-server is using it, report the conflict, and never change the existing connection or settings on our own. The initial direction is from a selection in VS Code to Surfer. The opposite direction is added after the relevant events and the supported version are confirmed, with the sender and a selection number preventing loops. After a disconnect or a resume, old signal values are cleared. Four-state X/Z, bit ranges and time precision are kept.
+
+**MAP-05**　Following the P14 proposal, schematics use an SIR-derived graph that carries source positions and hierarchy paths. Logical dependencies are not inferred from the P8 M1 hierarchy alone. Selection and cancellation are accepted during layout, large graphs collapse hierarchy, and the number of omitted items is shown.
+
+## 6. VS Code references
+
+The implementation refers to [Tree View](https://code.visualstudio.com/api/extension-guides/tree-view), [Webview](https://code.visualstudio.com/api/extension-guides/webview), [Workspace Trust](https://code.visualstudio.com/api/extension-guides/workspace-trust), [remote development](https://code.visualstudio.com/api/advanced-topics/remote-extensions) and [virtual workspaces](https://code.visualstudio.com/api/extension-guides/virtual-workspaces).
