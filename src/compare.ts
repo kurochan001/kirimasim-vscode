@@ -46,23 +46,27 @@ function str(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-function triple(value: unknown): number[] | undefined {
-  return Array.isArray(value) && value.length === 3 && value.every((v) => typeof v === 'number')
-    ? (value as number[]) : undefined;
+function triple(value: unknown): string[] | undefined {
+  // Large coordinates arrive as decimal strings, like 64-bit counters.
+  return Array.isArray(value) && value.length === 3
+    && value.every((v) => Number.isSafeInteger(v) || (typeof v === 'string' && /^\d+$/.test(v)))
+    ? value.map(String) : undefined;
 }
 
 function hashes(member: Member): { result?: string; coverage?: string; design?: string } {
   const p = isObject(member.detail.provenance) ? member.detail.provenance : {};
+  // A placeholder such as "unknown" is not a design fingerprint.
+  const design = typeof p.design === 'string' && /^[0-9a-f]{64}$/.test(p.design) ? p.design : undefined;
   if (side(member) === 'unr') {
     const inputs = isObject(p.inputs) ? p.inputs : {};
-    return { result: str(inputs.result), coverage: str(inputs.coverage), design: str(p.design) };
+    return { result: str(inputs.result), coverage: str(inputs.coverage), design };
   }
   const result = isObject(p.result) ? str(p.result.sha256) : undefined;
   const coverage = isObject(p.coverage) ? str(p.coverage.sha256) : undefined;
-  return { result, coverage, design: str(p.design) };
+  return { result, coverage, design };
 }
 
-function pointSource(member: Member): number[] | undefined {
+function pointSource(member: Member): string[] | undefined {
   if (side(member) === 'unr') {
     const source = isObject(member.detail.source) ? member.detail.source : {};
     return triple(source.coverage);
@@ -91,20 +95,45 @@ function measured(a: Member, b: Member, t: Translate): Edge {
   }
   const srcA = pointSource(a);
   const srcB = pointSource(b);
+  const ha = hashes(a);
+  const hb = hashes(b);
+  const sameCoverage = !!ha.coverage && ha.coverage === hb.coverage;
   if (srcA && srcB) {
     if (srcA[1] !== srcB[1] || srcA[2] !== srcB[2]) {
       reasons.push(t('The positions differ: line {0} column {1} and line {2} column {3}.',
         srcA[1], srcA[2], srcB[1], srcB[2]));
+    } else if (srcA[0] !== srcB[0]) {
+      // File numbers refer to one publisher's source table (MAP-01).
+      if (sameCoverage) {
+        reasons.push(t('File numbers differ in the same coverage file: {0} and {1}.', srcA[0], srcB[0]));
+      } else {
+        missing.push(t('A mapping between file numbers {0} and {1}.', srcA[0], srcB[0]));
+      }
     } else {
       grounds.push(t('The same kind, full name and position (line {0}, column {1}).', srcA[1], srcA[2]));
     }
   } else {
     missing.push(t('The position of the point in the coverage file.'));
   }
-  const ha = hashes(a);
-  const hb = hashes(b);
+  if (ha.design && hb.design && ha.design !== hb.design) {
+    reasons.push(t('The design fingerprints differ: {0} and {1}.', short(ha.design), short(hb.design)));
+  }
+  for (const member of [a, b]) {
+    if (side(member) === 'unr' && member.detail.scan === 'MAPPING_ERROR') {
+      reasons.push(t('UNR could not map {0}.', member.runLabel));
+    }
+  }
   const sides = [side(a), side(b)].sort().join('-');
   if (sides === 'simulation-unr') {
+    const [measurement, scan] = side(a) === 'unr' ? [b.detail, a.detail] : [a.detail, b.detail];
+    if (sameCoverage && isObject(scan.counters)) {
+      const keys = measurement.kind === 'cover-sequence' ? ['attempts', 'matches'] : ['attempts', 'successes', 'vacuous'];
+      for (const key of keys) {
+        if (measurement[key] !== scan.counters[key]) {
+          reasons.push(t('The {0} count differs from the coverage file read by UNR.', key));
+        }
+      }
+    }
     const [sim, unr] = side(a) === 'unr' ? [hb, ha] : [ha, hb];
     for (const [role, label] of [['result', t('result file')], ['coverage', t('coverage file')]] as const) {
       const mine = sim[role];
@@ -118,11 +147,7 @@ function measured(a: Member, b: Member, t: Translate): Edge {
       }
     }
   } else if (ha.design && hb.design) {
-    if (ha.design !== hb.design) {
-      reasons.push(t('The design fingerprints differ: {0} and {1}.', short(ha.design), short(hb.design)));
-    } else {
-      grounds.push(t('The same design fingerprint ({0}).', short(ha.design)));
-    }
+    grounds.push(t('The same design fingerprint ({0}).', short(ha.design)));
   } else {
     missing.push(t('The design fingerprint on both sides.'));
   }
@@ -216,14 +241,22 @@ export function compare(members: Member[], t: Translate): Comparison {
     const root = find(m.key);
     groups.set(root, [...(groups.get(root) ?? []), m]);
   }
-  const rows = [...groups.values()].filter((g) => g.length > 1).map((group) => {
-    const keys = new Set(group.map((m) => m.key));
-    const grounds = edges.filter((e) => e.state === 'confirmed' && keys.has(e.a.key) && keys.has(e.b.key))
-      .flatMap((e) => e.reasons);
-    return { members: group, grounds: [...new Set(grounds)] };
-  });
-  const inRow = new Set(rows.flatMap((r) => r.members.map((m) => m.key)));
-  const unverified = edges.filter((e) => e.state === 'unverified' && !(inRow.has(e.a.key) && inRow.has(e.b.key)
-    && find(e.a.key) === find(e.b.key)));
+  // Confirmation is not transitive. Two simulations can share a design but only
+  // one supplied the files of a scan. Keep each directly confirmed pair in that case.
+  const rows: Comparison['rows'] = [];
+  for (const [root, group] of groups) {
+    if (group.length < 2) {
+      continue;
+    }
+    const pairs = edges.filter((e) => e.state === 'confirmed' && find(e.a.key) === root);
+    if (pairs.length === group.length * (group.length - 1) / 2) {
+      rows.push({ members: group, grounds: [...new Set(pairs.flatMap((e) => e.reasons))] });
+    } else {
+      for (const pair of pairs) {
+        rows.push({ members: [pair.a, pair.b], grounds: pair.reasons });
+      }
+    }
+  }
+  const unverified = edges.filter((e) => e.state === 'unverified');
   return { members, rows, unverified, mismatches: edges.filter((e) => e.state === 'mismatch') };
 }

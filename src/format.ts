@@ -13,7 +13,7 @@ const SECRET = /pass(word)?|secret|token|key|credential|auth/i;
 
 /** Hide the values of options that look secret (ENV-09). */
 export function maskArg(arg: string): string {
-  const match = /^([+-]{1,2}[^=]+)=(.*)$/.exec(arg);
+  const match = /^([+-]{1,2}[^=]+)=/.exec(arg);
   if (match && SECRET.test(match[1])) {
     return `${match[1]}=***`;
   }
@@ -21,7 +21,11 @@ export function maskArg(arg: string): string {
 }
 
 export function shellWords(args: string[]): string {
-  return args.map(maskArg).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
+  const masked = args.map((arg, i) => {
+    const prev = args[i - 1];
+    return prev && /^[+-]{1,2}[^=]+$/.test(prev) && SECRET.test(prev) ? '***' : maskArg(arg);
+  });
+  return masked.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
 }
 
 function str(value: unknown): string {
@@ -84,7 +88,7 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
       [t('Top'), str(o.top)],
       [t('Depth'), t('{0} samples (0 to {1})', str(o.depth), typeof o.depth === 'number' ? o.depth - 1 : '-')],
       [t('Overall verdict'), status],
-      [t('Exit code expected by the specification'), FORMAL_EXIT[status] === undefined ? '-' : String(FORMAL_EXIT[status])],
+      [t('Exit code expected by the specification'), Object.hasOwn(FORMAL_EXIT, status) ? String(FORMAL_EXIT[status]) : '-'],
       [t('Exit code of the process'), observed],
       [t('Assumptions'), Array.isArray(o.assumptions) && o.assumptions.length ? o.assumptions.map(str).join(', ') : t('none')],
       [t('Targets complete'), t('unconfirmed: no plan was given')],
@@ -183,7 +187,9 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       t('Point: {0} ({1})', str(detail.id), str(detail.kind)),
       t('Full name: {0}', str(detail.name)),
       t('Scan: {0}; reachability: {1} ({2})', str(detail.scan), str(detail.verdict), str(detail.reason)),
-      t('Counters: {0}', counters ? t('{0} attempts, {1} successes, {2} vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous)) : t('unknown')),
+      t('Counters: {0}', !counters ? t('unknown') : detail.kind === 'cover-sequence'
+        ? t('{0} attempts, {1} matches', str(counters.attempts), str(counters.matches))
+        : t('{0} attempts, {1} successes, {2} vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous))),
       t('Position in the plan: {0}; in the coverage: {1} (file number, line, column)', str(source.plan), str(source.coverage)),
       t('Origin: {0}', str(detail.origin)),
     );

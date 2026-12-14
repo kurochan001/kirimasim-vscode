@@ -38,7 +38,7 @@ The completion criteria are in [section 7 of the specification](docs/spec.md#7-i
 
 1. Choose saved results of simulation, formal verification and UNR.
 2. Lay the points the simulation missed beside the witnesses the checkers found.
-3. Jump to the RTL from points whose mapping to the source has been confirmed. When the mapping is unknown, show the information needed and the original coordinates.
+3. Check the original source coordinates, if present. V0 inputs lack a source table, so **Go to Source** explains why the extension cannot open the RTL.
 
 After that, the scope extends to running and stopping, hierarchy and coverage, regression results, waveforms in Surfer, and linking schematics with the source. Verification from the command line can still be run on its own.
 
@@ -54,6 +54,8 @@ In the [simulation](docs/example/runs/example/idle-result.json), `cp_10` has 4 a
 | `tb.dut.cp_11` | 0 successes, 4 attempts | `NOT_REACHED` | `MISS / NOT_RUN` |
 
 The [acceptance tests](docs/acceptance.md) describe the display when the three are laid side by side, and what happens when they cannot be confirmed to come from the same design.
+
+For a second comparison, open [drive](docs/example/runs/example/drive-result.json) alongside `idle` and `scan`. Select `tb.dut.cp_10` in both simulations and `state_10` in the scan. The simulations share a design, but only `idle` supplied the files for this scan. The comparison shows two confirmed pairs and flags the mismatch between `drive` and `scan`.
 
 ## Checking the fixed data
 

@@ -91,6 +91,8 @@ Check `report.mode=scan`, detect duplicate IDs, and then check each row. Recount
 
 When there is no matching row, `source.coverage`, `counters`, `point_key` and `run_key` may be `null`. Counts are not filled in as 0. Keep `SOURCE_FILE_NUMBER_CHANGED`, `VACUOUS_SUCCESSES_ONLY`, `SOURCE_CHANGE_NOT_DETECTABLE` and the like. The input hashes at the time of `scan` do not guarantee that the RTL is the same as at simulation time.
 
+When U0 finds a matching `cover-sequence`, it still reports `UNSUPPORTED`. Its counters are `attempts` and `matches`. One attempt can have several matches, but zero attempts require zero matches. Keep the point warnings from `points.json` and show each warning code once even when `report.json` repeats it.
+
 Display for U1a (InFormal integration), U1b (comparison with the native checker) and U2 (proof checking) is added once the publisher has implemented them and they are confirmed with example inputs. The unimplemented `analyze` is not included in the default commands. A point that U0 merely reported as missed never becomes an exclusion candidate.
 
 ### IO-05 Hierarchy and coverage
@@ -155,6 +157,11 @@ U0 accepts only runs that completed to `finish` in four-state mode without error
 | `runs.start` · `runs.cancel` | From V1. Takes an allowed run kind and checked settings. Arbitrary shell strings are not accepted |
 
 The UI-09 comparison uses the origins returned by `results.detail`. On the simulation side, the SHA-256 of the result and measurement files is computed when reading; on the UNR side, the SHA-256 of `role=result` and `role=coverage` in `manifest.inputs` are kept apart. Points and formal fields follow IO-03 to IO-05. Missing provenance is never filled in from labels or file names. A comparison creates no new verification result.
+
+- A row with three or more members requires direct confirmation of every pair. Otherwise the view lists confirmed pairs separately and preserves each mismatch or missing link. For the same coverage file, check the file number and recorded counters too. A change of file number across different source tables needs a mapping.
+- The optional `watchedPaths` in `results.open` lists root-relative paths for additional watches, including VCDs and linked inputs. The reader checks the link targets and file hashes again on `results.detail`. Unsaved edits clear the affected comparison and withhold evidence.
+- Source coordinates at or above $2^{53}$ travel as decimal strings to preserve their precision. Smaller coordinates remain JSON integers.
+- A late successful `results.open` after a timeout triggers one `results.close` on that connection. A late reply never adds a run to the view.
 
 `id` is a string unique to each request. A response carries the same `id` and exactly one of `result` and `error`. The example is the initial capability negotiation.
 

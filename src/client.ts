@@ -45,6 +45,7 @@ export class ServiceClient {
   capabilities: string[] = [];
   private child: ChildProcess | undefined;
   private readonly pending = new Map<string, Pending>();
+  private readonly expiredOpens = new Set<string>();
   private nextId = 1;
   private stderrTail: string[] = [];
   private closeReason: ServiceError | undefined;
@@ -132,7 +133,7 @@ export class ServiceClient {
       throw this.fail(error instanceof ServiceError ? error
         : ServiceError.of(CLIENT_CODES.disconnected, `hello failed: ${String(error)}`));
     }
-    if (!Array.isArray(hello.capabilities)) {
+    if (!isObject(hello) || !Array.isArray(hello.capabilities)) {
       throw this.fail(ServiceError.of(CLIENT_CODES.unsupportedProtocol, 'hello did not return capabilities'));
     }
     this.capabilities = hello.capabilities.filter((c): c is string => typeof c === 'string');
@@ -159,6 +160,9 @@ export class ServiceClient {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (this.pending.delete(id)) {
+          if (method === 'results.open') {
+            this.expiredOpens.add(id);
+          }
           this.options.log?.(`${method} ${id} timed out after ${timeoutMs} ms; the request was released`);
           reject(ServiceError.of(CLIENT_CODES.timeout, `no response to ${method} within ${timeoutMs / 1000} s`,
             { retryable: true }));
@@ -186,9 +190,20 @@ export class ServiceClient {
     const id = message.id;
     const entry = typeof id === 'string' ? this.pending.get(id) : undefined;
     if (!entry || typeof id !== 'string') {
+      // Only a timed-out open can leave an unseen run in this process. Never
+      // close a live run in response to a duplicate, an unknown id or a list.
+      if (typeof id === 'string' && this.expiredOpens.delete(id) && !this.closeReason
+        && isObject(message.result) && typeof message.result.runId === 'string' && !('error' in message)) {
+        void this.request('results.close', { runId: message.result.runId }).catch(() =>
+          this.options.log?.('could not release a late results.open response'));
+      }
       // A late answer after a timeout, a duplicate, or an unknown id: never applied.
       const code = isObject(message.error) ? ` (${String(message.error.code)})` : '';
       this.options.log?.(`ignored a response for ${JSON.stringify(id ?? null)}${code}`);
+      return;
+    }
+    if (('result' in message) === ('error' in message) || ('error' in message && !isObject(message.error))) {
+      this.fail(ServiceError.of(CLIENT_CODES.disconnected, `invalid response to ${entry.method}`));
       return;
     }
     this.pending.delete(id);
@@ -201,10 +216,8 @@ export class ServiceClient {
         message: String(body.message),
         retryable: body.retryable === true,
       }));
-    } else if ('result' in message) {
-      entry.resolve(message.result as Json);
     } else {
-      entry.reject(ServiceError.of(CLIENT_CODES.disconnected, `the response to ${entry.method} has neither result nor error`));
+      entry.resolve(message.result as Json);
     }
   }
 
@@ -221,6 +234,7 @@ export class ServiceClient {
       entry.reject(reason);
     }
     this.pending.clear();
+    this.expiredOpens.clear();
     if (this.child && this.child.exitCode === null && !this.child.killed) {
       this.child.kill();
     }

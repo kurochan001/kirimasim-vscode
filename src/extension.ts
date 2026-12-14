@@ -55,6 +55,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   const services = new Services(context.asAbsolutePath(path.join('service', 'main.py')), log, (key, connection, reason) => {
     for (const entry of registry.forConnection(key, connection)) {
       if (entry.state !== 'quarantined') {
+        releasePages(entry);
         registry.update(entry, { state: 'disconnected', note: t('Connection lost ({0}). Reopen to read again; nothing is rerun.', reason.code) });
       }
     }
@@ -69,7 +70,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   const runs = new RunsProvider(registry);
   const formal = new ItemsProvider('kirimasim.formal', ['formal'], registry, services, pageSize);
   const coverage = new ItemsProvider('kirimasim.coverage', ['coverage', 'unr'], registry, services, pageSize);
-  const details = new DetailsProvider(registry, services);
+  const details = new DetailsProvider(registry, services, invalidate);
+
+  function releasePages(entry: RunEntry): void {
+    formal.release(entry);
+    coverage.release(entry);
+  }
 
   registry.onChange(() => {
     runs.refresh();
@@ -164,6 +170,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   async function openRun(folder: vscode.WorkspaceFolder, rel: string, cwd: string | undefined, uri: vscode.Uri | undefined,
     replace?: RunEntry): Promise<RunEntry | undefined> {
     const key = rootKey(folder);
+    const previous = replace?.opened;
     let client;
     try {
       client = await services.get(folder);
@@ -180,6 +187,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       opened = await client.request<OpenResult>('results.open', params);
     } catch (error) {
       const body = errorBody(error);
+      if (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) {
+        return undefined;
+      }
       if (replace) {
         // A failed reload keeps the earlier result and its invalidation (RUN-05).
         registry.update(replace, { note: t('Reopening failed: {0}: {1}', body.code, body.message) });
@@ -194,8 +204,8 @@ export function activate(context: vscode.ExtensionContext): Api {
       // The folder was removed or its service replaced while reading (ENV-08): show nothing of it.
       return undefined;
     }
-    if (replace && registry.get(replace.key) !== replace) {
-      // Closed while it was being reopened: release the new run too, and show nothing.
+    if (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) {
+      // Closed or replaced by another reload while reading.
       await client.request('results.close', { runId: opened.runId }).catch(() => undefined);
       return undefined;
     }
@@ -203,12 +213,12 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (replace) {
       const old = replace.runId;
       if (old && replace.connection === client.connection) {
-        await client.request('results.close', { runId: old }).catch(() => undefined);
+        // Do not yield between checking the entry and replacing it.
+        void client.request('results.close', { runId: old }).catch(() => undefined);
       }
       entry = replace;
+      releasePages(entry);
       registry.update(entry, { state: 'open', note: undefined, runId: opened.runId, connection: client.connection, opened, cwd, error: undefined });
-      formal.reset();
-      coverage.reset();
       if (comparison.involves(entry.key)) {
         comparison.set(undefined, t('The comparison was cleared because {0} was reopened.', rel));
       }
@@ -234,7 +244,7 @@ export function activate(context: vscode.ExtensionContext): Api {
    * An answer reopens the same entry with the chosen directory, if the run is still the same.
    */
   async function askWorkingDirectory(folder: vscode.WorkspaceFolder, entry: RunEntry): Promise<void> {
-    const runId = entry.runId;
+    const opened = entry.opened;
     const choose = t('Choose the Working Directory…');
     const choice = await inform(
       t('The working directory of {0} cannot be recovered from its --result argument, so its coverage was not read. Choose the directory the run was started in?', entry.path),
@@ -255,7 +265,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       void warn(t('The working directory must be inside the same workspace folder.'));
       return;
     }
-    if (registry.get(entry.key) !== entry || entry.runId !== runId || !trusted()) {
+    if (registry.get(entry.key) !== entry || entry.opened !== opened || entry.state !== 'open' || !trusted()) {
       return;
     }
     await openRun(folder, entry.path, relative(root, dir.fsPath) || '.', undefined, entry);
@@ -275,12 +285,13 @@ export function activate(context: vscode.ExtensionContext): Api {
     return openRun(folder, relative(root, uri.fsPath) || '.', cwd, uri);
   }
 
-  async function itemsOf(entry: RunEntry): Promise<Array<{ entry: RunEntry; item: ListResult['items'][number] }>> {
+  async function itemsOf(entry: RunEntry): Promise<ListResult['items']> {
     const client = services.current(entry.rootKey);
+    const opened = entry.opened;
     if (!client || client.connection !== entry.connection || !entry.runId || !entry.opened) {
       return [];
     }
-    const out: Array<{ entry: RunEntry; item: ListResult['items'][number] }> = [];
+    const out: ListResult['items'] = [];
     let cursor: string | null = null;
     do {
       const params: { [k: string]: Json } = { runId: entry.runId, view: viewOf(entry.opened.kind) as string, filter: {}, limit: 500 };
@@ -288,9 +299,16 @@ export function activate(context: vscode.ExtensionContext): Api {
         params.cursor = cursor;
       }
       const page: ListResult = await client.request<ListResult>('results.list', params);
-      out.push(...page.items.map((item) => ({ entry, item })));
+      if (registry.get(entry.key) !== entry || entry.opened !== opened || entry.state !== 'open'
+        || entry.connection !== client.connection || page.runId !== entry.runId) {
+        return [];
+      }
+      out.push(...page.items);
       cursor = page.next;
     } while (cursor && out.length < 5000);
+    if (cursor) {
+      void warn(t('Only the first {0} items of {1} are available in the comparison picker.', out.length, entry.path));
+    }
     return out;
   }
 
@@ -306,9 +324,15 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (!usable(entry, key) || !client || client.connection !== entry.connection) {
         throw ServiceError.of('STALE_REFERENCE', t('{0} is not open.', entry?.path ?? key.runKey));
       }
+      if (seen.length && seen[0].entry.rootKey !== entry.rootKey) {
+        throw ServiceError.of('INVALID_INPUT', t('Open at least two results in the same workspace folder to compare them.'));
+      }
       seen.push({ entry, runId: entry.runId, connection: entry.connection });
       const detail = await client.request<DetailResult>('results.detail', { runId: entry.runId as string, itemId: key.itemId });
       if (detail.changed) {
+        if (registry.get(key.runKey) === entry && entry.connection === client.connection && entry.runId === detail.runId) {
+          invalidate(entry, detail.changed.reason);
+        }
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', entry.path));
       }
       members.push({ key: `${key.runKey}/${key.itemId}`, runKey: key.runKey, runKind: entry.opened!.kind, runLabel: runLabel(entry), run: entry.opened!, detail });
@@ -318,12 +342,15 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (registry.get(s.entry.key) !== s.entry || s.entry.state !== 'open' || s.entry.runId !== s.runId || s.entry.connection !== s.connection) {
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', s.entry.path));
       }
+      if (details.dirtySources(s.entry).length) {
+        throw ServiceError.of('STALE_REFERENCE', t('{0} has unsaved edits. Save or revert them before comparing.', s.entry.path));
+      }
     }
     comparison.set(compare(members, t));
     void vscode.commands.executeCommand('kirimasim.comparison.focus');
   }
 
-  const dirty = new Set<string>();
+  const dirty = new Set(vscode.workspace.textDocuments.filter((d) => d.isDirty).map((d) => d.uri.toString()));
   function dirtyChanged(doc: vscode.TextDocument, isDirty = doc.isDirty): void {
     const key = doc.uri.toString();
     if (doc.uri.scheme === DETAIL_SCHEME || dirty.has(key) === isDirty) {
@@ -342,6 +369,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     const rel = relative(root, doc.uri.fsPath);
     for (const entry of registry.forRoot(rootKey(folder))) {
       if (sourcesOf(entry).includes(rel)) {
+        if (isDirty && comparison.involves(entry.key)) {
+          comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
+        }
         details.refreshRun(entry.key);
       }
     }
@@ -383,15 +413,16 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     for (const entry of entries) {
       const client = services.current(entry.rootKey);
-      if (client && entry.runId && client.connection === entry.connection) {
-        await client.request('results.close', { runId: entry.runId }).catch((e) => log.warn(`close: ${errorBody(e).code}`));
-      }
       unwatch(entry);
+      releasePages(entry);
       if (comparison.involves(entry.key)) {
         comparison.set(undefined);
       }
       registry.remove(entry);
       details.refreshRun(entry.key);
+      if (client && entry.runId && client.connection === entry.connection) {
+        await client.request('results.close', { runId: entry.runId }).catch((e) => log.warn(`close: ${errorBody(e).code}`));
+      }
     }
   });
 
@@ -429,6 +460,11 @@ export function activate(context: vscode.ExtensionContext): Api {
 
   register('kirimasim.showDetails', async (node?: Node) => {
     if (node?.type !== 'item' || !trusted()) {
+      return;
+    }
+    if (registry.get(node.entry.key) !== node.entry || node.entry.runId !== node.runId
+      || node.entry.connection !== node.connection) {
+      void warn(t('This run was closed or opened again. Open the item again from the view.'));
       return;
     }
     const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
@@ -515,13 +551,17 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     const choices: Array<vscode.QuickPickItem & { key?: CompareKey }> = [];
     for (const entry of registry.open(root).filter((e) => e.state === 'open')) {
-      const items = await itemsOf(entry).catch(() => []);
-      if (!items.length) {
+      const opened = entry.opened;
+      const items = await itemsOf(entry).catch((error) => {
+        void warn(errorBody(error).message);
+        return [];
+      });
+      if (!items.length || entry.opened !== opened) {
         continue;
       }
-      choices.push({ label: `${runLabel(entry)} (${entry.opened?.kind})`, kind: vscode.QuickPickItemKind.Separator });
+      choices.push({ label: `${entry.path} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
       const kind = entry.opened?.kind === 'formal' ? 'formal' : entry.opened?.kind === 'unr' ? 'unr' : 'coverage';
-      for (const { item } of items) {
+      for (const item of items) {
         const d = describeItem(kind, item, entry.opened?.depth);
         choices.push({ label: d.label, description: d.description,
           key: { runKey: entry.key, itemId: item.itemId, runId: entry.runId, connection: entry.connection } });
@@ -558,6 +598,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);
+          releasePages(entry);
           if (comparison.involves(entry.key)) {
             comparison.set(undefined, t('The comparison was cleared because its workspace folder was removed.'));
           }

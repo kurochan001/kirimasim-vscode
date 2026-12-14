@@ -31,6 +31,8 @@ class Opened:
     views: dict[str, list[Item]]
     warnings: list[dict[str, Any]] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
+    aliases: dict[str, str] = field(default_factory=dict)
+    """Original root-relative reference -> resolved path, when a link was followed."""
 
     @property
     def total(self) -> int:

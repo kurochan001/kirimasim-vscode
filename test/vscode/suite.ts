@@ -235,6 +235,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   });
 
   await step('RUN-05 unsaved edits withhold the evidence, and a revert shows it again', async () => {
+    const keys = api.registry.open().map((entry) => ({ runKey: entry.key, itemId: 'p1' }));
+    await api.compareKeys(keys);
+    assert.ok(api.comparison.comparison);
     const doc = await showDetails(await formalItem('cp_10'));
     await until('the trace', () => /sample \| en/.test(doc.getText()));
     const report = await vscode.workspace.openTextDocument(uri('docs/example/report.json'));
@@ -244,14 +247,20 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(await vscode.workspace.applyEdit(edit));
     assert.ok(report.isDirty);
     await until('withheld for unsaved edits', () => /UNSAVED EDITS/.test(doc.getText()) && !/sample \| en/.test(doc.getText()));
+    assert.equal(api.comparison.comparison, undefined);
+    await assert.rejects(api.compareKeys(keys), { code: 'STALE_REFERENCE' });
     await vscode.commands.executeCommand('workbench.action.files.revert');
     await until('reverted', () => (!report.isDirty ? true : undefined));
     await until('the trace again', () => /sample \| en/.test(doc.getText()) && !/UNSAVED/.test(doc.getText()));
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await api.compareKeys(keys);
+    assert.ok(api.comparison.comparison);
+    await vscode.commands.executeCommand('kirimasim.clearComparison');
   });
 
   await step('a details tab of an earlier connection never shows another item', async () => {
-    const doc = await showDetails(await formalItem('cp_10'));
+    const previousItem = await formalItem('cp_10');
+    const doc = await showDetails(previousItem);
     await until('the trace', () => /sample \| en/.test(doc.getText()));
     const entry = api.registry.all().find((e) => e.opened?.kind === 'formal' && e.rootKey === folder.uri.toString());
     assert.ok(entry);
@@ -263,6 +272,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await until('reopened on a new connection', () => (entry.state === 'open' && entry.connection !== before ? true : undefined));
     assert.equal(entry.runId, 'r1', 'the new connection numbers its runs from r1 again');
     await until('the old tab is not reused', () => /closed or opened again/.test(doc.getText()));
+    await vscode.commands.executeCommand('kirimasim.showDetails', previousItem);
+    assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), doc.uri.toString());
     // Other runs of that root lost their connection too; open them again for the later steps.
     for (const other of api.registry.all().filter((e) => e.state === 'disconnected')) {
       await vscode.commands.executeCommand('kirimasim.reopenResults', { type: 'run', view: 'kirimasim.runs', entry: other } as Node);
@@ -298,6 +309,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(mine && theirs && mine !== theirs && mine.connection !== theirs.connection);
     assert.equal(entry.connection, theirs.connection);
     assert.equal((await children(api.formal)).length, 2);
+    const both = api.registry.open(undefined, 'formal').map((e) => ({ runKey: e.key, itemId: 'p1' }));
+    await assert.rejects(api.compareKeys(both), { code: 'INVALID_INPUT' });
   });
 
   await step('T35 removing a root while reading releases only that root', async () => {

@@ -57,6 +57,12 @@ test('generations discard the answer for an old selection (A -> B -> A)', () => 
   assert.equal(g.isCurrent('formal', firstA), false);
   assert.equal(g.isCurrent('formal', b), false);
   assert.equal(g.isCurrent('formal', secondA), true);
+  const other = g.next('coverage');
+  g.clear('formal');
+  assert.equal(g.isCurrent('coverage', other), true);
+  assert.equal(g.isCurrent('formal', secondA), false);
+  g.clear();
+  assert.notEqual(g.next('formal'), firstA, 'an old in-flight page cannot reappear after reset');
 });
 
 test('T33: the documented pages through the real service', async () => {
@@ -111,6 +117,20 @@ test('T34: a deadline releases the request; its late answer is ignored', async (
   }
 });
 
+test('T34: a late open releases the unused run exactly once on the same connection', async () => {
+  const c = fake('late-open');
+  try {
+    await c.start();
+    await rejects(c.request('results.open', { path: 'ignored' }, 50), 'TIMEOUT');
+    assert.equal(c.pendingCount, 0);
+    await c.request('results.list', {});
+    assert.deepEqual(await c.request('results.list', {}), { released: ['orphan'] });
+    assert.equal(c.pendingCount, 0);
+  } finally {
+    c.dispose();
+  }
+});
+
 test('T34: two responses with the same id are applied once', async () => {
   const logs: string[] = [];
   const c = fake('dup', {}, logs);
@@ -147,7 +167,8 @@ test('T11: an unsupported protocol version stops the connection', async () => {
 });
 
 test('a failed hello closes the connection, so the next use starts a new one', async () => {
-  for (const [mode, code] of [['mute', 'TIMEOUT'], ['refuse', 'INTERNAL_ERROR']]) {
+  for (const [mode, code] of [['mute', 'TIMEOUT'], ['refuse', 'INTERNAL_ERROR'],
+    ['null-hello', 'UNSUPPORTED_PROTOCOL'], ['ambiguous', 'DISCONNECTED']]) {
     const c = fake(mode, { timeoutMs: 300 });
     await rejects(c.start(), code);
     assert.ok(c.closed, `${mode}: the connection is closed`);

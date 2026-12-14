@@ -22,7 +22,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   private readonly changed = new vscode.EventEmitter<vscode.Uri>();
   readonly onDidChange = this.changed.event;
 
-  constructor(private readonly registry: RunRegistry, private readonly services: Services) {}
+  constructor(private readonly registry: RunRegistry, private readonly services: Services,
+    private readonly invalidate: (entry: RunEntry, reason: string) => void) {}
 
   /** Ask VS Code to read one document again, as showing an open document does not. */
   refresh(uri: vscode.Uri): void {
@@ -39,7 +40,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   /** Inputs with unsaved edits in an editor (RUN-05). */
-  private dirtySources(entry: RunEntry): string[] {
+  dirtySources(entry: RunEntry): string[] {
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
     const root = folder ? folderPath(folder) : undefined;
     if (!root) {
@@ -47,7 +48,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
     const wanted = new Set(sourcesOf(entry).map((rel) => path.resolve(root, rel)));
     return vscode.workspace.textDocuments
-      .filter((d) => d.isDirty && d.uri.scheme === folder?.uri.scheme && wanted.has(d.uri.fsPath))
+      .filter((d) => d.isDirty && d.uri.scheme === folder?.uri.scheme && d.uri.authority === folder.uri.authority
+        && wanted.has(d.uri.fsPath))
       .map((d) => path.relative(root, d.uri.fsPath));
   }
 
@@ -55,25 +57,45 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const q = new URLSearchParams(uri.query);
     const entry = this.registry.get(q.get('run') ?? '');
     const itemId = q.get('item') ?? '';
+    const closed = () => t('This run was closed or opened again. Open the item again from the view.') + '\n';
+    const disconnected = () => t('The connection to the reader service was lost. Reopen the results to read them again.') + '\n';
     if (!entry || !entry.opened || entry.runId !== q.get('runId') || String(entry.connection ?? '') !== q.get('conn')) {
-      return t('This run was closed or opened again. Open the item again from the view.') + '\n';
+      return closed();
     }
     const client = this.services.current(entry.rootKey);
     if (!client || client.connection !== entry.connection) {
-      return t('The connection to the reader service was lost. Reopen the results to read them again.') + '\n';
+      return disconnected();
     }
+    // Recheck after either outcome. A pending request can fail just after a
+    // disconnect notification, or succeed just after the same entry was reloaded.
+    const opened = entry.opened;
+    const stale = () => {
+      if (this.registry.get(entry.key) !== entry || entry.opened !== opened) {
+        return closed();
+      }
+      return this.services.current(entry.rootKey) !== client ? disconnected() : undefined;
+    };
     let detail: DetailResult;
     try {
       detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId });
     } catch (error) {
       const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
-      return t('The details could not be read: {0}', e) + '\n';
+      return stale() ?? (t('The details could not be read: {0}', e) + '\n');
+    }
+    const unavailable = stale();
+    if (unavailable) {
+      return unavailable;
+    }
+    if (detail.changed && entry.state === 'open') {
+      this.invalidate(entry, detail.changed.reason);
     }
     const extra: string[] = [];
     const dirty = this.dirtySources(entry);
     let shown: { [key: string]: unknown } = detail;
     if (dirty.length) {
       extra.push(t('UNSAVED EDITS: {0}. The evidence is withheld until the file is saved and the results are reopened.', dirty.join(', ')), '');
+    }
+    if (dirty.length || entry.state === 'changed' || detail.changed) {
       const { trace: _trace, vcd: _vcd, ...rest } = detail;
       shown = rest;
     }

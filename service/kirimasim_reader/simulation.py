@@ -78,7 +78,7 @@ def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]
         info["note"] = f"definitions {definitions!r} are not read in V0"
         return [], info
     items: list[Item] = []
-    seen: set[tuple[str, str, tuple[int, ...]]] = set()
+    seen: set[tuple[str, str, tuple[int | str, ...]]] = set()
     for index, raw in enumerate(directives):
         prefix = f"directives[{index}]"
         row = check.obj(raw, prefix)
@@ -102,6 +102,8 @@ def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]
                 issues.append(_note("VACUOUS_SUCCESSES_ONLY", f"{name} succeeded only vacuously ({vacuous} times)"))
         elif kind == "cover-sequence":
             fields["matches"] = check.counter(row, "matches", prefix)
+            if fields["attempts"] == "0" and fields["matches"] != "0":
+                raise check.inconsistent(prefix, f"{name}: matches without attempts")
         else:
             issues.append(_note("UNKNOWN_KIND", f"kind {kind!r} is not known; counts are not read"))
         listed = dict(fields)
@@ -175,10 +177,11 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
 
     warnings: list[dict[str, Any]] = []
     sources = [Source(source.rel, source.sha256)]
+    aliases: dict[str, str] = {}
     base = None
     base_from = None
     if cwd is not None:
-        base = root.resolve(cwd, field="cwd")
+        base = root.resolve(cwd, field="cwd", aliases=aliases)
         if not root.is_dir(base):
             raise ReaderError(INVALID_INPUT, "cwd is not a directory inside the root", field="cwd")
         base_from = "cwd"
@@ -199,7 +202,8 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
             warnings.append(_note("BASE_UNKNOWN", entry["reason"], field=field))
         else:
             try:
-                real = root.resolve(ref, base=base, field=field)
+                links: dict[str, str] = {}
+                real = root.resolve(ref, base=base, field=field, aliases=links)
                 if real in read_coverage_paths:
                     # The same file under another spelling: its points are not counted twice.
                     raise ReaderError(INVALID_INPUT, f"{ref} is {root.rel(real)} again; it is read once",
@@ -218,13 +222,15 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
             else:
                 entry.update(state="loaded", **info)
                 sources.append(Source(file.rel, file.sha256))
+                aliases.update(links)
                 for item in cov_items:
                     item.row["file"] = file.rel
                     item.detail["provenance"]["result"] = {"path": source.rel, "sha256": source.sha256}
                 items.extend(cov_items)
         coverage_out.append(entry)
     summary["coverage"] = coverage_out
-    return Opened(kind="simulation", summary=summary, views={"coverage": items}, warnings=warnings, sources=sources)
+    return Opened(kind="simulation", summary=summary, views={"coverage": items}, warnings=warnings,
+                  sources=sources, aliases=aliases)
 
 
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:

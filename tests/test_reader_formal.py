@@ -102,7 +102,9 @@ class FormalTests(ReaderCase):
         self.assertIn("does not exist", first["issues"][0]["message"])
 
     def test_run05_fork_vcd_checked_again(self):
-        run = self.ok("results.open", path=self.fork("run05"))["runId"]
+        opened = self.ok("results.open", path=self.fork("run05"))
+        self.assertCountEqual(opened["watchedPaths"], ["run05/report.json", "run05/work/fsm.cp_10.vcd"])
+        run = opened["runId"]
         self.assertEqual(self.ok("results.detail", runId=run, itemId="p1")["vcd"], "work/fsm.cp_10.vcd")
         vcd = self.root / "run05/work/fsm.cp_10.vcd"
         vcd.write_bytes(b"")
@@ -124,6 +126,21 @@ class FormalTests(ReaderCase):
                 first, _ = self.all_items(self.ok("results.open", path=self.fork(f"t02/{name}", **kwargs))["runId"], "formal")
                 self.assertEqual(first["evidence"], "unverified")
                 self.assertIn(words, first["issues"][0]["message"])
+
+    def test_run05_vcd_link_retargeted_after_open(self):
+        path = self.fork("linked")
+        vcd = self.root / "linked/work/fsm.cp_10.vcd"
+        target = vcd.with_name("saved.vcd")
+        vcd.rename(target)
+        vcd.symlink_to(target)
+        opened = self.ok("results.open", path=path)
+        self.assertIn("vcd", self.ok("results.detail", runId=opened["runId"], itemId="p1"))
+        vcd.unlink()
+        vcd.symlink_to(self.root.parent / "elsewhere.vcd")
+        changed = self.ok("results.detail", runId=opened["runId"], itemId="p1")
+        self.assertNotIn("vcd", changed)
+        self.assertEqual(changed["changed"]["path"], "linked/work/fsm.cp_10.vcd")
+        self.assertIn("linked/work/saved.vcd", opened["watchedPaths"])
 
     def test_t02_vcd_link_outside_the_root(self):
         path = self.fork("t02/link")

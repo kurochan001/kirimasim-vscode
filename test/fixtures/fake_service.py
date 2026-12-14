@@ -33,11 +33,27 @@ for line in sys.stdin:
         send({"v": 1, "id": rid, "error": {"code": "INTERNAL_ERROR", "message": "cannot start", "retryable": False}})
     elif mode == "big":
         send({"v": 1, "id": rid, "result": {"capabilities": ["x" * 5000]}})
+    elif mode == "null-hello":
+        send({"v": 1, "id": rid, "result": None})
+    elif mode == "ambiguous":
+        send({"v": 1, "id": rid, "result": {}, "error": {}})
     elif request["method"] == "hello":
         send({"v": 1, "id": rid, "result": {"capabilities": ["results.open", "results.list", "results.detail", "results.close"]}})
     elif mode == "exit":
         sys.stderr.write("fake: exiting while reading\n")
         sys.exit(1)
+    elif mode == "late-open":
+        if request["method"] == "results.open":
+            late_id = rid
+        elif request["method"] == "results.close":
+            held.append(request["params"]["runId"])
+            send({"v": 1, "id": rid, "result": {"closed": True}})
+        else:
+            if late_id:
+                for identifier in (late_id, late_id, "unknown"):
+                    send({"v": 1, "id": identifier, "result": {"runId": "orphan"}})
+                late_id = None
+            send({"v": 1, "id": rid, "result": {"released": held}})
     elif mode == "slow":
         held.append(rid)
         if len(held) == 2:

@@ -66,11 +66,17 @@ class Service:
         cwd = params.get("cwd")
         if cwd is not None and not isinstance(cwd, str):
             raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
-        real = self.root.resolve(path, field="path")
+        aliases: dict[str, str] = {}
+        real = self.root.resolve(path, field="path", aliases=aliases)
         if self.root.is_dir(real):
             opened = unr.read(real, self.root, self.max_json_depth)
         else:
             opened = self._open_file(real, cwd)
+        opened.aliases.update(aliases)
+        # Most runs already report their input files. A fork's VCDs and both
+        # spellings of a linked input also need editor and file-system watches.
+        if opened.aliases or (opened.kind == "formal" and len(opened.sources) > 1):
+            opened.summary["watchedPaths"] = sorted({s.rel for s in opened.sources} | set(opened.aliases))
         run = self.store.add(opened)
         return {"runId": run.run_id, "kind": opened.kind, "total": opened.total, "warnings": opened.warnings,
                 **opened.summary}
@@ -82,6 +88,9 @@ class Service:
         except ReaderError as exc:
             raise exc.at(file.rel)
         schema = doc.get("schema") if isinstance(doc, dict) else None
+        if not isinstance(schema, str):
+            raise ReaderError(INVALID_INPUT, f"{file.rel} has no schema string; it is not a known result",
+                              path=file.rel, field="schema")
         try:
             if schema == formal.SCHEMA:
                 return formal.read(doc, file, self.root, os.path.dirname(real))
@@ -92,12 +101,11 @@ class Service:
         except ReaderError as exc:
             raise exc.at(file.rel)
         if schema == unr.MANIFEST:
+            if os.path.basename(real) != "manifest.json":
+                raise ReaderError(INVALID_INPUT, f"{file.rel} is not the run's manifest.json", path=file.rel)
             return unr.read(os.path.dirname(real), self.root, self.max_json_depth)
         if schema in UNR_PARTS:
             raise ReaderError(INCOMPLETE, f"{file.rel} is part of a UNR run; open the run directory instead",
-                              path=file.rel, field="schema")
-        if not isinstance(schema, str):
-            raise ReaderError(INVALID_INPUT, f"{file.rel} has no schema string; it is not a known result",
                               path=file.rel, field="schema")
         family = schema.rsplit("/", 1)[0]
         if family in KNOWN_FAMILIES:
@@ -124,13 +132,20 @@ class Service:
 
     def _changed(self, opened: Opened) -> dict[str, Any] | None:
         """Check the inputs again just before evidence is used (RUN-05)."""
+        for reference, target in opened.aliases.items():
+            try:
+                current = self.root.rel(self.root.resolve(reference))
+            except ReaderError as exc:
+                return {"path": reference, "reason": exc.message}
+            if current != target:
+                return {"path": reference, "reason": f"{reference} points to a different target"}
         for source in opened.sources:
             try:
                 real = self.root.resolve(source.rel)
                 now = self.root.read(real)
             except ReaderError as exc:
                 return {"path": source.rel, "reason": exc.message}
-            if now.sha256 != source.sha256:
+            if now.rel != source.rel or now.sha256 != source.sha256:
                 return {"path": source.rel, "reason": f"{source.rel} changed after it was opened"}
         return None
 
@@ -168,7 +183,8 @@ class Service:
             if handler is None:
                 raise ReaderError("UNAVAILABLE", f"method {method!r} is not available", field="method")
             result = handler(params)
-            if len(strictjson.dumps(result).encode("utf-8")) + 64 + len(request_id.encode("utf-8")) > self.max_frame_bytes:
+            response = {"v": PROTOCOL, "id": request_id, "result": result}
+            if len(strictjson.dumps(response).encode("utf-8")) > self.max_frame_bytes:
                 # The answer cannot be sent. A run opened for it is released, as its runId never arrives.
                 if method == "results.open":
                     self.store.close(result.get("runId"))
@@ -176,7 +192,7 @@ class Service:
                          else "Open the file as text; this answer does not fit in one response")
                 raise ReaderError(LIMIT_EXCEEDED, f"the response is larger than {self.max_frame_bytes} bytes",
                                   limit=self.max_frame_bytes, retry=retry)
-            return {"v": PROTOCOL, "id": request_id, "result": result}
+            return response
         except ReaderError as exc:
             return {"v": PROTOCOL, "id": request_id, "error": exc.to_json()}
         except Exception as exc:  # A fault of the reader itself: report it, keep serving.
@@ -203,7 +219,16 @@ class Service:
         error = ReaderError(LIMIT_EXCEEDED, f"the response is larger than {self.max_frame_bytes} bytes",
                             limit=self.max_frame_bytes,
                             retry="Request a smaller page with limit, or open the file as text")
-        return strictjson.dumps({"v": PROTOCOL, "id": response.get("id"), "error": error.to_json()}).encode("utf-8")
+        fallback = {"v": PROTOCOL, "id": response.get("id"), "error": error.to_json()}
+        data = strictjson.dumps(fallback).encode("utf-8")
+        if len(data) <= self.max_frame_bytes:
+            return data
+        # Even the explanation may exceed the frame limit, e.g. with a long id.
+        fallback["error"] = ReaderError(LIMIT_EXCEEDED, "response too large", limit=self.max_frame_bytes).to_json()
+        data = strictjson.dumps(fallback).encode("utf-8")
+        if len(data) <= self.max_frame_bytes:
+            return data
+        return strictjson.dumps({**fallback, "id": None}).encode("utf-8")
 
     def serve(self, stdin: BinaryIO, stdout: BinaryIO) -> int:
         while True:
@@ -232,6 +257,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
     parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
     args = parser.parse_args(argv)
+    if args.max_frame_bytes < 128:
+        parser.error("--max-frame-bytes must be at least 128 to send a limit error")
     try:
         root = Root(args.root, max_file_bytes=args.max_file_bytes)
     except ValueError:

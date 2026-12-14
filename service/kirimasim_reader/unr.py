@@ -27,7 +27,6 @@ SCHEMAS = set(OUTPUTS.values()) | {MANIFEST}
 CLASSES = ("HIT", "MISS", "NO_ATTEMPT", "UNSUPPORTED", "MAPPING_ERROR")
 VERDICTS = ("REACHABLE", "UNREACHABLE", "INCONCLUSIVE", "INCONSISTENT", "UNSUPPORTED", "DISAGREEMENT",
             "ERROR", "NOT_RUN", "MAPPING_ERROR")
-COUNTER_KEYS = ("attempts", "successes", "vacuous")
 
 
 def _bad(rel: str, field: str, message: str) -> ReaderError:
@@ -72,7 +71,10 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
         return name if dir_rel == "." else f"{dir_rel}/{name}"
 
     # 1. The completion record.
-    manifest_real = root.resolve("manifest.json", base=directory)
+    aliases: dict[str, str] = {}
+    manifest_real = root.resolve("manifest.json", base=directory, aliases=aliases)
+    if os.path.dirname(manifest_real) != directory:
+        raise _bad(rel("manifest.json"), "path", "manifest.json is not directly in the run directory")
     manifest_file = root.read(manifest_real, missing=INCOMPLETE)
     try:
         manifest = check.obj(strictjson.loads(manifest_file.data, max_depth=max_depth), "")
@@ -119,7 +121,7 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
     files: dict[str, FileBytes] = {}
     docs: dict[str, dict[str, Any]] = {}
     for name, schema in OUTPUTS.items():
-        real = root.resolve(name, base=directory, field=f"outputs.{name}")
+        real = root.resolve(name, base=directory, field=f"outputs.{name}", aliases=aliases)
         if os.path.dirname(real) != directory:
             raise _bad(rel(name), "path", f"{name} is not directly in the run directory")
         file = root.read(real, missing=INTEGRITY_ERROR)
@@ -207,7 +209,8 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
             counters = None
             if raw_counters is not None:
                 c = check.obj(raw_counters, f"{prefix}.counters")
-                counters = {k: check.counter(c, k, f"{prefix}.counters") for k in COUNTER_KEYS}
+                names = ("attempts", "matches") if kind == "cover-sequence" else ("attempts", "successes", "vacuous")
+                counters = {k: check.counter(c, k, f"{prefix}.counters") for k in names}
             point_warnings = check.array(point, "warnings", prefix)
             keys = {k: point.get(k) for k in ("point_key", "model_key", "run_key")}
         except ReaderError as exc:
@@ -225,6 +228,7 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
             r_scan = check.text(result, "scan", rprefix)
             verdict = check.text(result, "verdict", rprefix)
             reason = check.text(result, "reason", rprefix)
+            result_warnings = check.strings(result, "warnings", rprefix, optional=True) or []
         except ReaderError as exc:
             raise exc.at(report_rel)
         if r_scan != scan:
@@ -232,8 +236,14 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
         if (verdict, reason) != _expected_verdict(scan, point_reason):
             raise _bad(report_rel, f"{rprefix}.verdict",
                        f"{pid}: {scan} must have verdict and reason {_expected_verdict(scan, point_reason)}, not {(verdict, reason)}")
-        if counters is not None:
-            attempts, successes, vacuous = (int(counters[k]) for k in COUNTER_KEYS)
+        if scan in ("HIT", "MISS", "NO_ATTEMPT") and (kind != "cover-property" or counters is None):
+            raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {scan} needs cover-property counters")
+        if counters is not None and kind == "cover-sequence":
+            # U0 records a matching sequence's counts even though reachability is unsupported.
+            if counters["attempts"] == "0" and counters["matches"] != "0":
+                raise _bad(points_rel, f"{prefix}.counters", f"{pid}: matches without attempts")
+        elif counters is not None:
+            attempts, successes, vacuous = (int(counters[k]) for k in ("attempts", "successes", "vacuous"))
             wrong = None
             if successes + vacuous > attempts:
                 wrong = "successes and vacuous exceed attempts"
@@ -245,22 +255,37 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
                 wrong = "NO_ATTEMPT needs zero attempts"
             if wrong:
                 raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {wrong}")
-        elif scan in ("HIT", "MISS"):
-            raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {scan} needs counters")
         scans[scan] += 1
         verdicts[verdict] += 1
         issues = []
         if scan == "MISS" and counters is not None and counters["vacuous"] != "0":
             issues.append({"code": "VACUOUS_SUCCESSES_ONLY",
                            "message": f"{name} succeeded only vacuously ({counters['vacuous']} times)"})
+        # points.json has warning objects; report.json repeats their codes.
+        codes = {issue["code"] for issue in issues}
+        for wi, warning in enumerate(point_warnings):
+            where = f"{prefix}.warnings[{wi}]"
+            try:
+                code = check.text(check.obj(warning, where), "code", where)
+            except ReaderError as exc:
+                raise exc.at(points_rel)
+            if code not in codes:
+                note = warning.get("message")
+                if code == "SOURCE_FILE_NUMBER_CHANGED" and plan_source and cov_source:
+                    note = f"file number {plan_source[0]} in the plan, {cov_source[0]} in the coverage"
+                issues.append({"code": code, "message": note if isinstance(note, str) else name})
+                codes.add(code)
+        for code in dict.fromkeys(result_warnings):
+            if code not in codes:
+                issues.append({"code": code, "message": name})
         listed_row: dict[str, Any] = {"id": pid, "kind": kind, "name": name, "label": label, "scan": scan,
                                       "verdict": verdict, "reason": reason, "pointReason": point_reason,
+                                      "source": {"plan": plan_source, "coverage": cov_source},
                                       "counters": counters}
         if issues:
             listed_row["issues"] = issues
         detail = {"origin": f"{points_rel}#{prefix}", **listed_row, "message": message,
-                  "source": {"plan": plan_source, "coverage": cov_source},
-                  "warnings": point_warnings, "resultWarnings": result.get("warnings", []), **keys,
+                  "warnings": point_warnings, "resultWarnings": result_warnings, **keys,
                   "provenance": {"inputs": provenance_inputs, "design": design}}
         items.append(Item(row=listed_row, detail=detail))
 
@@ -310,4 +335,4 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
         "files": [manifest_file.rel, points_rel, report_rel, review_rel],
     }
     sources = [Source(manifest_file.rel, manifest_file.sha256)] + [Source(f.rel, f.sha256) for f in files.values()]
-    return Opened(kind="unr", summary=summary, views={"unr": items}, warnings=warnings, sources=sources)
+    return Opened(kind="unr", summary=summary, views={"unr": items}, warnings=warnings, sources=sources, aliases=aliases)

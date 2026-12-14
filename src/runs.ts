@@ -41,10 +41,12 @@ export function sourcesOf(entry: RunEntry): string[] {
     return [entry.path];
   }
   const out = new Set<string>();
-  if (Array.isArray(o.files)) {
-    for (const f of o.files) {
-      if (typeof f === 'string') {
-        out.add(f);
+  for (const paths of [o.watchedPaths, o.files]) {
+    if (Array.isArray(paths)) {
+      for (const f of paths) {
+        if (typeof f === 'string') {
+          out.add(f);
+        }
       }
     }
   }

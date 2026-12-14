@@ -107,4 +107,5 @@ def source_triple(value: Any, field: str, *, nullable: bool = False) -> Any:
     if not isinstance(value, list) or len(value) != 3 or not all(is_u64(v) for v in value):
         raise ReaderError(INVALID_INPUT, f"{field} must be [file number, line, column] of unsigned integers",
                           field=field)
-    return list(value)
+    # Preserve the original integer exactly when it would round in JavaScript.
+    return [str(v) if v >= 2**53 else v for v in value]

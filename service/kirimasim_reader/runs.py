@@ -8,6 +8,7 @@ and never falls back to the first page of other data.
 from __future__ import annotations
 
 import itertools
+import secrets
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,7 +43,6 @@ class Store:
         self.runs: dict[str, Run] = {}
         self.cursors: dict[str, Cursor] = {}
         self._run_ids = itertools.count(1)
-        self._cursor_ids = itertools.count(1)
 
     def add(self, opened: Opened) -> Run:
         run_id = f"r{next(self._run_ids)}"
@@ -113,7 +113,9 @@ class Store:
         chunk = matched[offset: offset + limit]
         nxt = None
         if offset + limit < len(matched):
-            nxt = f"c{next(self._cursor_ids)}"
+            # A new connection also starts at r1. Its first cursor must never
+            # accept an old connection's first cursor under the same conditions.
+            nxt = "c" + secrets.token_hex(16)
             self.cursors[nxt] = Cursor(run.run_id, view, filt, order, offset + limit)
         return {
             "runId": run.run_id,

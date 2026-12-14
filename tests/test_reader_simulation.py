@@ -91,6 +91,16 @@ class SimulationTests(ReaderCase):
         self.assertEqual(self.fails("INVALID_INPUT", "results.open", path="t14/over.json")["field"],
                          "directives[0].attempts")
 
+    def test_sequence_counts_and_large_coordinates(self):
+        cov = json.loads((EXAMPLE / "runs/example/idle.json").read_text())
+        point = {"kind": "cover-sequence", "name": "tb.s", "source": [2**53 + 1, 2, 4],
+                 "attempts": 1, "matches": 2}
+        cov["directives"] = [point]
+        run = self.ok("results.open", path=self.put("seq.json", cov))["runId"]
+        self.assertEqual(self.all_items(run, "coverage")[0]["source"], ["9007199254740993", 2, 4])
+        point["attempts"] = 0
+        self.fails("INTEGRITY_ERROR", "results.open", path=self.put("seq.json", cov))
+
     def test_steps_must_be_decimal(self):
         path = self.put("steps.json", result(end={"reason": "finish", "time": {"steps": 40, "precision": "1ns",
                                                                                "text": "40 ns"}}))
@@ -104,6 +114,16 @@ class SimulationTests(ReaderCase):
         self.assertEqual(opened["total"], 2)
         self.assertEqual([c["state"] for c in opened["coverage"]], ["loaded", "unreadable"])
         self.assertIn("read once", opened["warnings"][0]["message"])
+
+    def test_coverage_link_retargeted_after_open(self):
+        path = self.root / "docs/example/runs/example/idle.json"
+        path.rename(path.with_name("copy.json"))
+        path.symlink_to("copy.json")
+        run = self.ok("results.open", path="docs/example/runs/example/idle-result.json")["runId"]
+        path.unlink()
+        path.symlink_to("drive.json")
+        detail = self.ok("results.detail", runId=run, itemId="p1")
+        self.assertEqual(detail["changed"]["path"], "docs/example/runs/example/idle.json")
 
     def test_broken_coverage_is_a_warning_of_the_run(self):
         (self.root / "docs/example/runs/example/idle.json").write_text("{", encoding="utf-8")

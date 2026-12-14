@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
 import { compare, Member } from '../src/compare';
-import { detailDocument, maskArg, runFields, traceTable } from '../src/format';
+import { detailDocument, maskArg, runFields, shellWords, traceTable } from '../src/format';
 import { leaf, splitHierarchy } from '../src/names';
 import { DetailResult, ListResult, OpenResult } from '../src/protocol';
 import { noLinks, plain } from '../src/text';
@@ -85,6 +85,47 @@ test('T31: two simulation runs of the same design share a row by its fingerprint
   const changed = structuredClone(members['drive:tb.dut.cp_10']);
   (changed.detail.provenance as { design: string }).design = 'f'.repeat(64);
   assert.match(compare([members['sim:tb.dut.cp_10'], changed], plain).mismatches[0].reasons.join(), /fingerprints differ/);
+  const placeholders = structuredClone(c.members);
+  for (const m of placeholders) {
+    (m.detail.provenance as { design: string }).design = 'unknown';
+  }
+  assert.equal(compare(placeholders, plain).unverified.length, 1);
+});
+
+test('T31: agreement through a third result cannot override a mismatch or missing provenance', () => {
+  const idle = members['sim:tb.dut.cp_10'];
+  const drive = members['drive:tb.dut.cp_10'];
+  const scan = members['unr:state_10'];
+  for (const inputs of [[idle, drive, scan], [scan, idle, drive], [drive, scan, idle]]) {
+    const c = compare(inputs, plain);
+    assert.equal(c.mismatches.length, 1);
+    assert.deepEqual(c.rows.map((r) => r.members.map((m) => m.runKey).sort().join('+')).sort(),
+      ['drive+sim', 'sim+unr']);
+  }
+  const standalone = structuredClone(idle);
+  standalone.key = 'cov/p1';
+  standalone.runKey = 'cov';
+  standalone.runKind = 'coverage';
+  delete (standalone.detail.provenance as { result?: unknown }).result;
+  const c = compare([standalone, idle, scan], plain);
+  assert.equal(c.unverified.length, 1);
+  assert.equal(c.unverified[0].a, standalone);
+  assert.ok(c.rows.every((row) => row.members.length === 2));
+  // Three directly confirmed pairs still make one row.
+  assert.equal(compare([standalone, idle, drive], plain).rows[0].members.length, 3);
+});
+
+test('T31: the same coverage file requires the same file number, design and counts', () => {
+  const sim = members['sim:tb.dut.cp_10'];
+  for (const change of [
+    { source: [1, 12, 3] },
+    { successes: '1' },
+    { provenance: { ...sim.detail.provenance as object, design: 'f'.repeat(64) } },
+  ]) {
+    const c = compare([{ ...sim, detail: { ...sim.detail, ...change } }, members['unr:state_10']], plain);
+    assert.equal(c.rows.length, 0);
+    assert.equal(c.mismatches.length, 1);
+  }
 });
 
 test('names keep escaped identifiers whole', () => {
@@ -134,6 +175,17 @@ test('IO-02: diagnostics, the first error and waveforms are shown as written', (
   assert.equal(sim.Waveforms, 'wave.vcd');
 });
 
+test('T29: a matched but unsupported UNR sequence retains its own counts and warnings', () => {
+  const text = detailDocument({ kind: 'unr', path: 'scan', rootName: 'r', opened: runs.unr }, {
+    kind: 'cover-sequence', id: 'seq', name: 'tb.seq', scan: 'UNSUPPORTED', verdict: 'UNSUPPORTED',
+    counters: { attempts: '4', matches: '6' },
+    issues: [{ code: 'SOURCE_FILE_NUMBER_CHANGED', message: 'file number changed' }],
+  }, plain);
+  assert.match(text, /4 attempts, 6 matches/);
+  assert.doesNotMatch(text, /successes|vacuous/);
+  assert.match(text, /SOURCE_FILE_NUMBER_CHANGED/);
+});
+
 test('T23: a label shaped like a command link stays text in a notification', () => {
   // The pattern VS Code uses to find links in notification text.
   const link = /\[([^\]]+)\]\(((?:https?:\/\/|command:|file:)[^)\s]+)(?: (["'])(.+?)(\3))?\)/gi;
@@ -149,4 +201,7 @@ test('T35: secret-looking values are masked', () => {
   assert.equal(maskArg('--api-token=abc'), '--api-token=***');
   assert.equal(maskArg('--top=tb'), '--top=tb');
   assert.equal(maskArg('+idle'), '+idle');
+  const args = shellWords(['--token', 'private-value', '--top', 'tb', '+password=a\nb', '--api-key', '-another-value']);
+  assert.doesNotMatch(args, /private-value|a\nb|another-value/);
+  assert.match(args, /--top tb/);
 });

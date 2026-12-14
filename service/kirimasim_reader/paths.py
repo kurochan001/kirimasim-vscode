@@ -37,13 +37,15 @@ class Root:
         if not os.path.isdir(real):
             raise ValueError(f"root is not a directory: {path}")
         self.real = real
+        self._identity = os.stat(real)
         self.max_file_bytes = max_file_bytes
 
     def rel(self, real: str) -> str:
         """The path relative to the root, with forward slashes, for messages and responses."""
         return os.path.relpath(real, self.real).replace(os.sep, "/")
 
-    def resolve(self, reference: str, *, base: str | None = None, field: str | None = None) -> str:
+    def resolve(self, reference: str, *, base: str | None = None, field: str | None = None,
+                aliases: dict[str, str] | None = None) -> str:
         """Resolve ``reference`` relative to ``base`` (a real directory inside the root).
 
         Returns the real path. Nothing is read; the target need not exist.
@@ -66,6 +68,8 @@ class Root:
         real = os.path.realpath(joined)
         if not _inside(real, self.real):
             raise ReaderError(REFUSED, f"{where} leaves the root through a link", field=field, reference=reference)
+        if aliases is not None and joined != real:
+            aliases[self.rel(joined)] = self.rel(real)
         return real
 
     def is_dir(self, real: str) -> bool:
@@ -83,9 +87,11 @@ class Root:
         rel = os.path.relpath(real, self.real)
         parts = [] if rel == os.curdir else rel.split(os.sep)
         if not parts or os.pardir in parts:
-            return os.open(self.real, os.O_RDONLY | directory)
-        fd = os.open(self.real, os.O_RDONLY | directory)
+            raise ReaderError(REFUSED, "expected a file inside the root")
+        fd = os.open(self.real, os.O_RDONLY | directory | nofollow)
         try:
+            if not os.path.samestat(self._identity, os.fstat(fd)):
+                raise ReaderError(REFUSED, "the workspace root was replaced")
             for part in parts[:-1]:
                 child = os.open(part, os.O_RDONLY | directory | nofollow, dir_fd=fd)
                 os.close(fd)

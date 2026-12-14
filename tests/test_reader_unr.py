@@ -28,6 +28,9 @@ class UnrTests(ReaderCase):
     def test_open_through_manifest_file(self):
         opened = self.ok("results.open", path="docs/example/scan/manifest.json")
         self.assertEqual(opened["kind"], "unr")
+        # A selected backup must not silently open its sibling manifest instead.
+        backup = self.put("docs/example/scan/backup.json", {"schema": "kirimasim-unr.manifest/1", "complete": False})
+        self.fails("INVALID_INPUT", "results.open", path=backup)
 
     def test_t06_incomplete_and_inconsistent(self):
         scan = self.root / "docs/example/scan"
@@ -108,6 +111,30 @@ class UnrTests(ReaderCase):
         (self.root / "t29/bad").mkdir()
         (self.root / "t29/bad/stderr.log").write_text("plan.json: bad input\n")
         self.fails("INCOMPLETE", "results.open", path="t29/bad")
+
+    def test_t29_sequence_keeps_matches_and_source_warning(self):
+        scan = scan_dir(self.root / "sequence", [
+            {"id": "seq", "kind": "cover-sequence", "scan": "UNSUPPORTED",
+             "counters": {"attempts": 4, "matches": 2**64 - 1}},
+        ])
+        points = json.loads((scan / "points.json").read_text())
+        row = points["points"][0]
+        row["source"]["coverage"][0] = 1
+        row["warnings"] = [{"code": "SOURCE_FILE_NUMBER_CHANGED", "plan": 0, "coverage": 1}]
+        write_json(scan / "points.json", points)
+        report = json.loads((scan / "report.json").read_text())
+        report["results"][0]["warnings"] = ["SOURCE_FILE_NUMBER_CHANGED"]
+        write_json(scan / "report.json", report)
+        rehash(scan)
+        opened, (item,) = self.open_scan("sequence")
+        self.assertEqual((opened["exitCode"], item["scan"]), (4, "UNSUPPORTED"))
+        self.assertEqual(item["counters"], {"attempts": "4", "matches": "18446744073709551615"})
+        self.assertEqual(item["source"]["coverage"], [1, 12, 3])
+        self.assertEqual([w["code"] for w in item["issues"]], ["SOURCE_FILE_NUMBER_CHANGED"])
+        row["counters"]["attempts"] = 0
+        write_json(scan / "points.json", points)
+        rehash(scan)
+        self.fails("INTEGRITY_ERROR", "results.open", path="sequence")
 
     def test_t30_counts(self):
         scan_dir(self.root / "t30/vacuous", [{"id": "a", "scan": "MISS", "counters": {"attempts": 4, "successes": 0, "vacuous": 4}}])

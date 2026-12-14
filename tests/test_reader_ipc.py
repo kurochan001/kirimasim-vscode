@@ -72,6 +72,16 @@ class ExchangeTests(ReaderCase):
         self.fails("STALE_REFERENCE", "results.detail", runId=run, itemId="p1")
         self.fails("STALE_REFERENCE", "results.close", runId=run)
 
+    def test_t33_cursor_cannot_alias_a_page_after_reconnection(self):
+        from kirimasim_reader.server import Service
+        run = self.ok("results.open", path="docs/example/report.json")["runId"]
+        old = self.ok("results.list", runId=run, view="formal", limit=1)["next"]
+        self.service = Service(self.service.root, max_frame_bytes=self.max_frame_bytes, max_json_depth=64)
+        new = self.ok("results.open", path="docs/example/report.json")["runId"]
+        current = self.ok("results.list", runId=new, view="formal", limit=1)["next"]
+        self.fails("STALE_REFERENCE", "results.list", runId=new, view="formal", cursor=old)
+        self.assertEqual(self.ok("results.list", runId=new, view="formal", cursor=current)["matched"], 2)
+
     def test_list_parameters(self):
         run = self.ok("results.open", path="docs/example/report.json")["runId"]
         for limit in (0, 501, True, 1.0):
@@ -106,6 +116,8 @@ class ExchangeTests(ReaderCase):
             "bom.json": (b'\xef\xbb\xbf{}', "INVALID_INPUT"),
             "latin1.json": (b'{"a":"\xe9"}', "INVALID_INPUT"),
             "noschema.json": (b'[]', "INVALID_INPUT"),
+            "array-schema.json": (b'{"schema":[]}', "INVALID_INPUT"),
+            "object-schema.json": (b'{"schema":{}}', "INVALID_INPUT"),
             "deep.json": (b"[" * 100 + b"]" * 100, "LIMIT_EXCEEDED"),
         }
         for name, (data, code) in cases.items():
@@ -143,6 +155,25 @@ class ExchangeTests(ReaderCase):
         detail = self.ok("results.detail", runId=run, itemId="p1")
         self.assertIn("leaves the root", detail["changed"]["reason"])
 
+    def test_t32_selected_link_changes_even_if_the_original_target_is_unchanged(self):
+        link = self.root / "latest.json"
+        link.symlink_to("docs/example/report.json")
+        run = self.ok("results.open", path="latest.json")["runId"]
+        link.unlink()
+        link.symlink_to(self.put("other.json", self.report()))
+        detail = self.ok("results.detail", runId=run, itemId="p1")
+        self.assertNotIn("trace", detail)
+        self.assertEqual(detail["changed"]["path"], "latest.json")
+
+    def test_env06_root_replaced_after_resolution(self):
+        original = self.service.root.resolve("docs/example/report.json")
+        old = self.root.with_name("old")
+        self.root.rename(old)
+        self.root.symlink_to(old, target_is_directory=True)
+        with self.assertRaises(ReaderError) as caught:
+            self.service.root.read(original)
+        self.assertEqual(caught.exception.code, "REFUSED")
+
     def test_env06_a_directory_replaced_by_a_link_after_the_check(self):
         inside = self.root / "d"
         inside.mkdir()
@@ -164,6 +195,18 @@ class ExchangeTests(ReaderCase):
         response = json.loads(self.service.encode(self.service.handle(line)))
         self.assertEqual((response["id"], response["error"]["code"]), (None, "INVALID_INPUT"))
         self.ok("hello")
+
+    def test_t34_exact_response_size_counts_the_encoded_envelope(self):
+        request = b'{"v":1,"id":"a","method":"results.open","params":{"path":"docs/example/report.json"}}'
+        reply = self.service.encode(self.service.handle(request))
+        self.service.max_frame_bytes = len(reply)
+        self.assertIn("result", self.service.handle(request.replace(b'"a"', b'"b"')))
+        self.service.max_frame_bytes -= 1
+        over = self.service.encode(self.service.handle(request.replace(b'"a"', b'"c"')))
+        self.assertLessEqual(len(over), self.service.max_frame_bytes)
+        self.assertEqual(json.loads(over)["error"]["code"], "LIMIT_EXCEEDED")
+        self.assertEqual(json.loads(over)["id"], "c")
+        self.assertEqual(len(self.service.store.runs), 2)
 
     def test_an_open_that_cannot_be_answered_leaves_no_run(self):
         doc = self.report()

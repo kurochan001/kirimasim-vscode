@@ -16,7 +16,7 @@ export type Node =
   | { type: 'run'; view: string; entry: RunEntry }
   | { type: 'field'; label: string; value: string; icon?: string }
   | { type: 'group'; view: string; entry: RunEntry; group: string }
-  | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem }
+  | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem; runId: string; connection: number }
   | { type: 'more'; view: string; entry: RunEntry; group: string }
   | { type: 'message'; label: string; icon: string }
   | { type: 'section'; section: 'rows' | 'unverified' | 'mismatches' | 'stale' }
@@ -78,7 +78,9 @@ export function describeItem(kind: string, item: ListItem, depth?: unknown): { l
     const scan = str(item.scan);
     const counters = item.counters as { [k: string]: unknown } | null | undefined;
     const parts = [str(item.name), scan, t('reachability {0}', str(item.verdict))];
-    if (counters) {
+    if (counters && item.kind === 'cover-sequence') {
+      parts.push(t('{0} attempts · {1} matches', str(counters.attempts), str(counters.matches)));
+    } else if (counters) {
       parts.push(t('{0}/{1}/{2} attempts/successes/vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous)));
     } else {
       parts.push(t('counters unknown'));
@@ -134,19 +136,28 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
 
   /** Forget every page: a new generation for each list, so late answers are discarded. */
   reset(): void {
-    for (const key of this.pages.keys()) {
-      this.gens.next(this.genKey(key));
-    }
+    this.gens.clear();
     this.pages.clear();
     this.refresh();
   }
 
+  /** A close or a reload releases only this run, including in-flight pages. */
+  release(entry: RunEntry): void {
+    const prefix = `${entry.key}|`;
+    this.gens.clear(prefix);
+    for (const key of this.pages.keys()) {
+      if (key.startsWith(prefix)) {
+        this.pages.delete(key);
+      }
+    }
+  }
+
   private pageKey(entry: RunEntry, group: string): string {
-    return `${entry.key}|${entry.runId}|${group}|${JSON.stringify(this.filter)}`;
+    return `${entry.key}|${entry.connection}|${entry.runId}|${group}|${JSON.stringify(this.filter)}`;
   }
 
   private genKey(pageKey: string): string {
-    return pageKey.split('|').slice(0, 3).join('|');
+    return pageKey.split('|').slice(0, 4).join('|');
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
@@ -176,6 +187,10 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
   }
 
   private async pageNodes(entry: RunEntry, group: string): Promise<Node[]> {
+    const { connection, runId } = entry;
+    if (!runId || connection === undefined || this.registry.get(entry.key) !== entry || entry.state === 'disconnected') {
+      return [];
+    }
     const key = this.pageKey(entry, group);
     let state = this.pages.get(key);
     if (!state) {
@@ -185,7 +200,10 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       }
     }
     const kind = viewOf(entry.opened?.kind ?? '') === 'unr' ? 'unr' : entry.opened?.kind === 'formal' ? 'formal' : 'coverage';
-    const nodes: Node[] = state.items.map((item) => ({ type: 'item', view: this.viewId, entry, kind, item }));
+    if (this.pages.get(this.pageKey(entry, group)) !== state) {
+      return [];
+    }
+    const nodes: Node[] = state.items.map((item) => ({ type: 'item', view: this.viewId, entry, kind, item, runId, connection }));
     if (state.next) {
       nodes.push({ type: 'more', view: this.viewId, entry, group });
     }
@@ -201,7 +219,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
   private async fetch(entry: RunEntry, group: string, cursor: string | undefined): Promise<PageState | undefined> {
     const key = this.pageKey(entry, group);
     const gk = this.genKey(key);
-    const generation = cursor === undefined ? this.gens.next(gk) : this.gens.peek(gk);
+    const generation = this.gens.next(gk);
     const previous = this.pages.get(key);
     const filter = { ...this.filter, ...(group === 'all' ? {} : { kind: group }) };
     let state: PageState;
@@ -440,7 +458,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     case 'item': {
       const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
       const item = new vscode.TreeItem(d.label, vscode.TreeItemCollapsibleState.None);
-      item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.item.itemId}`;
+      item.id = `${viewId}/${node.entry.key}/${node.connection}/${node.runId}/${node.item.itemId}`;
       item.description = d.description;
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
