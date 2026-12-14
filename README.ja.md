@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [固定データを検査する](#固定データを検査する) · [ビルドと試験](#ビルドと試験) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
+[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [固定データを検査する](#固定データを検査する) · [ビルドと試験](#ビルドと試験) · [V0 の使い方](#v0-の使い方) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
 [![拡張機能は V0 を実装中](https://img.shields.io/badge/extension-V0%20in%20progress-875400)](#開発の状況)
@@ -71,7 +71,7 @@ UNR の固定データは生のバイト列のハッシュを持つので、改�
 
 ## ビルドと試験
 
-拡張機能はデスクトップ版の VS Code 1.90 以降を対象とします。読取サービスには Python 3.12 以降が必要です。ビルドには Node.js 20 以降と npm が必要です。リポジトリのルートで次を実行します。
+拡張機能はデスクトップ版の VS Code 1.90 以降を対象とします。読取サービスには Python 3.12 以降が必要です。ビルドには npm と Node.js 21 以降が必要です。`npm test` が `node --test` にグロブのパターンを渡すためです。リポジトリのルートで次を実行します。
 
 ```bash
 npm ci                 # 開発用パッケージを入れる
@@ -79,7 +79,13 @@ npm ci                 # 開発用パッケージを入れる
 npm run test:vscode    # VS Code が必要な試験を、信頼した状態と制限モードで実行する
 ```
 
-`check.sh` は Python の試験を実行し、`node_modules` があれば `npm test` も実行します。`npm test` は、TypeScript のコンパイル、クライアントと比較の試験、すべてのメッセージに日本語訳があることの検査です。インタープリターは `PYTHON` で選べます。`npm run test:vscode` は、インストール済みの VS Code を新しいプロファイルで起動し、`docs/example` の一時コピー2つを2つのワークスペースフォルダーとして開きます。VS Code が通常の場所にない場合は `VSCODE_BINARY` を設定してください。VS Code のダウンロードはしません。GitHub では、push のたびに [CI](.github/workflows/ci.yml) が Linux と macOS、Python 3.12 と 3.14 で `check.sh` を実行します。VS Code の中で動かす試験は手元で実行します。
+| コマンド | 内容 | 必要なもの |
+| --- | --- | --- |
+| `npm ci` | [ライセンス](#ライセンス)の節に挙げた開発用パッケージを入れる | Node.js と npm |
+| `./check.sh` | 固定データ、読取器、通信の Python の試験を実行し、`node_modules` があれば続けて `npm test` を実行する。インタープリターは `PYTHON` で選ぶ | Python 3.12 以降 |
+| `npm test` | TypeScript をコンパイルし、クライアントと比較を試験し、すべてのメッセージに日本語訳があることを検査する | `npm ci` |
+| `npm run test:vscode` | インストール済みの VS Code を新しいプロファイルで起動し、`docs/example` の一時コピー2つを2つのワークスペースフォルダーとして開き、[統合試験](test/vscode/suite.ts)を信頼した状態と制限モードで実行する。VS Code のダウンロードはしない | VS Code。通常の場所にない場合は `VSCODE_BINARY` を設定する |
+| [CI](.github/workflows/ci.yml) | push のたびに、Ubuntu 24.04 と macOS 26、Python 3.12 と 3.14 で `check.sh` を実行する。VS Code の中で動かす試験は実行しない | — |
 
 拡張機能を試すには、リポジトリを VS Code で開いて **Run Extension**（F5）を起動します。開発用のウィンドウで `docs/example` が開くので、**Kirimasim: 結果を開く…** で `report.json`、`runs/example/idle-result.json`、フォルダー `scan` を読めます。読取サービスは単独でも使えます。標準入力に1行1件の JSON の要求を渡します。
 
@@ -92,6 +98,10 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
 
 **不具合を報告するとき**　[同梱の例](docs/example)や自作のダミーデータで再現し、手順、期待した結果と実際の結果、OS とツールのバージョンをお知らせください。画面やログを共有する前に、パス、引数、設計名が写っていないか確認してください。公開の Issue やプルリクエストには、非公開の RTL、認証情報、実案件の波形や結果ファイルを添付しないでください。
 
+V0 のコードの置き場所を、次の図と表に示します。
+
+![VS Code のウィンドウには、Runs、Formal、Coverage / UNR、比較の4つのツリー表示、trace をサンプルの表で示す読み取り専用の詳細タブ、コマンドと設定がある。拡張機能ホストで動く src/ の TypeScript は、コマンド、信頼の確認、ファイルの監視、RUN-05 を受け持つ extension.ts、ツリーの項目、詳細、trace の表を作る views.ts、details.ts、format.ts、UI-09 の compare.ts と names.ts、ルートごとの開いた実行を持つ runs.ts、信頼したルートごとに必要なときにサービスを1つ起動する services.ts、IPC-01 の接続を受け持つ client.ts、framing.ts、generation.ts。接続は待受ポートを使わず、標準入出力で1行1件の JSON を、フォルダーを --root にした python3 -I -B service/main.py とやり取りする。Python 3.12 標準ライブラリの読取サービスでは、main.py が古い Python を拒否し、server.py、runs.py、errors.py が hello、results の各メソッド、上限、カーソルを扱い、strictjson.py と check.py が JSON を厳密に読み、読取器の formal.py、simulation.py、unr.py が概要、ビュー、項目の詳細を返し、paths.py がすべての読み込みをルートの中に限って外へのリンクを拒む。ワークスペースフォルダーの結果ファイルは読むだけ。](docs/diagrams/v0-code-map.ja.svg)
+
 | パス | 内容 |
 | --- | --- |
 | [`service/`](service) | 読取サービス。厳密な JSON、ルート内に限った参照、フォーマル・シミュレーション・UNR の読み取り、IPC-01 |
@@ -99,6 +109,38 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
 | [`tests/`](tests) | 固定データ、読み取り、通信の Python の試験 |
 | [`test/`](test) | クライアントと比較の TypeScript の試験と、VS Code の中で動く試験 |
 | [`l10n/`](l10n)、`package.nls*.json` | メッセージと拡張機能の登録項目の日本語訳 |
+| [`scripts/`](scripts) | `npm test` が実行する翻訳の検査 |
+| [`check.sh`](check.sh)、[`.github/workflows/`](.github/workflows) | push の前に実行する検査と CI |
+| [`docs/`](docs) | 資料、[図](docs/diagrams/README.ja.md)、[同梱の例](docs/example) |
+| [`media/`](media) | アクティビティバーのアイコン（仮） |
+
+## V0 の使い方
+
+V0 はファイルを読むだけです。**Kirimasim: 結果を開く…** で結果を開くと、ほかのコマンドはそれで加わった実行に働きます。制限モードでは、結果を読むコマンドは何も起動せず、その理由を表示します。
+
+| コマンド | 内容 |
+| --- | --- |
+| 結果を開く… | フォーマルの `report.json`、`kirimasim --result` のシミュレーション結果、カバレッジのファイル、`kirimasim-unr scan` の実行ディレクトリかその `manifest.json` を読み、Runs に加える |
+| 結果を比較… | 同じワークスペースフォルダーにある2つ以上の実行の同じ点を、対応の根拠と一緒に並べる（UI-09） |
+| 比較を解除 | 比較を解除する。実行はそのまま残る |
+| 結果を閉じる | 選んだ実行をサービスで解放する。ファイルは消さず、比較はその実行を含む場合だけ解除する |
+| 結果を開き直す | 変更あり、接続切れ、隔離の実行を新しい `runId` で読み直す |
+| 詳細を表示 | 項目の詳細を読み取り専用のテキストで開く。`trace` はサンプルの表で示す |
+| ソースへ移動 | 位置を決められるときだけソースを開く。V0 の入力にはソース表がないので、開けない理由を示す |
+| 絞り込み… | Formal では判定、Coverage / UNR では種類で項目を絞る。表示数は全体の数と一緒に示す |
+| テキストとして開く | 元のファイルを開くか、実行ディレクトリをエクスプローラーで示す |
+| ログを表示 | Kirimasim のログを表示する。記録するのはコードと出来事で、パラメーターや生のエラー文は含まない |
+
+詳細を表示、ソースへ移動、結果を開き直す、テキストとして開く、Coverage / UNR の絞り込みは、ビューの項目に対して働きます。そのため、コマンドパレットには出ず、ビューのメニューに出ます。
+
+| 設定 | 既定値 | 意味 |
+| --- | --- | --- |
+| `kirimasim.pythonPath` | 空 | 読取サービスを動かす Python 3.12 以降。空なら `PATH` の `python3`。制限モードでは無視する |
+| `kirimasim.requestTimeoutSeconds` | 30 | 各応答を待つ時間。1〜600 秒。期限を過ぎた要求は `TIMEOUT` として解放する |
+| `kirimasim.pageSize` | 100 | 1ページで読む項目数。1〜500 |
+| `kirimasim.maxFileMegabytes` | 64 | 読む結果ファイルの上限。1〜4096 MiB。超えるファイルは `LIMIT_EXCEEDED` になる |
+
+開いた実行が「開いている」「変更あり」「接続切れ」「隔離」の間をどう移るかは、[仕様書の5節](docs/spec.ja.md#5-実行と保存)に図があります。
 
 ## 資料
 
@@ -112,7 +154,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
 | [用語集](docs/glossary.ja.md) | 段階、VS Code、通信、来歴、シミュレーション、フォーマル検証、UNR、回帰テストの言葉 |
 | [FAQ](docs/faq.ja.md) | 判定の読み方、入力ファイル、環境と安全、開発への参加 |
 | [図](docs/diagrams/README.ja.md) | 資料で使う SVG の図の一覧と、保守のしかた |
-| [開発引き継ぎ](HANDOFF.ja.md) | Claude Code が最初に実装する範囲と完了条件 |
+| [開発引き継ぎ](HANDOFF.ja.md) | 最初に実装する範囲と完了条件、V0 の進捗と試験の状況 |
 
 ## kirimasim シリーズ
 

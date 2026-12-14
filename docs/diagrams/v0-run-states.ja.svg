@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="830" viewBox="0 0 960 830">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">V0 で開いた結果の状態</title>
+  <desc id="desc">「結果を開く…」で読み込みが始まる。results.open は、ワークスペースフォルダーの中だけでファイルを検査する。INVALID_INPUT、INCOMPLETE、INTEGRITY_ERROR、REFUSED など、ファイル自体に問題があれば隔離し、理由と一緒に表示する。UNAVAILABLE、TIMEOUT、DISCONNECTED のように失敗したのがサービスの側なら、何も追加せずエラーだけを表示する。読めて検査も通ったファイルは「開いている」になり、その接続での runId（例: r1）を持ち、ページと詳細は必要なときに読む。入力に未保存の編集がある間は証拠を表示しない。trace と VCD を出さず、比較を解除する。元に戻すと「開いている」に戻り、保存すると「変更あり」になる。入力がディスク上で変更・削除・差し替えされると「変更あり」になり、trace と VCD を表示せず、比較を解除する。以前の結果はそのまま読める。サービスが終了するか接続が切れると、「開いている」と「変更あり」の実行は「接続切れ」になり、何も再実行しない。「結果を開き直す」は、隔離、変更あり、接続切れの実行を新しい runId で読み直す。失敗しても、以前の結果とその注記は残る。「結果を閉じる」はどの状態の実行も解放し、ファイルは消さない。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="828" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">V0 で開いた結果の状態</text>
+  <text x="32" y="74" class="note">「結果を開く…」の後に Runs ビューが示す状態と、状態が移るきっかけ。</text>
+  <rect x="32" y="104" width="190" height="56" rx="28" class="box"/>
+  <text x="127" y="138" class="step middle">結果を開く…</text>
+  <path d="M222 132 H260" class="arrow"/>
+  <rect x="262" y="100" width="318" height="80" rx="10" class="box"/>
+  <text x="278" y="128" class="step">読み込み</text>
+  <text x="278" y="150" class="detail">results.open がファイルを検査する。</text>
+  <text x="278" y="169.6" class="detail">ワークスペースフォルダーの中だけ</text>
+  <rect x="650" y="96" width="278" height="122" rx="10" class="refuse"/>
+  <rect x="840.88" y="86" width="75.12" height="20" rx="10" class="badge"/>
+  <text x="878.44" y="100.5" class="num">開き直し</text>
+  <text x="666" y="124" class="step">隔離</text>
+  <text x="666" y="146" class="detail">ファイル自体に問題がある:</text>
+  <text x="666" y="165.6" class="code">INVALID_INPUT, INCOMPLETE,</text>
+  <text x="666" y="183.6" class="code">INTEGRITY_ERROR, REFUSED…</text>
+  <text x="666" y="201.6" class="detail">理由と一緒に表示する</text>
+  <path d="M580 122 H648" class="arrow"/>
+  <rect x="650" y="240" width="278" height="122" rx="10" class="stop"/>
+  <text x="666" y="268" class="step">追加しない</text>
+  <text x="666" y="290" class="detail">ファイルではなくサービスの失敗:</text>
+  <text x="666" y="309.6" class="code">UNAVAILABLE, TIMEOUT,</text>
+  <text x="666" y="327.6" class="code">DISCONNECTED</text>
+  <text x="666" y="345.6" class="detail">エラーだけを表示する</text>
+  <path d="M580 158 H612 V301 H648" class="arrow"/>
+  <path d="M340 180 V390" class="arrow"/>
+  <text x="352" y="290" class="small">読めて検査も通った</text>
+  <rect x="262" y="392" width="318" height="80" rx="10" class="self"/>
+  <text x="278" y="420" class="step">開いている</text>
+  <text x="278" y="442" class="detail">接続ごとの runId（例: r1）</text>
+  <text x="278" y="461.6" class="detail">ページと詳細は必要なときに読む</text>
+  <rect x="32" y="392" width="190" height="124" rx="10" class="stop"/>
+  <rect x="134.88" y="382" width="75.12" height="20" rx="10" class="badge"/>
+  <text x="172.44" y="396.5" class="num">開き直し</text>
+  <text x="48" y="420" class="step">接続切れ</text>
+  <text x="48" y="442" class="detail">サービスが終了したか</text>
+  <text x="48" y="461.6" class="detail">接続が切れた。</text>
+  <text x="48" y="481.2" class="detail">何も再実行しない</text>
+  <path d="M262 432 H224" class="arrow"/>
+  <rect x="650" y="392" width="278" height="144" rx="10" class="box"/>
+  <text x="666" y="420" class="step">証拠を表示しない</text>
+  <text x="666" y="442" class="detail">入力に未保存の編集がある:</text>
+  <text x="666" y="461.6" class="detail">trace と VCD を出さず、</text>
+  <text x="666" y="481.2" class="detail">比較を解除する。</text>
+  <text x="666" y="500.8" class="detail">元に戻すと「開いている」、</text>
+  <text x="666" y="520.4" class="detail">保存すると「変更あり」へ。</text>
+  <path d="M580 414 H648" class="arrow"/>
+  <path d="M650 450 H582" class="arrow"/>
+  <path d="M340 472 V594" class="arrow"/>
+  <text x="352" y="540" class="small">入力がディスク上で変わった</text>
+  <path d="M790 536 V594" class="arrow"/>
+  <text x="802" y="570" class="small">保存</text>
+  <rect x="262" y="596" width="666" height="118" rx="10" class="stop"/>
+  <rect x="840.88" y="586" width="75.12" height="20" rx="10" class="badge"/>
+  <text x="878.44" y="600.5" class="num">開き直し</text>
+  <text x="278" y="624" class="step">変更あり</text>
+  <text x="278" y="646" class="detail">入力がディスク上で変更・削除・差し替えされた。</text>
+  <text x="278" y="665.6" class="detail">trace と VCD を表示せず、比較を解除する。</text>
+  <text x="278" y="685.2" class="detail">開き直すまで、以前の結果はそのまま読める。</text>
+  <path d="M262 655 H127 V518" class="arrow"/>
+  <text x="140" y="645" class="small">接続切れ</text>
+  <text x="32" y="752" class="note">「開き直し」の付いた状態は「結果を開き直す」で読み込みからやり直し、新しい runId を使う。</text>
+  <text x="32" y="774" class="note">失敗しても、以前の結果とその注記は残る。「結果を閉じる」はどの状態でも results.close で</text>
+  <text x="32" y="796" class="note">解放し、ファイルは消さない。</text>
+</svg>

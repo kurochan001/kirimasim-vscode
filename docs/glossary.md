@@ -13,21 +13,22 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Term | Meaning |
 |---|---|
 | kirimasim series | The repositories built around the SystemVerilog simulator kirimasim. This extension reads the results that each tool saved and lays them side by side |
-| Main project | The repository of the simulator kirimasim. Plan numbers such as P8 and P12–P14 refer to its plans |
+| Main project | The repository of the simulator kirimasim. Plan numbers such as P8, P9 and P12–P14 refer to its plans |
 | Fork | kirimasim-formal, the fork of InFormal. Its reports say `backend=informal`. It writes witnesses and counterexamples as VCD |
 | Native checker | kirimasim-formal-native, implemented independently with slang and Z3. Its reports say `backend=native`. It writes witnesses and counterexamples as a `trace` inside the report |
 | Both formal methods | The two checkers, the fork and the native checker. Their result format follows the [shared specification of kirimasim-formal-tests (Japanese)](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
 | V0–V4 | The proposed development stages of this repository. V0 views and compares saved results; V1 adds running and stopping, hierarchy, coverage and regression; V2 integrates Surfer; V3 adds schematics; V4 traces paused values |
 | P13, P14 | Plans of the main project. P13 is the waveform integration with Surfer, and its plan is approved. P14 is the integrated debugging proposal. M0–M5 of P14 are a separate plan from V0–V4 |
+| P8, P9, P12 | Plans of the main project that V1 and V4 build on. P8 is design introspection with `inspect`, whose static part is M1. P9 is the control protocol for paused runs. P12 is line and branch coverage, in M1 and M2 |
 | U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension shows only stages that the publisher has implemented and that were confirmed with example inputs |
 
 ## VS Code terms
 
 | Term | Meaning |
 |---|---|
-| Workspace Extension | An extension that runs on the workspace side, including WSL and SSH hosts. The proposal sets `extensionKind` to `["workspace"]`, so that processing happens in the same environment as the files and tools |
-| Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with views such as Runs, Formal and Coverage / UNR |
-| Tree View | VS Code's standard tree list. Runs and Formal in V0 are built with it |
+| Workspace Extension | An extension that runs on the workspace side, including WSL and SSH hosts. The `package.json` of this extension sets `extensionKind` to `["workspace"]`, so that processing happens in the same environment as the files and tools |
+| Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with the views Runs, Formal, Coverage / UNR and Comparison |
+| Tree View | VS Code's standard tree list. All four views of V0 are built with it |
 | Webview | A panel in which the extension draws HTML. The only initial candidate is the schematic, with a CSP and checks of messages |
 | Workspace Trust, Restricted Mode | VS Code opens untrusted folders in Restricted Mode. There, this extension allows only its description and text display, and starts neither the service nor external tools |
 | Root (workspace folder) | One folder added to the workspace. Settings, the service and caches are kept per root. Files that a result may refer to are limited to allowed roots |
@@ -38,15 +39,16 @@ Short explanations of the terms used in the documents of this extension. The exa
 
 | Term | Meaning |
 |---|---|
-| Reader service (Python service) | A Python 3.12 process that checks result files and reads them page by page. It runs on the standard library alone. In V0 it never starts a checker |
-| IPC-01 | The proposed protocol between the extension and the reader service: one UTF-8 JSON message per line over standard input and output, with no listening port |
+| Reader service (Python service) | A process on Python 3.12 or later that checks result files and reads them page by page. It runs on the standard library alone. In V0 it never starts a checker |
+| IPC-01 | The protocol between the extension and the reader service, proposed by this repository: one UTF-8 JSON message per line over standard input and output, with no listening port. V0 implements `hello` and the `results` methods |
 | `hello` and `capabilities` | The capability negotiation done first on a connection. The service returns the list of operations it provides, and the extension enables only those |
 | `runId` | An ID that the service assigns every time results are opened. Reading the same file again gives a new ID. In V1 one is also assigned to every run |
 | `itemId` | The ID of an item (a property or a point) within a run. It is distinct from labels and from displayed row numbers |
-| Cursor (`cursor`) | A value for getting the next page of a list. It is bound to the connection, the root, the `runId`, the view, the filter and the order; when any of them changes, it gets `STALE_REFERENCE` |
+| Cursor (`cursor`) | A value for getting the next page of a list. It is bound to the connection, the root, the `runId`, the view, the filter and the order; when any of them changes, after it is released, or after a reconnect, it gets `STALE_REFERENCE` |
 | Generation | A number the extension advances every time the selection changes. Responses for an old generation are not applied to the view |
 | `observedExitCode` | The process exit code that the extension actually observed. When a saved file was only opened, it is `null` (not obtained) |
-| Error codes | `INVALID_INPUT` (malformed input), `UNSUPPORTED_SCHEMA` (unknown version), `INCOMPLETE` (output not complete), `INTEGRITY_ERROR` (inconsistent output), `UNRESOLVED_SOURCE` (source position not determined), `STALE_REFERENCE` (stale reference), `LIMIT_EXCEEDED` (over a limit), `TIMEOUT` (response deadline passed), `UNAVAILABLE` (feature not present), `UNSUPPORTED_PROTOCOL` (protocol version not supported), `REFUSED` (reference outside the allowed scope), `INTERNAL_ERROR` (fault of the reader). The extension itself adds `DISCONNECTED` (connection lost) |
+| Error codes | `INVALID_INPUT` (malformed input), `UNSUPPORTED_SCHEMA` (unknown version), `INCOMPLETE` (output not complete), `INTEGRITY_ERROR` (inconsistent output), `UNRESOLVED_SOURCE` (source position not determined), `STALE_REFERENCE` (stale reference), `LIMIT_EXCEEDED` (over a limit), `TIMEOUT` (response deadline passed), `UNAVAILABLE` (feature not present), `UNSUPPORTED_PROTOCOL` (protocol version not supported), `REFUSED` (reference outside the allowed scope), `INTERNAL_ERROR` (fault of the reader). `TIMEOUT` and `DISCONNECTED` (connection lost) come from the extension alone; [interfaces section 4](interfaces.md#handling-failures) says which side sends each code |
+| Exchange example | The V0 transcript in [interfaces section 4](interfaces.md#v0-exchange-example). The reader service reproduces it exactly, and `tests/test_examples.py` checks that both languages show the same lines |
 
 ## Handling results
 
@@ -59,18 +61,22 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Provenance | The record of which design, tool version, inputs and conditions a result came from |
 | Provenance unverified | The state in which it cannot be shown with grounds that results belong to the same design. A pair that a person merely selected goes in a separate box, without merged counts or automatic navigation to the counterpart |
 | Changed | The state in which a referenced file was replaced, edited or deleted after it was opened |
+| Disconnected | The state of a run whose service exited or lost its connection. Nothing is rerun; reopening reads it again under a new `runId` |
 | Invalidation | Disabling comparisons, navigation, decorations and diagnostics that have become stale. The original result and the fact that it was invalidated stay visible |
 | Evidence | Data that back a counterexample or a witness: the native checker's `trace` or the fork's VCD |
 | Evidence unverified | The state in which evidence cannot be used, for example because it is missing, has the wrong number of rows, or refers to another target. The verdict is kept, and navigation to and replay of the evidence are disabled |
 | Origin (`origin`) | Where in the original file a displayed value came from, for example `properties[0]` |
 | Comparison (UI-09) | Laying out the same point from separate runs. It creates no new verification result, and clearing it returns to the display of each run |
+| Fixed data, bundled example | The files under `docs/example`, which the tests and the examples of the documents use. The UNR completion record holds hashes of their raw bytes, so they keep LF line endings and are never reformatted |
 
 ## Simulation and coverage
 
 | Term | Meaning |
 |---|---|
+| DUT, RTL | The design under test, and its register-transfer-level source in SystemVerilog. In the example, the DUT `fsm` is instantiated as `tb.dut` |
 | `kirimasim.result/1` | The run result that kirimasim writes with `--result`. It holds the stage reached, the exit code, the end reason, counts and related files |
 | `kirimasim.coverage/1` | The measurements that kirimasim writes with `--coverage`. V0 reads `directives`; V1 extends to bins and code instrumentation (`code`) |
+| `directives` | The records of `kirimasim.coverage/1` for cover statements: the kind, full name and source of each, with `attempts`, `successes` and `vacuous` for a `cover-property`, and `attempts` and `matches` for a `cover-sequence` |
 | `kirimasim.introspect/1` | Static information about the design that `kirimasim inspect` writes to standard output: hierarchy, ports and parameters. Handled in V1 |
 | `stage` and `end.reason` | How far the run progressed, and how the simulation ended. `finish`, `quiescent`, `stop`, `time_limit` and others are distinguished |
 | Cut-off | The simulation stopped partway, for example at a time limit. Under `--max-time-ok` it is still shown as a cut-off even with exit code 0 |
@@ -80,6 +86,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Full hierarchical name | The name formed by joining instance names from the top module, for example `tb.dut.cp_10` |
 | plusarg | A run-time argument such as `+idle`. In the example, `+idle` selects a stimulus that holds the input |
 | `source=[file,line,column]` | The number in the publisher's source table, and the line and column. The first element is a number, not a file name, so without the source table the file cannot be identified |
+| Source table | The publisher's list of source files, into which the first element of `source` is a number. V0 inputs carry none, so **Go to Source** opens no file and says why (MAP-01) |
 | Code coverage | How many times lines and branches were executed, in the `code.definitions=code-1` format. Handled in V1 |
 
 ## Formal verification
@@ -108,6 +115,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 |---|---|
 | UNR | Short for unreachability. kirimasim-unr is a tool that sorts the coverage points a simulation missed into points with a witness, points proven unreachable, and undecided points |
 | U0 `scan` | The stage that only reads simulation results and classifies the points named in a plan. It does not check reachability |
+| Plan (`plan.json`) | The input of `kirimasim-unr scan` that names the simulation result, its coverage and the points to classify. It is not bundled with the example. A formal plan, when there is one, lists the targets and assumptions (IO-03) |
 | Run directory | The output location of `scan`. It receives `points.json`, `report.json`, `review-candidates.json` and, last, `manifest.json` |
 | `manifest.json` (completion record) | The file that declares the output complete. It holds `complete=true` and the SHA-256 of each output and input. Without it, the output is incomplete |
 | `HIT`, `MISS`, `NO_ATTEMPT`, `UNSUPPORTED`, `MAPPING_ERROR` | The classes of `scan`: hit; attempted but 0 successes; 0 attempts; outside U0; matching failed |

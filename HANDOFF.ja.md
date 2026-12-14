@@ -37,13 +37,15 @@ V0 の最初の目標は、`kirimasim.openResults` から[フォーマル例](do
 - [`src/`](src) は Workspace Extension です。Runs・Formal・Coverage / UNR・比較のビュー、読み取り専用のテキストによる詳細（`trace` はサンプル表）、根拠付きの UI-09 の比較、Python もツールも起動しない制限モード、英語と日本語のメッセージがあります。
 - T05 の `drive` の実行を `docs/example/runs/example/drive-*.json` と `docs/example/scan-drive/` として同梱しました。`idle` の scan と同じ版の kirimasim-unr を Python 3.12.14 で使って作りました。`idle` の scan も作り直し、同梱の `points.json` と `report.json` が完全に再現することを確かめました。
 
+![VS Code のウィンドウには、Runs、Formal、Coverage / UNR、比較の4つのツリー表示、trace をサンプルの表で示す読み取り専用の詳細タブ、コマンドと設定がある。拡張機能ホストで動く src/ の TypeScript は、コマンド、信頼の確認、ファイルの監視、RUN-05 を受け持つ extension.ts、ツリーの項目、詳細、trace の表を作る views.ts、details.ts、format.ts、UI-09 の compare.ts と names.ts、ルートごとの開いた実行を持つ runs.ts、信頼したルートごとに必要なときにサービスを1つ起動する services.ts、IPC-01 の接続を受け持つ client.ts、framing.ts、generation.ts。接続は待受ポートを使わず、標準入出力で1行1件の JSON を、フォルダーを --root にした python3 -I -B service/main.py とやり取りする。Python 3.12 標準ライブラリの読取サービスでは、main.py が古い Python を拒否し、server.py、runs.py、errors.py が hello、results の各メソッド、上限、カーソルを扱い、strictjson.py と check.py が JSON を厳密に読み、読取器の formal.py、simulation.py、unr.py が概要、ビュー、項目の詳細を返し、paths.py がすべての読み込みをルートの中に限って外へのリンクを拒む。ワークスペースフォルダーの結果ファイルは読むだけ。](docs/diagrams/v0-code-map.ja.svg)
+
 | 選択 | 理由 |
 |---|---|
 | VS Code `^1.90.0` | `@types/vscode` 1.90 でコンパイルしており、使う API はすべてそれより古い版からあります。ワークスペースの信頼（1.57）、`vscode.l10n`（1.73）、Tree View、テキスト文書の内容提供、ファイル監視です。試したのは VS Code 1.150 だけで、下限そのものは未確認です |
 | Python 3.12 以降 | 仕様が Python 3.12 を挙げており、UNR のデータを書いた kirimasim-unr もこの版で動きます。サービスは標準ライブラリだけを使います。古い Python では `service/main.py` が1行の説明と終了値3で止まり、拡張機能は `UNAVAILABLE` と表示します。3.12.14 と 3.14.7 で試しました |
 | 実行時の npm パッケージなし | 使うのは [README](README.ja.md#ライセンス) に挙げた開発用パッケージだけです。`@vscode/test-electron` は取り込まず、`npm run test:vscode` はインストール済みの VS Code を起動します |
 | ルートごとに1つのサービス | ワークスペースフォルダーで最初に開いたときに、そのフォルダーを `--root` としてサービスを起動し、参照はすべてその中で解決します（ENV-06）。フォルダーを外すと、そのサービスだけを止めます |
-| 上限 | 1行 1 MiB、ファイル 64 MiB、JSON の深さ 64、1ページ 500 件です。[入出力仕様の第4節](docs/interfaces.ja.md#4-拡張機能と-python-サービスの内部通信案)に記録しました |
+| 上限 | 1行 1 MiB、ファイル 64 MiB、JSON の深さ 64、1ページ 500 件です。ファイルの上限は設定 `kirimasim.maxFileMegabytes` に従います。それぞれを決める設定とサービスのオプションは[上限の表](docs/interfaces.ja.md#障害時の扱い)にあります |
 
 `npm ci` の後、`./check.sh` は Python の試験62件、TypeScript の試験27件、翻訳の検査を実行します。macOS 27.2（arm64）、Python 3.12.14 と 3.14.7、Node.js 26.13 と、Linux x86-64、Python 3.12.16、Node.js 24.24.0 で通りました。
 

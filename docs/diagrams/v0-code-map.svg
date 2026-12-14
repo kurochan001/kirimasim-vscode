@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="950" viewBox="0 0 960 950">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">Where the V0 code runs</title>
+  <desc id="desc">The VS Code window shows four tree views, Runs, Formal, Coverage / UNR and Comparison; read-only details tabs, with the trace as a table of samples; and the commands and settings. In the extension host, the TypeScript files in src/ are extension.ts for commands, trust checks, file watchers and RUN-05; views.ts, details.ts and format.ts for tree items, details and the trace table; compare.ts and names.ts for UI-09; runs.ts for the opened runs of each root; services.ts, which starts one service per trusted root on demand; and client.ts, framing.ts and generation.ts for the IPC-01 connection. The connection is JSON lines over standard input and output, without a listening port, to python3 -I -B service/main.py with the folder as --root. In the reader service, on the Python 3.12 standard library, main.py refuses an older Python; server.py, runs.py and errors.py handle hello, the results methods, limits and cursors; strictjson.py and check.py read JSON strictly; the readers formal.py, simulation.py and unr.py return summaries, views and item details; and paths.py keeps every read inside the root, with no links out. The workspace folder holds the result files, which are only read.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="948" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">Where the V0 code runs</text>
+  <text x="32" y="74" class="note">Each box names files of this repository. Only the extension starts the service, and only in a trusted folder.</text>
+  <rect x="32" y="96" width="896" height="134" rx="12" class="group"/>
+  <text x="48" y="118" class="small">VS Code window</text>
+  <rect x="48" y="130" width="276" height="84" rx="10" class="box"/>
+  <text x="64" y="158" class="step">Four tree views</text>
+  <text x="64" y="180" class="detail">Runs, Formal, Coverage / UNR</text>
+  <text x="64" y="199.6" class="detail">and Comparison</text>
+  <rect x="342" y="130" width="276" height="84" rx="10" class="box"/>
+  <text x="358" y="158" class="step">Details tabs</text>
+  <text x="358" y="180" class="detail">Read-only text, with the trace</text>
+  <text x="358" y="199.6" class="detail">as a table of samples</text>
+  <rect x="636" y="130" width="276" height="84" rx="10" class="box"/>
+  <text x="652" y="158" class="step">Commands and settings</text>
+  <text x="652" y="180" class="detail">Command Palette, view menus,</text>
+  <text x="652" y="199.6" class="detail">kirimasim.* settings</text>
+  <path d="M480 232 V252" class="arrow both"/>
+  <rect x="32" y="254" width="896" height="252" rx="12" class="group"/>
+  <text x="48" y="276" class="small">Extension host · src/ · TypeScript</text>
+  <rect x="48" y="290" width="276" height="92" rx="10" class="self"/>
+  <text x="64" y="318" class="step">Commands</text>
+  <text x="64" y="340" class="code">extension.ts</text>
+  <text x="64" y="358" class="detail">Trust checks, watchers, RUN-05</text>
+  <rect x="342" y="290" width="276" height="92" rx="10" class="box"/>
+  <text x="358" y="318" class="step">Views and details</text>
+  <text x="358" y="340" class="code">views.ts details.ts format.ts</text>
+  <text x="358" y="358" class="detail">Tree items, details, trace table</text>
+  <rect x="636" y="290" width="276" height="92" rx="10" class="box"/>
+  <text x="652" y="318" class="step">Comparison</text>
+  <text x="652" y="340" class="code">compare.ts names.ts</text>
+  <text x="652" y="358" class="detail">UI-09 pairs and their grounds</text>
+  <rect x="48" y="398" width="248" height="92" rx="10" class="box"/>
+  <text x="64" y="426" class="step">Opened runs</text>
+  <text x="64" y="448" class="code">runs.ts</text>
+  <text x="64" y="466" class="detail">Each root's runs and states</text>
+  <rect x="314" y="398" width="254" height="92" rx="10" class="box"/>
+  <text x="330" y="426" class="step">Services</text>
+  <text x="330" y="448" class="code">services.ts</text>
+  <text x="330" y="466" class="detail">One per trusted root, on demand</text>
+  <rect x="586" y="398" width="326" height="92" rx="10" class="self"/>
+  <text x="602" y="426" class="step">IPC-01 connection</text>
+  <text x="602" y="448" class="code">client.ts framing.ts generation.ts</text>
+  <text x="602" y="466" class="detail">hello, deadlines, frames, generations</text>
+  <path d="M749 492 V588" class="arrow both"/>
+  <text x="735" y="532" class="small end">JSON lines over standard input and output, no listening port</text>
+  <text x="735" y="552" class="code end">python3 -I -B service/main.py --root &lt;folder&gt;</text>
+  <rect x="32" y="572" width="896" height="252" rx="12" class="group"/>
+  <text x="48" y="594" class="small">Reader service · service/ · Python 3.12 standard library</text>
+  <rect x="48" y="608" width="248" height="92" rx="10" class="box"/>
+  <text x="64" y="636" class="step">Start</text>
+  <text x="64" y="658" class="code">main.py</text>
+  <text x="64" y="676" class="detail">Refuses Python before 3.12</text>
+  <rect x="314" y="608" width="254" height="92" rx="10" class="box"/>
+  <text x="330" y="636" class="step">Strict reading</text>
+  <text x="330" y="658" class="code">strictjson.py check.py</text>
+  <text x="330" y="676" class="detail">Duplicate keys, depth, NaN</text>
+  <rect x="586" y="608" width="326" height="92" rx="10" class="self"/>
+  <text x="602" y="636" class="step">Protocol loop</text>
+  <text x="602" y="658" class="code">server.py runs.py errors.py</text>
+  <text x="602" y="676" class="detail">hello, results methods, limits, cursors</text>
+  <rect x="48" y="716" width="248" height="92" rx="10" class="box"/>
+  <text x="64" y="744" class="step">Allowed scope</text>
+  <text x="64" y="766" class="code">paths.py</text>
+  <text x="64" y="784" class="detail">Inside --root, no links out</text>
+  <rect x="314" y="716" width="598" height="92" rx="10" class="box"/>
+  <text x="330" y="744" class="step">Readers</text>
+  <text x="330" y="766" class="code">formal.py (IO-03) · simulation.py (IO-02, IO-05) · unr.py (IO-04)</text>
+  <text x="330" y="784" class="detail">Each returns a summary, views and item details (model.py)</text>
+  <path d="M749 700 V714" class="arrow"/>
+  <path d="M314 762 H298" class="arrow"/>
+  <path d="M172 810 V860" class="arrow"/>
+  <text x="184" y="846" class="small">reads only</text>
+  <rect x="32" y="862" width="896" height="72" rx="10" class="result"/>
+  <text x="48" y="890" class="step">Workspace folder, read only</text>
+  <text x="48" y="912" class="detail">A checker's report.json · a kirimasim result and its coverage · a scan run directory of kirimasim-unr</text>
+</svg>

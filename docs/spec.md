@@ -62,21 +62,23 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 
 ### Command contract
 
-The identifiers are proposals. They are invoked from the Command Palette and from the context menus of the relevant views. When a precondition is missing, the reason is shown.
+The commands of V0 exist; the identifiers of later stages are proposals. They are invoked from the Command Palette and from the context menus of the relevant views. When a precondition is missing, the reason is shown.
 
-| Command ID | Input and result |
-|---|---|
-| `kirimasim.openResults` | Checks the selected file or run directory and adds it to Runs. It only reads and does not start the DUT |
-| `kirimasim.compareResults` | Lays out the selected runs and targets, and shows the grounds for the mapping and the differences in conditions. Clearing the comparison keeps the original results |
-| `kirimasim.closeResults` | Clears the comparison and the selection, and releases the named results and their cache. It deletes no files and stops no running job |
-| `kirimasim.goToSource` | Determines the target URI and range from the selected item and the mapping table, and opens the editor. If they cannot be determined, shows the original information |
-| `kirimasim.runSimulation` | Confirms the selected run configuration and runs a simulation into a new output location |
-| `kirimasim.inspectDesign` | Gets the hierarchy from the top and the source list. Does not start a simulation |
-| `kirimasim.runFormal` | Takes the top, depth, DUT and checker. When both methods are compared, the runs and their evidence are stored separately |
-| `kirimasim.scanUnr` | Runs `scan` with the given plan. A future `analyze` will be a separate operation |
-| `kirimasim.cancelRun` | Stops only the selected run, and only if this extension started it |
-| `kirimasim.openWaveform` | Opens the selected evidence and signals. A trace that has not been converted is shown as a table |
-| `kirimasim.showSchematic` | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
+| Command ID | Stage | Input and result |
+|---|---|---|
+| `kirimasim.openResults` | V0 | Checks the selected file or run directory and adds it to Runs. It only reads and does not start the DUT |
+| `kirimasim.compareResults` | V0 | Lays out the selected runs and targets, and shows the grounds for the mapping and the differences in conditions. Clearing the comparison keeps the original results |
+| `kirimasim.closeResults` | V0 | Releases the named results and their cache, and clears a comparison that involves them. It deletes no files and stops no running job |
+| `kirimasim.goToSource` | V0 | Determines the target URI and range from the selected item and the mapping table, and opens the editor. If they cannot be determined, shows the original information |
+| `kirimasim.runSimulation` | V1 | Confirms the selected run configuration and runs a simulation into a new output location |
+| `kirimasim.inspectDesign` | V1 | Gets the hierarchy from the top and the source list. Does not start a simulation |
+| `kirimasim.runFormal` | V1 | Takes the top, depth, DUT and checker. When both methods are compared, the runs and their evidence are stored separately |
+| `kirimasim.scanUnr` | V1 | Runs `scan` with the given plan. A future `analyze` will be a separate operation |
+| `kirimasim.cancelRun` | V1 | Stops only the selected run, and only if this extension started it |
+| `kirimasim.openWaveform` | V2 | Opens the selected evidence and signals. A trace that has not been converted is shown as a table; V0 shows it in the details of the item |
+| `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
+
+V0 adds helper commands: `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.
 
 ## 5. Running and storing
 
@@ -94,6 +96,10 @@ If a natural end is confirmed before the stop, the finished result takes precede
 
 **RUN-05**　In V0, the content as of opening is kept. Just before evidence or RTL is opened, the reference, its content and any unsaved edits are checked again. When a replacement, deletion or edit is detected, the affected comparisons, navigation, decorations and diagnostics are invalidated. Diagnostics of other runs and of other extensions are not removed. A reload is checked under a new `runId`; even if it fails, the earlier result and its invalidation stay visible.
 
+![Open Results… starts Reading: results.open checks the file, inside the workspace folder only. If the file is at fault, for example INVALID_INPUT, INCOMPLETE, INTEGRITY_ERROR or REFUSED, the run is Quarantined and shown with its reason. If the service failed instead, with UNAVAILABLE, TIMEOUT or DISCONNECTED, nothing is added and only the error is shown. A file read and checked is Open, with a runId such as r1 for that connection, and its pages and details are read on demand. While an input has unsaved edits, the evidence is withheld: no trace or VCD, and the comparison is cleared; reverting returns to Open, and saving makes the run Changed. When an input changes, is deleted or is replaced on disk, the run is Changed: trace and VCD are withheld, comparisons are cleared, and the earlier result stays readable. When the service exits or the connection is lost, an Open or Changed run is Disconnected, and nothing is rerun. Reopen Results reads a Quarantined, Changed or Disconnected run again under a new runId; if that fails, the earlier result and its note stay. Close Results releases a run in any state, and no file is deleted.](diagrams/v0-run-states.svg)
+
+In V0, while an input has unsaved edits, the evidence is withheld and the comparison is cleared. Reverting the edit shows the evidence again, and saving it marks the run changed. A failure of the service itself, such as `TIMEOUT`, quarantines no file.
+
 ## 6. Execution environments and behavior on failure
 
 | Requirement ID | Condition | Behavior |
@@ -108,7 +114,7 @@ If a natural end is confirmed before the stop, the finished result takes precede
 | ENV-08 | No folder open, a virtual file system, a deleted folder | If no root can be handled as real files on the same host, offer text viewing only. Release the pending requests, watchers, decorations and reader service of a deleted root |
 | ENV-09 | Arguments, environment variables, logs, result strings | Never copy the whole environment or raw arguments into diagnostic logs. Mask secret values by default. Treat labels and links in logs as strings; clicking them never runs a command |
 
-The proposal is to set `extensionKind` to `["workspace"]` and `capabilities.untrustedWorkspaces.supported` to `"limited"` in the extension's `package.json`. Execution paths and similar settings go in `restrictedConfigurations`. Hiding menus still leaves direct invocation open, so the entry point of each handler also checks `workspace.isTrusted` and the target root. Granting trust alone does not start an operation that was held back.
+The extension's `package.json` sets `extensionKind` to `["workspace"]`, `capabilities.untrustedWorkspaces.supported` to `"limited"` and `capabilities.virtualWorkspaces.supported` to `false`. Execution paths and similar settings, in V0 `kirimasim.pythonPath`, go in `restrictedConfigurations`. Hiding menus still leaves direct invocation open, so the entry point of each handler also checks `workspace.isTrusted` and the target root. Granting trust alone does not start an operation that was held back.
 
 | Feature | Untrusted folder (Restricted Mode) | Trusted root |
 |---|---|---|

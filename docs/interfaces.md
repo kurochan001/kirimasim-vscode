@@ -145,21 +145,27 @@ U0 accepts only runs that completed to `finish` in four-state mode without error
 
 ## 4. Proposed internal protocol between the extension and the Python service
 
-**IPC-01**　This is this repository's proposal. It is independent of the P9 control protocol and of WCP. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
+**IPC-01**　This is this repository's proposal. V0 implements `hello` and the `results` methods; `runs.*` remains a proposal for V1. It is independent of the P9 control protocol and of WCP. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
 
 | Method | Meaning |
 |---|---|
-| `hello` | Returns the protocol version and `capabilities`. Only the operations available are enabled |
+| `hello` | Returns `capabilities`, the operations the service offers. Only those are enabled. The protocol version is the `v` of every message |
 | `results.open` | Takes `path`, relative to the root, checks the format, and returns `runId`, kind, counts and warnings. If related files need a base directory, pass a `cwd` inside the root that the user confirmed |
 | `results.list` | Queries by `runId`, target view, filter, `limit` and optional `cursor`. `next=null` when there is no next page |
-| `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID |
+| `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID. If an input changed after opening, `changed` gives its path and the reason, and the evidence is left out |
 | `results.close` | Releases a viewing `runId` and its cursors, and returns `closed=true`. Kept apart from stopping jobs |
 | `runs.start` · `runs.cancel` | From V1. Takes an allowed run kind and checked settings. Arbitrary shell strings are not accepted |
 
-The UI-09 comparison uses the origins returned by `results.detail`. On the simulation side, the SHA-256 of the result and measurement files is computed when reading; on the UNR side, the SHA-256 of `role=result` and `role=coverage` in `manifest.inputs` are kept apart. Points and formal fields follow IO-03 to IO-05. Missing provenance is never filled in from labels or file names. A comparison creates no new verification result.
+The UI-09 comparison uses the origins returned by `results.detail`. On the simulation side, the SHA-256 of the result and measurement files is computed when reading; on the UNR side, the SHA-256 of `role=result` and `role=coverage` in `manifest.inputs` are kept apart. Points and formal fields follow IO-03 to IO-05. Missing provenance is never filled in from labels or file names. A comparison creates no new verification result. V0 decides each pair as follows.
+
+| Pair | Same row when | Mismatch when | Otherwise |
+|---|---|---|---|
+| Simulation and UNR | The kind, full name and position of the point are the same, and the SHA-256 of the result and coverage files equal `role=result` and `role=coverage` in the UNR manifest | The kind, name or position differs, a hash differs, a counter differs in the same coverage file, or UNR reported `MAPPING_ERROR` | Provenance unverified, with what is missing |
+| Simulation and simulation, UNR and UNR | The kind, full name and position are the same, and both sides carry the same design fingerprint | The kind, name, position or fingerprint differs | Provenance unverified |
+| Formal and any run | Never with the V0 report formats, which carry no hash of the DUT | The label, kind or top differs, an assert is paired with a cover, or the label is not the last part of the full name | Provenance unverified: the DUT hash, the instance of the top, the initial values and assumptions, and how samples relate to time are missing |
 
 - A row with three or more members requires direct confirmation of every pair. Otherwise the view lists confirmed pairs separately and preserves each mismatch or missing link. For the same coverage file, check the file number and recorded counters too. A change of file number across different source tables needs a mapping.
-- The optional `watchedPaths` in `results.open` lists root-relative paths for additional watches, including VCDs and linked inputs. The reader checks the link targets and file hashes again on `results.detail`. Unsaved edits clear the affected comparison and withhold evidence.
+- When more files must be watched, `results.open` also returns `watchedPaths`, the root-relative paths of the VCDs and linked inputs. The reader checks the link targets and file hashes again on `results.detail`. Unsaved edits clear the affected comparison and withhold evidence.
 - Source coordinates at or above $2^{53}$ travel as decimal strings to preserve their precision. Smaller coordinates remain JSON integers.
 - A late successful `results.open` after a timeout triggers one `results.close` on that connection. A late reply never adds a run to the view.
 
@@ -219,26 +225,36 @@ Parameters and fields of `results.list`:
 ### Handling failures
 
 - If `v` is not supported, report a compatibility error and stop using the service. The protocol version and each tool's `schema` are independent. Waiting for a response has a deadline, and an expired request is released as `TIMEOUT`. On a lost connection or a broken frame, pending requests are ended; a reconnect requires `hello` and loading the results again. Run requests are never resent.
-- There are limits on the bytes per line, the file size, the JSON depth and the amount of log kept. Input over a limit gets `LIMIT_EXCEEDED`, with the target, the limit and how to retry. Partial JSON is never a normal response. The actual values are decided in tests with large inputs, and the values used in the test are recorded.
+- There are limits on the bytes per line, the file size, the JSON depth and the amount of log kept. Input over a limit gets `LIMIT_EXCEEDED`, with the target, the limit and how to retry. Partial JSON is never a normal response. The values of V0 are in the table of limits below.
 - Each error carries one of the codes in the table below.
 - Asynchronous notifications in V1 carry `event`, `runId`, a sequence number `seq` that increases monotonically within the run, and `data`. `runs.progress`, `runs.log` and `runs.finished` are distinguished, and progress that arrives after the end never rolls the result back.
 
-| Code | When |
-|---|---|
-| `INVALID_INPUT` | Malformed input |
-| `UNSUPPORTED_SCHEMA` | An unknown version of a `schema` |
-| `INCOMPLETE` | An output that is not complete, for example without `manifest.json` |
-| `INTEGRITY_ERROR` | An inconsistent output |
-| `UNRESOLVED_SOURCE` | A source position that cannot be determined |
-| `STALE_REFERENCE` | A cursor or reference with different conditions, already released, or from before a reconnect |
-| `LIMIT_EXCEEDED` | Input over a limit. The target, the limit and how to retry are given |
-| `TIMEOUT` | No response before the deadline. The request is released |
-| `UNAVAILABLE` | A feature that is not available |
-| `UNSUPPORTED_PROTOCOL` | A request whose `v` the service does not support. `supported` lists the versions it does |
-| `REFUSED` | A reference outside the allowed scope (ENV-06): a URI, an absolute path, an escape to a parent, a link that leaves the root, or something other than a regular file |
-| `INTERNAL_ERROR` | A fault of the reader itself. Only that request fails, and the service goes on |
+| Code | When | Sent by |
+|---|---|---|
+| `INVALID_INPUT` | Malformed input | Service |
+| `UNSUPPORTED_SCHEMA` | An unknown version of a `schema` | Service |
+| `INCOMPLETE` | An output that is not complete, for example without `manifest.json` | Service |
+| `INTEGRITY_ERROR` | An inconsistent output | Service |
+| `UNRESOLVED_SOURCE` | A source position that cannot be determined | Reserved. V0 never sends it |
+| `STALE_REFERENCE` | A cursor or reference with different conditions, already released, or from before a reconnect | Service. The extension too, when a run to compare is no longer open, has changed or has unsaved edits |
+| `LIMIT_EXCEEDED` | Input over a limit. The target, the limit and how to retry are given | Both. The extension for a frame over the limit |
+| `TIMEOUT` | No response before the deadline. The request is released | Extension |
+| `UNAVAILABLE` | A feature that is not available | Both. The extension when Python cannot start or is too old, or the folder is not trusted |
+| `UNSUPPORTED_PROTOCOL` | A request whose `v` the service does not support. `supported` lists the versions it does | Both. The extension for an answer in another version |
+| `REFUSED` | A reference outside the allowed scope (ENV-06): a URI, an absolute path, an escape to a parent, a link that leaves the root, or something other than a regular file | Service |
+| `INTERNAL_ERROR` | A fault of the reader itself. Only that request fails, and the service goes on | Service. The extension for a fault of its own |
+| `DISCONNECTED` | The connection was lost or a frame was broken. Pending requests end | Extension only |
 
-The extension ends requests with `DISCONNECTED` when the connection is lost or a frame is broken; the service never sends this code. The V0 implementation and its tests use these limits: 1 MiB a line in each direction, 64 MiB a file (the setting `kirimasim.maxFileMegabytes`), a JSON nesting depth of 64, and at most 500 items a page.
+The V0 implementation and its tests use these limits.
+
+| Limit | V0 value | Set by | When exceeded |
+|---|---|---|---|
+| One line, in each direction | 1 MiB | The service option `--max-frame-bytes`, which the extension passes | `LIMIT_EXCEEDED` |
+| One result file | 64 MiB | The setting `kirimasim.maxFileMegabytes`, 1 to 4096, passed as `--max-file-bytes` | `LIMIT_EXCEEDED`, and the file is quarantined |
+| JSON nesting depth | 64 | The service option `--max-json-depth` | `LIMIT_EXCEEDED` |
+| Items a page | 500, 100 by default | `limit` of `results.list`, from the setting `kirimasim.pageSize` | `INVALID_INPUT` |
+| Waiting for an answer | 30 seconds | The setting `kirimasim.requestTimeoutSeconds`, 1 to 600 | `TIMEOUT`, and the request is released |
+| Log kept | Not limited by the extension | — | — |
 
 ## 5. Mapping sources, signals and time
 

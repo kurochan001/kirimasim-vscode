@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="950" viewBox="0 0 960 950">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">V0 のコードが動く場所</title>
+  <desc id="desc">VS Code のウィンドウには、Runs、Formal、Coverage / UNR、比較の4つのツリー表示、trace をサンプルの表で示す読み取り専用の詳細タブ、コマンドと設定がある。拡張機能ホストで動く src/ の TypeScript は、コマンド、信頼の確認、ファイルの監視、RUN-05 を受け持つ extension.ts、ツリーの項目、詳細、trace の表を作る views.ts、details.ts、format.ts、UI-09 の compare.ts と names.ts、ルートごとの開いた実行を持つ runs.ts、信頼したルートごとに必要なときにサービスを1つ起動する services.ts、IPC-01 の接続を受け持つ client.ts、framing.ts、generation.ts。接続は待受ポートを使わず、標準入出力で1行1件の JSON を、フォルダーを --root にした python3 -I -B service/main.py とやり取りする。Python 3.12 標準ライブラリの読取サービスでは、main.py が古い Python を拒否し、server.py、runs.py、errors.py が hello、results の各メソッド、上限、カーソルを扱い、strictjson.py と check.py が JSON を厳密に読み、読取器の formal.py、simulation.py、unr.py が概要、ビュー、項目の詳細を返し、paths.py がすべての読み込みをルートの中に限って外へのリンクを拒む。ワークスペースフォルダーの結果ファイルは読むだけ。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="948" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">V0 のコードが動く場所</text>
+  <text x="32" y="74" class="note">各箱にこのリポジトリのファイル名を記す。サービスを起動するのは拡張機能だけで、信頼したフォルダーに限る。</text>
+  <rect x="32" y="96" width="896" height="134" rx="12" class="group"/>
+  <text x="48" y="118" class="small">VS Code のウィンドウ</text>
+  <rect x="48" y="130" width="276" height="84" rx="10" class="box"/>
+  <text x="64" y="158" class="step">4つのツリー表示</text>
+  <text x="64" y="180" class="detail">Runs、Formal、Coverage / UNR、</text>
+  <text x="64" y="199.6" class="detail">比較</text>
+  <rect x="342" y="130" width="276" height="84" rx="10" class="box"/>
+  <text x="358" y="158" class="step">詳細タブ</text>
+  <text x="358" y="180" class="detail">読み取り専用のテキスト。</text>
+  <text x="358" y="199.6" class="detail">trace はサンプルの表</text>
+  <rect x="636" y="130" width="276" height="84" rx="10" class="box"/>
+  <text x="652" y="158" class="step">コマンドと設定</text>
+  <text x="652" y="180" class="detail">コマンドパレット、ビューのメニュー、</text>
+  <text x="652" y="199.6" class="detail">kirimasim.* の設定</text>
+  <path d="M480 232 V252" class="arrow both"/>
+  <rect x="32" y="254" width="896" height="252" rx="12" class="group"/>
+  <text x="48" y="276" class="small">拡張機能ホスト · src/ · TypeScript</text>
+  <rect x="48" y="290" width="276" height="92" rx="10" class="self"/>
+  <text x="64" y="318" class="step">コマンド</text>
+  <text x="64" y="340" class="code">extension.ts</text>
+  <text x="64" y="358" class="detail">信頼の確認、監視、RUN-05</text>
+  <rect x="342" y="290" width="276" height="92" rx="10" class="box"/>
+  <text x="358" y="318" class="step">表示と詳細</text>
+  <text x="358" y="340" class="code">views.ts details.ts format.ts</text>
+  <text x="358" y="358" class="detail">ツリーの項目、詳細、trace の表</text>
+  <rect x="636" y="290" width="276" height="92" rx="10" class="box"/>
+  <text x="652" y="318" class="step">比較</text>
+  <text x="652" y="340" class="code">compare.ts names.ts</text>
+  <text x="652" y="358" class="detail">UI-09 の対応とその根拠</text>
+  <rect x="48" y="398" width="248" height="92" rx="10" class="box"/>
+  <text x="64" y="426" class="step">開いた実行</text>
+  <text x="64" y="448" class="code">runs.ts</text>
+  <text x="64" y="466" class="detail">ルートごとの実行と状態</text>
+  <rect x="314" y="398" width="254" height="92" rx="10" class="box"/>
+  <text x="330" y="426" class="step">サービスの管理</text>
+  <text x="330" y="448" class="code">services.ts</text>
+  <text x="330" y="466" class="detail">信頼したルートごとに必要時に起動</text>
+  <rect x="586" y="398" width="326" height="92" rx="10" class="self"/>
+  <text x="602" y="426" class="step">IPC-01 の接続</text>
+  <text x="602" y="448" class="code">client.ts framing.ts generation.ts</text>
+  <text x="602" y="466" class="detail">hello、応答期限、フレーム、選択の世代</text>
+  <path d="M749 492 V588" class="arrow both"/>
+  <text x="735" y="532" class="small end">標準入出力で1行1件の JSON、待受ポートなし</text>
+  <text x="735" y="552" class="code end">python3 -I -B service/main.py --root &lt;folder&gt;</text>
+  <rect x="32" y="572" width="896" height="252" rx="12" class="group"/>
+  <text x="48" y="594" class="small">読取サービス · service/ · Python 3.12 標準ライブラリ</text>
+  <rect x="48" y="608" width="248" height="92" rx="10" class="box"/>
+  <text x="64" y="636" class="step">起動</text>
+  <text x="64" y="658" class="code">main.py</text>
+  <text x="64" y="676" class="detail">3.12 より古い Python は拒否</text>
+  <rect x="314" y="608" width="254" height="92" rx="10" class="box"/>
+  <text x="330" y="636" class="step">厳密な読み込み</text>
+  <text x="330" y="658" class="code">strictjson.py check.py</text>
+  <text x="330" y="676" class="detail">重複キー、深さ、NaN</text>
+  <rect x="586" y="608" width="326" height="92" rx="10" class="self"/>
+  <text x="602" y="636" class="step">通信の処理</text>
+  <text x="602" y="658" class="code">server.py runs.py errors.py</text>
+  <text x="602" y="676" class="detail">hello、results の各メソッド、上限、カーソル</text>
+  <rect x="48" y="716" width="248" height="92" rx="10" class="box"/>
+  <text x="64" y="744" class="step">許可範囲</text>
+  <text x="64" y="766" class="code">paths.py</text>
+  <text x="64" y="784" class="detail">--root の中だけを読む</text>
+  <rect x="314" y="716" width="598" height="92" rx="10" class="box"/>
+  <text x="330" y="744" class="step">読取器</text>
+  <text x="330" y="766" class="code">formal.py (IO-03) · simulation.py (IO-02, IO-05) · unr.py (IO-04)</text>
+  <text x="330" y="784" class="detail">それぞれ概要、ビュー、項目の詳細を返す（model.py）</text>
+  <path d="M749 700 V714" class="arrow"/>
+  <path d="M314 762 H298" class="arrow"/>
+  <path d="M172 810 V860" class="arrow"/>
+  <text x="184" y="846" class="small">読むだけ</text>
+  <rect x="32" y="862" width="896" height="72" rx="10" class="result"/>
+  <text x="48" y="890" class="step">ワークスペースフォルダー（読むだけ）</text>
+  <text x="48" y="912" class="detail">検証器の report.json・kirimasim の結果とカバレッジ・kirimasim-unr の scan の実行ディレクトリ</text>
+</svg>

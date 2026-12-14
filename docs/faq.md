@@ -90,7 +90,8 @@ Because there are no grounds for the position. The first element of `source=[fil
 |---|---|
 | Simulation | The file kirimasim wrote with `--result` (`kirimasim.result/1`). Coverage is followed from `files.coverage` |
 | Formal verification | The checker's `report.json` (`kirimasim-formal/1`) |
-| UNR | The run directory of `scan`. `report.json` alone is never judged complete |
+| UNR | The run directory of `scan`, or its `manifest.json`. `report.json` alone is never judged complete |
+| Coverage alone | The file kirimasim wrote with `--coverage` (`kirimasim.coverage/1`). It shows the points without a result |
 
 `docs/example` in this repository has an example of each of the three. The steps to try them are in [section 1 of the acceptance tests](acceptance.md#1-checking-the-first-view).
 
@@ -106,6 +107,8 @@ Because `manifest.json` is missing, or it says `complete=false`. `scan` writes i
 
 V0 keeps the content as of opening. Just before evidence or RTL is opened, it checks the reference, the content and any unsaved edits again. When it finds a change, it invalidates the affected comparisons, navigation, decorations and diagnostics, and shows "changed". Reloading checks the file under a new `runId`; even if that fails, the earlier result and its invalidation stay visible.
 
+![Open Results… starts Reading: results.open checks the file, inside the workspace folder only. If the file is at fault, for example INVALID_INPUT, INCOMPLETE, INTEGRITY_ERROR or REFUSED, the run is Quarantined and shown with its reason. If the service failed instead, with UNAVAILABLE, TIMEOUT or DISCONNECTED, nothing is added and only the error is shown. A file read and checked is Open, with a runId such as r1 for that connection, and its pages and details are read on demand. While an input has unsaved edits, the evidence is withheld: no trace or VCD, and the comparison is cleared; reverting returns to Open, and saving makes the run Changed. When an input changes, is deleted or is replaced on disk, the run is Changed: trace and VCD are withheld, comparisons are cleared, and the earlier result stays readable. When the service exits or the connection is lost, an Open or Changed run is Disconnected, and nothing is rerun. Reopen Results reads a Quarantined, Changed or Disconnected run again under a new runId; if that fails, the earlier result and its note stay. Close Results releases a run in any state, and no file is deleted.](diagrams/v0-run-states.svg)
+
 ### Does the extension rewrite result files or apply exclusions?
 
 No. Raw results, coverage and review records are read-only. A comparison creates no new verification result, and `kirimasim.closeResults` deletes no files. Applying coverage exclusions is the responsibility of kirimasim-regress, and UNR's review candidates are distinct from approvals.
@@ -114,7 +117,16 @@ No. Raw results, coverage and review records are read-only. A comparison creates
 
 ### Where can I use it?
 
-V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. CI runs on Linux and macOS. The desktop tests use VS Code 1.150 on macOS. VS Code 1.90 itself, WSL2 and Remote SSH still need testing. Browser-only use is out of scope. See the [test status](../HANDOFF.md#progress).
+V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. See the [test status](../HANDOFF.md#progress) for details.
+
+| Environment | Status on 2026-12-14 |
+|---|---|
+| macOS, desktop VS Code 1.150 | `check.sh` and the suite inside VS Code pass, on arm64 with Python 3.12 and 3.14 |
+| Linux | `check.sh` passes in CI on Ubuntu 24.04. The suite inside VS Code has not been run |
+| WSL2 opened from Windows 11 | A target, not tried yet |
+| Remote SSH | A target, not tried yet |
+| VS Code 1.90, the declared lower bound | Not tried yet |
+| Browser only, virtual workspaces | Out of scope. A virtual folder is never read |
 
 ### On WSL or an SSH host, where does the extension run?
 

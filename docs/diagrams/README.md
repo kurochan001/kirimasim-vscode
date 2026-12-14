@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md) · [README](../../README.md) · [Specification](../spec.md) · [Interfaces](../interfaces.md)
 
-These diagrams explain the specification of kirimasim-vscode. The SVG files are the editable sources. They use text, paths and shapes, with their own styles and a white background, so they display without a Mermaid renderer, external fonts or scripts. They show what the specification proposes, not existing behavior; where a figure and its text differ, the text holds.
+These diagrams explain the specification of kirimasim-vscode. The SVG files are the editable sources. They use text, paths and shapes, with their own styles and a white background, so they display without a Mermaid renderer, external fonts or scripts. Figures about V0 follow what is implemented; the others show what the specification proposes for later stages. Where a figure and its text differ, the text holds.
 
 | Diagram | What it shows | Used in |
 |---|---|---|
@@ -12,8 +12,10 @@ These diagrams explain the specification of kirimasim-vscode. The SVG files are 
 | [Comparison (UI-09)](compare-flow.svg) | The steps of a comparison and its three outcomes | [Specification section 2](../spec.md#ui-09-comparison-steps-in-v0) |
 | [IPC-01 exchange](ipc-sequence.svg) | The V0 exchange between the extension and the reader service | [Interfaces section 4](../interfaces.md#v0-exchange-example) |
 | [UNR scan checks](unr-scan-check.svg) | The order of checks when a scan run directory is opened, and the incomplete and inconsistent outcomes | [Interfaces IO-04](../interfaces.md#io-04-unr) |
-| [Run states](run-states.svg) | The run states of V1 and their transitions | [Specification section 5](../spec.md#5-running-and-storing) |
+| [Run states in V0](v0-run-states.svg) | How an opened result becomes open, quarantined, changed or disconnected, and what reopening and closing do | [Specification section 5](../spec.md#5-running-and-storing), [FAQ](../faq.md#what-happens-if-i-edit-the-rtl-or-a-result-file-after-opening-it) |
+| [Run states in V1](run-states.svg) | The run states of V1 and their transitions | [Specification section 5](../spec.md#5-running-and-storing) |
 | [Stages](roadmap.svg) | V0–V4 and what each depends on | [README](../../README.md#development-status), [specification section 7](../spec.md#7-implementation-order-and-completion-criteria) |
 | [Related repositories](related-repositories.svg) | The files the extension reads from each repository of the series | [README](../../README.md#the-kirimasim-series) |
+| [Where the V0 code runs](v0-code-map.svg) | The files of the extension and the reader service, and the connection between them | [README](../../README.md#building-and-testing), [development handoff](../../HANDOFF.md#progress) |
 
 Maintain the `.svg` and `.ja.svg` versions together, in the same commit. Keep the same layout, connections and `viewBox` in both languages, and keep the `<desc>` of each file identical to the alternative text of the image in the documents; `tests/test_examples.py` checks both. After editing, check the displayed text and edges in a browser, including the Japanese font fallback.

@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
+[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V0 in progress](https://img.shields.io/badge/extension-V0%20in%20progress-875400)](#development-status)
@@ -71,7 +71,7 @@ The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF 
 
 ## Building and testing
 
-The extension targets desktop VS Code 1.90 or later. The reader requires Python 3.12 or later. Building needs Node.js 20 or later and npm. Run the following commands at the root of the repository.
+The extension targets desktop VS Code 1.90 or later. The reader requires Python 3.12 or later. Building needs npm and Node.js 21 or later, because `npm test` passes a glob pattern to `node --test`. Run the following commands at the root of the repository.
 
 ```bash
 npm ci                 # install the development packages
@@ -79,7 +79,13 @@ npm ci                 # install the development packages
 npm run test:vscode    # the tests that need VS Code, trusted and in Restricted Mode
 ```
 
-`check.sh` runs the Python tests. When `node_modules` exists, it also runs `npm test`. The `npm test` script compiles the TypeScript code, tests the client and comparison logic, and checks the Japanese translations. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and two temporary copies of `docs/example` as two workspace folders. Set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code. On GitHub, [CI](.github/workflows/ci.yml) runs `check.sh` on Linux and macOS with Python 3.12 and 3.14 on every push. Run the suite inside VS Code locally.
+| Command | What it does | Needs |
+| --- | --- | --- |
+| `npm ci` | Installs the development packages listed under [License](#license) | Node.js and npm |
+| `./check.sh` | Runs the Python tests of the fixed data, the readers and the protocol, then `npm test` when `node_modules` exists. `PYTHON` chooses the interpreter | Python 3.12 or later |
+| `npm test` | Compiles the TypeScript code, tests the client and the comparison, and checks that every message has a Japanese translation | `npm ci` |
+| `npm run test:vscode` | Starts the installed VS Code with a new profile, opens two temporary copies of `docs/example` as two workspace folders, and runs [the suite](test/vscode/suite.ts) trusted and in Restricted Mode. It does not download VS Code | VS Code. Set `VSCODE_BINARY` if it is not in its usual place |
+| [CI](.github/workflows/ci.yml) | Runs `check.sh` on every push, on Ubuntu 24.04 and macOS 26 with Python 3.12 and 3.14. It does not run the suite inside VS Code | — |
 
 To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
 
@@ -92,6 +98,10 @@ The integration suite passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
+The figure and the table below show where the code of V0 lives.
+
+![The VS Code window shows four tree views, Runs, Formal, Coverage / UNR and Comparison; read-only details tabs, with the trace as a table of samples; and the commands and settings. In the extension host, the TypeScript files in src/ are extension.ts for commands, trust checks, file watchers and RUN-05; views.ts, details.ts and format.ts for tree items, details and the trace table; compare.ts and names.ts for UI-09; runs.ts for the opened runs of each root; services.ts, which starts one service per trusted root on demand; and client.ts, framing.ts and generation.ts for the IPC-01 connection. The connection is JSON lines over standard input and output, without a listening port, to python3 -I -B service/main.py with the folder as --root. In the reader service, on the Python 3.12 standard library, main.py refuses an older Python; server.py, runs.py and errors.py handle hello, the results methods, limits and cursors; strictjson.py and check.py read JSON strictly; the readers formal.py, simulation.py and unr.py return summaries, views and item details; and paths.py keeps every read inside the root, with no links out. The workspace folder holds the result files, which are only read.](docs/diagrams/v0-code-map.svg)
+
 | Path | Contents |
 | --- | --- |
 | [`service/`](service) | The reader service: strict JSON, references confined to the root, the formal, simulation and UNR readers, and IPC-01 |
@@ -99,6 +109,38 @@ The integration suite passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.
 | [`tests/`](tests) | Python tests of the fixed data, the readers and the protocol |
 | [`test/`](test) | TypeScript tests of the client and the comparison, and the suite that runs inside VS Code |
 | [`l10n/`](l10n), `package.nls*.json` | Japanese translations of the messages and of the contributions |
+| [`scripts/`](scripts) | The translation check that `npm test` runs |
+| [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
+| [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md) and the [bundled example](docs/example) |
+| [`media/`](media) | The activity bar icon, which is provisional |
+
+## Using V0
+
+V0 only reads files. Open a result with **Kirimasim: Open Results…**, and the other commands act on the runs it adds. In Restricted Mode, the commands that read results start nothing and say why.
+
+| Command | What it does |
+| --- | --- |
+| Open Results… | Reads a formal `report.json`, a simulation result of `kirimasim --result`, a coverage file, or the run directory of `kirimasim-unr scan` or its `manifest.json`, and adds it to Runs |
+| Compare Results… | Lays out the same point of two or more runs in one workspace folder, with the grounds of the mapping (UI-09) |
+| Clear Comparison | Clears the comparison. The runs stay |
+| Close Results | Releases the chosen runs in the service. It deletes no file, and clears the comparison only if it involves them |
+| Reopen Results | Reads a changed, disconnected or quarantined run again under a new `runId` |
+| Show Details | Opens the details of an item as read-only text, with the `trace` as a table of samples |
+| Go to Source | Opens the source only when the position can be determined. V0 inputs carry no source table, so it explains why it cannot |
+| Filter… | Shows only the Formal items with a status, or the points of a kind in Coverage / UNR. The count shown is given with the total |
+| Open as Text | Opens the original file, or reveals the run directory |
+| Show Log | Shows the Kirimasim log. It records codes and events, not parameters or raw error text |
+
+Show Details, Go to Source, Reopen Results, Open as Text and the filter of Coverage / UNR act on an item in a view. They appear in its menus, not in the Command Palette.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `kirimasim.pythonPath` | empty | Python 3.12 or later that runs the reader service. Empty means `python3` on the `PATH`. Ignored in Restricted Mode |
+| `kirimasim.requestTimeoutSeconds` | 30 | How long to wait for each answer, from 1 to 600 seconds. An expired request is released as `TIMEOUT` |
+| `kirimasim.pageSize` | 100 | Items read per page, from 1 to 500 |
+| `kirimasim.maxFileMegabytes` | 64 | The largest result file read, from 1 to 4096 MiB. A larger file gets `LIMIT_EXCEEDED` |
+
+What moves an opened run between open, changed, disconnected and quarantined is shown in [section 5 of the specification](docs/spec.md#5-running-and-storing).
 
 ## Documents
 
@@ -112,7 +154,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
 | [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
-| [Development handoff](HANDOFF.md) | The scope Claude Code implements first, and its completion criteria |
+| [Development handoff](HANDOFF.md) | The scope implemented first, its completion criteria, the progress of V0 and its test status |
 
 ## The kirimasim series
 

@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="830" viewBox="0 0 960 830">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">States of an opened result in V0</title>
+  <desc id="desc">Open Results… starts Reading: results.open checks the file, inside the workspace folder only. If the file is at fault, for example INVALID_INPUT, INCOMPLETE, INTEGRITY_ERROR or REFUSED, the run is Quarantined and shown with its reason. If the service failed instead, with UNAVAILABLE, TIMEOUT or DISCONNECTED, nothing is added and only the error is shown. A file read and checked is Open, with a runId such as r1 for that connection, and its pages and details are read on demand. While an input has unsaved edits, the evidence is withheld: no trace or VCD, and the comparison is cleared; reverting returns to Open, and saving makes the run Changed. When an input changes, is deleted or is replaced on disk, the run is Changed: trace and VCD are withheld, comparisons are cleared, and the earlier result stays readable. When the service exits or the connection is lost, an Open or Changed run is Disconnected, and nothing is rerun. Reopen Results reads a Quarantined, Changed or Disconnected run again under a new runId; if that fails, the earlier result and its note stay. Close Results releases a run in any state, and no file is deleted.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="828" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">States of an opened result in V0</text>
+  <text x="32" y="74" class="note">What the Runs view shows after Open Results…, and what moves a run from one state to another.</text>
+  <rect x="32" y="104" width="190" height="56" rx="28" class="box"/>
+  <text x="127" y="138" class="step middle">Open Results…</text>
+  <path d="M222 132 H260" class="arrow"/>
+  <rect x="262" y="100" width="318" height="80" rx="10" class="box"/>
+  <text x="278" y="128" class="step">Reading</text>
+  <text x="278" y="150" class="detail">results.open checks the file,</text>
+  <text x="278" y="169.6" class="detail">inside the workspace folder only</text>
+  <rect x="650" y="96" width="278" height="122" rx="10" class="refuse"/>
+  <rect x="848.735" y="86" width="67.2654" height="20" rx="10" class="badge"/>
+  <text x="882.367" y="100.5" class="num">Reopen</text>
+  <text x="666" y="124" class="step">Quarantined</text>
+  <text x="666" y="146" class="detail">The file is at fault:</text>
+  <text x="666" y="165.6" class="code">INVALID_INPUT, INCOMPLETE,</text>
+  <text x="666" y="183.6" class="code">INTEGRITY_ERROR, REFUSED…</text>
+  <text x="666" y="201.6" class="detail">Shown with its reason</text>
+  <path d="M580 122 H648" class="arrow"/>
+  <rect x="650" y="240" width="278" height="122" rx="10" class="stop"/>
+  <text x="666" y="268" class="step">Not added</text>
+  <text x="666" y="290" class="detail">The service failed, not the file:</text>
+  <text x="666" y="309.6" class="code">UNAVAILABLE, TIMEOUT,</text>
+  <text x="666" y="327.6" class="code">DISCONNECTED</text>
+  <text x="666" y="345.6" class="detail">Only the error is shown</text>
+  <path d="M580 158 H612 V301 H648" class="arrow"/>
+  <path d="M340 180 V390" class="arrow"/>
+  <text x="352" y="290" class="small">read and checked</text>
+  <rect x="262" y="392" width="318" height="80" rx="10" class="self"/>
+  <text x="278" y="420" class="step">Open</text>
+  <text x="278" y="442" class="detail">A runId such as r1 per connection</text>
+  <text x="278" y="461.6" class="detail">Pages and details read on demand</text>
+  <rect x="32" y="392" width="190" height="124" rx="10" class="stop"/>
+  <rect x="142.735" y="382" width="67.2654" height="20" rx="10" class="badge"/>
+  <text x="176.367" y="396.5" class="num">Reopen</text>
+  <text x="48" y="420" class="step">Disconnected</text>
+  <text x="48" y="442" class="detail">The service exited</text>
+  <text x="48" y="461.6" class="detail">or the connection</text>
+  <text x="48" y="481.2" class="detail">was lost. Nothing</text>
+  <text x="48" y="500.8" class="detail">is rerun</text>
+  <path d="M262 432 H224" class="arrow"/>
+  <rect x="650" y="392" width="278" height="144" rx="10" class="box"/>
+  <text x="666" y="420" class="step">Evidence withheld</text>
+  <text x="666" y="442" class="detail">An input has unsaved edits:</text>
+  <text x="666" y="461.6" class="detail">no trace or VCD, and the</text>
+  <text x="666" y="481.2" class="detail">comparison is cleared.</text>
+  <text x="666" y="500.8" class="detail">Reverted: back to Open.</text>
+  <text x="666" y="520.4" class="detail">Saved: Changed.</text>
+  <path d="M580 414 H648" class="arrow"/>
+  <path d="M650 450 H582" class="arrow"/>
+  <path d="M340 472 V594" class="arrow"/>
+  <text x="352" y="540" class="small">an input changed on disk</text>
+  <path d="M790 536 V594" class="arrow"/>
+  <text x="802" y="570" class="small">saved</text>
+  <rect x="262" y="596" width="666" height="118" rx="10" class="stop"/>
+  <rect x="848.735" y="586" width="67.2654" height="20" rx="10" class="badge"/>
+  <text x="882.367" y="600.5" class="num">Reopen</text>
+  <text x="278" y="624" class="step">Changed</text>
+  <text x="278" y="646" class="detail">An input changed, was deleted or was replaced on disk.</text>
+  <text x="278" y="665.6" class="detail">Trace and VCD are withheld and comparisons are cleared.</text>
+  <text x="278" y="685.2" class="detail">The earlier result stays readable until it is reopened.</text>
+  <path d="M262 655 H127 V518" class="arrow"/>
+  <text x="140" y="645" class="small">service lost</text>
+  <text x="32" y="752" class="note">Runs marked Reopen are read again by Reopen Results, from Reading under a new runId. If that fails,</text>
+  <text x="32" y="774" class="note">the earlier result and its note stay. Close Results releases a run in any state with results.close,</text>
+  <text x="32" y="796" class="note">and no file is deleted.</text>
+</svg>

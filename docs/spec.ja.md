@@ -25,7 +25,7 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 
 シミュレーションの `+idle` は入力を止める刺激です。フォーマルでは `en` を自由にし、`10` に進む入力列を探します。`COVERED` を読んでも、元のシミュレーションの成功回数は変えません。`scan` は到達性を検査しないため、独立したフォーマル結果があっても `NOT_RUN` のままです。
 
-### UI-09　V0 での比較手順
+### UI-09 V0 での比較手順
 
 1. Runs でシミュレーション結果を開き、カバレッジの参照先を確認します。UNR の実行ディレクトリとフォーマル結果も開きます。各実行には別の `runId` を割り当てます。
 2. `kirimasim.compareResults` で同じワークスペースフォルダーの実行と対象を選びます。例題では `tb.dut.cp_10`、UNR の `id=state_10`、フォーマルの `top=fsm, kind=cover, id=cp_10` です。比較元、相手、条件、根拠を表示します。
@@ -62,21 +62,23 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 
 ### コマンド契約
 
-識別子は提案です。コマンドパレット、該当ビューのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
+V0 のコマンドは実装済みで、後の段階の識別子は提案です。コマンドパレット、該当ビューのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
 
-| コマンド ID | 入力と結果 |
-|---|---|
-| `kirimasim.openResults` | 選んだファイルか実行ディレクトリを検査し、Runs に追加。読取だけで DUT を起動しない |
-| `kirimasim.compareResults` | 選んだ実行と対象を並べ、対応の根拠と条件差を表示。解除しても元の結果は残す |
-| `kirimasim.closeResults` | 比較と選択を解除し、指定した閲覧結果とキャッシュを解放。ファイルを削除せず、実行中のジョブも停止しない |
-| `kirimasim.goToSource` | 選択項目と対応表から対象 URI と範囲を求め、エディタを開く。特定できない場合は元の情報を示す |
-| `kirimasim.runSimulation` | 選択した実行設定を確認し、新規出力先でシミュレーションを実行 |
-| `kirimasim.inspectDesign` | トップとソース列で階層を取得。シミュレーションは開始しない |
-| `kirimasim.runFormal` | トップ、深さ、DUT、検証器を指定。両方式の比較では実行と証拠を個別保存 |
-| `kirimasim.scanUnr` | 計画を指定して `scan`。将来の `analyze` は別操作にする |
-| `kirimasim.cancelRun` | 選択した、この拡張機能が起動した実行だけを停止 |
-| `kirimasim.openWaveform` | 選択した証拠と信号を開く。未変換のトレースは表として表示 |
-| `kirimasim.showSchematic` | モジュールまたは信号を起点に表示。深さ・方向・ノード上限を選ぶ |
+| コマンド ID | 段階 | 入力と結果 |
+|---|---|---|
+| `kirimasim.openResults` | V0 | 選んだファイルか実行ディレクトリを検査し、Runs に追加。読取だけで DUT を起動しない |
+| `kirimasim.compareResults` | V0 | 選んだ実行と対象を並べ、対応の根拠と条件差を表示。解除しても元の結果は残す |
+| `kirimasim.closeResults` | V0 | 指定した閲覧結果とキャッシュを解放し、それを含む比較を解除。ファイルを削除せず、実行中のジョブも停止しない |
+| `kirimasim.goToSource` | V0 | 選択項目と対応表から対象 URI と範囲を求め、エディタを開く。特定できない場合は元の情報を示す |
+| `kirimasim.runSimulation` | V1 | 選択した実行設定を確認し、新規出力先でシミュレーションを実行 |
+| `kirimasim.inspectDesign` | V1 | トップとソース列で階層を取得。シミュレーションは開始しない |
+| `kirimasim.runFormal` | V1 | トップ、深さ、DUT、検証器を指定。両方式の比較では実行と証拠を個別保存 |
+| `kirimasim.scanUnr` | V1 | 計画を指定して `scan`。将来の `analyze` は別操作にする |
+| `kirimasim.cancelRun` | V1 | 選択した、この拡張機能が起動した実行だけを停止 |
+| `kirimasim.openWaveform` | V2 | 選択した証拠と信号を開く。未変換のトレースは表として表示。V0 では項目の詳細に表示する |
+| `kirimasim.showSchematic` | V3 | モジュールまたは信号を起点に表示。深さ・方向・ノード上限を選ぶ |
+
+V0 には補助のコマンドとして `kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。
 
 ## 5. 実行と保存
 
@@ -94,6 +96,10 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 
 **RUN-05**　V0 では開いた時点の内容を保持します。証拠や RTL を開く直前にも参照先、内容、未保存の編集を確認します。差し替え、削除、編集を検出したら該当する比較、移動、装飾、診断を失効させます。他の実行や他の拡張機能の診断は消しません。再読込は新しい `runId` で検査し、失敗しても以前の結果とその失効表示を残します。
 
+![「結果を開く…」で読み込みが始まる。results.open は、ワークスペースフォルダーの中だけでファイルを検査する。INVALID_INPUT、INCOMPLETE、INTEGRITY_ERROR、REFUSED など、ファイル自体に問題があれば隔離し、理由と一緒に表示する。UNAVAILABLE、TIMEOUT、DISCONNECTED のように失敗したのがサービスの側なら、何も追加せずエラーだけを表示する。読めて検査も通ったファイルは「開いている」になり、その接続での runId（例: r1）を持ち、ページと詳細は必要なときに読む。入力に未保存の編集がある間は証拠を表示しない。trace と VCD を出さず、比較を解除する。元に戻すと「開いている」に戻り、保存すると「変更あり」になる。入力がディスク上で変更・削除・差し替えされると「変更あり」になり、trace と VCD を表示せず、比較を解除する。以前の結果はそのまま読める。サービスが終了するか接続が切れると、「開いている」と「変更あり」の実行は「接続切れ」になり、何も再実行しない。「結果を開き直す」は、隔離、変更あり、接続切れの実行を新しい runId で読み直す。失敗しても、以前の結果とその注記は残る。「結果を閉じる」はどの状態の実行も解放し、ファイルは消さない。](diagrams/v0-run-states.ja.svg)
+
+V0 では、入力に未保存の編集がある間は証拠を表示せず、比較を解除します。編集を元に戻すと表示し直し、保存すると「変更あり」にします。`TIMEOUT` などサービス自体の失敗では、ファイルを隔離しません。
+
 ## 6. 実行環境と障害時の動作
 
 | 要求 ID | 条件 | 挙動 |
@@ -108,7 +114,7 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 | ENV-08 | フォルダー未選択、仮想ファイルシステム、フォルダーの削除 | 同じホストの実ファイルとして扱えるルートがない場合はテキスト閲覧のみ。削除したルートの未処理要求、監視、装飾、読取サービスを解放 |
 | ENV-09 | 引数、環境変数、ログ、結果文字列 | 環境全体や生の引数を診断ログに複製しない。秘密値は既定で伏せる。ラベルやログ内のリンクは文字列として扱い、クリックでコマンドを実行させない |
 
-拡張機能の `package.json` で `extensionKind` を `["workspace"]`、`capabilities.untrustedWorkspaces.supported` を `"limited"` とする案です。実行パス等は `restrictedConfigurations` に含めます。メニューを隠すだけでは直接呼び出しが残るため、処理の入口でも `workspace.isTrusted` と対象ルートを検査します。信頼付与だけで保留していた操作を開始しません。
+拡張機能の `package.json` は、`extensionKind` を `["workspace"]`、`capabilities.untrustedWorkspaces.supported` を `"limited"`、`capabilities.virtualWorkspaces.supported` を `false` にしています。実行パス等の設定（V0 では `kirimasim.pythonPath`）は `restrictedConfigurations` に含めます。メニューを隠すだけでは直接呼び出しが残るため、処理の入口でも `workspace.isTrusted` と対象ルートを検査します。信頼付与だけで保留していた操作を開始しません。
 
 | 機能 | 信頼されていないフォルダー（制限モード） | 信頼済みのルート |
 |---|---|---|
