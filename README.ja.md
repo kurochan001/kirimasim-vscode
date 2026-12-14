@@ -18,6 +18,10 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 
 言葉の意味は[用語集](docs/glossary.ja.md)に、よくある疑問への答えは [FAQ](docs/faq.ja.md) にあります。
 
+![同梱の例を開いた Kirimasim のビューを表示した VS Code。Runs ビューには report.json（フォーマル、fsm、INCONCLUSIVE）、idle-result.json（シミュレーション、finish 40 ns）、scan（UNR の scan、終了値 0）が並ぶ。Formal ビューには assert がなく、cp_10 はサンプル2で COVERED、cp_11 は深さ3まで NOT_REACHED。Coverage / UNR ビューでは tb.dut.cp_10 と tb.dut.cp_11 がともに試行4・成功0で、scan の測定点 state_10 と state_11 は MISS、到達性 NOT_RUN。エディターには cp_10 の読み取り専用の詳細があり、種類 cover、判定 COVERED、サンプル2と、en、hi、lo のサンプル0〜2を表にした trace を示す。](docs/images/v0-formal.ja.png)
+
+*macOS の VS Code 1.150（日本語の表示言語）で、[同梱の例](docs/example)を開き、V0 をソースから動かした画面です。操作は [V0 の使い方](#v0-の使い方)にあります。*
+
 ## 開発の状況
 
 **仕様案 0.2 · 2026年12月14日**　実装中の [V0 をソースから試せます](#ビルドと試験)。TypeScript の拡張機能と Python の読取サービスで、同梱のシミュレーション、フォーマル、UNR の例を開けます。Marketplace への掲載や VSIX の配布はまだ行っていません。統合試験は macOS のデスクトップ版 VS Code で通っています。WSL2 と Remote SSH は未試験です。試験の範囲は[開発引き継ぎ](HANDOFF.ja.md#進捗)にあります。
@@ -111,7 +115,7 @@ V0 のコードの置き場所を、次の図と表に示します。
 | [`l10n/`](l10n)、`package.nls*.json` | メッセージと拡張機能の登録項目の日本語訳 |
 | [`scripts/`](scripts) | `npm test` が実行する翻訳の検査 |
 | [`check.sh`](check.sh)、[`.github/workflows/`](.github/workflows) | push の前に実行する検査と CI |
-| [`docs/`](docs) | 資料、[図](docs/diagrams/README.ja.md)、[同梱の例](docs/example) |
+| [`docs/`](docs) | 資料、[図](docs/diagrams/README.ja.md)、[`docs/images/`](docs/images) の画面写真、[同梱の例](docs/example) |
 | [`media/`](media) | アクティビティバーのアイコン（仮） |
 
 ## V0 の使い方
@@ -139,6 +143,10 @@ V0 はファイルを読むだけです。**Kirimasim: 結果を開く…** で�
 | `kirimasim.requestTimeoutSeconds` | 30 | 各応答を待つ時間。1〜600 秒。期限を過ぎた要求は `TIMEOUT` として解放する |
 | `kirimasim.pageSize` | 100 | 1ページで読む項目数。1〜500 |
 | `kirimasim.maxFileMegabytes` | 64 | 読む結果ファイルの上限。1〜4096 MiB。超えるファイルは `LIMIT_EXCEEDED` になる |
+
+同梱の例のシミュレーション結果、UNR の scan、フォーマルのレポートを比較すると、次の表示になります。シミュレーションと scan は同じ行に並びます。UNR の manifest が両方の入力ファイルの SHA-256 を記録しているからです。フォーマルのレポートには設計のハッシュがないので、それを含む組は来歴未確認として別に置き、足りない根拠を挙げ、件数は合算しません。
+
+![比較ビューと、scan の測定点 state_10 の詳細。「同じ行：根拠がそろう」の下で、tb.dut.cp_10 がシミュレーション結果（試行4・成功0）と scan の state_10（MISS、到達性 NOT_RUN）をまとめる。根拠は、種類、完全階層名、位置（12行3列）が同じことと、結果ファイルとカバレッジファイルの SHA-256 が UNR の manifest と一致すること。「来歴未確認：件数は統合しない」の下では、シミュレーションと scan がそれぞれ report.json の cp_10（サンプル2で COVERED）と組になる。各組の足りない根拠は、フォーマルのレポートにある DUT のハッシュ、フォーマルのトップ fsm がどのインスタンスかの記録、両側の初期値と仮定、フォーマルのサンプルとシミュレーション時刻の対応。不一致の組はない。エディターには state_10 の詳細として、カウンター、位置、出典、来歴のハッシュを示す。](docs/images/v0-comparison.ja.png)
 
 開いた実行が「開いている」「変更あり」「接続切れ」「隔離」の間をどう移るかは、[仕様書の5節](docs/spec.ja.md#5-実行と保存)に図があります。
 

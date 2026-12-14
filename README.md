@@ -18,6 +18,10 @@ The extension lays simulation, formal verification and UNR results side by side 
 
 The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) answers common questions.
 
+![VS Code with the Kirimasim view open on the bundled example. The Runs view lists report.json (formal, fsm, INCONCLUSIVE), idle-result.json (simulation, finish 40 ns) and scan (UNR scan, exit code 0). The Formal view shows no asserts, cp_10 COVERED at sample 2 and cp_11 NOT_REACHED within depth 3. The Coverage / UNR view shows tb.dut.cp_10 and tb.dut.cp_11 with 4 attempts and 0 successes each, and the scan points state_10 and state_11 as MISS with reachability NOT_RUN. The editor shows the read-only details of cp_10: kind cover, verdict COVERED, sample 2, and its trace as a table of samples 0 to 2 for en, hi and lo.](docs/images/v0-formal.png)
+
+*V0 running from source in VS Code 1.150 on macOS, with the [bundled example](docs/example) open. More in [Using V0](#using-v0).*
+
 ## Development status
 
 **Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS. WSL2 and Remote SSH have yet to be tested. See the [development handoff](HANDOFF.md#progress) for test coverage.
@@ -111,7 +115,7 @@ The figure and the table below show where the code of V0 lives.
 | [`l10n/`](l10n), `package.nls*.json` | Japanese translations of the messages and of the contributions |
 | [`scripts/`](scripts) | The translation check that `npm test` runs |
 | [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
-| [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md) and the [bundled example](docs/example) |
+| [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md), the screenshots in [`docs/images/`](docs/images) and the [bundled example](docs/example) |
 | [`media/`](media) | The activity bar icon, which is provisional |
 
 ## Using V0
@@ -139,6 +143,10 @@ Show Details, Go to Source, Reopen Results, Open as Text and the filter of Cover
 | `kirimasim.requestTimeoutSeconds` | 30 | How long to wait for each answer, from 1 to 600 seconds. An expired request is released as `TIMEOUT` |
 | `kirimasim.pageSize` | 100 | Items read per page, from 1 to 500 |
 | `kirimasim.maxFileMegabytes` | 64 | The largest result file read, from 1 to 4096 MiB. A larger file gets `LIMIT_EXCEEDED` |
+
+Comparing the simulation result, the UNR scan and the formal report of the bundled example gives the view below. The simulation and the scan share a row, because the UNR manifest records the SHA-256 of both input files. The formal report carries no hash of the design, so each of its pairs stays apart as provenance unverified, with the missing grounds listed and no counts merged.
+
+![The Comparison view and the details of the scan point state_10. Under "Same row: the grounds are complete", tb.dut.cp_10 joins the simulation result, 4 attempts and 0 successes, with the scan point state_10, MISS with reachability NOT_RUN. Its grounds are the same kind, full name and position at line 12, column 3, and the SHA-256 of the result and coverage files matching the UNR manifest. Under "Provenance unverified: counts are not merged", the simulation and the scan are each paired with cp_10 of report.json, COVERED at sample 2. The missing grounds of each pair are a hash of the DUT in the formal report, a record of which instance the formal top fsm is, the initial values and assumptions of both sides, and how formal samples relate to simulation time. No pair is a mismatch. The editor shows the details of state_10 with its counters, positions, origin and provenance hashes.](docs/images/v0-comparison.png)
 
 What moves an opened run between open, changed, disconnected and quarantined is shown in [section 5 of the specification](docs/spec.md#5-running-and-storing).
 
