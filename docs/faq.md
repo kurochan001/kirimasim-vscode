@@ -114,7 +114,7 @@ No. Raw results, coverage and review records are read-only. A comparison creates
 
 ### Where can I use it?
 
-V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. CI runs on Linux and macOS. The earlier desktop tests used VS Code 1.150 on macOS. VS Code 1.90 itself, WSL2 and Remote SSH still need testing. Browser-only use is out of scope. See the [test status](../HANDOFF.md#progress).
+V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. CI runs on Linux and macOS. The desktop tests use VS Code 1.150 on macOS. VS Code 1.90 itself, WSL2 and Remote SSH still need testing. Browser-only use is out of scope. See the [test status](../HANDOFF.md#progress).
 
 ### On WSL or an SSH host, where does the extension run?
 

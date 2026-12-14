@@ -20,7 +20,7 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 
 ## 開発の状況
 
-**仕様案 0.2 · 2026年12月14日**　実装中の [V0 をソースから試せます](#ビルドと試験)。TypeScript の拡張機能と Python の読取サービスで、同梱のシミュレーション、フォーマル、UNR の例を開けます。Marketplace への掲載や VSIX の配布はまだ行っていません。最新の変更はデスクトップ版での再確認が残っており、WSL2 と Remote SSH は未試験です。試験の範囲は[開発引き継ぎ](HANDOFF.ja.md#進捗)にあります。
+**仕様案 0.2 · 2026年12月14日**　実装中の [V0 をソースから試せます](#ビルドと試験)。TypeScript の拡張機能と Python の読取サービスで、同梱のシミュレーション、フォーマル、UNR の例を開けます。Marketplace への掲載や VSIX の配布はまだ行っていません。統合試験は macOS のデスクトップ版 VS Code で通っています。WSL2 と Remote SSH は未試験です。試験の範囲は[開発引き継ぎ](HANDOFF.ja.md#進捗)にあります。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-以前の統合試験は macOS 27.2（arm64）、Python 3.12.14 と 3.14.7、Node.js 26.13、VS Code 1.150 で成功しました。CI では VS Code の外で動く試験を実行しています。
+統合試験は macOS 27.2（arm64）、Python 3.12.14 と 3.14.7、Node.js 26.13、VS Code 1.150 で成功しました。CI では VS Code の外で動く試験を実行しています。
 
 **不具合を報告するとき**　[同梱の例](docs/example)や自作のダミーデータで再現し、手順、期待した結果と実際の結果、OS とツールのバージョンをお知らせください。画面やログを共有する前に、パス、引数、設計名が写っていないか確認してください。公開の Issue やプルリクエストには、非公開の RTL、認証情報、実案件の波形や結果ファイルを添付しないでください。
 

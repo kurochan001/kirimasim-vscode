@@ -20,7 +20,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. Desktop testing of the latest changes is pending, and WSL2 and Remote SSH have yet to be tested. See the [development handoff](HANDOFF.md#progress) for test coverage.
+**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS. WSL2 and Remote SSH have yet to be tested. See the [development handoff](HANDOFF.md#progress) for test coverage.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-The earlier integration suite passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7, Node.js 26.13 and VS Code 1.150. CI runs the checks outside VS Code.
+The integration suite passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7, Node.js 26.13 and VS Code 1.150. CI runs the checks outside VS Code.
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 

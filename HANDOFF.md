@@ -45,9 +45,9 @@ The eight tests to automate first in step 2:
 | One service per root | The service starts at the first open in a workspace folder, with that folder as `--root`, and every reference is resolved inside it (ENV-06). Removing the folder stops only its service |
 | Limits | 1 MiB a line, 64 MiB a file, a JSON depth of 64 and 500 items a page, as recorded in [section 4 of the interfaces](docs/interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) |
 
-After `npm ci`, `./check.sh` runs 62 Python tests, 27 TypeScript tests and the translation check. The review changes passed on Linux x86-64 with Python 3.12.16 and Node.js 24.24.0. The earlier suite also passed inside VS Code 1.150 on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13.
+After `npm ci`, `./check.sh` runs 62 Python tests, 27 TypeScript tests and the translation check. It passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13, and on Linux x86-64 with Python 3.12.16 and Node.js 24.24.0.
 
-Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts) in a trusted workspace and in Restricted Mode. The new checks for unsaved comparisons, old selections after reconnecting and comparisons across roots have been exercised with an API stub and the real reader. They still need a run in desktop VS Code.
+Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts) in a trusted workspace and in Restricted Mode. The suite passed in VS Code 1.150 on macOS 27.2 (arm64), three times with Python 3.14.7 and once with 3.12.14. These runs include the checks for unsaved comparisons, old selections after reconnecting and comparisons across roots.
 
 | V0 test | Status | Where |
 |---|---|---|
