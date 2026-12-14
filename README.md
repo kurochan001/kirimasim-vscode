@@ -20,11 +20,11 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　V0 is being implemented. The reader service (Python 3.12+, standard library only) and the extension (TypeScript) open the bundled simulation, formal and UNR examples, and pass their automated tests, including runs inside VS Code. There is no released extension or VSIX yet, and the extension has not been tried on WSL or over SSH. The repository also holds three specification documents and fixed data with a check of their consistency. The progress and what is still unconfirmed are in the [development handoff](HANDOFF.md#progress).
+**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. Desktop testing of the latest changes is pending, and WSL2 and Remote SSH have yet to be tested. See the [development handoff](HANDOFF.md#progress) for test coverage.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Works on the bundled examples; not released |
+| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
 | V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | Not started |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
@@ -71,7 +71,7 @@ The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF 
 
 ## Building and testing
 
-The extension runs on VS Code 1.90 or later on the desktop, and the reader service on Python 3.12 or later. Building needs Node.js 20 or later and npm. Run these at the root of the repository:
+The extension targets desktop VS Code 1.90 or later. The reader requires Python 3.12 or later. Building needs Node.js 20 or later and npm. Run the following commands at the root of the repository.
 
 ```bash
 npm ci                 # install the development packages
@@ -79,7 +79,7 @@ npm ci                 # install the development packages
 npm run test:vscode    # the tests that need VS Code, trusted and in Restricted Mode
 ```
 
-`check.sh` runs the Python tests and, when `node_modules` exists, `npm test`: the TypeScript compilation, the tests of the client and the comparison, and a check that every message has its Japanese translation. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and two temporary copies of `docs/example` as two workspace folders; set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code. On GitHub, [CI](.github/workflows/ci.yml) runs `check.sh` on Linux and macOS with Python 3.12 and 3.14 on every push; the suite inside VS Code is run locally.
+`check.sh` runs the Python tests. When `node_modules` exists, it also runs `npm test`. The `npm test` script compiles the TypeScript code, tests the client and comparison logic, and checks the Japanese translations. Set `PYTHON` to choose the interpreter. `npm run test:vscode` starts the installed VS Code with a new profile and two temporary copies of `docs/example` as two workspace folders. Set `VSCODE_BINARY` if VS Code is not in its usual place. It does not download VS Code. On GitHub, [CI](.github/workflows/ci.yml) runs `check.sh` on Linux and macOS with Python 3.12 and 3.14 on every push. Run the suite inside VS Code locally.
 
 To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
 
@@ -88,7 +88,9 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-On 2026-12-14 every check passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7, Node.js 26.13 and VS Code 1.150.
+The earlier integration suite passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7, Node.js 26.13 and VS Code 1.150. CI runs the checks outside VS Code.
+
+**Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
 | Path | Contents |
 | --- | --- |
@@ -133,4 +135,4 @@ The documents refer to the [P13 waveform integration plan](https://github.com/ku
 
 kirimasim-vscode is licensed under the Apache License 2.0 with LLVM Exceptions (`Apache-2.0 WITH LLVM-exception`), the same license as kirimasim, as P14 of the main project proposes. See the [canonical LICENSE](LICENSE), the [reading copy](LICENSE.md) and the [Japanese reference translation](LICENSE.ja.md). Files without a separate notice are under this license.
 
-Publication plans are not decided yet, and nothing is distributed. The reader service uses only the Python standard library, and the extension has no runtime dependency. Building and testing use these development packages, whose licenses are compatible: TypeScript 5.9 (Apache-2.0), `@types/vscode` 1.90 and `@types/node` 20 (MIT), and `undici-types`, required by `@types/node` (MIT).
+The reader service uses only the Python standard library. The extension has no runtime npm dependencies. The development packages used for building and testing are TypeScript 5.9 (Apache-2.0), `@types/vscode` 1.90 and `@types/node` 20 (MIT), and `undici-types`, required by `@types/node` (MIT).

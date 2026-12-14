@@ -63,6 +63,16 @@ export const CLIENT_CODES = {
   unavailable: 'UNAVAILABLE',
 } as const;
 
+// IPC-01: keep unknown codes available to the UI, but never copy arbitrary text to a log.
+const LOG_CODES = new Set<string>([
+  ...Object.values(CLIENT_CODES), 'INVALID_INPUT', 'UNSUPPORTED_SCHEMA', 'INCOMPLETE',
+  'INTEGRITY_ERROR', 'UNRESOLVED_SOURCE', 'STALE_REFERENCE', 'REFUSED', 'INTERNAL_ERROR',
+]);
+
+export function logCode(code: string): string {
+  return LOG_CODES.has(code) ? code : 'UNKNOWN';
+}
+
 export class ServiceError extends Error {
   readonly code: string;
   readonly retryable: boolean;

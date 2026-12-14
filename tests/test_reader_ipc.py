@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import os
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 
-from kirimasim_reader.errors import ReaderError
 from support import ROOT, ReaderCase, run_service, write_json
+from kirimasim_reader.errors import ReaderError
 
 
 def transcript() -> list[dict]:
@@ -56,6 +58,17 @@ class ExchangeTests(ReaderCase):
     def test_hello(self):
         self.assertEqual(self.ok("hello")["capabilities"],
                          ["results.open", "results.list", "results.detail", "results.close"])
+
+    def test_t35_internal_error_does_not_log_input_or_traceback(self):
+        def fail(params):
+            raise ValueError(f"{self.root} {params['path']}")
+
+        self.service.methods["results.open"] = fail
+        with redirect_stderr(StringIO()) as log:
+            error = self.fails("INTERNAL_ERROR", "results.open", path="private-sentinel.json")
+        self.assertEqual(log.getvalue(), "kirimasim-reader: internal error: ValueError\n")
+        self.assertNotIn("private-sentinel", str(error))
+        self.assertIn("capabilities", self.ok("hello"))
 
     def test_t33_cursors(self):
         run = self.ok("results.open", path="docs/example/report.json")["runId"]

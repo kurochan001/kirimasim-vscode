@@ -9,6 +9,7 @@ import {
   HelloResult,
   isObject,
   Json,
+  logCode,
   PROTOCOL_VERSION,
   ServiceError,
 } from './protocol';
@@ -47,7 +48,6 @@ export class ServiceClient {
   private readonly pending = new Map<string, Pending>();
   private readonly expiredOpens = new Set<string>();
   private nextId = 1;
-  private stderrTail: string[] = [];
   private closeReason: ServiceError | undefined;
   private readonly closeListeners: Array<(reason: ServiceError) => void> = [];
   private starting: Promise<HelloResult> | undefined;
@@ -95,11 +95,22 @@ export class ServiceClient {
         this.receive(event.text);
       }
     });
+    // Interpreter warnings and tracebacks can contain local paths and input data.
+    // Only recognize the reader's bounded startup messages, even across chunks.
+    const diagnostics = new LineDecoder(256);
+    let tooOld: string | undefined;
+    let omitted = false;
     child.stderr?.on('data', (chunk: Buffer) => {
-      for (const line of chunk.toString('utf8').split(/\r?\n/)) {
-        if (line) {
-          this.stderrTail = [...this.stderrTail.slice(-19), line];
+      for (const event of diagnostics.push(chunk)) {
+        const line = event.kind === 'line' ? event.text.replace(/\r$/, '') : '';
+        const version = /^kirimasim-reader: (Python \d+\.\d+ or later is required); this is (\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)$/.exec(line);
+        if (version) {
+          tooOld = `${version[1]}; this is ${version[2]}`;
+        } else if (/^kirimasim-reader: \d+\.\d+\.\d+(?:\.dev\d+)? protocol \d+ on Python \d+\.\d+\.\d+$/.test(line)) {
           o.log?.(`[service ${this.connection}] ${line}`);
+        } else if (!omitted) {
+          omitted = true;
+          o.log?.(`[service ${this.connection}] additional diagnostics omitted for privacy`);
         }
       }
     });
@@ -113,10 +124,8 @@ export class ServiceClient {
       if (decoder.pending) {
         o.log?.(`[service ${this.connection}] ${decoder.pending} bytes without a newline were discarded`);
       }
-      const tail = this.stderrTail.join('\n');
-      const tooOld = /Python \d+\.\d+ or later is required[^\n]*/.exec(tail);
       if (tooOld) {
-        this.fail(ServiceError.of(CLIENT_CODES.unavailable, tooOld[0].replace(/^kirimasim-reader: /, '')));
+        this.fail(ServiceError.of(CLIENT_CODES.unavailable, tooOld));
       } else {
         const how = signal ? `signal ${signal}` : `exit code ${code}`;
         this.fail(ServiceError.of(CLIENT_CODES.disconnected, `the reader service ended (${how})`, { retryable: true }));
@@ -198,8 +207,8 @@ export class ServiceClient {
           this.options.log?.('could not release a late results.open response'));
       }
       // A late answer after a timeout, a duplicate, or an unknown id: never applied.
-      const code = isObject(message.error) ? ` (${String(message.error.code)})` : '';
-      this.options.log?.(`ignored a response for ${JSON.stringify(id ?? null)}${code}`);
+      const known = typeof id === 'string' && /^q[1-9]\d{0,15}$/.test(id) && Number(id.slice(1)) < this.nextId;
+      this.options.log?.(`ignored a response for ${known ? JSON.stringify(id) : 'an unknown request'}`);
       return;
     }
     if (('result' in message) === ('error' in message) || ('error' in message && !isObject(message.error))) {
@@ -230,7 +239,7 @@ export class ServiceClient {
     this.state = 'closed';
     for (const [id, entry] of this.pending) {
       clearTimeout(entry.timer);
-      this.options.log?.(`${entry.method} ${id} ended: ${reason.code}`);
+      this.options.log?.(`${entry.method} ${id} ended: ${logCode(reason.code)}`);
       entry.reject(reason);
     }
     this.pending.clear();

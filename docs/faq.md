@@ -16,7 +16,7 @@ Not as a release (as of 2026-12-14). V0 is being implemented, and it can be trie
 
 ### What will it be able to do?
 
-The first stage, V0, opens saved simulation results, results of both formal methods and the output of UNR U0 scan, and lays the same points side by side. For example, for `cp_10`, which the simulation missed, you can see in one view whether formal verification found a witness, and jump to the RTL from points whose mapping to the source has been confirmed. Running and stopping, hierarchy, regression results, waveforms in Surfer and schematics come from V1 on. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
+V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. The V0 inputs lack a source table, so **Go to Source** explains why it cannot open the RTL. Running and stopping, hierarchy, regression results, waveforms in Surfer and schematics come from V1 on. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
 
 ### Does it replace the CLIs of kirimasim and the checkers?
 
@@ -114,11 +114,11 @@ No. Raw results, coverage and review records are read-only. A comparison creates
 
 ### Where can I use it?
 
-The initial targets are workspaces opened in desktop VS Code on local Linux, on macOS, and on WSL2 from Windows 11. Remote SSH is tested as a setup in which the execution side and the display side are different hosts. Whether each tool works natively on Windows is confirmed tool by tool. Running in a browser alone is out of scope. The minimum supported VS Code version is decided while prototyping.
+V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. CI runs on Linux and macOS. The earlier desktop tests used VS Code 1.150 on macOS. VS Code 1.90 itself, WSL2 and Remote SSH still need testing. Browser-only use is out of scope. See the [test status](../HANDOFF.md#progress).
 
 ### On WSL or an SSH host, where does the extension run?
 
-On the same side as the workspace. It runs as a Workspace Extension, and the service and CLIs start in the same environment as the workspace. Remote paths are never replaced with paths of the local OS, and a local file with the same name is never opened. Remote waveforms are not transferred to the local machine automatically.
+The extension is designed to run on the workspace host. Install Python there. V0 starts the reader on demand and runs no checker. The extension does not automatically copy remote waveform files to the display host.
 
 ### What happens if I open a folder I do not trust?
 
@@ -126,7 +126,9 @@ In Restricted Mode, only the extension's description and ordinary text display a
 
 ### Are designs or logs ever sent outside?
 
-No. Sending designs outside is out of scope, and the Webview uses no external CDN and no telemetry. External URLs, command URIs and links outside the allowed roots found in results are refused, and links in logs are treated as strings. Secret values are masked in diagnostic logs by default.
+V0 communicates with the bundled reader over standard input and output. The extension has no telemetry or upload feature. The reader refuses external URLs, command URIs and references outside the workspace root. The Kirimasim log omits raw standard error and exception messages.
+
+The Runs view masks likely secrets in command arguments. The original JSON and the reader’s responses still contain the original arguments. Review any text or screenshot before sharing it. Use the [bundled example](example) to report problems.
 
 ### What happens without Python?
 
@@ -160,4 +162,4 @@ Change the English version (`X.md`) and the Japanese version (`X.ja.md`) in the 
 
 ### What is the license?
 
-The Apache License 2.0 with LLVM Exceptions (`Apache-2.0 WITH LLVM-exception`), the same as kirimasim. The canonical text is [LICENSE](../LICENSE). Before any dependency is taken in, its license is checked for compatibility and the notices to display are confirmed. Publication plans are not decided yet (as of 2026-12-14).
+The Apache License 2.0 with LLVM Exceptions (`Apache-2.0 WITH LLVM-exception`), the same as kirimasim. The canonical text is [LICENSE](../LICENSE). Before any dependency is taken in, its license is checked for compatibility and the notices to display are confirmed. The [README](../README.md#license) lists the development dependencies.

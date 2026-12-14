@@ -16,7 +16,15 @@ def send(obj):
 
 if mode == "old":
     sys.stderr.write("kirimasim-reader: Python 3.12 or later is required; this is 3.8.0\n")
+    sys.stderr.write("private-sentinel after the version\n")
     sys.exit(3)
+
+if mode == "noisy":
+    sys.stderr.write("kirimasim-reader: 0.1.0.dev0 protocol 1 on Python 3.12.16\n")
+    sys.stderr.write("kirimasim-reader: private-sentinel from an exception\n")
+    sys.stderr.write("x" * 4096 + " private-sentinel from the interpreter\n")
+    sys.stderr.flush()
+    send({"v": 1, "id": "private-sentinel", "error": {"code": "private-sentinel"}})
 
 held = []
 for line in sys.stdin:
@@ -39,7 +47,7 @@ for line in sys.stdin:
         send({"v": 1, "id": rid, "result": {}, "error": {}})
     elif request["method"] == "hello":
         send({"v": 1, "id": rid, "result": {"capabilities": ["results.open", "results.list", "results.detail", "results.close"]}})
-    elif mode == "exit":
+    elif mode in ("exit", "noisy"):
         sys.stderr.write("fake: exiting while reading\n")
         sys.exit(1)
     elif mode == "late-open":

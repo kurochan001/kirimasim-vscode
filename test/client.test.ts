@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
 import { LineDecoder } from '../src/framing';
 import { Generations } from '../src/generation';
-import { ListResult, OpenResult, ServiceError } from '../src/protocol';
+import { ListResult, logCode, OpenResult, ServiceError } from '../src/protocol';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(ROOT, 'service', 'main.py');
@@ -194,8 +194,27 @@ test('a response over the limit closes the connection', async () => {
 test('T23: missing or old Python is reported as unavailable', async () => {
   const missing = await rejects(client({ python: '/nonexistent/python3' }).start(), 'UNAVAILABLE');
   assert.match(missing.message, /Python was not found/);
-  const old = await rejects(fake('old').start(), 'UNAVAILABLE');
+  const logs: string[] = [];
+  const old = await rejects(fake('old', {}, logs).start(), 'UNAVAILABLE');
   assert.match(old.message, /Python 3\.12 or later is required/);
+  assert.doesNotMatch(old.message + logs.join('\n'), /private-sentinel/);
+});
+
+test('T35: raw stderr and unexpected response fields stay out of the log', async () => {
+  const logs: string[] = [];
+  const c = fake('noisy', {}, logs);
+  try {
+    await c.start();
+    await rejects(c.request('results.open', {}), 'DISCONNECTED');
+    assert.ok(logs.some((line) => line.includes('protocol 1 on Python 3.12.16')));
+    assert.ok(logs.some((line) => line.includes('ignored a response')));
+    assert.equal(logs.filter((line) => line.includes('diagnostics omitted')).length, 1);
+    assert.doesNotMatch(logs.join('\n'), /private-sentinel/);
+    assert.equal(logCode('INVALID_INPUT'), 'INVALID_INPUT');
+    assert.equal(logCode('private-sentinel'), 'UNKNOWN');
+  } finally {
+    c.dispose();
+  }
 });
 
 test('T35: the client log holds no parameters', async () => {

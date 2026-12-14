@@ -6,3 +6,23 @@ __pycache__/
 *.vsix
 CLAUDE.local.md
 .claude/settings.local.json
+
+# Local settings, interpreter paths and credentials
+/.vscode/settings.json
+/.venv/
+.env
+.env.*
+!.env.example
+.npmrc
+*.key
+*.pem
+
+# Local verification output. Keep the fixed data under docs/example/ tracked.
+/runs/
+/work/
+/scan/
+*.log
+*.vcd
+*.fst
+*.fsdb
+*.vpd

@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import traceback
 from typing import Any, BinaryIO, Callable
 
 from . import PROTOCOL, VERSION, formal, simulation, strictjson, unr
@@ -196,7 +195,8 @@ class Service:
         except ReaderError as exc:
             return {"v": PROTOCOL, "id": request_id, "error": exc.to_json()}
         except Exception as exc:  # A fault of the reader itself: report it, keep serving.
-            log("internal error\n" + "".join(traceback.format_exception(exc)).rstrip())
+            # Exceptions can quote a result, an argument or an absolute path (ENV-09).
+            log(f"internal error: {type(exc).__name__}")
             return {"v": PROTOCOL, "id": request_id,
                     "error": {"code": "INTERNAL_ERROR", "message": f"the reader failed: {type(exc).__name__}",
                               "retryable": False}}

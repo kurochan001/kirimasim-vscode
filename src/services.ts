@@ -2,7 +2,7 @@
 
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { CLIENT_CODES, ServiceError } from './protocol';
+import { CLIENT_CODES, logCode, ServiceError } from './protocol';
 
 export const MAX_FRAME_BYTES = 1024 * 1024;
 
@@ -57,7 +57,7 @@ export class Services implements vscode.Disposable {
     });
     this.clients.set(key, client);
     client.onClose((reason) => {
-      this.log.warn(`[service ${client.connection}] closed: ${reason.code}`);
+      this.log.warn(`[service ${client.connection}] closed: ${logCode(reason.code)}`);
       if (this.clients.get(key) === client) {
         this.clients.delete(key);
       }

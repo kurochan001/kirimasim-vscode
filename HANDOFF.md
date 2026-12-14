@@ -31,7 +31,7 @@ The eight tests to automate first in step 2:
 
 ## Progress
 
-2026-12-14. Steps 1 to 4 of the first work are implemented, and step 5 is partly done. Nothing has been released.
+2026-12-14. Steps 1 to 4 of the first work are implemented, and step 5 is partly done. V0 is available from source. There is no VSIX or Marketplace release.
 
 - [`service/`](service) is the reader service on the Python 3.12 standard library. It implements `hello`, `results.open`, `results.list`, `results.detail` and `results.close` for the reports of both formal checkers, simulation results with the `directives` of their coverage, and UNR U0 run directories. It reproduces the [exchange example](docs/interfaces.md#v0-exchange-example) exactly.
 - [`src/`](src) is the Workspace Extension: the Runs, Formal, Coverage / UNR and Comparison views; details as read-only text, with `trace` as a table of samples; the UI-09 comparison with its grounds; Restricted Mode, which starts neither Python nor a tool; messages in English and Japanese.
@@ -45,7 +45,7 @@ The eight tests to automate first in step 2:
 | One service per root | The service starts at the first open in a workspace folder, with that folder as `--root`, and every reference is resolved inside it (ENV-06). Removing the folder stops only its service |
 | Limits | 1 MiB a line, 64 MiB a file, a JSON depth of 64 and 500 items a page, as recorded in [section 4 of the interfaces](docs/interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) |
 
-`./check.sh` runs 61 Python tests, 26 TypeScript tests and the translation check. The review changes passed on Linux x86-64 with Python 3.12.16 and Node.js 24.24.0. The earlier suite also passed inside VS Code 1.150 on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13.
+After `npm ci`, `./check.sh` runs 62 Python tests, 27 TypeScript tests and the translation check. The review changes passed on Linux x86-64 with Python 3.12.16 and Node.js 24.24.0. The earlier suite also passed inside VS Code 1.150 on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13.
 
 Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts) in a trusted workspace and in Restricted Mode. The new checks for unsaved comparisons, old selections after reconnecting and comparisons across roots have been exercised with an API stub and the real reader. They still need a run in desktop VS Code.
 
@@ -64,7 +64,7 @@ Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts)
 | T31 | Automated | `compare.test`, the VS Code suite |
 | T09 | Partly | A position with only a file number opens no file (the VS Code suite). V0 inputs carry no source table, so the joins and changed RTL of T09 cannot arise yet |
 | T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
-| T35 | Partly | Removing a root while reading and a virtual root (the VS Code suite). Secret-looking arguments are masked and logs hold no parameters (`compare.test`, `client.test`, `test_reader_ipc`). Granting trust is handled in the code but not tested, as a test cannot grant it |
+| T35 | Partly | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). Granting trust is handled in the code but not tested, as a test cannot grant it |
 | T18 | Not applicable yet | No V0 input carries a source table, so the extension never opens RTL; it shows the original position and the reason (MAP-01) |
 | T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). WSL and SSH have not been tried |
 | T24 | Partly | Counts after filtering, and states as text (the VS Code suite). Keyboard use and high contrast are to be checked by hand |
@@ -83,5 +83,5 @@ Unconfirmed:
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.
 - From V1, the scope extends to running, hierarchy, bin and code coverage, and regression. For the versions in which static queries of P8 M1 and lines and branches of P12 are available in the main project, see the [versions referred to](docs/interfaces.md#1-versions-referred-to). Keep runs for U0 scan separate from runs for waveform and code instrumentation.
 - P13 is the Surfer integration and P14 the integrated debugging proposal. V0 of this repository and M0 of P14 in the main project are separate pieces of work. Do not assume that the design DB or the Python service described in P14 already exist.
-- Do not put non-public RTL, users' absolute paths, credentials, or logs and waveforms from real projects into test data. The license is `Apache-2.0 WITH LLVM-exception`, the same as kirimasim; check that every dependency is compatible with it before taking it in. Publication and the choice of dependency packages are not decided yet.
+- Do not put non-public RTL, users' absolute paths, credentials, or logs and waveforms from real projects into test data. The license is `Apache-2.0 WITH LLVM-exception`, the same as kirimasim; check that every dependency is compatible with it before taking it in. The [README](README.md#license) lists the development dependencies. Packaging the extension is a separate decision.
 - Every document comes in English (`X.md`) and Japanese (`X.ja.md`), and the English version is authoritative. Change both in the same commit, and follow the [glossary](docs/glossary.md) for terms. `tests/test_examples.py` checks that the IPC-01 exchange example is identical in both versions of the interfaces.

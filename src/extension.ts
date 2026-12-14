@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { compare, Member } from './compare';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
-import { CLIENT_CODES, DetailResult, ErrorBody, Json, ListResult, OpenResult, ServiceError } from './protocol';
+import { CLIENT_CODES, DetailResult, ErrorBody, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, rootKey, Services } from './services';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
@@ -421,7 +421,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       registry.remove(entry);
       details.refreshRun(entry.key);
       if (client && entry.runId && client.connection === entry.connection) {
-        await client.request('results.close', { runId: entry.runId }).catch((e) => log.warn(`close: ${errorBody(e).code}`));
+        await client.request('results.close', { runId: entry.runId }).catch((e) => log.warn(`close: ${logCode(errorBody(e).code)}`));
       }
     }
   });
