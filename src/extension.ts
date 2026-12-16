@@ -1,14 +1,15 @@
-// Commands for saved verification results and static designs.
+// Commands for saved results, static designs and confirmed CLI runs.
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { compare, Member } from './compare';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
-import { CLIENT_CODES, DetailResult, ErrorBody, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
+import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, rootKey, Services } from './services';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
+import { Jobs } from './jobs';
 
 const t = vscode.l10n.t;
 
@@ -402,6 +403,22 @@ export function activate(context: vscode.ExtensionContext): Api {
   const register = (id: string, fn: (...args: never[]) => unknown) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, fn as (...args: unknown[]) => unknown));
 
+  const jobs = new Jobs(services, async (uri, digest, code) => {
+    const entry = await open(uri, '.');
+    if (entry?.opened && entry.state === 'open') {
+      const result = entry.opened.result;
+      if (isObject(result) && result.sha256 === digest && result.path === entry.path) {
+        registry.update(entry, { opened: { ...entry.opened, observedExitCode: code } });
+      } else {
+        invalidate(entry, t('The result changed between completion and opening.'));
+      }
+    }
+  });
+  context.subscriptions.push(jobs);
+  register('kirimasim.runSimulation', () => trusted() && jobs.launch('simulation'));
+  register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
+  register('kirimasim.cancelRun', () => trusted() && jobs.cancel());
+
   register('kirimasim.openResults', async (uri?: vscode.Uri) => {
     if (!trusted(uri instanceof vscode.Uri ? uri : undefined)) {
       return;
@@ -662,6 +679,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       for (const folder of event.removed) {
         // ENV-08: release only the removed root: its service, watchers, runs and comparison.
         const key = rootKey(folder);
+        jobs.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);

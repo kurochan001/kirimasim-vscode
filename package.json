@@ -33,7 +33,8 @@
       "supported": "limited",
       "description": "%untrusted.description%",
       "restrictedConfigurations": [
-        "kirimasim.pythonPath"
+        "kirimasim.pythonPath",
+        "kirimasim.executablePath"
       ]
     },
     "virtualWorkspaces": {
@@ -98,6 +99,24 @@
       }
     ],
     "commands": [
+      {
+        "command": "kirimasim.runSimulation",
+        "title": "%command.runSimulation%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.inspectDesign",
+        "title": "%command.inspectDesign%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.cancelRun",
+        "title": "%command.cancelRun%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
       {
         "command": "kirimasim.openResults",
         "title": "%command.openResults%",
@@ -290,6 +309,19 @@
           "default": "",
           "scope": "machine-overridable",
           "markdownDescription": "%config.pythonPath%"
+        },
+        "kirimasim.executablePath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.executablePath%"
+        },
+        "kirimasim.runTimeoutSeconds": {
+          "type": "integer",
+          "default": 600,
+          "minimum": 1,
+          "maximum": 86400,
+          "markdownDescription": "%config.runTimeoutSeconds%"
         },
         "kirimasim.requestTimeoutSeconds": {
           "type": "number",

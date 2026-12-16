@@ -1,0 +1,134 @@
+// RUN-01–03. A preview belongs to one service connection. Keep UI decisions
+// and process status separate from the verdict inside a result file.
+
+import { setTimeout as delay } from 'node:timers/promises';
+import { ServiceClient } from './client';
+import { CLIENT_CODES, ServiceError } from './protocol';
+
+export type Kind = 'simulation' | 'inspect';
+export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
+
+export interface Snapshot {
+  runId: string;
+  seq: number;
+  state: State;
+  exitCode?: number | null;
+  stopReason?: 'requested' | 'timeout' | null;
+  truncated?: string[];
+  result?: string;
+  resultSha256?: string;
+  recordError?: boolean;
+}
+
+export interface Preview extends Snapshot {
+  kind: Kind;
+  top: string;
+  executable: string;
+  cwd: string;
+  sources: Record<string, string>;
+  args: string[];
+  output: string;
+  result: string;
+  timeoutSeconds: number;
+}
+
+export interface Edit {
+  name: string;
+  version: number;
+  save(): PromiseLike<boolean>;
+}
+
+export type Choice = 'save' | 'disk' | undefined;
+
+/** Only a decision about these precise edits permits saving or starting. */
+export async function review(
+  preview: () => Promise<Preview>,
+  edits: () => Edit[],
+  confirm: (plan: Preview, dirty: Edit[]) => Promise<Choice>,
+  current: () => boolean,
+): Promise<{ plan: Preview; stillCurrent: () => boolean } | undefined> {
+  while (current()) {
+    const plan = await preview();
+    if (!current()) {
+      return;
+    }
+    const dirty = edits();
+    const stillCurrent = () => {
+      if (!current()) {
+        return false;
+      }
+      const now = edits();
+      return now.length === dirty.length && now.every((file, i) =>
+        file.name === dirty[i].name && file.version === dirty[i].version);
+    };
+    const choice = await confirm(plan, dirty);
+    if (!choice) {
+      return;
+    }
+    if (!stillCurrent()) {
+      continue;
+    }
+    if (choice === 'disk') {
+      return { plan, stillCurrent };
+    }
+    for (const edit of dirty) {
+      if (!current()) {
+        return;
+      }
+      const target = edits().find((file) => file.name === edit.name);
+      if (target?.version !== edit.version) {
+        break;
+      }
+      if (!await target.save()) {
+        return;
+      }
+    }
+    // Saving may trigger formatting or change another target. Always preview again.
+  }
+  return undefined;
+}
+
+/** Serial requests prevent a delayed poll from replacing a cancellation response. */
+export class Job {
+  private stopRequested = false;
+
+  constructor(readonly plan: Preview, private readonly client: Pick<ServiceClient, 'request'>) {}
+
+  cancel(): void {
+    this.stopRequested = true;
+  }
+
+  async run(report: (state: State) => void): Promise<Snapshot> {
+    const ref = { runId: this.plan.runId };
+    let method = 'runs.start';
+    let sent = false;
+    let last = -1;
+    for (;;) {
+      let next: Snapshot;
+      try {
+        next = await this.client.request<Snapshot>(method, ref);
+      } catch (error) {
+        if (method === 'runs.start' && error instanceof ServiceError &&
+            ['INVALID_INPUT', 'STALE_REFERENCE', 'REFUSED', 'UNAVAILABLE', CLIENT_CODES.limitExceeded].includes(error.code)) {
+          throw error; // Rejected before launch.
+        }
+        return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
+      }
+      if (next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < last) {
+        return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
+      }
+      if (next.seq !== last) {
+        report(next.state);
+        last = next.seq;
+      }
+      if (!['waiting', 'running', 'stopping'].includes(next.state)) {
+        return next;
+      }
+      if (!this.stopRequested || sent) {
+        await delay(250);
+      }
+      method = this.stopRequested && !sent ? 'runs.cancel' : 'runs.status';
+      sent ||= this.stopRequested;
+    }
+  }
+}

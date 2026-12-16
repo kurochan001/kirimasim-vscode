@@ -28,8 +28,7 @@ export class Services implements vscode.Disposable {
     private readonly onClosed: (rootKey: string, connection: number, reason: ServiceError) => void,
   ) {}
 
-  /** The running service of `folder`, started on demand. Never starts in an untrusted workspace. */
-  async get(folder: vscode.WorkspaceFolder): Promise<ServiceClient> {
+  private make(folder: vscode.WorkspaceFolder, runner?: string): ServiceClient {
     if (!vscode.workspace.isTrusted) {
       throw ServiceError.of(CLIENT_CODES.unavailable, vscode.l10n.t('The workspace is not trusted.'));
     }
@@ -38,16 +37,10 @@ export class Services implements vscode.Disposable {
       throw ServiceError.of(CLIENT_CODES.unavailable,
         vscode.l10n.t('{0} is not a folder of files on this host.', folder.name));
     }
-    const key = rootKey(folder);
-    const existing = this.clients.get(key);
-    if (existing && !existing.closed) {
-      await existing.start();
-      return existing;
-    }
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const python = config.get<string>('pythonPath')?.trim() || 'python3';
-    const client = new ServiceClient({
-      python,
+    return new ServiceClient({
+      python, runner,
       script: this.script,
       root,
       maxFrameBytes: MAX_FRAME_BYTES,
@@ -55,6 +48,23 @@ export class Services implements vscode.Disposable {
       timeoutMs: Math.max(1, config.get<number>('requestTimeoutSeconds') ?? 30) * 1000,
       log: (line) => this.log.info(line),
     });
+  }
+
+  /** The caller owns this connection. It cannot serve results or control another job. */
+  runner(folder: vscode.WorkspaceFolder): ServiceClient {
+    const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>('executablePath') ?? '';
+    return this.make(folder, binary);
+  }
+
+  /** The running service of a folder, started on demand. */
+  async get(folder: vscode.WorkspaceFolder): Promise<ServiceClient> {
+    const key = rootKey(folder);
+    const existing = this.clients.get(key);
+    if (existing && !existing.closed && vscode.workspace.isTrusted) {
+      await existing.start();
+      return existing;
+    }
+    const client = this.make(folder);
     this.clients.set(key, client);
     client.onClose((reason) => {
       this.log.warn(`[service ${client.connection}] closed: ${logCode(reason.code)}`);

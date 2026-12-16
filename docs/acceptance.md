@@ -106,6 +106,12 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | T39 | V2 · MAP-04 | The same Surfer in use by another root or another client | On a conflict, no setting or existing connection is changed. Result viewing continues |
 | T40 | V1 · IO-05 | Empty ports, interfaces, scalars, `[0:0]`, multidimensional packed / unpacked, parameters containing X/Z | Empty ports keep their position too. No missing width is filled in, and declared shapes, bit strings and override sources are kept |
 
+### Reproducing T12 and T37
+
+Run `./check.sh` on a POSIX host. [Service tests](../tests/test_execution.py) use disposable executables and real process groups. [Extension tests](../test/execution.test.ts) exercise consent, late responses and the separate runner and reader connections. Run `npm run test:vscode` to check direct invocations in Restricted Mode. The [opt-in CLI check](../scripts/check-v1.py) runs only bundled RTL.
+
+For an interactive check, copy [design.sv](../test/fixtures/design.sv) to a trusted disposable folder. Add an unsaved comment and request **Inspect Design** with top `demo`. Dismiss, then repeat with **Run from Disk**. The buffer must remain dirty both times. Repeat with **Save and Review Again**. Check for a second preview before any execution, a fresh directory, a hierarchy of four instances and unchanged earlier output.
+
 ## 3. Overall judgment
 
 A stage fails if there is even one case of navigating to the wrong design or time, showing an undecided result as proven, starting a run without permission, overwriting an input, or reading a file without authority. Dependencies not installed and environments not tested are stated explicitly as unconfirmed. Display tests of the UI and integration tests on real machines are recorded separately.

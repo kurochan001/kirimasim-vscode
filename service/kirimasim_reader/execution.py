@@ -1,0 +1,306 @@
+"""One explicit CLI run per connection. No commands, PIDs or output paths from result files."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import secrets
+import selectors
+import shutil
+import signal
+import stat
+import subprocess
+import threading
+import time
+from datetime import datetime, timezone
+from typing import Any
+
+from . import check, strictjson
+from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
+from .paths import Root
+
+Record = dict[str, Any]
+LOG_LIMIT = 8 * 1024 * 1024
+STOP_GRACE = 0.5
+END_WAIT = 3.0
+TERMINAL = {"finished", "cancelled", "failedToStart", "endUnconfirmed"}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _executable(configured: str) -> tuple[str, str]:
+    if configured and not os.path.isabs(configured):
+        raise ReaderError(INVALID_INPUT, "configure an absolute executable path", field="executable")
+    search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
+    path = configured or shutil.which("kirimasim", path=search)
+    if not path:
+        raise ReaderError(UNAVAILABLE, "kirimasim is unavailable on this host", field="executable")
+    path = os.path.realpath(path)
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode) or not os.access(path, os.X_OK):
+            raise ReaderError(UNAVAILABLE, "kirimasim is not an executable file", field="executable")
+        with open(path, "rb") as binary:
+            return path, hashlib.file_digest(binary, "sha256").hexdigest()
+    except OSError:
+        raise ReaderError(UNAVAILABLE, "cannot read the selected executable", field="executable") from None
+
+
+def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
+    if params.keys() - {"kind", "sources", "top", "instrument", "timeoutSeconds"}:
+        raise ReaderError(INVALID_INPUT, "unexpected run settings")
+    kind = check.text(params, "kind")
+    if kind not in ("inspect", "simulation"):
+        raise ReaderError(INVALID_INPUT, "expected inspect or simulation", field="kind")
+    top = check.text(params, "top")
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9$]*", top):
+        raise ReaderError(INVALID_INPUT, "expected a simple top identifier", field="top")
+    instrument = check.boolean(params, "instrument") if "instrument" in params else False
+    if kind != "simulation" and instrument:
+        raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
+    timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
+    if not 1 <= timeout <= 86400:
+        raise ReaderError(INVALID_INPUT, "timeout must be 1 to 86400 seconds", field="timeoutSeconds")
+    paths = check.strings(params, "sources")
+    if not paths:
+        raise ReaderError(INVALID_INPUT, "select at least one source", field="sources")
+    sources: dict[str, str] = {}
+    for index, path in enumerate(paths):
+        field = f"sources[{index}]"
+        real = root.resolve(path, field=field)
+        rel = root.rel(real)
+        if (rel != path or rel in sources or not rel.lower().endswith((".sv", ".v"))
+                or any(ord(c) < 32 for c in rel)):
+            raise ReaderError(REFUSED, "use each canonical .sv or .v path once, without links", field=field)
+        sources[rel] = root.read(real, field=field).sha256
+    binary, digest = _executable(configured)
+    output = "runs/" + run_id
+    files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
+    if kind == "inspect":
+        args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json"]
+        result = output + "/design.json"
+    else:
+        result = output + "/result.json"
+        args = ["--state=4", "--top=" + top, "--result=" + result, "--coverage=" + output + "/coverage.json"]
+        if instrument:
+            args += ["--code-coverage=line,branch", "--wave=" + output + "/waves.vcd"]
+        args += files
+    return {"runId": run_id, "kind": kind, "top": top, "executable": binary, "executableSha256": digest,
+            "cwd": root.real, "sources": sources, "args": args, "output": output, "result": result,
+            "timeoutSeconds": timeout}
+
+
+def _reserve(root: Root, run_id: str) -> int:
+    """Create the previewed directory exclusively, with no symlink traversal."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        parent = os.open(root.real, flags)
+        try:
+            if not root.same_directory(parent):
+                raise ReaderError(REFUSED, "workspace folder changed")
+            try:
+                os.mkdir("runs", 0o700, dir_fd=parent)
+            except FileExistsError:
+                pass
+            runs = os.open("runs", flags, dir_fd=parent)
+            try:
+                os.mkdir(run_id, 0o700, dir_fd=runs)
+                return os.open(run_id, flags, dir_fd=runs)
+            finally:
+                os.close(runs)
+        finally:
+            os.close(parent)
+    except OSError:
+        raise ReaderError(REFUSED, "cannot create a fresh directory under runs", field="output") from None
+
+
+def _new_file(folder: int, name: str):
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+    return os.fdopen(fd, "wb", buffering=0)
+
+
+def _group_gone(pid: int) -> bool:
+    try:
+        os.killpg(pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        pass
+    return False
+
+
+def _monitor(process: subprocess.Popen, folder: int, stop: threading.Event, timeout: int,
+             inspect: bool, file_limit: int) -> Record:
+    """The sole owner of poll/wait/signal. Never signal a group after reaping its leader."""
+    deadline = time.monotonic() + timeout
+    kill_at = end_by = None
+    reason = None
+    truncated = set()
+    stdout = "design.json" if inspect else "stdout.log"
+    assert process.stdout is not None and process.stderr is not None
+    with selectors.DefaultSelector() as io, process.stdout, process.stderr, \
+            _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
+        io.register(process.stdout, selectors.EVENT_READ, (out, stdout, file_limit if inspect else LOG_LIMIT))
+        io.register(process.stderr, selectors.EVENT_READ, (err, "stderr.log", LOG_LIMIT))
+        while True:
+            now = time.monotonic()
+            if kill_at is not None:
+                # Leave an exited leader unreaped during the grace interval. Its PID
+                # cannot be reused while a surviving child still needs escalation.
+                if now >= kill_at:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        # Darwin may return EPERM for an unreaped leader with no live members.
+                        # Only poll + checking group disappearance below can confirm the end.
+                        pass
+                    kill_at = None
+                    end_by = now + END_WAIT
+            elif process.poll() is not None:
+                if not io.get_map() and _group_gone(process.pid):
+                    return {"state": "cancelled" if reason else "finished", "exitCode": process.returncode,
+                            "stopReason": reason, "truncated": sorted(truncated)}
+                if end_by is None:
+                    end_by = now + END_WAIT
+            elif reason is None and (stop.is_set() or now >= deadline):
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    if process.poll() is None:
+                        raise
+                    continue
+                reason = "requested" if stop.is_set() else "timeout"
+                kill_at = now + STOP_GRACE
+            if end_by is not None and now >= end_by:
+                return {"state": "endUnconfirmed", "exitCode": process.returncode, "stopReason": reason,
+                        "truncated": sorted(truncated)}
+            if not io.get_map():
+                time.sleep(0.025)
+            for key, _ in io.select(0.025) if io.get_map() else ():
+                target, name, limit = key.data
+                data = os.read(key.fd, 65536)
+                if not data:
+                    io.unregister(key.fileobj)
+                    continue
+                left = limit - target.tell()
+                if left < len(data):
+                    truncated.add(name)
+                if left > 0:
+                    target.write(data[:left])
+
+
+class Execution:
+    """A connection owns a single pending preview and at most one process group."""
+
+    def __init__(self, root: Root, configured: str):
+        self.root = root
+        self.configured = configured
+        self.plan: Record | None = None
+        self.settings: Record = {}
+        self.snapshot: Record = {}
+        self.stop = threading.Event()
+        self.lock = threading.Lock()
+        self.worker: threading.Thread | None = None
+
+    def preview(self, params: Record) -> Record:
+        if self.worker:
+            raise ReaderError(REFUSED, "use a new connection for a new run")
+        self.plan = None
+        plan = _plan(self.root, self.configured, secrets.token_hex(16), params)
+        self.settings = params
+        self.plan = plan
+        self.snapshot = {"runId": plan["runId"], "state": "waiting", "seq": 0}
+        return {**plan, **self.snapshot}
+
+    def _check(self, params: Record) -> Record:
+        if not self.plan or params != {"runId": self.plan["runId"]}:
+            raise ReaderError(STALE_REFERENCE, "this connection does not own that run", field="runId")
+        return self.plan
+
+    def start(self, params: Record) -> Record:
+        plan = self._check(params)
+        if self.worker or self.stop.is_set():
+            raise ReaderError(REFUSED, "this run cannot be started again")
+        if _plan(self.root, self.configured, plan["runId"], self.settings) != plan:
+            raise ReaderError(STALE_REFERENCE, "inputs changed after preview, confirm a new preview")
+        folder = _reserve(self.root, plan["runId"])
+        self.worker = threading.Thread(target=self._run, args=(plan, folder), name="kirimasim-run")
+        self.worker.start()
+        return self.status(params)
+
+    def status(self, params: Record) -> Record:
+        self._check(params)
+        with self.lock:
+            return dict(self.snapshot)
+
+    def cancel(self, params: Record) -> Record:
+        self._check(params)
+        with self.lock:
+            if self.worker and self.snapshot["state"] not in TERMINAL and not self.stop.is_set():
+                self.stop.set()
+                self._update(state="stopping")
+            return dict(self.snapshot)
+
+    def _update(self, **fields: Any) -> None:
+        self.snapshot.update(seq=self.snapshot["seq"] + 1, **fields)
+
+    def close(self) -> None:
+        self.stop.set()
+        if self.worker:
+            self.worker.join()
+
+    def _run(self, plan: Record, folder: int) -> None:
+        process = None
+        start = _now()
+        result: Record = {"state": "failedToStart"}
+        try:
+            with _new_file(folder, "request.json") as record:
+                record.write(strictjson.dumps({**plan, "started": start}).encode())
+            process = subprocess.Popen([plan["executable"], *plan["args"]], cwd=plan["cwd"], shell=False,
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       start_new_session=True)
+            with self.lock:
+                if not self.stop.is_set():
+                    self._update(state="running")
+            result = _monitor(process, folder, self.stop, plan["timeoutSeconds"], plan["kind"] == "inspect",
+                              self.root.max_file_bytes)
+            if result["state"] == "finished" and "design.json" not in result["truncated"]:
+                self._artifact(plan, result)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            if process is not None:
+                result = {"state": "endUnconfirmed"}
+                if process.poll() is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait(timeout=END_WAIT)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+        finally:
+            result.update(started=start, ended=_now())
+            with self.lock:
+                self._update(**result)
+                try:
+                    with _new_file(folder, "completion.json") as record:
+                        record.write(strictjson.dumps(self.snapshot).encode())
+                except OSError:
+                    self.snapshot["recordError"] = True
+                os.close(folder)
+
+    def _artifact(self, plan: Record, result: Record) -> None:
+        """Extract the recorded tool version without an extra unconfirmed CLI invocation."""
+        try:
+            path = self.root.resolve(plan["result"])
+            if self.root.rel(path) != plan["result"]:
+                return
+            file = self.root.read(path)
+            doc = strictjson.loads(file.data)
+        except ReaderError:
+            return
+        expected = "kirimasim.introspect/1" if plan["kind"] == "inspect" else "kirimasim.result/1"
+        if isinstance(doc, dict) and doc.get("schema") == expected:
+            result.update(result=file.rel, resultSha256=file.sha256)
+            tool = doc.get("tool")
+            if isinstance(tool, dict) and isinstance(tool.get("version"), str):
+                result["version"] = tool["version"][:128]

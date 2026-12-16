@@ -540,6 +540,10 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.filterFormal');
     await vscode.commands.executeCommand('kirimasim.filterCoverage');
     await vscode.commands.executeCommand('kirimasim.openFormalWithPlan');
+    await vscode.commands.executeCommand('kirimasim.runSimulation');
+    await vscode.commands.executeCommand('kirimasim.inspectDesign');
+    await vscode.commands.executeCommand('kirimasim.cancelRun');
+    assert.throws(() => api.services.runner(folder), /trusted|信頼/);
     assert.equal(api.services.current(folder.uri.toString()), undefined);
   });
   // Optional interactive step in the disposable profile. The suite cannot grant trust itself.

@@ -12,9 +12,9 @@
 [![Target platforms: Linux, macOS and WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.md#1-purpose-and-design-decisions)
 [![License: Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and its V0 implementation in progress. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
+kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and the V0 and V1 features under development. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
 
-The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. It only reads result files; it neither rewrites them nor applies exclusions. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
+The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. Saved results are read-only. Each confirmed CLI invocation writes to a fresh directory. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
 
 The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) answers common questions.
 
@@ -29,7 +29,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available. No execution commands in the extension |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1) |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -150,6 +150,19 @@ Comparing the simulation result, the UNR scan and the formal report of the bundl
 ![The Comparison view and the details of the scan point state_10. Under "Same row: the grounds are complete", tb.dut.cp_10 joins the simulation result, 4 attempts and 0 successes, with the scan point state_10, MISS with reachability NOT_RUN. Its grounds are the same kind, full name and position at line 12, column 3, and the SHA-256 of the result and coverage files matching the UNR manifest. Under "Provenance unverified: counts are not merged", the simulation and the scan are each paired with cp_10 of report.json, COVERED at sample 2. The missing grounds of each pair are a hash of the DUT in the formal report, a record of which instance the formal top fsm is, the initial values and assumptions of both sides, and how formal samples relate to simulation time. No pair is a mismatch. The editor shows the details of state_10 with its counters, positions, origin and provenance hashes.](docs/images/v0-comparison.png)
 
 What moves an opened run between open, changed, disconnected and quarantined is shown in [section 5 of the specification](docs/spec.md#5-running-and-storing).
+
+## Running kirimasim (V1)
+
+Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. Tested with kirimasim 0.6.2. Opening saved files requires no CLI.
+
+1. Choose **Kirimasim: Inspect Design…** for the static hierarchy or **Kirimasim: Run Simulation…** for four-state simulation. Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. Choose their order and enter a simple top module name. Try [design.sv](test/fixtures/design.sv) with top `demo`.
+2. Simulation collects coverage. The optional line and branch coverage and VCD preset produces arguments that [U0 scan rejects](docs/interfaces.md#3-proposed-cli-invocations).
+3. Check the host, working directory, executable, top, sources, arguments, time limit and new output location. Unsaved targets offer **Save and Review Again** or **Run from Disk**. Dismiss the dialog to cancel. Changed files or a changed executable invalidate the preview.
+4. Stop from the progress notification or **Kirimasim: Cancel Run…**. Choose the run by its output path. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). A stop request waits for the process group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
+
+Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
+
+A finished run opens its recognized result even on a nonzero exit. Check the verdict and diagnostics separately. Closing a result never stops another job. Formal execution and UNR scan commands are still planned.
 
 ## Viewing a saved design (V1)
 

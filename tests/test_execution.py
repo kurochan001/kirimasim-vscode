@@ -1,0 +1,237 @@
+"""T12/T37. Synthetic executables, isolated run folders and a real stdio disconnect."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+from unittest.mock import patch
+
+from support import ReaderCase, SERVICE
+from kirimasim_reader.errors import ReaderError
+from kirimasim_reader.execution import Execution, TERMINAL
+from kirimasim_reader.paths import Root
+
+TOOL = r'''#!/usr/bin/env python3
+import json, os, signal, subprocess, sys, time
+from pathlib import Path
+args = sys.argv[1:]
+top = next(a.split("=", 1)[1] for a in args if a.startswith("--top="))
+print("stderr is separate", file=sys.stderr, flush=True)
+if top == "hold":
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    def finish(*args):
+        child.wait(timeout=2)
+        sys.exit(1)
+    signal.signal(signal.SIGTERM, finish)
+    print(child.pid, flush=True)
+    time.sleep(60)
+elif top == "ignore":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    print("ready", flush=True)
+    time.sleep(60)
+elif top == "large":
+    print("x" * 200000)
+elif args[0] == "inspect":
+    print(json.dumps({"schema": "kirimasim.introspect/1", "tool": {"version":"0.6.2","name":"kirimasim","slang":"demo"},
+                      "instances": []}))
+else:
+    path = next(a.split("=", 1)[1] for a in args if a.startswith("--result="))
+    Path(path).write_text(json.dumps({"schema":"kirimasim.result/1","tool":{"version":"0.6.2"},"args":args}))
+    sys.exit(7)
+'''
+
+
+def until(fn, timeout=10):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = fn()
+        if value:
+            return value
+        time.sleep(0.025)
+    raise AssertionError("timed out waiting for test process")
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX process groups")
+class ExecutionTests(ReaderCase):
+    def setUp(self):
+        super().setUp()
+        self.binary = self.root / "kirimasim test"
+        self.binary.write_text(TOOL, encoding="utf8")
+        self.binary.chmod(0o700)
+        self.files = ["日本語 $u; [0].sv", "--option.v"]
+        for name in self.files:
+            (self.root / name).write_text("module demo; endmodule\n")
+        self.params = dict(kind="simulation", top="demo", sources=self.files)
+        self.jobs = []
+
+    def tearDown(self):
+        for job in self.jobs:
+            job.close()
+        super().tearDown()
+
+    def job(self):
+        job = Execution(Root(str(self.root)), str(self.binary))
+        self.jobs.append(job)
+        return job
+
+    def prepare(self, **changes):
+        job = self.job()
+        plan = job.preview(self.params | changes)
+        return job, {"runId": plan["runId"]}, self.root / plan["output"]
+
+    def done(self, job, ref):
+        until(lambda: job.status(ref)["state"] in TERMINAL)
+        return job.status(ref)
+
+    def ready(self, folder):
+        log = folder / "stdout.log"
+        return until(lambda: log.read_text().strip() if log.exists() else None)
+
+    def test_preview_never_executes_and_start_requires_exact_identity(self):
+        job, ref, folder = self.prepare()
+        self.assertFalse((self.root / "runs").exists())
+        self.assertEqual(job.status(ref)["state"], "waiting")
+        for forged in (ref | {"args": ["--bad"]}, ref | {"pid": 1}, {"runId": "other"}):
+            with self.assertRaises(ReaderError):
+                job.start(forged)
+        self.assertFalse(folder.exists())
+        (self.root / self.files[0]).write_text("modified")
+        with self.assertRaises(ReaderError) as raised:
+            job.start(ref)
+        self.assertEqual(raised.exception.code, "STALE_REFERENCE")
+        self.assertFalse(folder.exists())
+
+    def test_refused_settings_and_executable_change(self):
+        job = self.job()
+        for delta in ({"kind": "shell"}, {"cmd": "echo demo"}, {"top": "-f"}, {"sources": []},
+                      {"sources": ["../other.sv"]}, {"sources": self.files * 2},
+                      {"sources": ["command:bad.sv"]}, {"output": "chosen"}, {"timeoutSeconds": True},
+                      {"kind": "inspect", "instrument": True}):
+            with self.subTest(change=delta), self.assertRaises(ReaderError):
+                job.preview(self.params | delta)
+        ref = {"runId": job.preview(self.params)["runId"]}
+        self.binary.write_text(TOOL + "\n")
+        with self.assertRaises(ReaderError):
+            job.start(ref)
+        self.assertFalse((self.root / "runs").exists())
+
+    def test_fresh_directory_and_link_refusal(self):
+        job, ref, folder = self.prepare()
+        folder.mkdir(parents=True)
+        (folder / "result.json").write_text("keep")
+        with self.assertRaises(ReaderError):
+            job.start(ref)
+        self.assertEqual((folder / "result.json").read_text(), "keep")
+        (self.root / "runs").rename(self.root / "other")
+        (self.root / "runs").symlink_to(self.root / "other")
+        other, identity, target = self.prepare()
+        with self.assertRaises(ReaderError):
+            other.start(identity)
+        self.assertFalse(target.exists())
+
+    def test_simulation_arguments_nonzero_result_and_late_cancel(self):
+        job, ref, folder = self.prepare(instrument=True)
+        job.start(ref)
+        result = self.done(job, ref)
+        self.assertEqual((result["state"], result["exitCode"]), ("finished", 7))
+        self.assertEqual(job.cancel(ref), result)
+        with self.assertRaises(ReaderError):
+            job.start(ref)
+        request = json.loads((folder / "request.json").read_bytes())
+        self.assertEqual(json.loads((folder / "completion.json").read_bytes()), result)
+        args = json.loads((folder / "result.json").read_bytes())["args"]
+        self.assertEqual(args, request["args"])
+        self.assertEqual(args[-2:], ["./" + name for name in self.files])
+        self.assertIn("--code-coverage=line,branch", args)
+        self.assertEqual(result["version"], "0.6.2")
+        self.assertNotIn("pid", result)
+
+    def test_uncertain_group_end_never_signals_a_reused_pid(self):
+        with patch("kirimasim_reader.execution.END_WAIT", 0.10), \
+                patch("kirimasim_reader.execution._group_gone", return_value=False), \
+                patch("kirimasim_reader.execution.os.killpg") as signal_group:
+            job, ref, _ = self.prepare()
+            job.start(ref)
+            state = self.done(job, ref)
+            self.assertEqual(state["state"], "endUnconfirmed")
+            self.assertEqual(job.cancel(ref), state)
+            signal_group.assert_not_called()
+
+    def test_inspect_output_opens_as_a_design(self):
+        job, ref, folder = self.prepare(kind="inspect")
+        job.start(ref)
+        result = self.done(job, ref)
+        self.assertEqual(result["exitCode"], 0)
+        self.assertEqual(self.ok("results.open", path=result["result"])["kind"], "design")
+        self.assertIn("stderr is separate", (folder / "stderr.log").read_text())
+
+    def test_cancel_twice_waits_for_children_and_leaves_other_group_running(self):
+        first, ref, folder = self.prepare(top="hold")
+        second, other, target = self.prepare(top="hold")
+        first.start(ref)
+        second.start(other)
+        pid = int(self.ready(folder))
+        other_pid = int(self.ready(target))
+        with self.assertRaises(ReaderError):
+            second.cancel(ref)
+        initial = first.cancel(ref)
+        self.assertEqual(initial["state"], "stopping")
+        self.assertEqual(first.cancel(ref), initial)
+        end = self.done(first, ref)
+        self.assertEqual(end["state"], "cancelled")
+        self.assertGreater(end["seq"], initial["seq"])
+        self.assertEqual(first.cancel(ref), end)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+        os.kill(other_pid, 0)
+        self.assertEqual(second.status(other)["state"], "running")
+        second.cancel(other)
+        self.assertEqual(self.done(second, other)["state"], "cancelled")
+
+    def test_timeout_escalates_and_retains_partial_logs(self):
+        job, ref, folder = self.prepare(top="ignore", timeoutSeconds=1)
+        job.start(ref)
+        self.assertEqual(self.ready(folder), "ready")
+        end = self.done(job, ref)
+        self.assertEqual((end["state"], end["stopReason"]), ("cancelled", "timeout"))
+        self.assertEqual((folder / "stdout.log").read_text().strip(), "ready")
+
+    def test_limit_does_not_block_writer_and_bad_binary_fails_to_start(self):
+        with patch("kirimasim_reader.execution.LOG_LIMIT", 8192):
+            job, ref, folder = self.prepare(top="large")
+            job.start(ref)
+            end = self.done(job, ref)
+            self.assertEqual(end["truncated"], ["stdout.log"])
+            self.assertEqual((folder / "stdout.log").stat().st_size, 8192)
+        self.binary.write_text("#!/nonexistent/kirimasim-test\n")
+        job, ref, folder = self.prepare()
+        job.start(ref)
+        self.assertEqual(self.done(job, ref)["state"], "failedToStart")
+
+    def test_disconnect_stops_only_owned_group_and_a_new_connection_knows_no_pid(self):
+        with subprocess.Popen([sys.executable, "-I", "-B", str(SERVICE / "main.py"), "--runner", str(self.binary),
+                               "--root", str(self.root)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) as proc:
+            def request(method, params):
+                proc.stdin.write(json.dumps(dict(v=1, id=method, method=method, params=params)) + "\n")
+                proc.stdin.flush()
+                return json.loads(proc.stdout.readline())["result"]
+
+            try:
+                hello = request("hello", {})
+                self.assertNotIn("results.open", hello["capabilities"])
+                plan = request("runs.preview", self.params | {"top": "hold"})
+                ref = {"runId": plan["runId"]}
+                request("runs.start", ref)
+                folder = self.root / plan["output"]
+                self.ready(folder)
+                self.assertEqual(request("runs.cancel", ref)["state"], "stopping")
+                proc.stdin.close()
+                self.assertEqual(proc.wait(timeout=10), 0)
+                self.assertEqual(json.loads((folder / "completion.json").read_bytes())["state"], "cancelled")
+                with self.assertRaises(ReaderError):
+                    self.job().cancel(ref)
+            finally:
+                proc.stdin.close()

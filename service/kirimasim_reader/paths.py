@@ -75,6 +75,9 @@ class Root:
     def is_dir(self, real: str) -> bool:
         return os.path.isdir(real)
 
+    def same_directory(self, fd: int) -> bool:
+        return os.path.samestat(self._identity, os.fstat(fd))
+
     def _open(self, real: str) -> int:
         """Open ``real`` by walking down from the root without following any link.
 
@@ -90,7 +93,7 @@ class Root:
             raise ReaderError(REFUSED, "expected a file inside the root")
         fd = os.open(self.real, os.O_RDONLY | directory | nofollow)
         try:
-            if not os.path.samestat(self._identity, os.fstat(fd)):
+            if not self.same_directory(fd):
                 raise ReaderError(REFUSED, "the workspace root was replaced")
             for part in parts[:-1]:
                 child = os.open(part, os.O_RDONLY | directory | nofollow, dir_fd=fd)

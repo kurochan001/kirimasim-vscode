@@ -5,12 +5,14 @@ import hashlib
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "service"))
 
 from kirimasim_reader import strictjson
+from kirimasim_reader.execution import Execution, TERMINAL
 from kirimasim_reader.paths import Root
 from kirimasim_reader.server import Service
 
@@ -90,6 +92,29 @@ def check(binary: Path, root: Path) -> None:
     require(points["total"] == len(coverage["code"]["points"]) + len(coverage["code"]["unmeasured"]),
             "reader lost code instrumentation")
     print("Simulation finished and the reader reopened its result and coverage")
+
+    for kind in ("inspect", "simulation"):
+        job = Execution(reader.root, str(binary))
+        try:
+            preview = job.preview({"kind": kind, "top": "demo", "sources": [SOURCE],
+                                   "instrument": kind == "simulation", "timeoutSeconds": 30})
+            require(not (root / preview["output"]).exists(), "preview had side effects")
+            ref = {"runId": preview["runId"]}
+            state = job.start(ref)
+            while state["state"] not in TERMINAL:
+                time.sleep(0.05)
+                state = job.status(ref)
+            require(state["state"] == "finished" and state["exitCode"] == 0, f"{kind} process failed")
+            require(state.get("version"), f"missing {kind} tool version")
+            reopened = reader.open({"path": state["result"]})
+            if kind == "inspect":
+                require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
+            else:
+                require(reopened["end"]["reason"] == "finish" and reopened["viewCounts"]["code"], "missing coverage")
+                require(reopened["args"] == preview["args"], "argv differs from the preview")
+            print(f"Dedicated {kind} runner: finished, kirimasim {state['version']}, output reopened")
+        finally:
+            job.close()
 
 
 if __name__ == "__main__":

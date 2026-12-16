@@ -129,7 +129,13 @@ The reader was also checked against kirimasim-regress 0.1.0.dev0 (`d0baa336`) wi
 
 During one repeat of the macOS suite, the disposable VS Code process stayed alive after its extension host exited successfully. Both modes passed again in fresh profiles. The runner now terminates its own disposable process at the 180-second timeout and reports an error. A successful test report still requires a clean exit. A simulated exit code 77 and a shortened timeout with an unresponsive test process both failed as intended.
 
-Remaining V1 work includes explicit run, inspection and cancellation commands (T12, T37 and T38). The extension still starts no CLI. Keep opening saved files independent of tool execution.
+The [V1 commands](README.md#running-kirimasim-v1) now run simulation and static inspection and stop an owned job (T12, T37). [Execution](service/kirimasim_reader/execution.py) is available only on a separate, single-run connection. Keep the default reader independent. [Jobs](src/jobs.ts) handles the dialog and progress. The client polls for state changes and never retries after disconnect.
+
+On 2026-12-17 the working tree based on `853d4d3` passed 96 Python and 39 TypeScript tests with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14, including direct calls to the new commands in Restricted Mode. The opt-in check with kirimasim 0.6.2 (`f49ffb9c1485`) reopened both outputs, found four instances and checked simulation arguments and code coverage. Input SHA-256 for `design.sv` was `4713a3a0d32c0d1641c8eb899a1f493147bce1bf8c8e9871ce2551b3ebf00918`.
+
+[Tests for T12 and T37](docs/acceptance.md#reproducing-t12-and-t37) cover the decision logic, actual POSIX child termination, a simulated PID reuse, the independent client connections and loss of contact. The interactive dialog flow and V1 execution outside macOS remain unconfirmed. Version metadata comes from a recognized result when present. A run without a readable result still records the executable hash.
+
+Next V1 work includes `kirimasim.scanUnr` with the U0 input checks (T38), `kirimasim.runFormal` for both methods, and checking saved completion records after disconnect without acting on PIDs. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

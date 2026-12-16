@@ -284,6 +284,7 @@ class Service:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="kirimasim-reader", description=__doc__)
     parser.add_argument("--root", required=True, help="the workspace folder; every path is relative to it")
+    parser.add_argument("--runner", help="use an execution-only connection with this absolute CLI path or empty for PATH")
     parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
     parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
     parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
@@ -299,7 +300,19 @@ def main(argv: list[str]) -> int:
     sys.stdout = sys.stderr  # Anything printed by mistake must not reach the protocol channel.
     log(f"{VERSION} protocol {PROTOCOL} on Python {sys.version.split()[0]}")
     service = Service(root, max_frame_bytes=args.max_frame_bytes, max_json_depth=args.max_json_depth)
+    execution = None
+    if args.runner is not None:
+        from .execution import Execution
+        execution = Execution(root, args.runner)
+        service.methods = {
+            "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
+            "runs.preview": execution.preview, "runs.start": execution.start,
+            "runs.cancel": execution.cancel, "runs.status": execution.status,
+        }
     try:
         return service.serve(sys.stdin.buffer, stdout)
     except BrokenPipeError:
         return 0
+    finally:
+        if execution:
+            execution.close()

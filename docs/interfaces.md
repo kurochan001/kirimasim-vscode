@@ -157,7 +157,7 @@ U0 accepts only runs that completed to `finish` in four-state mode without error
 
 ## 4. Proposed internal protocol between the extension and the Python service
 
-**IPC-01**　This is this repository's proposal. V0 implements `hello` and the `results` methods; `runs.*` remains a proposal for V1. It is independent of the P9 control protocol and of WCP. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
+**IPC-01**　This is this repository's proposal. The default reader implements `hello` and the `results` methods. A dedicated V1 runner offers `hello` and the `runs` methods. It is independent of the P9 control protocol and of WCP. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
 
 | Method | Meaning |
 |---|---|
@@ -166,7 +166,15 @@ U0 accepts only runs that completed to `finish` in four-state mode without error
 | `results.list` | Queries by `runId`, target view, filter, `limit` and optional `cursor`. `next=null` when there is no next page |
 | `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID. If an input changed after opening, `changed` gives its path and the reason, and the evidence is left out |
 | `results.close` | Releases a viewing `runId` and its cursors, and returns `closed=true`. Kept apart from stopping jobs |
-| `runs.start` · `runs.cancel` | From V1. Takes an allowed run kind and checked settings. Arbitrary shell strings are not accepted |
+| `runs.preview` | Takes `kind` (`inspect` or `simulation`), `top`, ordered `sources`, optional `instrument` for simulation and `timeoutSeconds`. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
+| `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
+| `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
+
+One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active.
+
+Snapshots carry `runId`, `seq` and `state`. Starting at zero, `seq` increases on each update. The states are `waiting`, `running`, `stopping`, `finished`, `cancelled`, `failedToStart` and `endUnconfirmed`. The runner writes `request.json` and, when possible, `completion.json` with timestamps, exit information, truncated log names and the result path, hash and tool version when available. A recognized result is opened through the separate reader. Its observed exit code is attached only when the path and SHA-256 still match.
+
+EOF requests a stop. The worker owns a new POSIX process group. It sends TERM, waits 0.5 s and may escalate to KILL before reaping the leader. It checks that the group has disappeared and the streams ended. It never signals a reaped leader's group to stop it. This does not contain processes that detach from the group.
 
 The UI-09 comparison uses the origins returned by `results.detail`. On the simulation side, the SHA-256 of the result and measurement files is computed when reading; on the UNR side, the SHA-256 of `role=result` and `role=coverage` in `manifest.inputs` are kept apart. Points and formal fields follow IO-03 to IO-05. Missing provenance is never filled in from labels or file names. A comparison creates no new verification result. V0 decides each pair as follows.
 
@@ -241,7 +249,7 @@ The following table lists the parameters and fields of `results.list`.
 - If `v` is not supported, report a compatibility error and stop using the service. The protocol version and each tool's `schema` are independent. Waiting for a response has a deadline, and an expired request is released as `TIMEOUT`. On a lost connection or a broken frame, pending requests are ended; a reconnect requires `hello` and loading the results again. Run requests are never resent.
 - There are limits on the bytes per line, the file size, the JSON depth and the amount of log kept. Input over a limit gets `LIMIT_EXCEEDED`, with the target, the limit and how to retry. Partial JSON is never a normal response. The values of V0 are in the table of limits below.
 - Each error carries one of the codes in the table below.
-- Asynchronous notifications in V1 carry `event`, `runId`, a sequence number `seq` that increases monotonically within the run, and `data`. `runs.progress`, `runs.log` and `runs.finished` are distinguished, and progress that arrives after the end never rolls the result back.
+- V1 uses serial status requests. A wrong run ID, a decreasing sequence number or lost contact after start leaves the end unconfirmed. A terminal status ends polling. No asynchronous events are required.
 
 | Code | When | Sent by |
 |---|---|---|

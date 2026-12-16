@@ -16,11 +16,11 @@ Not as a release (as of 2026-12-14). V0 is being implemented, and it can be trie
 
 ### What will it be able to do?
 
-V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. The V0 inputs lack a source table, so **Go to Source** explains why it cannot open the RTL. The V1 preview adds [saved inspect output](example/design.json), [bin and code coverage](example/coverage.json) and [regression results](example/regression). Running and stopping, waveforms in Surfer and schematics are still planned. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
+V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. The V0 inputs lack a source table, so **Go to Source** explains why it cannot open the RTL. The V1 preview adds [saved inspect output](example/design.json), [bin and code coverage](example/coverage.json) and [regression results](example/regression). You can also [inspect a design, simulate it and stop a run](../README.md#running-kirimasim-v1). Surfer and schematics are planned. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
 
 ### Does it replace the CLIs of kirimasim and the checkers?
 
-No. Simulation, verification, replay and regression verdicts are the responsibility of each CLI, and the CLIs can still be used on their own. The extension is an entry point that reads and lays out their results. V0 starts no checker. When V1 adds running, command strings left in reports are still never re-executed; the settings are checked and the arguments assembled again.
+No. Simulation, verification, replay and regression verdicts are the responsibility of each CLI, and the CLIs can still be used on their own. The extension is an entry point that reads and lays out their results. V0 starts no checker. V1 checks the settings, builds an argument array and asks for confirmation. It never executes command strings from reports.
 
 ### How does it differ from P14 (integrated debugging) of the main project?
 
