@@ -127,6 +127,8 @@ T15 and T36 cover the new Regression view and the [synthetic pair](docs/example/
 
 The reader was also checked against kirimasim-regress 0.1.0.dev0 (`d0baa336`) with Python 3.14.7 and openpyxl 3.1.5 in a temporary copy of that project. Run its `test_the_junit_check_at_one_and_four_places` with `KIRIMASIM_REGRESS_JUNIT_ARTIFACTS` set to a fresh directory. Open `out-1` and `out-4`. Each had a pass for seed 1, a failure for seed 2 and a separate passing diagnostic attempt for seed 2. Both failed-attempt log previews showed the expected seed. This check adds no dependency to the extension.
 
+During one repeat of the macOS suite, the disposable VS Code process stayed alive after its extension host exited successfully. Both modes passed again in fresh profiles. The runner now terminates its own disposable process at the 180-second timeout and reports an error. A successful test report still requires a clean exit. A simulated exit code 77 and a shortened timeout with an unresponsive test process both failed as intended.
+
 Remaining V1 work includes explicit run, inspection and cancellation commands (T12, T37 and T38). The extension still starts no CLI. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work

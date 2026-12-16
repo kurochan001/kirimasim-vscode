@@ -54,11 +54,18 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
     ], {
       env: { ...process.env, KIRIMASIM_TEST_MODE: mode, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
-      stdio: 'inherit', timeout: 180_000,
+      // A stalled Electron shutdown can ignore SIGTERM and keep spawnSync blocked after its timeout.
+      // This process belongs to the disposable profile. A timeout always fails the suite.
+      stdio: 'inherit', timeout: 180_000, killSignal: 'SIGKILL',
     });
     const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
     process.stdout.write(`--- ${mode} ---\n${text}\n`);
-    return result.status === 0 && text.includes('ALL PASSED');
+    if (result.error || result.status !== 0) {
+      const reason = result.error?.message ?? result.signal ?? `exit ${result.status}`;
+      console.error(`VS Code (${mode}) failed to exit cleanly: ${reason}`);
+      return false;
+    }
+    return text.includes('ALL PASSED');
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
