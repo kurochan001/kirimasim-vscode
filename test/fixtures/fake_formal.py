@@ -11,6 +11,9 @@ out = Path(destination)
 out.mkdir()  # Parent only must exist.
 backend = "native" if Path(sys.argv[0]).name.endswith("-native") else "informal"
 assert out.name == backend
+print("Synthetic output only")
+print("API_TOKEN=fake-private-value", file=sys.stderr)
+print("試験 [label](command:example)", file=sys.stderr)
 prop = {"id": "cp_enabled", "kind": "cover", "status": "COVERED", "sample": 0}
 if backend == "native":
     prop["trace"] = [{"enable": 1}]

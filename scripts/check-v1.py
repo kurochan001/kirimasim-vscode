@@ -106,7 +106,12 @@ def check(binary: Path, root: Path) -> None:
                 state = job.status(ref)
             require(state["state"] == "finished" and state["exitCode"] == 0, f"{kind} process failed")
             require(state.get("version"), f"missing {kind} tool version")
-            reopened = reader.open({"path": state["result"]})
+            record = reader.open({"path": preview["output"]})
+            require(record["state"] == "finished" and record["recordedExitCode"] == 0, "missing completion")
+            require([s["name"] for s in record["streams"]] == (
+                ["stderr.log"] if kind == "inspect" else ["stdout.log", "stderr.log"]), "missing captured logs")
+            require(all(s["verified"] for s in record["streams"]), "log hash mismatch")
+            reopened = reader.open({"path": state["result"], "fromExecution": record["runId"]})
             if kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
             else:

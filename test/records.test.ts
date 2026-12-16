@@ -1,0 +1,68 @@
+import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { runFields } from '../src/format';
+import { DetailResult, OpenResult } from '../src/protocol';
+import { logText, processState, Stream, streams, streamText } from '../src/records';
+import { plain } from '../src/text';
+
+const data = Buffer.from('記録\n');
+const stream: Stream = {
+  itemId: 'p1', name: 'stderr.log', size: data.length, sha256: createHash('sha256').update(data).digest('hex'),
+  verified: true, truncated: false,
+};
+
+function block(offset: number): DetailResult {
+  const end = offset === 0 ? 1 : data.length;
+  return { runId: 'r1', itemId: 'p1', origin: 'stderr.log',
+    log: { offset, sha256: stream.sha256, size: data.length, base64: data.subarray(offset, end).toString('base64'),
+      next: end < data.length ? end : null } };
+}
+
+test('UI-08 join split UTF-8 and verify every log block before displaying any text', async () => {
+  const seen: number[] = [];
+  const result = await streamText({ ...stream, verified: false, truncated: true }, 'r1', async (offset) => {
+    seen.push(offset);
+    return block(offset);
+  }, () => true, plain);
+  assert.deepEqual(seen, [0, 1]);
+  assert.match(result, /no hash for this log/);
+  assert.match(result, /truncated/);
+  assert.match(result, /記録/);
+});
+
+test('UI-08 no mixed log on a stale response, gap, altered bytes or disposal', async () => {
+  for (const change of [{ offset: 0 }, { size: 99 }, { sha256: 'bad' }, { next: 1 }, { base64: 'YWJjZGVm' }]) {
+    const text = await streamText(stream, 'r1', async (offset) => {
+      const response = block(offset);
+      if (offset) {
+        Object.assign(response.log as object, change);
+      }
+      return response;
+    }, () => true, plain);
+    assert.match(text, /Reopen the run/);
+    assert.doesNotMatch(text, /記録|abcdef/);
+  }
+  assert.match(await streamText(stream, 'r2', async (offset) => block(offset), () => true, plain), /Reopen/);
+  assert.match(await streamText(stream, 'r1', async () => assert.fail('read after close'), () => false, plain), /Reopen/);
+});
+
+test('ENV-09 conceal common credentials and prevent command links in text logs', () => {
+  const text = logText(['--token=fake1', 'API_KEY = fake2', 'password fake3', 'Authorization: Bearer fake4',
+    '{"client_secret":"fake5"}', '[example](COMMAND:doSomething)', 'key timing', '測定値 = 7'].join('\n'));
+  assert.doesNotMatch(text, /fake|command:|\]\(/i);
+  assert.match(text, /key timing\n測定値 = 7/);
+});
+
+test('UI-01 recorded status is separate from a live exit or a verdict', () => {
+  const opened: OpenResult = { runId: 'r5', kind: 'execution', total: 1, observedExitCode: null, warnings: [],
+    executionId: 'ab', state: 'endUnconfirmed', completionMissing: true, operation: 'formal', top: 'dut',
+    streams: [stream, { ...stream, name: '../other' }, { ...stream, size: 8 * 1024 * 1024 + 1 }] };
+  const fields = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened }, plain));
+  assert.equal(fields['Process state'], 'End unconfirmed');
+  assert.match(fields['Completion record'], /Reopen/);
+  assert.equal(fields['Overall verdict'], undefined);
+  assert.deepEqual(streams(opened), [stream]);
+  assert.equal(processState('stopping', plain), 'Stop requested');
+  assert.equal(processState('cancelled', plain), 'Cancelled');
+});

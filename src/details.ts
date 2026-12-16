@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 import { detailDocument } from './format';
 import { DetailResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
+import { streams, streamText } from './records';
 import { folderPath, Services } from './services';
 
 export const DETAIL_SCHEME = 'kirimasim-detail';
@@ -17,7 +18,9 @@ export function detailUri(entry: RunEntry, itemId: string, label: string, logPre
   const query = new URLSearchParams({ run: entry.key, conn: String(entry.connection ?? ''), runId: entry.runId ?? '', item: itemId });
   if (logPreview) {
     query.set('log', '1');
-    label += ' output.log';
+    if (entry.opened?.kind !== 'execution') {
+      label += ' output.log';
+    }
   }
   return vscode.Uri.from({ scheme: DETAIL_SCHEME, path: `/${label.replace(/[\\/]/g, '_')}.txt`, query: query.toString() });
 }
@@ -80,12 +83,28 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       return this.services.current(entry.rootKey) !== client ? disconnected() : undefined;
     };
     const logPreview = q.get('log') === '1';
-    const logBlocked = () => t('The regression changed or has unsaved edits. Reopen it before reading the log.');
+    const logBlocked = () => opened.kind === 'execution'
+      ? t('The run record or log changed. Reopen the run before reading its output.')
+      : t('The regression changed or has unsaved edits. Reopen it before reading the log.');
     if (logPreview && (entry.state !== 'open' || this.dirtySources(entry).length)) {
       return logBlocked();
     }
     let detail: DetailResult;
     try {
+      if (logPreview && opened.kind === 'execution') {
+        const stream = streams(opened).find((s) => s.itemId === itemId);
+        if (!stream) {
+          return closed();
+        }
+        const runId = entry.runId;
+        return await streamText(stream, runId, async (offset) => {
+          const block = await client.request<DetailResult>('results.detail', { runId, itemId, log: true, offset });
+          if (!stale() && block.changed) {
+            this.invalidate(entry, block.changed.reason);
+          }
+          return block;
+        }, () => !stale() && entry.state === 'open' && !this.dirtySources(entry).length, t);
+      }
       detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId, ...(logPreview ? { log: true } : {}) });
     } catch (error) {
       const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);

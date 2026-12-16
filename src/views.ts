@@ -6,7 +6,8 @@ import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
 import { attemptLabel, attemptStatus, measurementLabel, measurementStatus, noteLines, regressionState, runFields } from './format';
 import { Generations } from './generation';
-import { ListItem, ListResult, ServiceError } from './protocol';
+import { isObject, ListItem, ListResult, ServiceError } from './protocol';
+import { processState, streams } from './records';
 import { RunEntry, RunRegistry, viewOf } from './runs';
 import { Services } from './services';
 
@@ -15,6 +16,7 @@ const t = vscode.l10n.t;
 export type Node =
   | { type: 'run'; view: string; entry: RunEntry }
   | { type: 'field'; label: string; value: string; icon?: string }
+  | { type: 'output'; label: string; entry: RunEntry; runId: string; connection: number; streamId?: string }
   | { type: 'group'; view: string; entry: RunEntry; group: string }
   | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem; runId: string; connection: number }
   | { type: 'more'; view: string; entry: RunEntry; group: string }
@@ -30,6 +32,9 @@ function base(p: string): string {
 }
 
 export function runLabel(entry: RunEntry): string {
+  if (entry.opened?.kind === 'execution') {
+    return t('Run {0}', String(entry.opened.executionId).slice(0, 12));
+  }
   if (entry.opened?.kind === 'regression' && typeof entry.opened.directory === 'string') {
     return entry.opened.directory === '.' ? entry.rootName : base(entry.opened.directory);
   }
@@ -348,6 +353,16 @@ export class RunsProvider implements vscode.TreeDataProvider<Node> {
     }
     if (entry.opened) {
       const view = { kind: entry.opened.kind, path: entry.path, rootName: entry.rootName, opened: entry.opened };
+      const o = entry.opened;
+      if (o.kind === 'execution' && entry.state === 'open' && entry.runId && entry.connection !== undefined) {
+        const ref = { entry, runId: entry.runId, connection: entry.connection };
+        if (isObject(o.artifact) && typeof o.artifact.path === 'string') {
+          out.push({ type: 'output', ...ref, label: t('Open {0}', base(o.artifact.path)) });
+        }
+        for (const stream of streams(o)) {
+          out.push({ type: 'output', ...ref, streamId: stream.itemId, label: t('Open {0} ({1} bytes)', stream.name, stream.size) });
+        }
+      }
       out.push(...runFields(view, t).map(([label, value]): Node => ({ type: 'field', label, value })));
       out.push(...noteLines(entry.opened, t).map((line): Node => ({ type: 'message', label: line.replace(/^- /, ''), icon: 'warning' })));
     }
@@ -436,7 +451,12 @@ function runDescription(entry: RunEntry): string {
     return '';
   }
   const parts: string[] = [];
-  if (o.kind === 'formal') {
+  if (o.kind === 'execution') {
+    parts.push(entry.rootName, str(o.operation), str(o.top), processState(o.state, t));
+    if (typeof o.recordedExitCode === 'number') {
+      parts.push(t('exit code {0}', o.recordedExitCode));
+    }
+  } else if (o.kind === 'formal') {
     parts.push(t('formal'), str(o.top), str(o.status));
     if (o.warnings.some((w) => w.code === 'PLAN_MISMATCH')) {
       parts.push(t('plan mismatch'));
@@ -485,6 +505,13 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
             : themed(entry.opened?.kind === 'formal' ? 'symbol-event' : entry.opened?.kind === 'unr' ? 'checklist' : 'pulse');
       item.accessibilityInformation = { label: `${item.label}, ${item.description}` };
+      return item;
+    }
+    case 'output': {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+      item.iconPath = themed(node.streamId ? 'output' : 'file-code');
+      item.command = { command: 'kirimasim.openRunOutput', title: node.label, arguments: [node] };
+      item.accessibilityInformation = { label: node.label };
       return item;
     }
     case 'field': {

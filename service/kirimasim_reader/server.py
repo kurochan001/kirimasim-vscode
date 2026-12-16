@@ -11,11 +11,13 @@ import os
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, design, formal, regression, simulation, strictjson, unr
+from . import PROTOCOL, VERSION, design, formal, records, regression, simulation, strictjson, unr
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
     LIMIT_EXCEEDED,
+    REFUSED,
+    STALE_REFERENCE,
     UNSUPPORTED_PROTOCOL,
     UNSUPPORTED_SCHEMA,
     ReaderError,
@@ -67,9 +69,24 @@ class Service:
         cwd = params.get("cwd")
         if cwd is not None and not isinstance(cwd, str):
             raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
+        artifact = None
+        if "fromExecution" in params:
+            record = self.store.get(params["fromExecution"]).opened
+            if record.kind != "execution" or not (artifact := record.summary.get("artifact")):
+                raise ReaderError(INVALID_INPUT, "no result linked to this execution", field="fromExecution")
+            if path != artifact["path"] or self._changed(record):
+                raise ReaderError(STALE_REFERENCE, "execution or recorded path changed", field="fromExecution")
         aliases: dict[str, str] = {}
         real = self.root.resolve(path, field="path", aliases=aliases)
-        if self.root.is_dir(real):
+        rel = self.root.rel(real)
+        location = records.LOCATION.fullmatch(rel)
+        if artifact and (aliases or self.root.is_dir(real)):
+            raise ReaderError(REFUSED, "recorded result must be a file without links", field="path")
+        if aliases and (location or records.LOCATION.fullmatch(os.path.normpath(path))):
+            raise ReaderError(REFUSED, "select a run directory without links", field="path")
+        if location and rel != location[1]:
+            opened = records.read(self.root, location[1])
+        elif self.root.is_dir(real):
             manifest = os.path.lexists(os.path.join(real, "manifest.json"))
             if os.path.lexists(os.path.join(real, regression.META)) or (
                     not manifest and os.path.lexists(os.path.join(real, regression.LINES))):
@@ -77,12 +94,16 @@ class Service:
                     raise ReaderError(INVALID_INPUT, "choose regression.json or manifest.json in this directory",
                                       field="path")
                 opened = regression.read(real, self.root, self.max_json_depth)
+            elif location and not manifest:
+                opened = records.read(self.root, location[1])
             else:
                 opened = unr.read(real, self.root, self.max_json_depth)
         elif os.path.basename(real) == regression.LINES:
             opened = regression.read(os.path.dirname(real), self.root, self.max_json_depth)
         else:
-            opened = self._open_file(real, cwd)
+            opened = self._open_file(real, cwd, artifact["sha256"] if artifact else None)
+        if artifact and not records.matches(record, opened):
+            raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
         if "plan" in params:
             if opened.kind != "formal":
                 raise ReaderError(INVALID_INPUT, "a plan requires a formal report", field="plan")
@@ -101,8 +122,10 @@ class Service:
         return {"runId": run.run_id, "kind": opened.kind, "total": opened.total, "warnings": opened.warnings,
                 **opened.summary}
 
-    def _open_file(self, real: str, cwd: str | None) -> Opened:
+    def _open_file(self, real: str, cwd: str | None, expected: str | None = None) -> Opened:
         file = self.root.read(real, field="path")
+        if expected and file.sha256 != expected:
+            raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
         try:
             doc = strictjson.loads(file.data, max_depth=self.max_json_depth)
         except ReaderError as exc:
@@ -151,7 +174,10 @@ class Service:
         changed = self._changed(run.opened)
         if changed is None:
             if params.get("log") is True:
-                out["log"] = regression.preview_log(self.root, run.opened, item)
+                if run.opened.kind == "execution":
+                    out["log"] = records.block(self.root, item, params)
+                else:
+                    out["log"] = regression.preview_log(self.root, run.opened, item)
                 out["origin"] = item.detail["origin"]
             else:
                 out.update(item.detail)
@@ -162,6 +188,15 @@ class Service:
 
     def _changed(self, opened: Opened) -> dict[str, Any] | None:
         """Check the inputs again just before evidence is used (RUN-05)."""
+        if opened.kind == "execution" and opened.summary.get("completionMissing"):
+            rel = opened.summary["directory"] + "/completion.json"
+            try:
+                self.root.read(os.path.join(self.root.real, rel), missing=INCOMPLETE, limit=records.RECORD_LIMIT)
+            except ReaderError as exc:
+                if exc.code != INCOMPLETE:
+                    return {"path": rel, "reason": exc.message}
+            else:
+                return {"path": rel, "reason": "a completion record appeared"}
         for reference, target in opened.aliases.items():
             try:
                 current = self.root.rel(self.root.resolve(reference))
@@ -171,8 +206,10 @@ class Service:
                 return {"path": reference, "reason": f"{reference} points to a different target"}
         for source in opened.sources:
             try:
-                real = self.root.resolve(source.rel)
-                now = self.root.read(real)
+                if opened.kind == "execution":
+                    now = self.root.read(os.path.join(self.root.real, source.rel), limit=records.RECORD_LIMIT)
+                else:
+                    now = self.root.read(self.root.resolve(source.rel))
             except ReaderError as exc:
                 return {"path": source.rel, "reason": exc.message}
             if now.rel != source.rel or now.sha256 != source.sha256:

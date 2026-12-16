@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import ReaderCase, SERVICE
+from support import ReaderCase, SERVICE, sha
 from kirimasim_reader.errors import ReaderError
 from kirimasim_reader.execution import Execution, TERMINAL
 from kirimasim_reader.paths import Root
@@ -141,6 +141,8 @@ class ExecutionTests(ReaderCase):
             job.start(ref)
         request = json.loads((folder / "request.json").read_bytes())
         self.assertEqual(json.loads((folder / "completion.json").read_bytes()), result)
+        self.assertEqual(result["requestSha256"], sha(folder / "request.json"))
+        self.assertEqual(result["logSha256"], {name: sha(folder / name) for name in ("stdout.log", "stderr.log")})
         args = json.loads((folder / "result.json").read_bytes())["args"]
         self.assertEqual(args, request["args"])
         self.assertEqual(args[-2:], ["./" + name for name in self.files])
@@ -231,6 +233,12 @@ class ExecutionTests(ReaderCase):
                 proc.stdin.close()
                 self.assertEqual(proc.wait(timeout=10), 0)
                 self.assertEqual(json.loads((folder / "completion.json").read_bytes())["state"], "cancelled")
+                with patch("kirimasim_reader.execution.os.killpg") as signal_group:
+                    saved = self.ok("results.open", path=plan["output"])
+                    self.assertEqual((saved["state"], saved["stopReason"]), ("cancelled", "requested"))
+                    self.assertTrue(all(s["verified"] for s in saved["streams"]))
+                    self.assertNotIn("artifact", saved)
+                    signal_group.assert_not_called()
                 with self.assertRaises(ReaderError):
                     self.job().cancel(ref)
             finally:

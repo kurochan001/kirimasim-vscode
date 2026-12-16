@@ -11,9 +11,11 @@ import hashlib
 import os
 import re
 import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
-from .errors import INCOMPLETE, INVALID_INPUT, LIMIT_EXCEEDED, REFUSED, ReaderError
+from .errors import INCOMPLETE, INVALID_INPUT, LIMIT_EXCEEDED, REFUSED, STALE_REFERENCE, ReaderError
 
 DEFAULT_MAX_FILE_BYTES = 64 * 1024 * 1024
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
@@ -103,8 +105,9 @@ class Root:
         finally:
             os.close(fd)
 
-    def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT) -> FileBytes:
-        """Read a regular file inside the root, once, and hash exactly the bytes read."""
+    @contextmanager
+    def _regular(self, real: str, field: str | None, missing: str, maximum: int) -> Iterator[tuple[int, int]]:
+        """Open a bounded regular file through the same no-follow walk for full and partial reads."""
         rel = self.rel(real)
         try:
             fd = self._open(real)
@@ -117,10 +120,29 @@ class Root:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode):
                 raise ReaderError(REFUSED, f"{rel} is not a regular file", path=rel, field=field)
-            if info.st_size > self.max_file_bytes:
-                raise ReaderError(LIMIT_EXCEEDED, f"{rel} is larger than {self.max_file_bytes} bytes",
-                                  path=rel, field=field, limit=self.max_file_bytes,
-                                  retry="Raise the file size limit in the settings and open the file again")
+            if info.st_size > maximum:
+                raise ReaderError(LIMIT_EXCEEDED, f"{rel} is larger than {maximum} bytes",
+                                  path=rel, field=field, limit=maximum,
+                                  retry="Check the file size limit before reopening")
+            yield fd, info.st_size
+        except OSError as exc:
+            raise ReaderError(REFUSED, f"{rel} cannot be read: {exc.strerror}", path=rel, field=field) from None
+        finally:
+            os.close(fd)
+
+    def read_block(self, real: str, *, offset: int, length: int, size: int) -> bytes:
+        """A block of a previously measured file. The caller verifies the block digest."""
+        with self._regular(real, None, INCOMPLETE, self.max_file_bytes) as (fd, actual):
+            if actual != size:
+                raise ReaderError(STALE_REFERENCE, "file size changed after opening", path=self.rel(real))
+            return os.pread(fd, length, offset)
+
+    def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,
+             limit: int | None = None) -> FileBytes:
+        """Read a regular file inside the root, once, and hash exactly the bytes read."""
+        rel = self.rel(real)
+        maximum = self.max_file_bytes if limit is None else min(limit, self.max_file_bytes)
+        with self._regular(real, field, missing, maximum) as (fd, _):
             chunks = []
             total = 0
             while True:
@@ -128,12 +150,10 @@ class Root:
                 if not chunk:
                     break
                 total += len(chunk)
-                if total > self.max_file_bytes:
-                    raise ReaderError(LIMIT_EXCEEDED, f"{rel} is larger than {self.max_file_bytes} bytes",
-                                      path=rel, field=field, limit=self.max_file_bytes,
-                                      retry="Raise the file size limit in the settings and open the file again")
+                if total > maximum:
+                    raise ReaderError(LIMIT_EXCEEDED, f"{rel} is larger than {maximum} bytes",
+                                      path=rel, field=field, limit=maximum,
+                                      retry="Check the file size limit before reopening")
                 chunks.append(chunk)
-        finally:
-            os.close(fd)
         data = b"".join(chunks)
         return FileBytes(rel=rel, real=real, data=data, sha256=hashlib.sha256(data).hexdigest())

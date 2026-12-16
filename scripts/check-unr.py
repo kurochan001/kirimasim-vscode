@@ -74,7 +74,9 @@ def check(directory: Path, simulator: Path, scanner: Path) -> None:
         else:
             checked = scan.preview(params)
             status = run(scan, checked)
-            opened = reader.open({"path": status["result"]})
+            record = reader.open({"path": checked["output"] + "/request.json"})
+            require(record["state"] == "finished" and record["recordedExitCode"] == 0, "wrong scan completion")
+            opened = reader.open({"path": status["result"], "fromExecution": record["runId"]})
             counts = opened["scanCounts"]
             require(opened["kind"] == "unr" and opened["selected"] == 2 and counts["HIT"] == counts["MISS"] == 1,
                     "unexpected scan classes")

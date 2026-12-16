@@ -47,7 +47,9 @@ def check(directory: Path, native: Path, informal: Path) -> None:
                 require(status["state"] == "finished" and status["exitCode"] == code and "exitMismatch" not in status,
                         f"{backend} returned an unexpected exit code")
                 require(status.get("result") == preview["result"], f"{backend} report missing or mismatched")
-                opened = reader.open({"path": status["result"]})
+                record = reader.open({"path": preview["output"] + "/completion.json"})
+                require(record["state"] == "finished" and record["recordedExitCode"] == code, "wrong completion")
+                opened = reader.open({"path": status["result"], "fromExecution": record["runId"]})
                 require(opened["result"]["sha256"] == status["resultSha256"], "report changed")
                 require(opened["status"] == expected and opened["backend"] == backend, "wrong overall verdict or tool")
                 items = reader.list({"runId": opened["runId"], "view": "formal", "limit": 10})["items"]

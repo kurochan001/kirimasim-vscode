@@ -132,6 +132,10 @@ V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. See the [test
 
 The extension is designed to run on the workspace host. Install Python there. V0 starts the reader on demand and runs no checker. The extension does not automatically copy remote waveform files to the display host.
 
+### How do I check a run after losing the connection?
+
+Reconnect to the same workspace and [open the run record](../README.md#reviewing-a-run-v1). If only `request.json` exists, the process may still be running or may have ended without writing its status. **Reopen Results** checks again. The reader ignores saved PIDs and command lines. A recorded exit code describes the earlier process. Check the report for the verification verdict.
+
 ### What happens if I open a folder I do not trust?
 
 In Restricted Mode, only the extension's description and ordinary text display are allowed. The Python service, external tools, Webview scripts and execution paths set by the workspace are all disabled. Even a command invoked directly checks trust and the root at its entry point. Granting trust later never starts a held operation by itself.

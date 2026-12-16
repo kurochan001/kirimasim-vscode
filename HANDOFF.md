@@ -160,7 +160,13 @@ The working tree based on `3606e98` passed 108 Python tests and 40 TypeScript te
 
 Both methods agreed at depth 3. The original T38 DUT produced COVERED and exit 0. With the added assertion both returned FAILED and exit 1, retaining both cover witnesses and the counterexample. Native traces and InFormal VCD references reopened successfully. Replay and proof beyond the bound were not tested.
 
-Next V1 work includes checking saved completion records after disconnect without acting on PIDs, access to the per-run output logs and verifying execution on additional hosts. Keep opening saved files independent of tool execution.
+The [run record viewer](README.md#reviewing-a-run-v1) covers UI-01, UI-08 and the post-disconnect part of T37 and ENV-05. [Record reading](service/kirimasim_reader/records.py) uses only the reader connection. A manual reopen checks the completion again. The recorded exit code stays separate from any observation during a live run. Log blocks are checked before display. Masking is best effort and the original files remain private.
+
+On 2026-12-17 the working tree based on `4f17501` passed 121 Python and 44 TypeScript tests on macOS arm64 with Python 3.12.14 and 3.14.7 and Node.js 26.13.1. Both VS Code 1.151.0 modes passed with Python 3.12.14. The desktop suite read both logs, rejected stale actions after reconnecting, retried after a simulated timeout and withheld a replaced log. The process tests exercised a real stdio disconnect and checked that reading the saved cancellation sent no signal.
+
+The three opt-in checks reopened saved outputs through their records with kirimasim 0.6.2 (`00e538d1f030`), kirimasim-unr 0.1.0.dev0 (`ac8f5778`) and the same three formal executables listed above. Both formal methods retained the expected witnesses and counterexamples.
+
+Next V1 work includes running the tests on additional hosts and checking the interactive dialogs. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

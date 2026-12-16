@@ -205,6 +205,12 @@
         "icon": "$(file-code)"
       },
       {
+        "command": "kirimasim.openRunOutput",
+        "title": "%command.openRunOutput%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "kirimasim.openRegressionLog",
         "title": "%command.openRegressionLog%",
         "category": "Kirimasim",
@@ -219,6 +225,10 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "kirimasim.openRunOutput",
+          "when": "false"
+        },
         {
           "command": "kirimasim.openRegressionLog",
           "when": "false"

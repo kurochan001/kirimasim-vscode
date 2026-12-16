@@ -4,8 +4,9 @@ import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { Backend, Choice, Edit, inputPaths, Job, Kind, Preview, review, RunRequest, Snapshot, State } from './execution';
+import { Backend, Choice, Edit, inputPaths, Job, Kind, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
+import { processState } from './records';
 import { folderPath, rootKey, Services } from './services';
 import { noLinks } from './text';
 
@@ -13,18 +14,6 @@ const t = vscode.l10n.t;
 const warn = (message: string) => void vscode.window.showWarningMessage(noLinks(message));
 const quote = (value: string) => JSON.stringify(value).replace(/[\u2028-\u202e\u2066-\u2069]/g,
   (char) => '\\u' + char.charCodeAt(0).toString(16));
-
-function status(state: State): string {
-  switch (state) {
-    case 'waiting': return t('Waiting');
-    case 'running': return t('Running');
-    case 'stopping': return t('Stop requested');
-    case 'cancelled': return t('Cancelled');
-    case 'finished': return t('Finished');
-    case 'failedToStart': return t('Failed to start');
-    case 'endUnconfirmed': return t('End unconfirmed');
-  }
-}
 
 interface RunDialogs {
   showOpenDialog(options: vscode.OpenDialogOptions): Thenable<vscode.Uri[] | undefined>;
@@ -213,14 +202,14 @@ export class Jobs implements vscode.Disposable {
         const job = session.job = new Job(plan, client);
         const subscription = token.onCancellationRequested(() => job.cancel());
         try {
-          return await job.run((state) => progress.report({ message: status(state) }));
+          return await job.run((state) => progress.report({ message: processState(state, t) }));
         } finally {
           subscription.dispose();
           session.job = undefined;
         }
       });
       if (result) {
-        this.notify(plan, result);
+        this.notify(folder, plan, result);
         if (result.state === 'finished' && result.result === plan.result && result.resultSha256 && current() && !client.closed) {
           await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null);
         }
@@ -239,8 +228,8 @@ export class Jobs implements vscode.Disposable {
     }
   }
 
-  private notify(plan: Preview, result: Snapshot): void {
-    const parts = [plan.top, status(result.state), plan.output];
+  private notify(folder: vscode.WorkspaceFolder, plan: Preview, result: Snapshot): void {
+    const parts = [plan.top, processState(result.state, t), plan.output];
     if (typeof result.exitCode === 'number') {
       parts.push(t('exit code {0}', result.exitCode));
     }
@@ -264,12 +253,17 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('No readable result. Check stderr.log.'));
     }
     const message = noLinks(parts.join(' · '));
-    if (result.state === 'finished' && result.exitCode === 0 && result.result && !result.recordError
-        && !result.exitMismatch && !result.truncated?.length) {
-      void vscode.window.showInformationMessage(message);
-    } else {
-      warn(message);
-    }
+    const review = t('View Run Record');
+    const ok = result.state === 'finished' && result.exitCode === 0 && result.result && !result.recordError
+      && !result.exitMismatch && !result.truncated?.length;
+    const response = ok ? vscode.window.showInformationMessage(message, review)
+      : vscode.window.showWarningMessage(message, review);
+    void response.then((choice) => {
+      if (choice === review && vscode.workspace.isTrusted &&
+          vscode.workspace.workspaceFolders?.some((item) => rootKey(item) === rootKey(folder))) {
+        void vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, plan.output));
+      }
+    });
   }
 
   async cancel(): Promise<void> {

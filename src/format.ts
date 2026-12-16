@@ -4,6 +4,7 @@
 import { designLines } from './design';
 import { Issue, isObject } from './protocol';
 import { Translate } from './text';
+import { processState } from './records';
 
 /** Exit codes the specification gives for each overall formal verdict (IO-03). */
 export const FORMAL_EXIT: { [status: string]: number } = {
@@ -192,7 +193,40 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
   ];
   const observed = o.observedExitCode === null || o.observedExitCode === undefined
     ? t('not obtained') : str(o.observedExitCode);
-  if (run.kind === 'regression') {
+  if (run.kind === 'execution') {
+    rows.push(
+      [t('Execution ID'), str(o.executionId)],
+      [t('Operation'), [o.operation, o.backend].filter(Boolean).map(str).join(' · ')],
+      [t('Top'), str(o.top)],
+      [t('Process state'), processState(o.state, t)],
+      [t('Started'), str(o.started)],
+      [t('Ended'), str(o.ended)],
+      [t('Recorded exit code'), str(o.recordedExitCode)],
+      [t('Tool version'), typeof o.version === 'string' ? o.version : t('not obtained')],
+      [t('Executable SHA-256'), str(o.executableSha256)],
+    );
+    if (o.stopReason) {
+      rows.push([t('Stop reason'), o.stopReason === 'timeout' ? t('Time limit reached') : t('Stop requested')]);
+    }
+    if (typeof o.depth === 'number') {
+      rows.push([t('Depth'), t('{0} samples (0 to {1})', o.depth, o.depth - 1)]);
+    }
+    if (Array.isArray(o.sourcePaths)) {
+      rows.push([t('Sources'), o.sourcePaths.map(str).join(', ')]);
+    }
+    if (o.completionMissing) {
+      rows.push([t('Completion record'), t('Missing. Reopen to check again. No process will be stopped or restarted.')]);
+    }
+    if (o.exitMismatch) {
+      rows.push([t('Warning'), t('The process exit code disagrees with the formal verdict. Check the report and logs.')]);
+    }
+    if (o.inputMismatch) {
+      rows.push([t('Warning'), t('The recorded result does not match the confirmed inputs.')]);
+    }
+    if (Array.isArray(o.truncated) && o.truncated.length) {
+      rows.push([t('Warning'), t('Truncated output in {0}', o.truncated.map(str).join(', '))]);
+    }
+  } else if (run.kind === 'regression') {
     rows.push(...regressionFields(o, t));
   } else if (run.kind === 'formal') {
     const status = str(o.status);

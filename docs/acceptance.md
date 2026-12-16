@@ -112,6 +112,10 @@ Run `./check.sh` on a POSIX host. [Service tests](../tests/test_execution.py) us
 
 For an interactive check, copy [design.sv](../test/fixtures/design.sv) to a trusted disposable folder. Add an unsaved comment and request **Inspect Design** with top `demo`. Dismiss, then repeat with **Run from Disk**. The buffer must remain dirty both times. Repeat with **Save and Review Again**. Check for a second preview before any execution, a fresh directory, a hierarchy of four instances and unchanged earlier output.
 
+For UI-01, UI-08 and ENV-05, choose **View Run Record** and open `stderr.log` in **Runs**. Close and reopen the workspace. Use **Open Results…** on the same run directory. Check the recorded exit code and open the design from that entry. No new directory or process should appear. In a disposable copy, omit `completion.json`, check for **End unconfirmed**, then restore the file and choose **Reopen Results**. Replacing the log must hide its contents.
+
+[Record tests](../tests/test_records.py) cover missing, late and conflicting records, links, size limits and changes between log blocks. [Extension tests](../test/records.test.ts) check split UTF-8, masking and interrupted reads. The desktop suite checks disconnect, stale actions, a simulated timeout, both output streams and reload in a real editor. The opt-in CLI checks also reopen the saved records and follow their result references.
+
 ### Checking V1 formal runs
 
 Use `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script checks two copies of [gate.sv](../test/fixtures/unr/gate.sv) at depth 3. Both checkers must reach both covers and exit 0. For the second copy, the script adds an assertion requiring the free input to be high on every sample. Both checkers must return FAILED and exit 1, keeping both cover witnesses as well as the counterexample. The reader checks the inline traces and VCD references in four distinct directories. This test does not replay the traces.

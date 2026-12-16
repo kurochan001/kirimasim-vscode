@@ -6,6 +6,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Jobs } from '../../src/jobs';
+import { ServiceError } from '../../src/protocol';
 import type { Node } from '../../src/views';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
@@ -635,6 +636,68 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(outputs.size, 2);
   });
 
+  await step('UI-01 and UI-08 recover an execution record, read its logs and reopen a checked report', async () => {
+    const formal = api.registry.all().find((e) => e.path.startsWith('runs/') && e.opened?.backend === 'native');
+    assert.ok(formal);
+    const directory = formal.path.split('/').slice(0, 2).join('/');
+    const entry = await api.open(uri(directory));
+    assert.ok(entry?.opened);
+    assert.equal(entry.opened.kind, 'execution');
+    assert.equal(entry.opened.state, 'finished');
+    assert.equal(entry.opened.recordedExitCode, 0);
+    assert.equal(entry.opened.observedExitCode, null);
+    const run = (await children(api.runs)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    assert.match(String(api.runs.getTreeItem(run).description), /formal · gate · Finished/);
+    const actions = () => api.runs.getChildren(run).filter((n) => n.type === 'output');
+    const [report, stdout, stderr] = actions();
+    assert.equal(actions().length, 3);
+    assert.match(report.label, /report.json/);
+    assert.match(stdout.label, /stdout.log/);
+    assert.match(stderr.label, /stderr.log/);
+    assert.equal(api.runs.getTreeItem(stderr).command?.command, 'kirimasim.openRunOutput');
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', stderr);
+    const doc = vscode.window.activeTextEditor?.document;
+    assert.equal(doc?.uri.scheme, 'kirimasim-detail');
+    assert.match(doc?.getText() ?? '', /試験/);
+    assert.doesNotMatch(doc?.getText() ?? '', /fake-private-value|command:example/);
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', stdout);
+    assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /Synthetic output only/);
+
+    api.services.release(folder.uri.toString());
+    assert.equal(entry.state, 'disconnected');
+    assert.equal(actions().length, 0);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.equal(entry.state, 'open');
+    const count = api.registry.all().length;
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', report);
+    assert.equal(api.registry.all().length, count, 'old output action is stale');
+    const reader = api.services.current(entry.rootKey);
+    assert.ok(reader);
+    const request = reader.request;
+    try {
+      reader.request = async () => { throw ServiceError.of('TIMEOUT', 'Synthetic timeout'); };
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', actions()[0]);
+      assert.equal(entry.state, 'open', 'a timeout says nothing about the record on disk');
+      assert.equal(api.registry.all().length, count);
+    } finally {
+      reader.request = request;
+    }
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', actions()[0]);
+    assert.equal(api.registry.all().length, count + 1);
+    const reopened = api.registry.all().at(-1);
+    assert.equal(reopened?.opened?.kind, 'formal');
+    assert.equal(reopened?.opened?.observedExitCode, null);
+
+    const freshLog = actions()[2];
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', freshLog);
+    const live = vscode.window.activeTextEditor?.document;
+    await vscode.workspace.fs.writeFile(uri(directory + '/stderr.log'), Buffer.from('replaced'));
+    await until('changed execution record', () => entry.state === 'changed' ? true : undefined);
+    await until('withheld log', () => live?.getText().includes('Reopen the run') ? true : undefined);
+    assert.equal(actions().length, 0);
+  });
+
   await step('closing releases the runs', async () => {
     for (const entry of api.registry.all()) {
       const run: Node = { type: 'run', view: 'kirimasim.runs', entry };
@@ -651,6 +714,7 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/design.json'));
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/regression'));
     await vscode.commands.executeCommand('kirimasim.openRegressionLog');
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', { type: 'output' });
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);
     assert.equal(api.registry.all().length, 0);

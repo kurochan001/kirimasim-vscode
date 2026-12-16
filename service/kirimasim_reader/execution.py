@@ -19,12 +19,11 @@ from typing import Any
 from . import check, formal, scan, strictjson, unr
 from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import Root
+from .records import LOG_LIMIT, TERMINAL
 
 Record = dict[str, Any]
-LOG_LIMIT = 8 * 1024 * 1024
 STOP_GRACE = 0.5
 END_WAIT = 3.0
-TERMINAL = {"finished", "cancelled", "failedToStart", "endUnconfirmed"}
 
 
 def _now() -> str:
@@ -185,6 +184,7 @@ def _monitor(process: subprocess.Popen, folder: int, stop: threading.Event, time
     reason = None
     truncated = set()
     stdout = "design.json" if inspect else "stdout.log"
+    hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log") if name.endswith(".log")}
     assert process.stdout is not None and process.stderr is not None
     with selectors.DefaultSelector() as io, process.stdout, process.stderr, \
             _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
@@ -207,7 +207,8 @@ def _monitor(process: subprocess.Popen, folder: int, stop: threading.Event, time
             elif process.poll() is not None:
                 if not io.get_map() and _group_gone(process.pid):
                     return {"state": "cancelled" if reason else "finished", "exitCode": process.returncode,
-                            "stopReason": reason, "truncated": sorted(truncated)}
+                            "stopReason": reason, "truncated": sorted(truncated),
+                            "logSha256": {name: digest.hexdigest() for name, digest in hashes.items()}}
                 if end_by is None:
                     end_by = now + END_WAIT
             elif reason is None and (stop.is_set() or now >= deadline):
@@ -234,7 +235,11 @@ def _monitor(process: subprocess.Popen, folder: int, stop: threading.Event, time
                 if left < len(data):
                     truncated.add(name)
                 if left > 0:
-                    target.write(data[:left])
+                    captured = data[:left]
+                    if target.write(captured) != len(captured):
+                        raise OSError("partial run output write")
+                    if name in hashes:
+                        hashes[name].update(captured)
 
 
 class Execution:
@@ -301,9 +306,11 @@ class Execution:
         process = None
         start = _now()
         result: Record = {"state": "failedToStart"}
+        request = strictjson.dumps({**plan, "started": start}).encode()
         try:
             with _new_file(folder, "request.json") as record:
-                record.write(strictjson.dumps({**plan, "started": start}).encode())
+                if record.write(request) != len(request):
+                    raise OSError("partial run request write")
             process = subprocess.Popen([plan["executable"], *plan["args"]], cwd=plan["cwd"], shell=False,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        start_new_session=True)
@@ -324,12 +331,14 @@ class Execution:
                     except (OSError, subprocess.TimeoutExpired):
                         pass
         finally:
-            result.update(started=start, ended=_now())
+            result.update(started=start, ended=_now(), requestSha256=hashlib.sha256(request).hexdigest())
             with self.lock:
                 self._update(**result)
                 try:
                     with _new_file(folder, "completion.json") as record:
-                        record.write(strictjson.dumps(self.snapshot).encode())
+                        payload = strictjson.dumps(self.snapshot).encode()
+                        if record.write(payload) != len(payload):
+                            raise OSError("partial completion record write")
                 except OSError:
                     self.snapshot["recordError"] = True
                 os.close(folder)
