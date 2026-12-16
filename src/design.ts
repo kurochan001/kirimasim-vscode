@@ -100,7 +100,10 @@ export function designLines(detail: Record<string, unknown>, t: Translate): stri
     }
   }
   if (isObject(detail.location)) {
-    lines.push(t('Reported definition at {0}, line {1} (source unverified)', String(detail.location.file), String(detail.location.line)));
+    const { file, line } = detail.location;
+    lines.push(detail.recordedSource
+      ? t('Definition at {0}, line {1}. Go to Source checks the recorded SHA-256 before opening.', String(file), String(line))
+      : t('Reported definition at {0}, line {1} (source unverified)', String(file), String(line)));
   }
   const ports = records(detail.ports);
   const params = records(detail.parameters);

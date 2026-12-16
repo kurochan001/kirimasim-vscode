@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { runFields } from '../src/format';
 import { DetailResult, OpenResult } from '../src/protocol';
-import { logText, processState, Stream, streams, streamText } from '../src/records';
+import { logText, processState, Stream, streams, streamText, verifiedBytes } from '../src/records';
 import { plain } from '../src/text';
 
 const data = Buffer.from('記録\n');
@@ -47,6 +47,25 @@ test('UI-08 no mixed log on a stale response, gap, altered bytes or disposal', a
   assert.match(await streamText(stream, 'r1', async () => assert.fail('read after close'), () => false, plain), /Reopen/);
 });
 
+test('UI-04 source blocks must agree on the checked path, line, size and content', async () => {
+  const target = { itemId: 'p1', path: '設計.sv', line: '2', sha256: stream.sha256 };
+  const read = async (offset: number, change?: object) => {
+    const { log, ...detail } = block(offset);
+    return { ...detail, definitionSource: { ...log as object, path: target.path, line: target.line, ...change } };
+  };
+  assert.deepEqual(await verifiedBytes(target, 'r1', read, () => true), data);
+  for (const change of [{ path: 'elsewhere.sv' }, { line: '1' }, { size: 2 }, { offset: 0 }, { sha256: 'other' }]) {
+    const value = await verifiedBytes(target, 'r1', (offset) => read(offset, offset ? change : undefined), () => true);
+    assert.equal(value, undefined);
+  }
+  assert.equal(await verifiedBytes(target, 'r1', async (offset) => block(offset), () => true), undefined);
+  let active = true;
+  assert.equal(await verifiedBytes(target, 'r1', async (offset) => {
+    active = false;
+    return read(offset);
+  }, () => active), undefined);
+});
+
 test('ENV-09 conceal common credentials and prevent command links in text logs', () => {
   const text = logText(['--token=fake1', 'API_KEY = fake2', 'password fake3', 'Authorization: Bearer fake4',
     '{"client_secret":"fake5"}', '[example](COMMAND:doSomething)', 'key timing', '測定値 = 7'].join('\n'));
@@ -62,6 +81,9 @@ test('UI-01 recorded status is separate from a live exit or a verdict', () => {
   assert.equal(fields['Process state'], 'End unconfirmed');
   assert.match(fields['Completion record'], /Reopen/);
   assert.equal(fields['Overall verdict'], undefined);
+  const inspect = { ...opened, operation: 'inspect', sourcesVerified: false };
+  const warnings = runFields({ kind: 'execution', path: 'runs/b', rootName: 'a', opened: inspect }, plain);
+  assert.match(Object.fromEntries(warnings).Warning, /Go to Source is unavailable/);
   assert.deepEqual(streams(opened), [stream]);
   assert.equal(processState('stopping', plain), 'Stop requested');
   assert.equal(processState('cancelled', plain), 'Cancelled');

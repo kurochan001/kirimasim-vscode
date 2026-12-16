@@ -239,6 +239,9 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
     if (Array.isArray(o.sourcePaths)) {
       rows.push([t('Sources'), o.sourcePaths.map(str).join(', ')]);
     }
+    if (o.sourcesVerified === false) {
+      rows.push([t('Warning'), t('Inputs changed or could not be checked after inspection. Go to Source is unavailable.')]);
+    }
     if (o.completionMissing) {
       rows.push([t('Completion record'), t('Missing. Reopen to check again. No process will be stopped or restarted.')]);
     }

@@ -43,6 +43,12 @@ For T28, open [the example](example/report.json) with [its plan](example/formal-
 
 Open [design.json](example/design.json) through Open Results. Expand `demo` in Design. Expect `link`, `\child.0` and `h` in that order. In the second item, expect `[31:16]`, `[0:7]`, `[0:0]`, a scalar and separate packed `[2:0][3:1]` and unpacked `[4:5]` dimensions. Check the assignment to `N`, the four bits of `MASK` and the binding to `demo.link`. In `h` the null port stays at index 1. No source code is needed to open this saved example.
 
+### Inspecting a definition (UI-04, T09 and T32)
+
+Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.
+
+[Reader tests](../tests/test_records.py) also cover a matching basename in another directory, a missing or altered record, a source or directory replaced by a link, and a change between blocks. The [CLI check](../scripts/check-v1.py) opens the result from its record and compares the definition bytes with the original input.
+
 ### Bin and code coverage (T14)
 
 Open [coverage.json](example/coverage.json) and expect four functional rows and 13 code rows. The line points on line 24 have columns 9, 31 and 45. The two branch arms there have ordinals 0 and 1, with counts 1 and 0 respectively. The continuous assignment has a reason and no count. The reader tests also check a copy with maximum counters, duplicate points, a partial run, and files without code coverage.

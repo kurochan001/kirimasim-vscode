@@ -40,7 +40,47 @@ export function logText(text: string): string {
     '$1=***').replace(/command:/gi, (prefix) => prefix.slice(0, -1) + '\u200b:'));
 }
 
-/** Join byte blocks before decoding UTF-8. No partial output survives a lost or changed connection. */
+export interface DefinitionSource {
+  itemId: string;
+  path: string;
+  line: string;
+  sha256: string;
+}
+
+/** Verify the entire file before decoding any text. Never join blocks across runs or items. */
+export async function verifiedBytes(
+  target: Stream | DefinitionSource,
+  runId: string,
+  read: (offset: number) => Promise<DetailResult>,
+  current: () => boolean,
+): Promise<Buffer | undefined> {
+  const chunks: Buffer[] = [];
+  let offset = 0;
+  let size = 'size' in target ? target.size : undefined;
+  do {
+    if (!current()) {
+      return undefined;
+    }
+    const detail = await read(offset);
+    const block = 'path' in target ? detail.definitionSource : detail.log;
+    if (!current() || detail.changed || detail.runId !== runId || detail.itemId !== target.itemId || !isObject(block)
+      || block.sha256 !== target.sha256 || block.offset !== offset || typeof block.base64 !== 'string'
+      || typeof block.size !== 'number' || !Number.isSafeInteger(block.size) || block.size < 0
+      || ('path' in target && (block.path !== target.path || block.line !== target.line))) {
+      return undefined;
+    }
+    size ??= block.size;
+    const data = Buffer.from(block.base64, 'base64');
+    offset += data.length;
+    if (block.size !== size || offset > size || (!data.length && size !== 0) || block.next !== (offset === size ? null : offset)) {
+      return undefined;
+    }
+    chunks.push(data);
+  } while (offset < size);
+  const bytes = Buffer.concat(chunks);
+  return createHash('sha256').update(bytes).digest('hex') === target.sha256 ? bytes : undefined;
+}
+
 export async function streamText(
   stream: Stream,
   runId: string,
@@ -48,29 +88,9 @@ export async function streamText(
   current: () => boolean,
   t: Translate,
 ): Promise<string> {
-  const chunks: Buffer[] = [];
-  let offset = 0;
-  const stale = () => t('The run record or log changed. Reopen the run before reading its output.');
-  do {
-    if (!current()) {
-      return stale();
-    }
-    const detail = await read(offset);
-    const block = detail.log;
-    if (!current() || detail.changed || detail.runId !== runId || detail.itemId !== stream.itemId || !isObject(block)
-      || block.sha256 !== stream.sha256 || block.offset !== offset || block.size !== stream.size || typeof block.base64 !== 'string') {
-      return stale();
-    }
-    const data = Buffer.from(block.base64, 'base64');
-    offset += data.length;
-    if (offset > stream.size || (!data.length && stream.size !== 0) || block.next !== (offset === stream.size ? null : offset)) {
-      return stale();
-    }
-    chunks.push(data);
-  } while (offset < stream.size);
-  const bytes = Buffer.concat(chunks);
-  if (createHash('sha256').update(bytes).digest('hex') !== stream.sha256) {
-    return stale();
+  const bytes = await verifiedBytes(stream, runId, read, current);
+  if (!bytes) {
+    return t('The run record or log changed. Reopen the run before reading its output.');
   }
   const header = [stream.name, t('Common credential values are masked. Treat this output as private.')];
   if (stream.truncated) {

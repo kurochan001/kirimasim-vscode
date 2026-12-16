@@ -112,7 +112,13 @@ Display for U1a (InFormal integration), U1b (comparison with the native checker)
 
 ### IO-05 Hierarchy and coverage
 
-For [saved inspect output](example/design.json), `results.open` returns `kind=design`. In `results.list` with `view=design`, use `filter={}` for all instances in file order, `{"parent":""}` for the roots, or `{"parent":"p1"}` for the direct children of item `p1`. This filter is used alone. Each page uses the nearest ancestor present in the file. A generate scope omitted from the instance list stays in the child's label. The full path remains in `name`. The reader reports widths, range bounds and definition line numbers as decimal strings. A saved file supplies no source identity, so locations remain text.
+For [saved inspect output](example/design.json), `results.open` returns `kind=design`. In `results.list` with `view=design`, use `filter={}` for all instances in file order, `{"parent":""}` for the roots, or `{"parent":"p1"}` for the direct children of item `p1`. This filter is used alone. Each page uses the nearest ancestor present in the file. A generate scope omitted from the instance list stays in the child's label. The full path remains in `name`. The reader reports widths, range bounds and definition line numbers as decimal strings. A standalone file supplies no source identity, so locations remain text.
+
+**Definition preview (UI-04)**　On successful inspection the runner compares every selected source with its pre-launch SHA-256 again and records `sourcesVerified` in `completion.json`. The check covers the selected inputs at those two times. It cannot detect a temporary edit restored before completion or establish the identity of unlisted include files.
+
+For `runs/<id>/design.json` opened without following links, the reader checks the adjacent `request.json` and `completion.json` before offering navigation. It requires a successful inspect with `sourcesVerified=true`, matching request and result hashes, working directory, top and ordered arguments. A positive definition line and an exact match of `location.file` to a selected input give the list row a `definitionSource` with `path`, `line` and `sha256`. Opening and listing read no RTL. An absent or inconsistent association still permits reading the hierarchy.
+
+For **Go to Source**, send `results.detail` with `runId`, `itemId`, `definition=true` and byte `offset` starting at 0. The reader chooses the file from the recorded item. It checks the design and records again, opens the RTL without following links and verifies the bytes against the input hash. The response's `definitionSource` uses the log block format with the one-based `line` added. Blocks are at most 512 KiB. The file limit applies. The extension checks the assembled SHA-256 before opening UTF-8 text in a read-only tab at the reported line. A stale item, unsaved edit, file change or disconnect invalidates navigation. Reopening a tab by URI alone never requests RTL.
 
 `kirimasim.introspect/1` is taken from the standard output of `inspect`. It is limited to the static information of P8 M1. Keep the full paths of instances, the declaration order and direction of ports, `packed` and `unpacked` of types, `left` and `right` of ranges, and value and type parameters with their override sources. Do not show the 16-bit `[31:16]` as `[15:0]`. Do not use dots or brackets inside escaped identifiers as hierarchy separators.
 
@@ -282,7 +288,7 @@ The following table lists the parameters and fields of `results.list`.
 | `UNSUPPORTED_SCHEMA` | An unknown version of a `schema` | Service |
 | `INCOMPLETE` | An output that is not complete, for example without `manifest.json` | Service |
 | `INTEGRITY_ERROR` | An inconsistent output | Service |
-| `UNRESOLVED_SOURCE` | A source position that cannot be determined | Reserved. V0 never sends it |
+| `UNRESOLVED_SOURCE` | A source position that cannot be determined | No recorded inspection input matches the definition. Keep the reported location as text |
 | `STALE_REFERENCE` | A cursor or reference with different conditions, already released, or from before a reconnect | Service. The extension too, when a run to compare is no longer open, has changed or has unsaved edits |
 | `LIMIT_EXCEEDED` | Input over a limit. The target, the limit and how to retry are given | Both. The extension for a frame over the limit |
 | `TIMEOUT` | No response before the deadline. The request is released | Extension |
@@ -309,7 +315,7 @@ The V0 implementation and its tests use these limits.
 
 **MAP-02**　Confirm the origin of coordinates and the unit of columns for each publisher's version, and convert them to VS Code's 0-based lines and UTF-16 columns. If there are no grounds for converting columns and only the file and line are certain, show only the line. Test macro expansion, includes, several statements on one line, and RTL edited after the run.
 
-For `kirimasim.coverage/1` source triples and `kirimasim.result/1` first errors, see [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) at `8efe767b9`. The file number in a triple starts at zero. Lines and UTF-8 byte columns start at one. A tab occupies one byte. A zero line or column is unavailable. An error can omit the column. Preserve the reported location for macros and includes. To find the VS Code column in a verified source, count UTF-16 code units in the bytes preceding that position on the line. The current reader displays the original coordinates without opening RTL.
+For `kirimasim.coverage/1` source triples and `kirimasim.result/1` first errors, see [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) at `8efe767b9`. The file number in a triple starts at zero. Lines and UTF-8 byte columns start at one. A tab occupies one byte. A zero line or column is unavailable. An error can omit the column. Preserve the reported location for macros and includes. To find the VS Code column in a verified source, count UTF-16 code units in the bytes preceding that position on the line. The reader displays these original coordinates. The V1 definition preview uses a separate location from `inspect` with a line number only.
 
 UI-09 requires both lines and both byte columns to be known before confirming a position. Missing coordinates leave the pair unverified even when both sides report zero. Independent contradictions, including different known lines, still count as mismatches.
 

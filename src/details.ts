@@ -2,12 +2,14 @@
 // The details are requested again each time the document is shown, and when an input gains or
 // loses unsaved edits, so the service checks the inputs just before evidence is used (RUN-05).
 
+import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { detailDocument } from './format';
-import { DetailResult, ServiceError } from './protocol';
+import { DetailResult, isObject, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
-import { streams, streamText } from './records';
+import { streams, streamText, verifiedBytes } from './records';
+import type { Node } from './views';
 import { folderPath, Services } from './services';
 
 export const DETAIL_SCHEME = 'kirimasim-detail';
@@ -28,6 +30,9 @@ export function detailUri(entry: RunEntry, itemId: string, label: string, logPre
 export class DetailsProvider implements vscode.TextDocumentContentProvider {
   private readonly changed = new vscode.EventEmitter<vscode.Uri>();
   readonly onDidChange = this.changed.event;
+  // Supply checked bytes only to a preview created by Go to Source. A URI by
+  // itself never authorizes another file read, even when a tab is restored.
+  private readonly pendingSources = new Map<string, string>();
 
   constructor(private readonly registry: RunRegistry, private readonly services: Services,
     private readonly invalidate: (entry: RunEntry, reason: string) => void) {}
@@ -41,6 +46,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   refreshRun(runKey: string): void {
     for (const doc of vscode.workspace.textDocuments) {
       if (doc.uri.scheme === DETAIL_SCHEME && new URLSearchParams(doc.uri.query).get('run') === runKey) {
+        this.pendingSources.delete(doc.uri.toString());
         this.changed.fire(doc.uri);
       }
     }
@@ -60,8 +66,77 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       .map((d) => path.relative(root, d.uri.fsPath));
   }
 
+  /** Open the exact input bytes in a read-only editor without following a path from JSON. */
+  async showDefinition(node: Extract<Node, { type: 'item' }>): Promise<string | undefined> {
+    const { entry, runId, connection, item } = node;
+    const client = this.services.current(entry.rootKey);
+    const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
+    const target = item.definitionSource;
+    const blocked = t('The inspection or its inputs changed or have unsaved edits. Check the files and reopen the design.');
+    const unavailable = t('The recorded source or definition line could not be verified. See the reported location in Details.');
+    if (!folder || !client || !isObject(target) || typeof target.path !== 'string' || typeof target.line !== 'string'
+        || typeof target.sha256 !== 'string' || !sourcesOf(entry).includes(target.path)) {
+      return unavailable;
+    }
+    const source = { itemId: item.itemId, path: target.path, line: target.line, sha256: target.sha256 };
+    const line = Number(source.line) - 1;
+    if (!Number.isSafeInteger(line) || line < 0) {
+      return unavailable;
+    }
+    const inRoot = (rel: string) =>
+      vscode.workspace.getWorkspaceFolder(vscode.Uri.joinPath(folder.uri, rel))?.uri.toString() === entry.rootKey;
+    const current = () => vscode.workspace.isTrusted && this.registry.get(entry.key) === entry && entry.state === 'open'
+      && entry.opened?.kind === 'design' && entry.runId === runId && entry.connection === connection
+      && client.connection === connection && this.services.current(entry.rootKey) === client
+      && inRoot(source.path) && !this.dirtySources(entry).length;
+    if (!current()) {
+      return blocked;
+    }
+    try {
+      const bytes = await verifiedBytes(source, runId, async (offset) => {
+        const response = await client.request<DetailResult>('results.detail', { runId, itemId: item.itemId, definition: true, offset });
+        if (current() && response.changed) {
+          this.invalidate(entry, response.changed.reason);
+        }
+        return response;
+      }, current);
+      if (!bytes || !current()) {
+        return blocked;
+      }
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (text.includes('\0')) {
+        return unavailable;
+      }
+      const base = detailUri(entry, item.itemId, source.path);
+      const uri = base.with({ path: '/' + source.path, query: base.query + '&source=' + randomUUID() });
+      this.pendingSources.set(uri.toString(), text);
+      try {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        if (!current() || !this.pendingSources.has(uri.toString())) {
+          return blocked;
+        }
+        if (line >= doc.lineCount || !doc.lineAt(line).text.trim()) {
+          return unavailable;
+        }
+        const start = new vscode.Position(line, 0);
+        await vscode.window.showTextDocument(doc, { preview: true, selection: new vscode.Range(start, start) });
+        return undefined;
+      } finally {
+        this.pendingSources.delete(uri.toString());
+      }
+    } catch (error) {
+      if (current() && error instanceof ServiceError && ['STALE_REFERENCE', 'REFUSED', 'INVALID_INPUT'].includes(error.code)) {
+        this.invalidate(entry, unavailable);
+      }
+      return unavailable;
+    }
+  }
+
   async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
     const q = new URLSearchParams(uri.query);
+    if (q.has('source')) {
+      return this.pendingSources.get(uri.toString()) ?? t('Source preview expired. Use Go to Source again after checking the inputs.');
+    }
     const entry = this.registry.get(q.get('run') ?? '');
     const itemId = q.get('item') ?? '';
     const closed = () => t('This run was closed or opened again. Open the item again from the view.') + '\n';

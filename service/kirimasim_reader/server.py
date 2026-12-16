@@ -104,6 +104,8 @@ class Service:
             opened = self._open_file(real, cwd, artifact["sha256"] if artifact else None)
         if artifact and not records.matches(record, opened):
             raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
+        if opened.kind == "design" and not aliases:
+            design.attach_inputs(self.root, opened)
         if "plan" in params:
             if opened.kind != "formal":
                 raise ReaderError(INVALID_INPUT, "a plan requires a formal report", field="plan")
@@ -173,7 +175,10 @@ class Service:
         out: dict[str, Any] = {"runId": run.run_id, "itemId": item_id}
         changed = self._changed(run.opened)
         if changed is None:
-            if params.get("log") is True:
+            if params.get("definition") is True:
+                out["definitionSource"] = design.definition_block(self.root, item, params)
+                out["origin"] = item.detail["origin"]
+            elif params.get("log") is True:
                 if run.opened.kind == "execution":
                     out["log"] = records.block(self.root, item, params)
                 else:
@@ -208,6 +213,8 @@ class Service:
             try:
                 if opened.kind == "execution":
                     now = self.root.read(os.path.join(self.root.real, source.rel), limit=records.RECORD_LIMIT)
+                elif opened.kind == "design" and not opened.aliases:
+                    now = self.root.read(os.path.join(self.root.real, source.rel))
                 else:
                     now = self.root.read(self.root.resolve(source.rel))
             except ReaderError as exc:

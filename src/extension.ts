@@ -610,7 +610,17 @@ export function activate(context: vscode.ExtensionContext): Api {
     const item = node.item;
     let message: string;
     if (node.kind === 'design') {
-      message = t('Saved inspect output has no source fingerprints. See the reported location in Details.');
+      if (!trusted()) {
+        return;
+      }
+      if (item.definitionSource) {
+        const reason = await details.showDefinition(node);
+        if (reason) {
+          void warn(reason);
+        }
+        return;
+      }
+      message = t('No checked inspection input matches this definition. See the reported location in Details.');
     } else if (node.kind === 'formal') {
       message = t('The report gives no file or position for {0}. No RTL is opened by guessing (MAP-01).', String(item.id));
     } else {
@@ -744,6 +754,7 @@ export function activate(context: vscode.ExtensionContext): Api {
             comparison.set(undefined, t('The comparison was cleared because its workspace folder was removed.'));
           }
           registry.remove(entry);
+          details.refreshRun(entry.key);
         }
       }
     }),

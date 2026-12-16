@@ -1,6 +1,7 @@
 """Opt-in V1 CLI contract check using small test designs in a fresh temporary directory."""
 
 import argparse
+import base64
 import hashlib
 import subprocess
 import sys
@@ -130,6 +131,15 @@ def check(binary: Path, root: Path) -> None:
             reopened = reader.open({"path": state["result"], "fromExecution": record["runId"]})
             if kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
+                require(state.get("sourcesVerified") is True, "inspect inputs changed")
+                instances = reader.list({"runId": reopened["runId"], "view": "design"})
+                leaf = next(i for i in instances["items"] if i["definition"] == "leaf")
+                target = leaf["definitionSource"]
+                require(target == {"path": SOURCE, "line": "5", "sha256": digest}, "incorrect definition mapping")
+                response = reader.detail({"runId": reopened["runId"], "itemId": leaf["itemId"], "definition": True})
+                require(base64.b64decode(response["definitionSource"]["base64"]) == source.read_bytes(),
+                        "definition preview differs from the inspected RTL")
+                print("UI-04: verified the definition of leaf on line 5")
             else:
                 require(reopened["end"]["reason"] == "finish" and reopened["viewCounts"]["code"], "missing coverage")
                 require(reopened["args"] == preview["args"], "argv differs from the preview")

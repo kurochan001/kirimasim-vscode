@@ -23,6 +23,7 @@ export interface Snapshot {
   result?: string;
   resultSha256?: string;
   recordError?: boolean;
+  sourcesVerified?: boolean;
   inputMismatch?: boolean;
   exitMismatch?: boolean;
 }

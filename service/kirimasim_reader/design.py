@@ -1,17 +1,75 @@
-"""Saved P8 M1 inspect output (IO-05). Definition locations are text, never file requests."""
+"""P8 M1 inspect output (IO-05). Only recorded, checked inputs can back a definition."""
 
 from __future__ import annotations
 
+import os
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from . import check as c
-from .errors import INVALID_INPUT, ReaderError
+from . import records
+from .errors import INVALID_INPUT, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes
+from .paths import FileBytes, Root
 
 SCHEMA = "kirimasim.introspect/1"
 Record = dict[str, Any]
+
+
+@dataclass(slots=True)
+class Instance(Item):
+    size: int = 0
+    blocks: tuple[bytes, ...] = ()
+
+
+def attach_inputs(root: Root, opened: Opened) -> None:
+    """Bind only exact definition filenames. Never infer an include or a basename."""
+    roots = opened.children.get("", [])
+    items = opened.views["design"]
+    if len(roots) != 1:
+        return
+    top = items[roots[0]].row
+    if top["name"] != top["definition"]:
+        return
+    inputs, metadata = records.inspect_inputs(root, opened.summary["result"], top["definition"])
+    if not inputs:
+        return
+    matched = set()
+    for item in items:
+        loc = item.detail.get("location")
+        if loc and loc["file"] in inputs and loc["line"] != "0":
+            target = {"path": loc["file"], "line": loc["line"], "sha256": inputs[loc["file"]]}
+            item.row["definitionSource"] = target
+            item.detail["recordedSource"] = True
+            matched.add(loc["file"])
+    if matched:
+        opened.sources.extend(metadata)
+        opened.summary["watchedPaths"] = sorted(matched | {s.rel for s in opened.sources})
+
+
+def definition_block(root: Root, item: Item, params: Record) -> Record:
+    """Read no RTL until an explicit action on a bound instance. No path parameter."""
+    target = item.row.get("definitionSource")
+    if not isinstance(item, Instance) or not target:
+        raise ReaderError(UNRESOLVED_SOURCE, "no recorded source for this definition")
+    path = target["path"]
+    offset = c.integer(params, "offset") if "offset" in params else 0
+    if offset and (offset < 0 or offset % records.BLOCK or offset >= item.size):
+        raise ReaderError(INVALID_INPUT, "invalid definition block offset", field="offset")
+    if offset == 0 or offset + records.BLOCK >= item.size:
+        # Recheck the whole file at the end too, in case an earlier block changed.
+        source = root.read(os.path.join(root.real, path))
+        if source.sha256 != target["sha256"]:
+            raise ReaderError(STALE_REFERENCE, "the source differs from the inspection input", path=path)
+        item.size = len(source.data)
+        if offset == 0 and item.size > 2 * records.BLOCK:
+            item.blocks = records.block_hashes(source.data)
+        data = source.data[offset:offset + records.BLOCK]
+        block = records.encode_block(path, item.size, source.sha256, offset, data)
+    else:
+        block = records.verified_block(root, path, item.size, target["sha256"], item.blocks, params)
+    return {**block, "line": target["line"]}
 
 
 def _choice(o: Record, key: str, field: str, choices: tuple[str, ...]) -> str:
@@ -165,7 +223,7 @@ def read(doc: Record, file: FileBytes) -> Opened:
             detail["location"] = {"file": c.text(loc, "file", at), "line": c.counter(loc, "line", at)}
         detail["ports"] = _ports(instance, "ports", field)
         detail["parameters"] = _parameters(instance, field)
-        items.append(Item({**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}, detail))
+        items.append(Instance({**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}, detail))
     children = _hierarchy(items)
     summary["roots"] = len(children.get("", ()))
     return Opened("design", summary, {"design": items}, sources=[Source(file.rel, file.sha256)], children=children)

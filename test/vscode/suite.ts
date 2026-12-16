@@ -817,6 +817,68 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('UI-04 and T32: inspect, open the checked definition and revoke it on changes', async () => {
+    const source = uri('test/fixtures/design.sv');
+    const original = await vscode.workspace.fs.readFile(source);
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'demo',
+      showQuickPick: async () => undefined,
+      showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+    });
+    try {
+      await jobs.launch('inspect');
+    } finally {
+      jobs.dispose();
+    }
+    assert.equal(outputs.length, 1);
+    const entry = await api.open(outputs[0]);
+    assert.ok(entry?.opened);
+    const run = (await children(api.design)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const [top] = await children(api.design, run);
+    const [, leaf] = await children(api.design, top);
+    assert.match((await showDetails(leaf)).getText(), /Go to Source checks the recorded SHA-256/);
+    const go = () => vscode.commands.executeCommand('kirimasim.goToSource', leaf);
+    await go();
+    const checked = vscode.window.activeTextEditor;
+    assert.ok(checked);
+    assert.equal(checked.document.uri.scheme, 'kirimasim-detail');
+    assert.equal(checked.document.uri.path, '/test/fixtures/design.sv');
+    assert.equal(checked.selection.start.line, 4);
+    assert.match(checked.document.lineAt(4).text, /^module leaf/);
+    assert.equal(checked.document.getText(), Buffer.from(original).toString());
+
+    const real = await vscode.workspace.openTextDocument(source);
+    await vscode.window.showTextDocument(real, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(source, new vscode.Position(0, 0), '// dirty\n');
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    await until('source preview withheld', () => checked.document.getText().includes('Source preview expired'));
+    await go();
+    assert.equal(vscode.window.activeTextEditor?.document, real);
+    assert.ok(real.isDirty);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await until('clean source', () => !real.isDirty);
+    await go();
+    const restored = vscode.window.activeTextEditor?.document;
+    assert.equal(restored?.getText(), Buffer.from(original).toString());
+
+    await vscode.workspace.fs.writeFile(source, Buffer.concat([Buffer.from('// changed\n'), original]));
+    await until('design changed', () => entry.state === 'changed' && restored?.getText().includes('Source preview expired'));
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    const previous = vscode.window.activeTextEditor?.document;
+    await go(); // A stale item cannot navigate after reopening.
+    assert.equal(vscode.window.activeTextEditor?.document, previous);
+    const [fresh] = await children(api.design, run);
+    await vscode.commands.executeCommand('kirimasim.goToSource', fresh);
+    assert.equal(vscode.window.activeTextEditor?.document, previous);
+    assert.equal(entry.state, 'changed');
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    await vscode.workspace.fs.writeFile(source, original);
+  });
+
   await step('IO-03 both formal methods use separate outputs and preserve their own evidence', async () => {
     const outputs = new Set<string>();
     for (const backend of ['native', 'informal']) {
@@ -936,6 +998,7 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/regression'));
     await vscode.commands.executeCommand('kirimasim.openRegressionLog');
     await vscode.commands.executeCommand('kirimasim.openRunOutput', { type: 'output' });
+    await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'item', kind: 'design', item: { definitionSource: {} } });
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);
     assert.equal(api.registry.all().length, 0);

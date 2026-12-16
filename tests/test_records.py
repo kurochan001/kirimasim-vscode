@@ -59,6 +59,103 @@ class RecordTests(ReaderCase):
             launch.assert_not_called()
             stop.assert_not_called()
 
+    def inspection(self, data=b"// test\n" * 16, path="test/fixtures/design.sv"):
+        rtl = self.root / path
+        rtl.parent.mkdir(parents=True, exist_ok=True)
+        rtl.write_bytes(data)
+        self.plan.update(cwd=str(self.root.resolve()), sources={path: sha(rtl)},
+                         args=["inspect", "--top=demo", "./" + path, "--depth=all", "--format=json"])
+        write_json(self.request, self.plan)
+        self.status.update(requestSha256=sha(self.request), sourcesVerified=True)
+        write_json(self.completion, self.status)
+        return rtl
+
+    def test_t13_exact_definition_uses_only_the_inspected_source_on_demand(self):
+        rtl = self.inspection()
+        path = self.plan["result"]
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            run = self.ok("results.open", path=path, fromExecution=self.open()["runId"])
+            self.assertIn("test/fixtures/design.sv", run["watchedPaths"])
+            self.assertIn(self.rel + "/request.json", run["watchedPaths"])
+            ref = {"runId": run["runId"], "itemId": "p3"}
+            leaf = self.all_items(run["runId"], "design")[2]
+            self.assertEqual(leaf["definitionSource"], {"path": "test/fixtures/design.sv", "line": "5", "sha256": sha(rtl)})
+            self.assertTrue(self.ok("results.detail", **ref)["recordedSource"])
+            self.assertFalse(any(call.args[0].endswith(".sv") for call in read.call_args_list))
+        block = self.ok("results.detail", **ref, definition=True, path="../ignored.sv")["definitionSource"]
+        self.assertEqual(base64.b64decode(block["base64"]), rtl.read_bytes())
+        self.assertEqual(block["line"], "5")
+        self.completion.write_bytes(self.completion.read_bytes() + b"\n")
+        stale = self.ok("results.detail", **ref, definition=True)
+        self.assertIn("changed", stale)
+        self.assertNotIn("definitionSource", stale)
+
+    def test_t32_replaced_rtl_or_link_cannot_supply_a_definition(self):
+        rtl = self.inspection()
+        opened = self.ok("results.open", path=self.plan["result"])
+        ref = dict(runId=opened["runId"], itemId="p1", definition=True)
+        outside = self.root.parent / "same.sv"
+        rtl.rename(outside)
+        self.fails("INVALID_INPUT", "results.detail", **ref)
+        rtl.write_bytes(outside.read_bytes() + b"\n")
+        self.fails("STALE_REFERENCE", "results.detail", **ref)
+        rtl.unlink()
+        rtl.symlink_to(outside)
+        self.fails("REFUSED", "results.detail", **ref)
+        rtl.unlink()
+        rtl.parent.rename(self.root / "backup")
+        rtl.parent.symlink_to(self.root.parent)
+        self.fails("REFUSED", "results.detail", **ref)
+        self.assertEqual(len(self.all_items(opened["runId"], "design")), 4)
+
+    def test_t32_large_definition_checks_every_block(self):
+        rtl = self.inspection(b"/" * (BLOCK - 1) + "日本語\n".encode())
+        ref = dict(runId=self.ok("results.open", path=self.plan["result"])["runId"], itemId="p1", definition=True)
+        self.fails("INVALID_INPUT", "results.detail", offset=BLOCK, **ref)
+        a = self.ok("results.detail", **ref)["definitionSource"]
+        self.assertEqual(a["next"], BLOCK)
+        b = self.ok("results.detail", offset=BLOCK, **ref)["definitionSource"]
+        self.assertIsNone(b["next"])
+        self.assertEqual(base64.b64decode(a["base64"]) + base64.b64decode(b["base64"]), rtl.read_bytes())
+        rtl.write_bytes(b"!" + rtl.read_bytes()[1:])
+        self.fails("STALE_REFERENCE", "results.detail", offset=BLOCK, **ref)
+
+    def test_definition_middle_block_uses_an_independent_digest(self):
+        rtl = self.inspection(b"a" * BLOCK + b"b" * BLOCK + b"c" * 2)
+        ref = dict(runId=self.ok("results.open", path=self.plan["result"])["runId"], itemId="p1", definition=True)
+        self.ok("results.detail", **ref)
+        middle = self.ok("results.detail", offset=BLOCK, **ref)["definitionSource"]
+        self.assertEqual(base64.b64decode(middle["base64"]), b"b" * BLOCK)
+        self.assertEqual(middle["next"], 2 * BLOCK)
+        with rtl.open("r+b") as source:
+            source.seek(BLOCK)
+            source.write(b"!")
+        self.fails("STALE_REFERENCE", "results.detail", offset=BLOCK, **ref)
+
+    def test_t09_incomplete_or_unrelated_inspection_cannot_authorize_source_reads(self):
+        self.inspection()
+        def check_unbound():
+            run = self.ok("results.open", path=self.plan["result"])
+            self.assertEqual(run["total"], 4)
+            self.assertNotIn("definitionSource", self.all_items(run["runId"], "design")[0])
+            self.fails("UNRESOLVED_SOURCE", "results.detail", runId=run["runId"], itemId="p1", definition=True)
+
+        for change in ({"exitCode": 1}, {"sourcesVerified": False}, {"sourcesVerified": 1},
+                       {"requestSha256": "0" * 64}, {"resultSha256": "0" * 64}):
+            write_json(self.completion, self.status | change)
+            check_unbound()
+        for field in ("requestSha256", "sourcesVerified"):
+            write_json(self.completion, {k: v for k, v in self.status.items() if k != field})
+            check_unbound()
+        for change in ({"cwd": "/other"}, {"top": "other"}, {"args": ["inspect", "other.sv"]}):
+            write_json(self.request, self.plan | change)
+            write_json(self.completion, self.status | {"requestSha256": sha(self.request)})
+            check_unbound()
+        self.inspection(path="other/design.sv")
+        check_unbound()
+        self.completion.unlink()
+        check_unbound()
+
     def test_no_completion_means_unconfirmed_and_late_record_requires_reload(self):
         self.completion.unlink()
         with patch("os.killpg") as stop:

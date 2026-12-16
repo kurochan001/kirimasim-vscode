@@ -104,6 +104,8 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     for key in ("inputMismatch", "exitMismatch"):
         if key in doc:
             summary[key] = check.boolean(doc, key)
+    if summary["operation"] == "inspect" and "sourcesVerified" in doc:
+        summary["sourcesVerified"] = check.boolean(doc, "sourcesVerified")
     if "result" in doc or "resultSha256" in doc:
         _require(state == "finished" and not summary.get("inputMismatch") and doc.get("result") == expected, "result")
         summary["artifact"] = {"path": expected, "sha256": _hash(doc.get("resultSha256"), "resultSha256")}
@@ -118,15 +120,13 @@ def matches(record: Opened, result: Opened) -> bool:
     return kind != "formal" or all(result.summary[key] == fields[key] for key in ("backend", "top", "depth"))
 
 
-def read(root: Root, directory: str) -> Opened:
-    """A missing completion is not evidence of either a live job or an ended one."""
+def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[Source]]:
+    """Read only the request and completion. Neither is a source of executable commands."""
     base = os.path.join(root.real, directory)
     request = root.read(os.path.join(base, "request.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
     doc = _record(request)
     summary = _request(doc, directory)
     sources = [Source(request.rel, request.sha256)]
-    warnings: list[Record] = []
-    watches = [request.rel, directory + "/completion.json"]
     completion: Record = {}
     try:
         file = root.read(os.path.join(base, "completion.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
@@ -138,6 +138,35 @@ def read(root: Root, directory: str) -> Opened:
         completion = _record(file)
         _completion(completion, summary, request, doc["result"])
         sources.append(Source(file.rel, file.sha256))
+    return summary, doc, completion, sources
+
+
+def inspect_inputs(root: Root, artifact: Record, top: str) -> tuple[dict[str, str], list[Source]]:
+    """Check the fixed location and both record hashes before trusting an inspect input list."""
+    directory, _, filename = artifact["path"].rpartition("/")
+    if filename != "design.json" or not re.fullmatch(r"runs/[0-9a-f]{32}", directory):
+        return {}, []
+    try:
+        summary, doc, completion, records = _metadata(root, directory)
+    except ReaderError:
+        return {}, []
+    paths = doc["sources"]
+    if (summary["operation"] != "inspect" or summary.get("artifact") != artifact or summary["top"] != top
+            or summary["recordedExitCode"] != 0 or doc.get("cwd") != root.real
+            or "requestSha256" not in completion or summary.get("sourcesVerified") is not True
+            or any(not p.lower().endswith((".sv", ".v")) for p in paths)
+            or doc.get("args") != ["inspect", "--top=" + top, *("./" + p for p in paths),
+                                   "--depth=all", "--format=json"]):
+        return {}, []
+    return paths, records
+
+
+def read(root: Root, directory: str) -> Opened:
+    """A missing completion is not evidence of either a live job or an ended one."""
+    summary, _, completion, sources = _metadata(root, directory)
+    base = os.path.join(root.real, directory)
+    watches = [sources[0].rel, directory + "/completion.json"]
+    warnings: list[Record] = []
     inspection = summary["operation"] == "inspect"
     streams = ("stderr.log",) if inspection else ("stdout.log", "stderr.log")
     truncated = check.strings(completion, "truncated", optional=True) or []
@@ -161,26 +190,36 @@ def read(root: Root, directory: str) -> Opened:
             continue
         row = {"name": name, "size": len(log.data), "truncated": name in truncated,
                "verified": name in hashes, "sha256": log.sha256}
-        data = memoryview(log.data)
-        blocks = tuple(hashlib.sha256(data[i:i + BLOCK]).digest() for i in range(0, max(1, len(data)), BLOCK))
-        items.append(LogItem(row=row, detail={"origin": log.rel, **row}, blocks=blocks))
-        del data, log
+        items.append(LogItem(row=row, detail={"origin": log.rel, **row}, blocks=block_hashes(log.data)))
+        del log
     summary.update(observedExitCode=None, watchedPaths=watches, truncated=truncated,
                    streams=[{"itemId": f"p{i}", **item.row} for i, item in enumerate(items, 1)])
     return Opened("execution", summary, {"execution": items}, warnings=warnings, sources=sources)
 
 
+def block_hashes(raw: bytes) -> tuple[bytes, ...]:
+    data = memoryview(raw)
+    return tuple(hashlib.sha256(data[i:i + BLOCK]).digest() for i in range(0, max(1, len(data)), BLOCK))
+
+
 def block(root: Root, item: Item, params: Record) -> Record:
     """A caller can choose only an item and a bounded block, never a filename."""
-    offset = check.integer(params, "offset") if "offset" in params else 0
-    size = item.row["size"]
-    if offset < 0 or offset % BLOCK or offset >= max(1, size):
-        raise ReaderError(INVALID_INPUT, "invalid log block offset", field="offset")
-    path = item.detail["origin"]
     assert isinstance(item, LogItem)
+    return verified_block(root, item.detail["origin"], item.row["size"], item.row["sha256"], item.blocks, params)
+
+
+def verified_block(root: Root, path: str, size: int, digest: str, hashes: tuple[bytes, ...], params: Record) -> Record:
+    """Reopen through the no-follow walk and verify the bytes in this IPC frame."""
+    offset = check.integer(params, "offset") if "offset" in params else 0
+    if offset < 0 or offset % BLOCK or offset >= max(1, size):
+        raise ReaderError(INVALID_INPUT, "invalid block offset", field="offset")
     data = root.read_block(os.path.join(root.real, path), offset=offset, length=BLOCK, size=size)
-    if hashlib.sha256(data).digest() != item.blocks[offset // BLOCK]:
-        raise ReaderError(STALE_REFERENCE, "run log changed after opening", path=path)
+    if hashlib.sha256(data).digest() != hashes[offset // BLOCK]:
+        raise ReaderError(STALE_REFERENCE, "file changed after opening", path=path)
+    return encode_block(path, size, digest, offset, data)
+
+
+def encode_block(path: str, size: int, digest: str, offset: int, data: bytes) -> Record:
     end = offset + len(data)
-    return {"path": path, "size": size, "sha256": item.row["sha256"], "offset": offset,
+    return {"path": path, "size": size, "sha256": digest, "offset": offset,
             "next": end if end < size else None, "base64": base64.b64encode(data).decode("ascii")}

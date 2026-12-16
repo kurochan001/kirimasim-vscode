@@ -34,6 +34,8 @@ elif top == "ignore":
 elif top == "large":
     print("x" * 200000)
 elif args[0] == "inspect":
+    if top == "rewrite":
+        Path(args[2]).write_text("changed during inspection")
     print(json.dumps({"schema": "kirimasim.introspect/1", "tool": {"version":"0.6.2","name":"kirimasim","slang":"demo"},
                       "instances": []}))
 else:
@@ -166,8 +168,17 @@ class ExecutionTests(ReaderCase):
         job.start(ref)
         result = self.done(job, ref)
         self.assertEqual(result["exitCode"], 0)
+        self.assertTrue(result["sourcesVerified"])
         self.assertEqual(self.ok("results.open", path=result["result"])["kind"], "design")
         self.assertIn("stderr is separate", (folder / "stderr.log").read_text())
+
+    def test_source_change_during_inspection_leaves_a_readable_design_without_navigation(self):
+        job, ref, folder = self.prepare(kind="inspect", top="rewrite")
+        job.start(ref)
+        result = self.done(job, ref)
+        self.assertFalse(result["sourcesVerified"])
+        self.assertFalse(json.loads((folder / "completion.json").read_bytes())["sourcesVerified"])
+        self.assertEqual(self.ok("results.open", path=result["result"])["kind"], "design")
 
     def test_cancel_twice_waits_for_children_and_leaves_other_group_running(self):
         first, ref, folder = self.prepare(top="hold")

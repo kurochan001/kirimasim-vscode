@@ -71,8 +71,8 @@ T28 now checks the optional [formal plan](docs/example/formal-plan.json). The ex
 | T22 | Automated | The VS Code suite in Restricted Mode |
 | T23 | Automated | `test_reader_ipc` (references and a command URI), `client.test` (Python missing or too old), `compare.test` (a label shaped like a command link stays text in notifications) |
 | T31 | Automated | `compare.test`, the VS Code suite |
-| T09 | Partly | A position with only a file number opens no file (the VS Code suite). V0 inputs carry no source table, so the joins and changed RTL of T09 cannot arise yet |
-| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
+| T09 | Partly | File numbers alone never open RTL. [V1 definition tests](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) check identical basenames and changed RTL. Coverage still lacks a source table |
+| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V1 also revokes a definition preview on changes. Editor decorations remain unimplemented |
 | T35 | Automated and interactive | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). See the trust test above |
 | T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. Without a source table the extension shows the original position and reason. Navigation in UTF-16 remains untested |
 | T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below passed. WSL2 is outstanding |
@@ -190,6 +190,14 @@ With a local kirimasim 0.6.2 build at `00e538d1f030` ([#280](https://github.com/
 ### Coverage positions (T14, T18 and T31)
 
 On 2026-12-17 the working tree based on `b5650c1` passed the same macOS checks (126 Python tests, 46 TypeScript tests, translations and both VS Code modes). With kirimasim `00e538d1f030`, [check-v1.py](scripts/check-v1.py) confirmed the first error at the macro invocation and two code points at UTF-8 byte columns 17 and 24 on the same line. Under [#279](https://github.com/kurochan001/kirimasim/issues/279), file number zero is valid and a zero line or column means unknown. The desktop suite confirms that two missing columns leave the comparison unverified.
+
+### Go to Source in Design (UI-04, T09, T13 and T32)
+
+On 2026-12-17 the working tree based on `1d86364` passed `./check.sh` (132 Python tests, 47 TypeScript tests and translations) with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14. The Python suite also passed in a temporary directory on Ubuntu 24.04.4 arm64 with Python 3.12.3.
+
+For a separate desktop check with kirimasim 0.6.2 (`00e538d1f030`), split [design.sv](test/fixtures/design.sv) immediately before `module demo;`. Use the same basename in two directories, append a UTF-8 comment longer than 1 MiB to the first file, select the files in order and inspect `demo`. In a disposable profile with scripted choices, opening the design through its execution record reached `demo` on line 1 of the second input and `leaf` on line 5 of the first. The read-only previews matched all 290 and 1,120,458 bytes respectively. Replacing the first file with a symlink to a copy outside the workspace revoked the preview and blocked navigation.
+
+The [reader](service/kirimasim_reader/design.py) uses only exact paths from checked inspection records. Older or standalone designs remain readable without navigation. The preview checks the selected file again on demand. It cannot supply a source table for coverage points.
 
 ## Boundaries and future work
 

@@ -82,6 +82,8 @@ Because the original file recorded it as unknown, or the value is missing. For e
 
 Because there are no grounds for the position. The first element of `source=[file,line,column]` is not a file name but a number in the publisher's source table; without the source table or a mapping table, the file cannot be determined. The extension also never jumps from a label-only formal result to another instance with the same name. When it cannot navigate, it shows the information needed and the original coordinates.
 
+In **Design**, use **Go to Source** on the result of [Inspect Design](../README.md#viewing-a-saved-design-v1). Keep `request.json`, `completion.json` and `design.json` together in their original run directory. The preview requires the selected source at its original path with the same bytes. A matching basename in another directory is insufficient. If a preview expires, revert unsaved changes and try the command again. If the files on disk changed, reopen the restored design or run a new inspection.
+
 ### Why does the column look different in VS Code?
 
 Kirimasim counts UTF-8 bytes from one. VS Code's API counts UTF-16 code units from zero. A Japanese character such as `日` takes three UTF-8 bytes and one UTF-16 unit. The emoji `😀` takes four bytes and two units. A zero line or column in coverage means the coordinate is unknown. Comparing two such points leaves their correspondence unverified even if both show zero.

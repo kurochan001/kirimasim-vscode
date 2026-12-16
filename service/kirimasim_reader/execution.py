@@ -356,6 +356,15 @@ class Execution:
         expected = {"inspect": "kirimasim.introspect/1", "simulation": "kirimasim.result/1",
                     "scan": unr.MANIFEST, "formal": formal.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
+            if plan["kind"] == "inspect" and result["exitCode"] == 0:
+                # The preview was checked again just before starting. Record whether
+                # the same regular input files still match at completion.
+                try:
+                    result["sourcesVerified"] = all(
+                        self.root.read(os.path.join(self.root.real, name)).sha256 == digest
+                        for name, digest in plan["sources"].items())
+                except ReaderError:
+                    result["sourcesVerified"] = False
             if plan["kind"] == "scan" and not scan.matches(plan, doc):
                 result["inputMismatch"] = True
                 return

@@ -248,6 +248,9 @@ export class Jobs implements vscode.Disposable {
     if (result.truncated?.length) {
       parts.push(t('Truncated output in {0}', result.truncated.join(', ')));
     }
+    if (result.sourcesVerified === false) {
+      parts.push(t('Inputs changed or could not be checked after inspection. Go to Source is unavailable.'));
+    }
     if (result.exitMismatch) {
       parts.push(t('The process exit code disagrees with the formal verdict. Check the report and logs.'));
     }
@@ -261,7 +264,7 @@ export class Jobs implements vscode.Disposable {
     const message = noLinks(parts.join(' · '));
     const review = t('View Run Record');
     const ok = result.state === 'finished' && result.exitCode === 0 && result.result && !result.recordError
-      && !result.exitMismatch && !result.truncated?.length;
+      && result.sourcesVerified !== false && !result.exitMismatch && !result.truncated?.length;
     const response = ok ? vscode.window.showInformationMessage(message, review)
       : vscode.window.showWarningMessage(message, review);
     void response.then((choice) => {
