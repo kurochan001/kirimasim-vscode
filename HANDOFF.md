@@ -147,7 +147,20 @@ The [T38 CLI check](docs/acceptance.md#reproducing-t38) passed with Python 3.12.
 | `tb.sv` | `544c280cc1ceaea3bc4c0795e6765d233ca1dd19efe13e223d805ea954a693e3` |
 | `plan.json` | `401d9afa86f1bf6bd638d6ce4e7c01326db033fc7d9c2c7420aea2443e183fe4` |
 
-Next V1 work includes `kirimasim.runFormal` for both methods and checking saved completion records after disconnect without acting on PIDs. Keep opening saved files independent of tool execution.
+[Run Formal Verification](README.md#running-formal-verification-v1) supports Native and InFormal as separate confirmed runs. The runner checks the fork's companion binary too. It withholds a report with a mismatched top, depth or backend, and reports a disagreement between the verdict and the process exit code separately. Formal `results.open` now includes the report path and hash. Both IPC-01 examples and the replay test cover that field.
+
+The working tree based on `3606e98` passed 108 Python tests and 40 TypeScript tests with Python 3.12.14 and 3.14.7 on the same Mac. The desktop suite passed both modes using scripted responses and temporary executables. The [two-checker test](docs/acceptance.md#checking-v1-formal-runs) also passed with the local Mac binaries below, independently of the desktop test. Native reported 0.1.0, slang 12.2.0+0 and Z3 5.3.3.0. The fork checkout was `2e6dd92`. The hashes identify the tested binaries. The four-argument reports did not identify their builds.
+
+| File | SHA-256 |
+|---|---|
+| `kirimasim-formal-native` | `abac994f6cb07c6ac79cfd79159f3c7b49dfbff2af45649e8d748ddcf214f03c` |
+| `kirimasim-formal` | `fcc299877a6a6a2ccc2a5f60393c8cd73386c9c950d918d3014f712bcbe5fab7` |
+| `informal` | `8fc3ad55b4453ce3df1a5e4a211684457290269f72d103e7f5d549d587996a2d` |
+| Temporary failing variant of `gate.sv` | `1c31fd022d0409ae029a32fbee3ead36e7553c9f0c92155ad01064dcca571e35` |
+
+Both methods agreed at depth 3. The original T38 DUT produced COVERED and exit 0. With the added assertion both returned FAILED and exit 1, retaining both cover witnesses and the counterexample. Native traces and InFormal VCD references reopened successfully. Replay and proof beyond the bound were not tested.
+
+Next V1 work includes checking saved completion records after disconnect without acting on PIDs, access to the per-run output logs and verifying execution on additional hosts. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

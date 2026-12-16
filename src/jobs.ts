@@ -4,8 +4,8 @@ import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { Choice, Edit, inputPaths, Job, Kind, Preview, review, Snapshot, State } from './execution';
-import { Json, ServiceError } from './protocol';
+import { Backend, Choice, Edit, inputPaths, Job, Kind, Preview, review, RunRequest, Snapshot, State } from './execution';
+import { ServiceError } from './protocol';
 import { folderPath, rootKey, Services } from './services';
 import { noLinks } from './text';
 
@@ -28,6 +28,8 @@ function status(state: State): string {
 
 interface RunDialogs {
   showOpenDialog(options: vscode.OpenDialogOptions): Thenable<vscode.Uri[] | undefined>;
+  showInputBox(options: vscode.InputBoxOptions): Thenable<string | undefined>;
+  showQuickPick<T extends vscode.QuickPickItem>(items: readonly T[], options: vscode.QuickPickOptions): Thenable<T | undefined>;
   showWarningMessage(message: string, options: vscode.MessageOptions, ...items: string[]): Thenable<string | undefined>;
 }
 
@@ -44,6 +46,12 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     t('New output directory  {0}', plan.output),
     t('Time limit  {0} s', plan.timeoutSeconds),
   ];
+  if (plan.backend && plan.depth !== undefined) {
+    detail.push(t('Checker  {0}', plan.backend), t('Depth  {0} samples (0 to {1})', plan.depth, plan.depth - 1));
+    if (plan.companion) {
+      detail.push(t('Companion executable  {0}', quote(plan.companion)));
+    }
+  }
   if (plan.inputs) {
     detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
       t('Simulation result  {0}', quote(plan.inputs.result.path)),
@@ -57,7 +65,8 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     detail.push(t('The extension cannot save edited results or coverage. Dismiss to review them in the editor.'));
   }
   const choice = await dialogs.showWarningMessage(
-    plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
+    plan.kind === 'formal' ? t('Run bounded formal verification?')
+      : plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
       : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
     { modal: true, detail: noLinks(detail.join('\n')) }, ...(dirty.length && !readOnly ? [save, run] : [run]));
   return choice === save ? 'save' : choice === run ? 'disk' : undefined;
@@ -96,9 +105,9 @@ export class Jobs implements vscode.Disposable {
 
   async launch(kind: Kind): Promise<void> {
     const files = await this.dialogs.showOpenDialog({
-      canSelectFiles: true, canSelectFolders: false, canSelectMany: kind !== 'scan',
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: kind === 'simulation' || kind === 'inspect',
       filters: kind === 'scan' ? { JSON: ['json'] } : { SystemVerilog: ['sv', 'v'] },
-      openLabel: kind === 'scan' ? t('Select UNR Plan') : t('Select Sources'),
+      openLabel: kind === 'scan' ? t('Select UNR Plan') : kind === 'formal' ? t('Select a Self-Contained DUT') : t('Select Sources'),
     });
     if (!files?.length) {
       return;
@@ -117,14 +126,34 @@ export class Jobs implements vscode.Disposable {
     if (!sources) {
       return;
     }
-    const top = await vscode.window.showInputBox({ prompt: t('Top module name'),
-      validateInput: (name) => /^[a-zA-Z_][a-zA-Z_0-9$]*$/.test(name) ? undefined : t('Enter a simple module identifier.') });
+    const identifier = kind === 'formal' ? /^[a-zA-Z_][a-zA-Z_0-9]*$/ : /^[a-zA-Z_][a-zA-Z_0-9$]*$/;
+    const top = await this.dialogs.showInputBox({ prompt: t('Top module name'),
+      validateInput: (name) => identifier.test(name) ? undefined : t('Enter a simple module identifier.') });
     if (!top) {
       return;
     }
+    if (kind === 'formal') {
+      const depth = await this.dialogs.showInputBox({
+        prompt: t('Number of samples (2 to 256), starting at sample 0'), value: '3',
+        validateInput: (n) => /^[1-9][0-9]{0,2}$/.test(n) && Number(n) >= 2 && Number(n) <= 256
+          ? undefined : t('Enter an integer from 2 to 256.'),
+      });
+      if (!depth) {
+        return;
+      }
+      const checkers: Array<vscode.QuickPickItem & { backend: Backend }> = [
+        { label: 'Native', description: 'kirimasim-formal-native', backend: 'native' },
+        { label: 'InFormal', description: 'kirimasim-formal', backend: 'informal' },
+      ];
+      const method = await this.dialogs.showQuickPick(checkers, { title: t('Choose one checker for this run') });
+      if (!method) {
+        return;
+      }
+      return this.execute(folder, { kind, top, sources, depth: Number(depth), backend: method.backend }, sources);
+    }
     let instrument = false;
     if (kind === 'simulation') {
-      const preset = await vscode.window.showQuickPick([
+      const preset = await this.dialogs.showQuickPick([
         { label: t('Four-state simulation and coverage'), instrument: false },
         { label: t('Also collect line and branch coverage and VCD (incompatible with U0 scan)'), instrument: true },
       ], { title: t('Select measurements') });
@@ -136,7 +165,7 @@ export class Jobs implements vscode.Disposable {
     return this.execute(folder, { kind, top, sources, instrument }, sources);
   }
 
-  private async execute(folder: vscode.WorkspaceFolder, request: { kind: Kind; [key: string]: Json },
+  private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,
     paths: string[]): Promise<void> {
     const select = (names: string[]) => new Map(names.map((name) => [vscode.Uri.joinPath(folder.uri, name).toString(), name]));
     let selected = select(paths);
@@ -152,7 +181,7 @@ export class Jobs implements vscode.Disposable {
     if (!current()) {
       return;
     }
-    const client = this.services.runner(folder, request.kind === 'scan' ? 'unrPath' : 'executablePath');
+    const client = this.services.runner(folder, request);
     const session: Session = { folder };
     this.sessions.set(client, session);
     try {
@@ -224,13 +253,19 @@ export class Jobs implements vscode.Disposable {
     if (result.truncated?.length) {
       parts.push(t('Truncated output in {0}', result.truncated.join(', ')));
     }
+    if (result.exitMismatch) {
+      parts.push(t('The process exit code disagrees with the formal verdict. Check the report and logs.'));
+    }
     if (result.inputMismatch) {
-      parts.push(t('The scan manifest does not match the confirmed inputs. The result was left unopened.'));
+      parts.push(plan.kind === 'formal'
+        ? t('The report does not match the confirmed checker, top or depth. The result was left unopened.')
+        : t('The scan manifest does not match the confirmed inputs. The result was left unopened.'));
     } else if (result.state === 'finished' && !result.result) {
       parts.push(t('No readable result. Check stderr.log.'));
     }
     const message = noLinks(parts.join(' · '));
-    if (result.state === 'finished' && result.exitCode === 0 && result.result && !result.recordError && !result.truncated?.length) {
+    if (result.state === 'finished' && result.exitCode === 0 && result.result && !result.recordError
+        && !result.exitMismatch && !result.truncated?.length) {
       void vscode.window.showInformationMessage(message);
     } else {
       warn(message);

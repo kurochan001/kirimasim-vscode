@@ -539,6 +539,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       results.push({ manifest, hash, code });
     }, {
       showOpenDialog: async () => [plan],
+      showInputBox: async () => undefined,
+      showQuickPick: async () => undefined,
       showWarningMessage: async (message, options, ...items) => {
         prompts.push({ message, detail: options.detail ?? '', options: items });
         return answers.shift();
@@ -593,6 +595,46 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('IO-03 both formal methods use separate outputs and preserve their own evidence', async () => {
+    const outputs = new Set<string>();
+    for (const backend of ['native', 'informal']) {
+      const prompts: string[] = [];
+      const answers = ['gate', '3'];
+      const opened: Array<{ report: vscode.Uri; code: number | null }> = [];
+      const jobs = new Jobs(api.services, async (report, _digest, code) => {
+        opened.push({ report, code });
+      }, {
+        showOpenDialog: async (options) => options.canSelectMany ? undefined : [uri('test/fixtures/unr/gate.sv')],
+        showInputBox: async () => answers.shift(),
+        showQuickPick: async (choices) => choices[backend === 'native' ? 0 : 1],
+        showWarningMessage: async (_message, options, ...buttons) => {
+          prompts.push(options.detail ?? '');
+          return buttons[0];
+        },
+      });
+      try {
+        await jobs.launch('formal');
+        assert.equal(prompts.length, 1);
+        assert.match(prompts[0], /Depth  3 samples \(0 to 2\)/);
+        assert.ok(prompts[0].includes('Checker  ' + backend));
+        assert.equal(prompts[0].includes('Companion executable'), backend === 'informal');
+        assert.equal(opened.length, 1);
+        assert.equal(opened[0].code, 0);
+        const entry = await api.open(opened[0].report);
+        assert.ok(entry?.runId);
+        assert.equal(entry.opened?.backend, backend);
+        assert.equal(entry.opened?.status, 'COVERED');
+        outputs.add(entry.path.split('/')[1]);
+        const detail = await api.services.current(entry.rootKey)?.request<Record<string, unknown>>('results.detail',
+          { runId: entry.runId, itemId: 'p1' });
+        assert.ok(detail?.[backend === 'native' ? 'trace' : 'vcd']);
+      } finally {
+        jobs.dispose();
+      }
+    }
+    assert.equal(outputs.size, 2);
+  });
+
   await step('closing releases the runs', async () => {
     for (const entry of api.registry.all()) {
       const run: Node = { type: 'run', view: 'kirimasim.runs', entry };
@@ -619,9 +661,10 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.openFormalWithPlan');
     await vscode.commands.executeCommand('kirimasim.runSimulation');
     await vscode.commands.executeCommand('kirimasim.inspectDesign');
+    await vscode.commands.executeCommand('kirimasim.runFormal');
     await vscode.commands.executeCommand('kirimasim.scanUnr');
     await vscode.commands.executeCommand('kirimasim.cancelRun');
-    assert.throws(() => api.services.runner(folder), /trusted|信頼/);
+    assert.throws(() => api.services.runner(folder, { kind: 'scan', plan: 'plan.json' }), /trusted|信頼/);
     assert.equal(api.services.current(folder.uri.toString()), undefined);
   });
   // Optional interactive step in the disposable profile. The suite cannot grant trust itself.

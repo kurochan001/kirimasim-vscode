@@ -168,11 +168,13 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 | `results.list` | `runId`、対象ビュー、絞り込み、`limit`、任意の `cursor` で参照。次ページがなければ `next=null` |
 | `results.detail` | 実行 ID と項目 ID から詳細、出典、証拠の参照を返す。開いた後で入力が変わっていれば、`changed` にそのパスと理由を入れ、証拠は返さない |
 | `results.close` | 閲覧用の `runId` と関連するカーソルを解放し、`closed=true` を返す。ジョブ停止と分ける |
-| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
+| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
 
 実行用の接続（`--runner=<絶対パス>`、PATH 検索は `--runner=`）ごとに起動できる実行は最大1件です。過去の結果を引数として使うコマンドはありません。プレビューごとに128ビットのランダムな ID を割り当て、前のプレビューは無効にします。拡張機能はホストとプレビューを表示し、利用者の確認後に `runs.start` を送ります。実行中は250ミリ秒間隔で状態を問い合わせます。
+
+フォーマル検証のプレビューでは `backend=native` または `backend=informal` を選びます。引数は単純識別子のトップ、10進の深さ（2〜256）、`./` を付けた単一の DUT パス、`runs/<id>/<backend>` です。最後のディレクトリは検証器が作成します。InFormal の場合は同階層の `informal` のパスとハッシュも `companion` と `companionSha256` に記録します。レポートの方式・トップ・深さに相違があれば `inputMismatch=true` として自動では開きません。終了コードと全体判定が矛盾するときは `exitMismatch=true` とし、レポートは閲覧できます。`results.open` のフォーマル応答の `result` はレポートのパスと SHA-256 を含みます。このハッシュが識別するのはレポートだけです。以下の V0 の例では同梱レポートのハッシュを使っています。
 
 スキャンのプレビューには、ルート相対パスと SHA-256 を持つ `inputs.plan`、`inputs.result`、`inputs.coverage`、順序付きの `sources` のハッシュ、`dut` のパスが入ります。固定の引数列は `scan ./<plan> --out runs/<id>/scan` です。拡張機能が作るのは実行の親ディレクトリまでです。スキャナーが子ディレクトリを作り、最後に manifest を書きます。manifest の引数、計画、順序付きの入力の識別情報に相違があれば、応答に `inputMismatch=true` を付け、自動で開く結果の参照を省きます。保存済みの scan では `results.open` が manifest のパスと SHA-256 を `result` として返します。
 
@@ -215,7 +217,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 
 ```jsonl
 {"v":1,"id":"q3","method":"results.open","params":{"path":"docs/example/report.json"}}
-{"v":1,"id":"q3","result":{"runId":"r1","kind":"formal","total":2,"warnings":[],"backend":"native","top":"fsm","depth":3,"status":"INCONCLUSIVE","assumptions":[],"observedExitCode":null}}
+{"v":1,"id":"q3","result":{"runId":"r1","kind":"formal","total":2,"warnings":[],"backend":"native","top":"fsm","depth":3,"result":{"path":"docs/example/report.json","sha256":"765db751a11a225473d4b6dbc4911e1c4c354d6f858153581a21205e314f51ec"},"status":"INCONCLUSIVE","assumptions":[],"observedExitCode":null}}
 {"v":1,"id":"q4","method":"results.list","params":{"runId":"r1","view":"formal","filter":{},"limit":1}}
 {"v":1,"id":"q4","result":{"runId":"r1","total":2,"matched":2,"items":[{"itemId":"p1","id":"cp_10","kind":"cover","status":"COVERED","sample":2}],"next":"c1"}}
 {"v":1,"id":"q5","method":"results.detail","params":{"runId":"r1","itemId":"p1"}}

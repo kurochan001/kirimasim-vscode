@@ -191,6 +191,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
         "backend": backend,
         "top": top,
         "depth": depth,
+        "result": {"path": source.rel, "sha256": source.sha256},
         "status": status,
         "assumptions": assumptions,
         "observedExitCode": None,

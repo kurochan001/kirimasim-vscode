@@ -112,6 +112,12 @@ Run `./check.sh` on a POSIX host. [Service tests](../tests/test_execution.py) us
 
 For an interactive check, copy [design.sv](../test/fixtures/design.sv) to a trusted disposable folder. Add an unsaved comment and request **Inspect Design** with top `demo`. Dismiss, then repeat with **Run from Disk**. The buffer must remain dirty both times. Repeat with **Save and Review Again**. Check for a second preview before any execution, a fresh directory, a hierarchy of four instances and unchanged earlier output.
 
+### Checking V1 formal runs
+
+Use `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script checks two copies of [gate.sv](../test/fixtures/unr/gate.sv) at depth 3. Both checkers must reach both covers and exit 0. For the second copy, the script adds an assertion requiring the free input to be high on every sample. Both checkers must return FAILED and exit 1, keeping both cover witnesses as well as the counterexample. The reader checks the inline traces and VCD references in four distinct directories. This test does not replay the traces.
+
+[Service tests](../tests/test_formal_execution.py) check the allowed depths, a replaced companion executable, report identity and exit disagreements. The desktop suite uses scripted choices and test executables. Follow the [manual procedure](../README.md#running-formal-verification-v1) to exercise real dialogs.
+
 ### Reproducing T38
 
 Use two trusted executables with `python3 -I -B scripts/check-unr.py /path/to/kirimasim /path/to/kirimasim-unr`. The script copies the [sample](../test/fixtures/unr) to a temporary directory, prints its input hashes and simulates it twice. The first preview must identify both `--wave` and `--code-coverage` and start no scanner. The second must let the scanner create a fresh directory, reopen the manifest and show one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Neither result file may change.

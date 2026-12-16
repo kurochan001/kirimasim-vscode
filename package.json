@@ -35,7 +35,9 @@
       "restrictedConfigurations": [
         "kirimasim.pythonPath",
         "kirimasim.executablePath",
-        "kirimasim.unrPath"
+        "kirimasim.unrPath",
+        "kirimasim.formalNativePath",
+        "kirimasim.formalPath"
       ]
     },
     "virtualWorkspaces": {
@@ -109,6 +111,12 @@
       {
         "command": "kirimasim.inspectDesign",
         "title": "%command.inspectDesign%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.runFormal",
+        "title": "%command.runFormal%",
         "category": "Kirimasim",
         "enablement": "isWorkspaceTrusted"
       },
@@ -328,6 +336,18 @@
           "scope": "machine",
           "default": "",
           "markdownDescription": "%config.unrPath%"
+        },
+        "kirimasim.formalNativePath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.formalNativePath%"
+        },
+        "kirimasim.formalPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.formalPath%"
         },
         "kirimasim.runTimeoutSeconds": {
           "type": "integer",

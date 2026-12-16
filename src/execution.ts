@@ -5,7 +5,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ServiceClient } from './client';
 import { CLIENT_CODES, ServiceError } from './protocol';
 
-export type Kind = 'simulation' | 'inspect' | 'scan';
+export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal';
+export type Backend = 'native' | 'informal';
+export type RunRequest =
+  | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean }
+  | { kind: 'scan'; plan: string }
+  | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
 export interface Snapshot {
@@ -19,12 +24,16 @@ export interface Snapshot {
   resultSha256?: string;
   recordError?: boolean;
   inputMismatch?: boolean;
+  exitMismatch?: boolean;
 }
 
 export interface Preview extends Snapshot {
   kind: Kind;
   top: string;
   executable: string;
+  backend?: Backend;
+  depth?: number;
+  companion?: string;
   cwd: string;
   sources: Record<string, string>;
   inputs?: Record<'plan' | 'result' | 'coverage', { path: string; sha256: string }>;

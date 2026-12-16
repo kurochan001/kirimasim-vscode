@@ -37,13 +37,20 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_scan.py'), scanner);
     chmodSync(scanner, 0o700);
     cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
+    const native = path.join(tmp, 'kirimasim-formal-native');
+    const fork = path.join(tmp, 'kirimasim-formal');
+    for (const tool of [native, fork, path.join(tmp, 'informal')]) {
+      cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_formal.py'), tool);
+      chmodSync(tool, 0o700);
+    }
     const user = path.join(tmp, 'user');
     mkdirSync(path.join(user, 'User'), { recursive: true });
     const settings = mode === 'trusted'
       ? { 'security.workspace.trust.enabled': false }
       : { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never', 'security.workspace.trust.emptyWindow': false };
     writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
-      ...settings, 'kirimasim.unrPath': scanner, 'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
+      ...settings, 'kirimasim.unrPath': scanner, 'kirimasim.formalNativePath': native, 'kirimasim.formalPath': fork,
+      'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
       'workbench.colorTheme': 'Default High Contrast', 'window.autoDetectHighContrast': false,
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',
     }));

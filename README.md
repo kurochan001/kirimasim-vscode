@@ -29,7 +29,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1) and [U0 scan](#scanning-a-unr-plan-v1) |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1) |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -162,7 +162,20 @@ Use a trusted workspace and a trusted kirimasim on the extension host. Set `kiri
 
 Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
 
-A finished run opens its recognized result even on a nonzero exit. Check the verdict and diagnostics separately. Closing a result never stops another job. Formal execution is still planned.
+A finished run opens its recognized result even on a nonzero exit. Check the verdict and diagnostics separately. Closing a result never stops another job.
+
+## Running formal verification (V1)
+
+Choose **Kirimasim: Run Formal Verification…** in a trusted workspace. Select a single self-contained DUT, enter the top and depth (2–256 samples, numbered from zero) and pick one checker. Repeat for the other method to keep separate outputs and evidence. Each execution needs confirmation. In the host's user settings, specify trusted absolute paths or leave the settings empty to search absolute directories on `PATH`.
+
+| Checker | Setting | Executables | Evidence |
+|---|---|---|---|
+| Native | `kirimasim.formalNativePath` | `kirimasim-formal-native` | Signal values in the report's `trace` |
+| InFormal | `kirimasim.formalPath` | `kirimasim-formal` and its sibling `informal` | A VCD under the checker's `work/` directory |
+
+Try [gate.sv](test/fixtures/unr/gate.sv), top `gate`, depth 3. Both covers are reachable with a free input. These witnesses leave the measured simulation counts unchanged. The checker creates `runs/<id>/native/` or `runs/<id>/informal/`. Keep the entire directory private. It may contain a copy of the DUT.
+
+A matched `report.json` opens even when the checker exits with a counterexample or an undecided verdict. Check the process exit code, overall verdict and each property separately. With no report, inspect the run's `stderr.log`. A target list can be compared separately with **Open Formal Report with Plan…**.
 
 ## Scanning a UNR plan (V1)
 

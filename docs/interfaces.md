@@ -168,11 +168,13 @@ The V1 U0 preflight checks the plan's file references relative to its directory 
 | `results.list` | Queries by `runId`, target view, filter, `limit` and optional `cursor`. `next=null` when there is no next page |
 | `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID. If an input changed after opening, `changed` gives its path and the reason, and the evidence is left out |
 | `results.close` | Releases a viewing `runId` and its cursors, and returns `closed=true`. Kept apart from stopping jobs |
-| `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. `scan` takes only a root-relative `plan` in addition to the common fields. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
+| `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `scan` takes only a root-relative `plan` in addition to the common fields. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
 | `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
 
 One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active.
+
+A formal preview selects `backend=native` or `backend=informal`. The arguments are the simple top identifier, decimal depth (2–256), a single DUT path prefixed with `./` and `runs/<id>/<backend>`. The checker creates that last directory. For InFormal, the runner resolves and fingerprints the sibling `informal` binary as `companion` and `companionSha256`. A mismatch of report backend, top or depth sets `inputMismatch=true` and withholds automatic opening. An exit code inconsistent with the overall status sets `exitMismatch=true` and keeps the report available. In `results.open`, a formal report's `result` contains its path and SHA-256. This hash identifies the report only. The V0 example below uses the hash of the bundled report.
 
 A scan preview includes `inputs.plan`, `inputs.result` and `inputs.coverage` with root-relative paths and SHA-256 digests, the ordered `sources` hashes and the `dut` path. The fixed argument sequence is `scan ./<plan> --out runs/<id>/scan`. The extension creates only the run parent. The scanner creates the child and writes its manifest last. If the manifest's arguments, plan or ordered input identities differ, the snapshot carries `inputMismatch=true` and omits the automatic result reference. For a saved scan, `results.open` returns the path and SHA-256 of the manifest as `result`.
 
@@ -215,7 +217,7 @@ With the repository as the root, open [report.json](example/report.json). Odd li
 
 ```jsonl
 {"v":1,"id":"q3","method":"results.open","params":{"path":"docs/example/report.json"}}
-{"v":1,"id":"q3","result":{"runId":"r1","kind":"formal","total":2,"warnings":[],"backend":"native","top":"fsm","depth":3,"status":"INCONCLUSIVE","assumptions":[],"observedExitCode":null}}
+{"v":1,"id":"q3","result":{"runId":"r1","kind":"formal","total":2,"warnings":[],"backend":"native","top":"fsm","depth":3,"result":{"path":"docs/example/report.json","sha256":"765db751a11a225473d4b6dbc4911e1c4c354d6f858153581a21205e314f51ec"},"status":"INCONCLUSIVE","assumptions":[],"observedExitCode":null}}
 {"v":1,"id":"q4","method":"results.list","params":{"runId":"r1","view":"formal","filter":{},"limit":1}}
 {"v":1,"id":"q4","result":{"runId":"r1","total":2,"matched":2,"items":[{"itemId":"p1","id":"cp_10","kind":"cover","status":"COVERED","sample":2}],"next":"c1"}}
 {"v":1,"id":"q5","method":"results.detail","params":{"runId":"r1","itemId":"p1"}}

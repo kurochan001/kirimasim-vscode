@@ -417,6 +417,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   context.subscriptions.push(jobs);
   register('kirimasim.runSimulation', () => trusted() && jobs.launch('simulation'));
   register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
+  register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
   register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
   register('kirimasim.cancelRun', () => trusted() && jobs.cancel());
 

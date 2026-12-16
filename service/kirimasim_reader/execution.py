@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, scan, strictjson, unr
+from . import check, formal, scan, strictjson, unr
 from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import Root
 
@@ -50,10 +50,15 @@ def _executable(configured: str, name: str) -> tuple[str, str]:
 
 def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
     kind = check.text(params, "kind")
-    if kind not in ("inspect", "simulation", "scan"):
-        raise ReaderError(INVALID_INPUT, "expected inspect, simulation or scan", field="kind")
-    allowed = {"plan"} if kind == "scan" else {"sources", "top", "instrument"}
-    if params.keys() - allowed - {"kind", "timeoutSeconds"}:
+    allowed = {
+        "inspect": {"sources", "top", "instrument"},
+        "simulation": {"sources", "top", "instrument"},
+        "scan": {"plan"},
+        "formal": {"sources", "top", "depth", "backend"},
+    }
+    if kind not in allowed:
+        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal or scan", field="kind")
+    if params.keys() - allowed[kind] - {"kind", "timeoutSeconds"}:
         raise ReaderError(INVALID_INPUT, "unexpected run settings")
     timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
     if not 1 <= timeout <= 86400:
@@ -62,21 +67,22 @@ def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
     if kind == "scan":
         command = scan.prepare(root, check.text(params, "plan"), output)
         name = "kirimasim-unr"
+    elif kind == "formal":
+        command = _formal(root, params, output)
+        name = "kirimasim-formal-native" if command["backend"] == "native" else "kirimasim-formal"
     else:
         command = _simulator(root, params, kind, output)
         name = "kirimasim"
     binary, digest = _executable(configured, name)
+    if kind == "formal" and command["backend"] == "informal":
+        # The fork starts the sibling of its own resolved executable, independently of PATH.
+        shell, fingerprint = _executable(os.path.join(os.path.dirname(binary), "informal"), "informal")
+        command.update(companion=shell, companionSha256=fingerprint)
     return {"runId": run_id, "kind": kind, "executable": binary, "executableSha256": digest,
             "cwd": root.real, "output": output, "timeoutSeconds": timeout, **command}
 
 
-def _simulator(root: Root, params: Record, kind: str, output: str) -> Record:
-    top = check.text(params, "top")
-    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9$]*", top):
-        raise ReaderError(INVALID_INPUT, "expected a simple top identifier", field="top")
-    instrument = check.boolean(params, "instrument") if "instrument" in params else False
-    if kind != "simulation" and instrument:
-        raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
+def _sources(root: Root, params: Record) -> dict[str, str]:
     paths = check.strings(params, "sources")
     if not paths:
         raise ReaderError(INVALID_INPUT, "select at least one source", field="sources")
@@ -89,6 +95,36 @@ def _simulator(root: Root, params: Record, kind: str, output: str) -> Record:
                 or any(ord(c) < 32 for c in rel)):
             raise ReaderError(REFUSED, "use each canonical .sv or .v path once, without links", field=field)
         sources[rel] = root.read(real, field=field).sha256
+    return sources
+
+
+def _formal(root: Root, params: Record, output: str) -> Record:
+    backend = check.text(params, "backend")
+    if backend not in formal.BACKENDS:
+        raise ReaderError(INVALID_INPUT, "choose native or informal", field="backend")
+    top = check.text(params, "top")
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*", top):
+        raise ReaderError(INVALID_INPUT, "expected a simple formal top identifier", field="top")
+    depth = check.integer(params, "depth")
+    if not formal.MIN_DEPTH <= depth <= formal.MAX_DEPTH:
+        raise ReaderError(INVALID_INPUT, "depth must be 2 to 256 samples", field="depth")
+    if len(check.strings(params, "sources")) != 1:
+        raise ReaderError(INVALID_INPUT, "choose one self-contained formal DUT", field="sources")
+    sources = _sources(root, params)
+    destination = output + "/" + backend
+    return {"backend": backend, "top": top, "depth": depth, "sources": sources,
+            "args": [top, str(depth), "./" + next(iter(sources)), destination],
+            "result": destination + "/report.json"}
+
+
+def _simulator(root: Root, params: Record, kind: str, output: str) -> Record:
+    top = check.text(params, "top")
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9$]*", top):
+        raise ReaderError(INVALID_INPUT, "expected a simple top identifier", field="top")
+    instrument = check.boolean(params, "instrument") if "instrument" in params else False
+    if kind != "simulation" and instrument:
+        raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
+    sources = _sources(root, params)
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
     if kind == "inspect":
         args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json"]
@@ -309,11 +345,20 @@ class Execution:
         except ReaderError:
             return
         expected = {"inspect": "kirimasim.introspect/1", "simulation": "kirimasim.result/1",
-                    "scan": unr.MANIFEST}[plan["kind"]]
+                    "scan": unr.MANIFEST, "formal": formal.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
             if plan["kind"] == "scan" and not scan.matches(plan, doc):
                 result["inputMismatch"] = True
                 return
+            if plan["kind"] == "formal":
+                if not strictjson.is_int(doc.get("depth")) or any(
+                        doc.get(key) != plan[key] for key in ("backend", "top", "depth")):
+                    result["inputMismatch"] = True
+                    return
+                verdict = doc.get("status")
+                if isinstance(verdict, str) and verdict in formal.EXPECTED_EXIT:
+                    if result["exitCode"] != formal.EXPECTED_EXIT[verdict]:
+                        result["exitMismatch"] = True
             result.update(result=file.rel, resultSha256=file.sha256)
             tool = doc.get("tool")
             if isinstance(tool, dict) and isinstance(tool.get("version"), str):

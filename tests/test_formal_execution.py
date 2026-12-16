@@ -1,0 +1,105 @@
+"""IO-03, RUN-01–03. Only explicit fresh runs of a single checker at a time."""
+
+import json
+import os
+import shutil
+import time
+import unittest
+from unittest.mock import patch
+
+from support import ReaderCase, ROOT, sha, write_json
+from kirimasim_reader.errors import ReaderError
+from kirimasim_reader.execution import Execution, TERMINAL
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX process groups")
+class FormalExecutionTests(ReaderCase):
+    def setUp(self):
+        super().setUp()
+        self.native = self.root / "kirimasim-formal-native"
+        self.fork = self.root / "kirimasim-formal"
+        self.companion = self.root / "informal"
+        for tool in (self.native, self.fork, self.companion):
+            shutil.copyfile(ROOT / "test/fixtures/fake_formal.py", tool)
+            tool.chmod(0o700)
+        self.dut = self.root / "-gate 例; $dut.sv"
+        shutil.copyfile(ROOT / "test/fixtures/unr/gate.sv", self.dut)
+        self.params = dict(kind="formal", backend="native", top="gate", depth=3, sources=[self.dut.name])
+
+    def preview(self, backend="native", depth=3):
+        binary = self.native if backend == "native" else self.fork
+        job = Execution(self.service.root, str(binary))
+        self.addCleanup(job.close)
+        return job, job.preview(self.params | {"backend": backend, "depth": depth})
+
+    def launch(self, job, plan):
+        ref = {"runId": plan["runId"]}
+        job.start(ref)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            status = job.status(ref)
+            if status["state"] in TERMINAL:
+                self.assertEqual(status["state"], "finished")
+                return status
+            time.sleep(0.025)
+        self.fail("formal worker timed out")
+
+    def test_both_methods_keep_distinct_locations_and_evidence(self):
+        paths = []
+        for backend, depth in (("native", 2), ("informal", 256)):
+            job, plan = self.preview(backend, depth)
+            folder = self.root / plan["output"]
+            self.assertFalse(folder.exists())
+            self.assertEqual(plan["args"], ["gate", str(depth), "./" + self.dut.name, plan["output"] + "/" + backend])
+            self.assertEqual(plan["sources"], {self.dut.name: sha(self.dut)})
+            end = self.launch(job, plan)
+            self.assertEqual(end["exitCode"], 0)
+            self.assertNotIn("exitMismatch", end)
+            opened = self.ok("results.open", path=end["result"])
+            self.assertEqual(opened["result"]["sha256"], end["resultSha256"])
+            self.assertEqual((opened["backend"], opened["depth"]), (backend, depth))
+            detail = self.ok("results.detail", runId=opened["runId"], itemId="p1")
+            self.assertIn("trace" if backend == "native" else "vcd", detail)
+            record = json.loads((folder / "request.json").read_bytes())
+            self.assertEqual(record["args"], plan["args"])
+            paths.append(self.root / end["result"])
+        self.assertNotEqual(paths[0].parent.parent, paths[1].parent.parent)
+        self.assertTrue(all(p.is_file() for p in paths))
+
+    def test_rejects_invalid_depth_backend_source_count_and_unapproved_arguments(self):
+        job = Execution(self.service.root, str(self.native))
+        for changes in ({"backend": "both"}, {"top": "$bad"}, {"sources": []}, {"instrument": True},
+                        {"sources": [self.dut.name, "another.sv"]}, {"depth": True}, {"depth": 1},
+                        {"depth": 257}, {"depth": "3"}, {"args": ["--details"]}, {"output": "existing"}):
+            with self.subTest(changes=changes), self.assertRaises(ReaderError):
+                job.preview(self.params | changes)
+        self.assertFalse((self.root / "runs").exists())
+
+    def test_path_lookup_and_informal_companion_rechecked(self):
+        with patch.dict(os.environ, PATH=str(self.root)):
+            for backend, tool in (("native", self.native), ("informal", self.fork)):
+                plan = Execution(self.service.root, "").preview(self.params | {"backend": backend})
+                self.assertEqual(plan["executable"], str(tool.resolve()))
+        job, plan = self.preview("informal")
+        self.assertEqual(plan["companionSha256"], sha(self.companion))
+        self.companion.write_text("#!/usr/bin/env python3\n")
+        with self.assertRaises(ReaderError):
+            job.start({"runId": plan["runId"]})
+        self.companion.unlink()
+        with self.assertRaises(ReaderError):
+            self.preview("informal")
+        self.assertFalse((self.root / "runs").exists())
+
+    def test_mismatched_identity_withheld_but_exit_disagreement_preserves_report(self):
+        fields = self.root / "wrong-fields.json"
+        for delta in ({"backend": "informal"}, {"top": "other"}, {"depth": 4}, {"depth": 3.0}):
+            write_json(fields, delta)
+            result = self.launch(*self.preview())
+            self.assertTrue(result["inputMismatch"])
+            self.assertNotIn("result", result)
+        fields.unlink()
+        (self.root / "wrong-exit").touch()
+        result = self.launch(*self.preview())
+        self.assertTrue(result["exitMismatch"])
+        self.assertEqual(result["exitCode"], 4)
+        self.assertEqual(self.ok("results.open", path=result["result"])["status"], "COVERED")
