@@ -326,7 +326,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   function comparable(entry: RunEntry): boolean {
-    return entry.state === 'open' && entry.opened?.kind !== 'design';
+    return entry.state === 'open' && entry.opened?.kind !== 'design' && entry.opened?.viewCounts?.coverage !== 0;
   }
 
   async function compareKeys(keys: CompareKey[]): Promise<void> {
@@ -351,6 +351,9 @@ export function activate(context: vscode.ExtensionContext): Api {
           invalidate(entry, detail.changed.reason);
         }
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', entry.path));
+      }
+      if (detail.category === 'bins' || detail.category === 'code') {
+        throw ServiceError.of('INVALID_INPUT', t('Only cover statements can be compared with verification results.'));
       }
       members.push({ key: `${key.runKey}/${key.itemId}`, runKey: key.runKey, runKind: entry.opened!.kind, runLabel: runLabel(entry), run: entry.opened!, detail });
     }
@@ -556,7 +559,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) {
       return;
     }
-    const kinds = ['cover-property', 'cover-sequence'];
+    const kinds = ['cover-property', 'cover-sequence', 'coverpoint-bin', 'cross-bin', 'coverpoint-default-bin', 'line', 'branch'];
     const pick = await vscode.window.showQuickPick([{ label: t('All kinds'), value: '' }, ...kinds.map((s) => ({ label: s, value: s }))],
       { title: t('Show Points of the Kind') });
     if (!pick) {
@@ -564,7 +567,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     const input = await vscode.window.showInputBox({
       title: t('Filter by instance'),
-      prompt: t('Enter the exact instance path, such as tb.dut. Leave blank for all instances.'),
+      prompt: t('Enter an instance path such as tb.dut or a bin instance ID such as [0,1,0,1,0]. Leave blank for all instances.'),
       value: coverage.filter.instance ?? '',
     });
     if (input === undefined) {

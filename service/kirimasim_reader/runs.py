@@ -40,7 +40,11 @@ def _instance(name: str) -> str | None:
 
 def _matches(row: dict[str, Any], filt: Filter) -> bool:
     for key, value in filt:
-        if (_instance(row["name"]) if key == "instance" else row.get(key)) != value:
+        if key == "instance":
+            actual = row["instance"].rstrip() if "instance" in row else _instance(row["name"])
+        else:
+            actual = row.get(key)
+        if actual != value:
             return False
     return True
 
@@ -120,7 +124,7 @@ class Store:
         for key, value in raw_filter.items():
             if key == "parent" and view == "design" and len(raw_filter) == 1 and isinstance(value, str):
                 continue
-            if key not in FILTER_KEYS or (key == "instance" and view not in ("coverage", "unr")):
+            if key not in FILTER_KEYS or (key == "instance" and view not in ("coverage", "unr", "bins", "code")):
                 raise ReaderError(INVALID_INPUT, f"filter.{key} is not supported for {view}", field=f"filter.{key}")
             if not isinstance(value, str) or (key == "instance" and not value.strip()):
                 raise ReaderError(INVALID_INPUT, f"invalid filter.{key}", field=f"filter.{key}")

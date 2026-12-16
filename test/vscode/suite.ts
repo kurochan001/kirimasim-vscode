@@ -405,6 +405,43 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T14 bin thresholds, distinct branch arms and unmeasured code', async () => {
+    const entry = await api.open(uri('docs/example/coverage.json'));
+    assert.ok(entry?.opened);
+    const run = (await children(api.coverage)).find((r) => r.type === 'run' && r.entry === entry);
+    assert.ok(run);
+    const groups = await children(api.coverage, run);
+    assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins', 'Code coverage']);
+    const [bins, code] = groups;
+    const points = await until('functional bins', async () => {
+      const list = await children(api.coverage, bins);
+      return list.length === 4 ? list : undefined;
+    });
+    const descriptions = points.map((p) => String(api.coverage.getTreeItem(p).description));
+    assert.match(descriptions[0], /Hits 1 · threshold 2 · below threshold/);
+    assert.match(descriptions[1], /Hits 2 · threshold 2 · threshold met/);
+    assert.match(descriptions[2], /default bin excluded/);
+    assert.match(descriptions[3], /Unmeasured \(no-bins\)/);
+    const rows = await until('code points', async () => {
+      const list = await children(api.coverage, code);
+      return list.length === 13 ? list : undefined;
+    });
+    assert.equal(api.coverage.getTreeItem(rows[12]).description, 'Unmeasured (continuous)');
+    assert.match((await showDetails(rows[12])).getText(), /Unmeasured \(continuous\)/);
+    api.coverage.setFilter({ kind: 'branch', instance: 'coverage_demo' });
+    const arms = await until('branch arms', async () => {
+      const list = await children(api.coverage, code);
+      return list.length === 2 ? list : undefined;
+    });
+    assert.match(String(api.coverage.getTreeItem(arms[0]).label), /0:24:9 #0 · true/);
+    assert.match(String(api.coverage.getTreeItem(arms[1]).label), /0:24:9 #1 · false/);
+    assert.equal(api.coverage.getTreeItem(arms[1]).description, 'Count 0');
+    assert.match((await showDetails(arms[1])).getText(), /coverage.json#code.points\[5\]/);
+    await assert.rejects(api.compareKeys([{ runKey: entry.key, itemId: 'p1' }]));
+    api.coverage.setFilter({});
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T13 and T40 saved inspect output has a separate tree with typed instance details', async () => {
     const entry = await api.open(uri('docs/example/design.json'));
     assert.equal(entry?.opened?.kind, 'design');

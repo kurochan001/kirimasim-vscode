@@ -1,4 +1,4 @@
-"""Simulation results and coverage (IO-02, IO-05 for V0): T07, T26, T14 in part, base recovery."""
+"""Simulation results and coverage (IO-02, IO-05): T07, T26, T14, base recovery."""
 
 from __future__ import annotations
 
@@ -100,6 +100,101 @@ class SimulationTests(ReaderCase):
         self.assertEqual(self.all_items(run, "coverage")[0]["source"], ["9007199254740993", 2, 4])
         point["attempts"] = 0
         self.fails("INTEGRITY_ERROR", "results.open", path=self.put("seq.json", cov))
+
+    def test_t14_distinct_views_and_identities(self):
+        opened = self.ok("results.open", path="docs/example/coverage.json")
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+        self.assertEqual(opened["total"], 17)
+        run = opened["runId"]
+        self.assertEqual(self.all_items(run, "coverage"), [])
+        bins = self.all_items(run, "bins")
+        self.assertEqual([b["status"] for b in bins], ["below", "covered", "default", "unmeasured"])
+        self.assertEqual([b.get("hits") for b in bins], ["1", "2", "0", None])
+        self.assertEqual(bins[-1]["reason"], "no-bins")
+        self.assertEqual(bins[2]["bin"], "2")
+        self.assertEqual(self.ok("results.list", runId=run, view="bins",
+                                 filter={"instance": "[0,1,0,1,0]"})["matched"], 4)
+        code = self.all_items(run, "code")
+        self.assertEqual(code[0]["itemId"], "p5")
+        self.assertEqual([row["source"][2] for row in code if row["source"][1] == 24 and row["kind"] == "line"],
+                         [9, 31, 45])
+        self.assertEqual(code[-1]["reason"], "continuous")
+        self.assertNotIn("count", code[-1])
+        args = dict(runId=run, view="code", filter={"kind": "branch", "instance": "coverage_demo"}, limit=1)
+        first = self.ok("results.list", **args)
+        second = self.ok("results.list", **args, cursor=first["next"])
+        self.assertEqual([(row["arm"], row["ordinal"], row["count"]) for row in first["items"] + second["items"]],
+                         [("true", "0", "1"), ("false", "1", "0")])
+        self.fails("STALE_REFERENCE", "results.list", runId=run, view="bins", cursor=first["next"])
+        for row in bins + code:
+            detail = self.ok("results.detail", runId=run, itemId=row["itemId"])
+            self.assertEqual(detail["status"], row["status"])
+            self.assertEqual(detail["category"], row["category"])
+
+    def test_t14_default_only_point_has_both_hits_and_no_regular_bins(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        # kirimasim 0.6.2 emits both rows for a point with just 'bins a = default'.
+        cov["points"] = [dict(cov["points"][2], bin=0, bins=0, hits=1)]
+        cov["unmeasured"].append({key: val for key, val in
+                                  dict(cov["points"][0], kind="coverpoint-bin", reason="no-bins").items()
+                                  if key not in ("bin", "hits")})
+        run = self.ok("results.open", path=self.put("default.json", cov))["runId"]
+        bins = self.all_items(run, "bins")
+        self.assertEqual(bins[0]["status"], "default")
+        self.assertEqual(bins[0]["hits"], "1")
+        self.assertEqual(bins[2]["reason"], "no-bins")
+        self.assertNotIn("hits", bins[2])
+
+    def test_t14_max_values_partial_run_and_comparison_scope(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        maximum = 2**64 - 1
+        cov["directives"] = [{"kind": "cover-sequence", "name": "top.x", "source": [1, 2, 3],
+                              "attempts": 2, "matches": 1}]
+        cov["points"][0]["hits"] = maximum
+        cov["code"]["points"][0].update(count=maximum, ordinal=maximum)
+        self.put("coverage.json", cov)
+        partial = result(files={"waveforms": [], "coverage": ["coverage.json"]},
+                         end={"reason": "interrupted", "time": {"steps": "2", "precision": "1ns", "text": "2 ns"}})
+        opened = self.ok("results.open", path=self.put("partial.json", partial), cwd=".")
+        self.assertTrue(opened["coveragePartial"])
+        run = opened["runId"]
+        self.assertEqual([i["name"] for i in self.all_items(run, "coverage")], ["top.x"])
+        self.assertEqual(self.ok("results.detail", runId=run, itemId="p2")["hits"], str(maximum))
+        item = self.ok("results.detail", runId=run, itemId="p6")
+        self.assertEqual((item["count"], item["ordinal"]), (str(maximum), str(maximum)))
+        self.assertEqual(item["provenance"]["result"]["path"], "partial.json")
+        self.put("coverage.json", {})
+        self.assertIn("changed", self.ok("results.detail", runId=run, itemId="p6"))
+
+    def test_t14_no_code_or_later_code_definition(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        cov["code"]["definitions"] = "code-99"
+        future = self.ok("results.open", path=self.put("future.json", cov))
+        self.assertIn("code-99", future["coverage"][0]["note"])
+        self.assertEqual(future["viewCounts"], {"coverage": 0, "bins": 4, "code": 0})
+        del cov["code"]
+        old = self.ok("results.open", path=self.put("old.json", cov))
+        self.assertNotIn("note", old["coverage"][0])
+        self.assertEqual(old["warnings"], [])
+        self.assertEqual(self.all_items(old["runId"], "code"), [])
+
+    def test_t14_malformed_rows_and_duplicates(self):
+        for code, change in [
+            ("INVALID_INPUT", lambda d: d["code"]["points"][0].update(count=True)),
+            ("INVALID_INPUT", lambda d: d["code"]["points"][0].update(count=2**64)),
+            ("INVALID_INPUT", lambda d: d["points"][0].update(hits=-1)),
+            ("INVALID_INPUT", lambda d: d["points"][0].update(instance=[0, 0, True, 0, 0])),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["unmeasured"][0].update(count=0)),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["points"][5].update(ordinal=0)),
+            ("INTEGRITY_ERROR", lambda d: d["points"][1].update(bin=0)),
+            ("INTEGRITY_ERROR", lambda d: d["points"][0].update(at_least=0)),
+            ("INTEGRITY_ERROR", lambda d: d["unmeasured"][0].update(hits=0)),
+        ]:
+            with self.subTest(change=change):
+                cov = json.loads((EXAMPLE / "coverage.json").read_text())
+                change(cov)
+                error = self.fails(code, "results.open", path=self.put("bad.json", cov))
+                self.assertTrue(error["field"])
 
     def test_steps_must_be_decimal(self):
         path = self.put("steps.json", result(end={"reason": "finish", "time": {"steps": 40, "precision": "1ns",

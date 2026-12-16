@@ -92,6 +92,31 @@ function planFields(o: RunView['opened'], t: Translate): Array<[string, string]>
   return rows;
 }
 
+/** A measurement carries its published identity even when it has no count. */
+export function measurementLabel(item: Record<string, unknown>, t: Translate): string {
+  if (item.category === 'bins') {
+    const point = `${str(item.group)} ${str(item.instance)} · ${str(item.name)} #${str(item.point)}`;
+    return item.bin === undefined ? point : `${point} · bin ${str(item.bin)}`;
+  }
+  const position = Array.isArray(item.source) ? item.source.join(':') : '-';
+  const arm = item.arm ? ` · ${str(item.arm)}` : '';
+  return `${str(item.kind)} ${item.instance || t('no instance')} · ${position} #${str(item.ordinal)}${arm}`;
+}
+
+export function measurementStatus(item: Record<string, unknown>, t: Translate): string {
+  if (item.status === 'unmeasured') {
+    return t('Unmeasured ({0})', str(item.reason));
+  }
+  if (item.category === 'code') {
+    return t('Count {0}', str(item.count));
+  }
+  if (item.status === 'default') {
+    return t('Hits {0} · default bin excluded from coverage', str(item.hits));
+  }
+  const result = item.status === 'covered' ? t('threshold met') : t('below threshold');
+  return t('Hits {0} · threshold {1} · {2}', str(item.hits), str(item.at_least), result);
+}
+
 /** Field rows of a run, for the Runs view (UI-01) and the top of a details document. */
 export function runFields(run: RunView, t: Translate): Array<[string, string]> {
   const o = run.opened;
@@ -181,6 +206,19 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
   } else if (run.kind === 'coverage') {
     rows.push([t('Kind'), t('coverage file')]);
   }
+  if (run.kind === 'coverage' || run.kind === 'simulation') {
+    if (o.coveragePartial) {
+      rows.push([t('Coverage'), t('Partial measurements')]);
+    }
+    if (isObject(o.viewCounts) && (o.viewCounts.code || o.viewCounts.bins)) {
+      rows.push([t('Functional bins'), str(o.viewCounts.bins)], [t('Code coverage'), str(o.viewCounts.code)]);
+    }
+    for (const file of Array.isArray(o.coverage) ? o.coverage.filter(isObject) : []) {
+      if (file.note) {
+        rows.push([t('Coverage {0}', str(file.reference)), str(file.note)]);
+      }
+    }
+  }
   return rows;
 }
 
@@ -192,14 +230,24 @@ export function noteLines(opened: { [key: string]: unknown }, t: Translate): str
 /** The details document of one item. */
 export function detailDocument(run: RunView, detail: { [key: string]: unknown }, t: Translate, extra: string[] = []): string {
   const lines: string[] = [];
-  const title = str(detail.id ?? detail.name);
+  const measurement = detail.category === 'code' || detail.category === 'bins';
+  const title = measurement ? measurementLabel(detail, t) : str(detail.id ?? detail.name);
   lines.push(title, '='.repeat(Math.max(3, [...title].length)), '');
   if (isObject(detail.changed)) {
     lines.push(t('CHANGED: {0}', str(detail.changed.reason)),
       t('The evidence is withheld. Reopen the results to read the current files.'), '');
   }
   lines.push(...extra);
-  if (run.kind === 'design') {
+  if (run.opened.coveragePartial) {
+    lines.push(t('Partial measurements'), '');
+  }
+  if (measurement) {
+    lines.push(t('Kind: {0}', str(detail.kind)), measurementStatus(detail, t));
+    if (detail.category === 'bins') {
+      lines.push(`bins = ${str(detail.bins)}    at_least = ${str(detail.at_least)}    weight = ${str(detail.weight)}`);
+    }
+    lines.push(t('Position: {0} (file number, line, column)', str(detail.source)), t('Origin: {0}', str(detail.origin)));
+  } else if (run.kind === 'design') {
     lines.push(t('Origin: {0} in {1}', str(detail.origin), run.path));
     for (const line of designLines(detail, t)) {
       lines.push(line);

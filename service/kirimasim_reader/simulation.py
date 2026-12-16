@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from . import check, strictjson
+from . import check, measurements, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
@@ -67,16 +67,16 @@ def result_base(args: list[str], result_real: str, root: Root) -> str | None:
     return base
 
 
-def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None) -> tuple[list[Item], dict[str, Any]]:
-    """The ``directives`` of a functional coverage file (V0)."""
+def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None) -> tuple[dict[str, list[Item]], dict[str, Any]]:
+    """Build independent lists so only directives participate in UI-09 comparisons."""
     cov = check.obj(doc, "")
     definitions = check.text(cov, "definitions")
     design = check.text(cov, "design")
     directives = check.array(cov, "directives")
     info: dict[str, Any] = {"path": file.rel, "sha256": file.sha256, "definitions": definitions, "design": design}
     if definitions != "functional-1":
-        info["note"] = f"definitions {definitions!r} are not read in V0"
-        return [], info
+        info["note"] = f"unsupported functional definitions {definitions!r}"
+        return {"coverage": []}, info
     items: list[Item] = []
     # Every directive in this file has exactly the same provenance.
     provenance = {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}
@@ -117,7 +117,15 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None) ->
         items.append(Item(row=fields, detail=detail))
         # The parsed document belongs to this reader. Release each raw row as we go.
         directives[index] = None
-    return items, info
+    views = {"coverage": items, "bins": measurements.bins(cov, provenance),
+             "code": measurements.code(cov, provenance, info)}
+    return views, info
+
+
+def _summarize(views: dict[str, list[Item]], summary: dict[str, Any]) -> None:
+    summary["viewCounts"] = {key: len(items) for key, items in views.items()}
+    if any(note["code"] in ("CUT_OFF", "ERROR_END") for note in summary.get("notes", ())):
+        summary["coveragePartial"] = True
 
 
 def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: int) -> Opened:
@@ -195,7 +203,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         base_from = "--result" if base else None
     summary["base"] = {"path": root.rel(base), "from": base_from} if base else None
 
-    items: list[Item] = []
+    views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
     coverage_out = []
     read_coverage_paths: set[str] = set()
     for index, ref in enumerate(coverage_refs):
@@ -218,7 +226,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 cov_doc = strictjson.loads(file.data, max_depth=max_depth)
                 if not isinstance(cov_doc, dict) or cov_doc.get("schema") != COVERAGE_SCHEMA:
                     raise ReaderError(INVALID_INPUT, f"{file.rel} is not {COVERAGE_SCHEMA}", path=file.rel)
-                cov_items, info = read_coverage(cov_doc, file, source)
+                cov_views, info = read_coverage(cov_doc, file, source)
             except ReaderError as exc:
                 entry["state"] = "refused" if exc.code == REFUSED else "unreadable"
                 entry["reason"] = exc.message
@@ -228,16 +236,19 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 entry.update(state="loaded", **info)
                 sources.append(Source(file.rel, file.sha256))
                 aliases.update(links)
-                items.extend(cov_items)
+                for view, items in cov_views.items():
+                    views[view].extend(items)
         coverage_out.append(entry)
     summary["coverage"] = coverage_out
-    return Opened(kind="simulation", summary=summary, views={"coverage": items}, warnings=warnings,
+    _summarize(views, summary)
+    return Opened(kind="simulation", summary=summary, views=views, warnings=warnings,
                   sources=sources, aliases=aliases)
 
 
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:
-    items, info = read_coverage(doc, source)
+    views, info = read_coverage(doc, source)
     summary = {"coverage": [{"reference": source.rel, "state": "loaded", **info}], "observedExitCode": None}
-    return Opened(kind="coverage", summary=summary, views={"coverage": items},
+    _summarize(views, summary)
+    return Opened(kind="coverage", summary=summary, views=views,
                   sources=[Source(source.rel, source.sha256)])
 

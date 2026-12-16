@@ -116,7 +116,9 @@ The first V1 feature is the Design view for saved `kirimasim.introspect/1` outpu
 
 T13 and T40 passed on macOS with Python 3.12.14, Node.js 26.13.1 and VS Code 1.151.0 in the working tree based on `c15ca4c`. The complete check passed 72 Python and 30 TypeScript tests and both desktop modes. The saved example's SHA-256 is `d36e31efa219d73a4fcb445a3f40cb3be29d659b654e1ab8cef6534bb806ed98`. It was pretty-printed from kirimasim 0.6.2 with the command in the README. The reader tests cover partial exports and invalid data. The desktop suite checks the escaped instance, bounds, null port, X/Z and override origin.
 
-Remaining V1 work includes bin and code coverage (T14), reading saved regressions (T15 and T36) and explicit run, inspection and cancellation commands (T12, T37 and T38). The extension still starts no CLI. Keep opening saved files independent of tool execution.
+T14 passed in the working tree based on `38cc5b1` with the same macOS tools. The checks passed 77 Python and 32 TypeScript tests, translations and both desktop modes. To reproduce [coverage.json](docs/example/coverage.json) (SHA-256 `093bdebab01bed72727c414f2982a0bc3a777cbae3982a0948fee4e79c205533`), copy [coverage.sv](test/fixtures/coverage.sv) to a fresh temporary directory and run `kirimasim --state=4 --top=coverage_demo --result=result.json --coverage=coverage.json --code-coverage=line,branch coverage.sv` there with kirimasim 0.6.2 (`f49ffb9c1485`). The desktop suite verifies bin thresholds and both branch arms. The reader tests also cover unsigned 64-bit counts, an interrupted run and the case with only default bins. Later code definitions are reported as unsupported and their rows are skipped.
+
+Remaining V1 work includes reading saved regressions (T15 and T36) and explicit run, inspection and cancellation commands (T12, T37 and T38). The extension still starts no CLI. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

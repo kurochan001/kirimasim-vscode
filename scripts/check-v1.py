@@ -86,6 +86,9 @@ def check(binary: Path, root: Path) -> None:
     require(opened["args"] == args and opened["coverage"][0]["state"] == "loaded", "argument or path mismatch")
     coverage = strictjson.loads((root / "run/coverage.json").read_bytes())
     require(coverage["code"]["definitions"] == "code-1" and coverage["code"]["points"], "no code coverage")
+    points = reader.list({"runId": opened["runId"], "view": "code"})
+    require(points["total"] == len(coverage["code"]["points"]) + len(coverage["code"]["unmeasured"]),
+            "reader lost code instrumentation")
     print("Simulation finished and the reader reopened its result and coverage")
 
 

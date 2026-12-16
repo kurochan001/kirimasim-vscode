@@ -116,6 +116,8 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 | `code.points` | `code.definitions=code-1` の行・分岐。種別、インスタンス、ソース位置、`ordinal` で識別し、`arm` と `count` を表示 |
 | `code.unmeasured` | `reason` を表示。実行回数ゼロの測定点と区別 |
 
+[カバレッジの例](example/coverage.json)を開くと、`results.open` は独立した3つの一覧の件数を `viewCounts` に返します。`results.list` の `view=coverage` は cover 文だけ、`view=bins` は機能カバレッジの bin と未計測の項目、`view=code` は行・分岐の計測値と未計測の箇所を返します。UI-09 の対象は cover 文だけです。`filter.instance` に、bin では5個の数値からなる ID を空白なしの文字列（例 `[0,1,0,1,0]`）で、コードでは RTL のパスで指定します。default bin だけを持つ測定点で、default のヒットと通常の bin に対する `no-bins` が同時に記録される場合は両方を保持します。シミュレーション結果が中断・打ち切りやエラー終了を示すときは `coveragePartial` を true にします。カバレッジ単体から完了状態を推定しません。
+
 本体の確認版には P12 M1・M2 があります。旧版や計測無効時は `code` がなくても正常です。行・分岐のゼロ件を UNR U0 の対象に変換しません。同一行の複数の文や分岐方向を潰しません。64ビットのカウンターは Python で整数として読み、画面には10進文字列で渡します。
 
 ### IO-06 回帰テスト

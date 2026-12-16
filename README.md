@@ -29,7 +29,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Saved design hierarchy](#viewing-a-saved-design-v1) available. No execution commands in the extension |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Saved design hierarchy](#viewing-a-saved-design-v1) and [bin and code coverage](#viewing-coverage-v1) available. No execution commands in the extension |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -156,6 +156,12 @@ What moves an opened run between open, changed, disconnected and quarantined is 
 Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). In **Design**, expand `demo` and select `\child.0`. Its details show the declared ranges of the ports, the interface binding and the parameters. For example, `single` is a one-bit vector, `scalar` is a scalar and `MASK` retains all four bits of `10xz`. Select `h` to see the empty port at index 1.
 
 The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` with kirimasim 0.6.2. Opening saved JSON starts no CLI. The file contains no source fingerprints, so the reported definition location is text only. A static design is excluded from verification comparisons.
+
+## Viewing coverage (V1)
+
+Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
+
+The reader supports `functional-1` bins and `code-1` lines and branches. **Compare Results…** uses only cover statements from coverage files. Opening a simulation result also shows whether the run was cut short. Opening coverage alone cannot establish that.
 
 ## Documents
 

@@ -116,7 +116,9 @@ V1 の最初の機能は、保存した `kirimasim.introspect/1` を表示する
 
 `c15ca4c` からの作業ツリーを macOS の Python 3.12.14、Node.js 26.13.1、VS Code 1.151.0 で試験し、T13 と T40 が通りました。全体では Python 72件、TypeScript 30件、デスクトップの両モードで成功しました。保存した例の SHA-256 は `d36e31efa219d73a4fcb445a3f40cb3be29d659b654e1ab8cef6534bb806ed98` です。README のコマンドを kirimasim 0.6.2 で実行し、結果を整形しました。読取試験では一部の階層だけを含む出力や不正な入力、デスクトップ試験ではエスケープ名、宣言範囲、空ポート、X/Z、上書き元を確認しました。
 
-V1 の残りは bin・コードカバレッジ（T14）、保存した回帰結果の読取（T15・T36）、明示的な実行・設計照会・停止コマンド（T12・T37・T38）です。拡張機能はまだ CLI を起動しません。保存済みファイルの読取とツールの起動を分けてください。
+同じ macOS の環境で `38cc5b1` からの作業ツリーの T14 が通りました。Python 77件、TypeScript 32件、翻訳検査、デスクトップの両モードで成功しました。[coverage.json](docs/example/coverage.json)（SHA-256 `093bdebab01bed72727c414f2982a0bc3a777cbae3982a0948fee4e79c205533`）を再現するには、空の一時ディレクトリに [coverage.sv](test/fixtures/coverage.sv) をコピーし、そこで kirimasim 0.6.2（`f49ffb9c1485`）を使って `kirimasim --state=4 --top=coverage_demo --result=result.json --coverage=coverage.json --code-coverage=line,branch coverage.sv` を実行します。デスクトップ試験では bin のしきい値と分岐の両側を確認します。読取試験では符号なし64ビットのカウンター、中断、default bin だけのケースも扱います。後続のコード計測の定義は未対応と表示し、その行を読み飛ばします。
+
+V1 の残りは保存した回帰結果の読取（T15・T36）、明示的な実行・設計照会・停止コマンド（T12・T37・T38）です。拡張機能はまだ CLI を起動しません。保存済みファイルの読取とツールの起動を分けてください。
 
 ## 境界と将来の作業
 

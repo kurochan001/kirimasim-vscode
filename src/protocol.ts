@@ -20,6 +20,8 @@ export interface OpenResult {
   total: number;
   warnings: Issue[];
   observedExitCode: number | null;
+  viewCounts?: Record<string, number>;
+  coveragePartial?: boolean;
   [key: string]: unknown;
 }
 
