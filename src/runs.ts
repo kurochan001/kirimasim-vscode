@@ -11,6 +11,7 @@ export interface RunEntry {
   /** The input as given, relative to the root, with forward slashes. */
   path: string;
   cwd?: string;
+  plan?: string;
   state: RunState;
   connection?: number;
   runId?: string;

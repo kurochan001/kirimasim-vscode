@@ -11,12 +11,13 @@ from __future__ import annotations
 from typing import Any
 
 from . import check
-from .errors import INTEGRITY_ERROR, INVALID_INPUT, ReaderError
+from .errors import INTEGRITY_ERROR, INVALID_INPUT, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
 from .strictjson import is_int
 
 SCHEMA = "kirimasim-formal/1"
+PLAN_SCHEMA = "kirimasim-vscode.formal-plan/1"
 BACKENDS = ("informal", "native")
 MIN_DEPTH, MAX_DEPTH = 2, 256
 OVERALL = ("BOUNDED_SAFE", "COVERED", "FAILED", "INCONSISTENT", "INCONCLUSIVE")
@@ -206,6 +207,47 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
         summary["assumptionDepthRaw"] = raw
     return Opened(kind="formal", summary=summary, views={"formal": items}, warnings=warnings,
                   sources=[Source(source.rel, source.sha256), *vcds], aliases=aliases)
+
+
+def check_plan(opened: Opened, doc: Any, source: FileBytes) -> None:
+    """Compare an explicit plan with this report. Keep the checker's own verdict (IO-03)."""
+    plan = check.obj(doc, "")
+    if check.text(plan, "schema") != PLAN_SCHEMA:
+        raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {PLAN_SCHEMA}", field="schema")
+    if check.text(plan, "top") != opened.summary["top"]:
+        raise check.inconsistent("top", "the plan and report name different tops")
+    expected: set[tuple[str, str]] = set()
+    labels: set[str] = set()
+
+    def add(kind: str, label: str, field: str) -> None:
+        if not label or label in labels:
+            raise check.inconsistent(field, f"empty or duplicate plan label {label!r}")
+        labels.add(label)
+        expected.add((kind, label))
+
+    for i, name in enumerate(check.strings(plan, "assumptions")):
+        add("assume", name, f"assumptions[{i}]")
+    targets = check.array(plan, "targets")
+    if not targets:
+        raise check.inconsistent("targets", "the plan has no assert or cover")
+    for i, raw in enumerate(targets):
+        field = f"targets[{i}]"
+        target = check.obj(raw, field)
+        kind = check.text(target, "kind", field)
+        if kind not in ("assert", "cover"):
+            raise check.inconsistent(f"{field}.kind", "a target must be an assert or cover")
+        add(kind, check.text(target, "id", field), f"{field}.id")
+
+    actual = {(item.row["kind"], item.row["id"]) for item in opened.views["formal"]}
+    actual.update(("assume", label) for label in opened.summary["assumptions"])
+    opened.summary["plan"] = {
+        "path": source.rel, "sha256": source.sha256, "matches": expected == actual,
+        "missing": [{"kind": k, "id": v} for k, v in sorted(expected - actual)],
+        "extra": [{"kind": k, "id": v} for k, v in sorted(actual - expected)],
+    }
+    if expected != actual:
+        opened.warnings.append(_issue("PLAN_MISMATCH", "The reported targets or assumptions differ from the plan."))
+    opened.sources.append(Source(source.rel, source.sha256))
 
 
 def _check_overall(status: str, states: list[str], kinds: list[str], warnings: list[dict[str, Any]]) -> None:

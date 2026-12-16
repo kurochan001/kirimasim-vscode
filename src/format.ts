@@ -71,6 +71,26 @@ export interface RunView {
   opened: { [key: string]: unknown };
 }
 
+function planFields(o: RunView['opened'], t: Translate): Array<[string, string]> {
+  const rows: Array<[string, string]> = [];
+  const plan = isObject(o.plan) ? o.plan : undefined;
+  if (plan) {
+    rows.push([t('Formal plan'), str(plan.path)],
+      [t('Targets and assumptions'), plan.matches === true ? t('match the plan') : t('plan mismatch')]);
+    for (const [key, label] of [['missing', t('Missing from the report')], ['extra', t('Extra in the report')]]) {
+      const items = plan[key];
+      if (Array.isArray(items)) {
+        for (const item of items.filter(isObject)) {
+          rows.push([label, `${item.kind} ${item.id}`]);
+        }
+      }
+    }
+  } else {
+    rows.push([t('Targets complete'), t('unconfirmed: no plan was given')]);
+  }
+  return rows;
+}
+
 /** Field rows of a run, for the Runs view (UI-01) and the top of a details document. */
 export function runFields(run: RunView, t: Translate): Array<[string, string]> {
   const o = run.opened;
@@ -91,8 +111,8 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
       [t('Exit code expected by the specification'), Object.hasOwn(FORMAL_EXIT, status) ? String(FORMAL_EXIT[status]) : '-'],
       [t('Exit code of the process'), observed],
       [t('Assumptions'), Array.isArray(o.assumptions) && o.assumptions.length ? o.assumptions.map(str).join(', ') : t('none')],
-      [t('Targets complete'), t('unconfirmed: no plan was given')],
     );
+    rows.push(...planFields(o, t));
     if (o.firstIllegal !== undefined) {
       rows.push([t('First sample without a legal path'), str(o.firstIllegal)]);
     }
@@ -172,6 +192,11 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   }
   lines.push(...extra);
   if (run.kind === 'formal') {
+    if (run.opened.plan) {
+      for (const [name, value] of planFields(run.opened, t)) {
+        lines.push(`${name}: ${value}`);
+      }
+    }
     lines.push(t('Kind: {0}', str(detail.kind)), t('Verdict: {0}', str(detail.status)));
     if (detail.sample !== undefined) {
       lines.push(t('Sample: {0} (a formal sample number, not a time)', str(detail.sample)));

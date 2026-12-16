@@ -139,6 +139,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   });
 
   await step('T24 counts and states read as text, also after filtering', async () => {
+    assert.equal(vscode.window.activeColorTheme.kind, vscode.ColorThemeKind.HighContrast);
     const [run] = await children(api.formal);
     const [asserts, covers] = await children(api.formal, run);
     await children(api.formal, asserts);
@@ -156,6 +157,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     });
     assert.deepEqual(itemLabels(filtered.nodes), ['cp_10']);
     assert.equal(api.formal.getTreeItem(filtered.c).description, '1 shown of 1 matching, 2 in the run');
+    const doc = await showDetails(filtered.nodes[0]);
+    assert.match(doc.getText(), /Verdict: COVERED/);
     api.formal.setFilter({});
   });
 
@@ -179,6 +182,63 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.clearComparison');
     assert.equal(api.comparison.comparison, undefined);
     assert.equal(sim.opened.total, 2, 'clearing keeps the original results');
+  });
+
+  await step('T24 instance and kind filters show the right counts for coverage and UNR', async () => {
+    for (const [instance, expected] of [['tb.other', 0], ['tb.dut', 2]] as const) {
+      api.coverage.setFilter({ instance, kind: 'cover-property' });
+      for (const run of await children(api.coverage)) {
+        await until('instance filter', async () => {
+          const rows = await children(api.coverage, run);
+          return rows.length && rows.filter((n) => n.type === 'item').length === expected ? true : undefined;
+        });
+        const item = api.coverage.getTreeItem(run);
+        assert.ok(item.accessibilityInformation?.label.includes(expected + ' shown of ' + expected + ' matching, 2 in the run'));
+      }
+    }
+    api.coverage.setFilter({});
+  });
+
+  await step('T28 a selected formal plan is watched and checked again on reload', async () => {
+    const plan = uri('docs/example/formal-plan.json');
+    const report = uri('docs/example/report.json');
+    const other = vscode.workspace.workspaceFolders?.[1];
+    assert.ok(other);
+    const foreign = vscode.Uri.joinPath(other.uri, 'docs/example/formal-plan.json');
+    assert.equal(await api.open(report, undefined, foreign), undefined);
+    const entry = await api.open(report, undefined, plan);
+    assert.ok(entry?.opened);
+    const node: Node = { type: 'run', view: 'kirimasim.formal', entry };
+    const plannedPoint = async () => {
+      const [, group] = await children(api.formal, node);
+      return until('the planned item', async () => (await children(api.formal, group)).find((n) => n.type === 'item'));
+    };
+    const before = entry.runId;
+    const point = await plannedPoint();
+    const originalDetails = await showDetails(point);
+    assert.match(originalDetails.getText(), /match the plan/);
+    const original = await vscode.workspace.fs.readFile(plan);
+    const doc = JSON.parse(Buffer.from(original).toString('utf8'));
+    doc.targets.push({ id: 'cp_missing', kind: 'cover' });
+    await vscode.workspace.fs.writeFile(plan, Buffer.from(JSON.stringify(doc)));
+    // A file-system event can arrive late. Opening an item must also recheck the plan.
+    await showDetails(point);
+    await until('plan changed', () => entry.state === 'changed' && !originalDetails.getText().includes('sample | en'));
+    await vscode.commands.executeCommand('kirimasim.reopenResults', node);
+    assert.notEqual(entry.runId, before);
+    assert.match(String(api.formal.getTreeItem(node).description), /plan mismatch/);
+    const cp = await plannedPoint();
+    const details = await showDetails(cp);
+    await until('missing target', () => details.getText().includes('cover cp_missing'));
+    await vscode.workspace.fs.writeFile(plan, Buffer.from('{'));
+    await showDetails(cp);
+    await until('broken plan changed', () => entry.state === 'changed');
+    const previous = entry.runId;
+    await vscode.commands.executeCommand('kirimasim.reopenResults', node);
+    assert.equal(entry.runId, previous);
+    assert.equal(entry.state, 'changed');
+    await vscode.commands.executeCommand('kirimasim.closeResults', node);
+    await vscode.workspace.fs.writeFile(plan, original);
   });
 
   await step('T09 a position with only a file number opens no file', async () => {
@@ -364,8 +424,21 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     assert.equal(api.services.current(folder.uri.toString()), undefined);
     await vscode.commands.executeCommand('kirimasim.compareResults');
     await vscode.commands.executeCommand('kirimasim.filterFormal');
+    await vscode.commands.executeCommand('kirimasim.filterCoverage');
+    await vscode.commands.executeCommand('kirimasim.openFormalWithPlan');
     assert.equal(api.services.current(folder.uri.toString()), undefined);
   });
+  // Optional interactive step in the disposable profile. The suite cannot grant trust itself.
+  if (process.env.KIRIMASIM_TEST_GRANT_TRUST === '1') {
+    await step('T35 granting trust starts nothing until an explicit open', async () => {
+      await vscode.commands.executeCommand('workbench.trust.manage');
+      await until('Trust in the test workspace', () => vscode.workspace.isTrusted, 90_000);
+      assert.equal(api.registry.all().length, 0);
+      assert.equal(api.services.current(folder.uri.toString()), undefined);
+      const opened = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
+      assert.equal(opened?.opened?.kind, 'formal');
+    });
+  }
 }
 
 export async function run(): Promise<void> {

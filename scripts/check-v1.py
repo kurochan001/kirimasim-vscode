@@ -1,0 +1,92 @@
+"""Opt-in V1 CLI contract check. Only the bundled design runs, in a fresh temporary directory."""
+
+import argparse
+import hashlib
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "service"))
+
+from kirimasim_reader import strictjson
+from kirimasim_reader.paths import Root
+from kirimasim_reader.server import Service
+
+SOURCE = "RTL 実験 $x; [0]/design.sv"
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def inspect_design(raw: bytes) -> None:
+    """T13 and T40. Compare the published structure, including absent fields."""
+    design = strictjson.loads(raw)
+    require(design["schema"] == "kirimasim.introspect/1", "unsupported inspect schema")
+    instances = {i["path"]: i for i in design["instances"]}
+    require(len(instances) == len(design["instances"]), "duplicate instance path")
+    require(set(instances) == {"demo", "demo.link", "demo.\\child.0 ", "demo.h"}, "wrong hierarchy")
+    for path, instance in instances.items():
+        print(f'{instance["kind"]} {path} ({instance["definition"]})')
+    leaf = instances["demo.\\child.0 "]
+    ports = leaf["ports"]
+    require([p["index"] for p in ports] == list(range(6)), "port order changed")
+    require([p["name"] for p in ports] == ["d", "a", "single", "scalar", "mem", "link"], "wrong port names")
+    require([p["direction"] for p in ports[:5]] == ["input", "input", "output", "input", "input"], "direction")
+    for port, packed, unpacked in zip(ports[:5], [[(31, 16)], [(0, 7)], [(0, 0)], [], [(2, 0), (3, 1)]],
+                                      [[], [], [], [], [(4, 5)]], strict=True):
+        for key, expected in [("packed", packed), ("unpacked", unpacked)]:
+            bounds = [(r["left"], r["right"]) for r in port["type"][key]]
+            require(bounds == expected, f'{port["name"]} lost its {key} bounds')
+    require(ports[2]["vector"] is True and ports[3]["vector"] is False, "vector and scalar conflated")
+    require(ports[5]["interface"]["path"] == "demo.link", "interface binding")
+    hole = instances["demo.h"]["ports"][1]
+    require(hole["index"] == 1 and hole["kind"] == "null", "empty port lost")
+    for port in (ports[5], hole):
+        require("size" not in port and "direction" not in port, "invented port width or direction")
+    n, mask = leaf["parameters"]
+    require(n["name"] == "N" and n["override"] == "assignment" and n["value"]["dec"] == "16", "override")
+    require(mask["name"] == "MASK" and mask["value"]["bin"].lower() == "10xz" and "dec" not in mask["value"],
+            "four-state parameter lost")
+    print("T13, T40: hierarchy, port shapes and parameters OK")
+
+
+def check(binary: Path, root: Path) -> None:
+    def run(*args: str) -> bytes:
+        result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=30)
+        require(result.returncode == 0, f"CLI exit {result.returncode} at {args[0]}")
+        return result.stdout
+
+    source = root / SOURCE
+    source.parent.mkdir()
+    source.write_bytes((ROOT / "test/fixtures/design.sv").read_bytes())
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    print(run("--version").decode().strip())
+    print(f"design.sv SHA-256 {digest}")
+    output = run("inspect", "--top=demo", "./" + SOURCE, "--depth=all", "--format=json")
+    inspect_design(output)
+    (root / "run").mkdir()
+    args = ["--state=4", "--top=demo", "--result=run/result.json", "--coverage=run/coverage.json",
+            "--code-coverage=line,branch", "./" + SOURCE]
+    run(*args)
+    require(hashlib.sha256(source.read_bytes()).hexdigest() == digest, "source changed")
+    reader = Service(Root(str(root)), max_frame_bytes=1 << 20, max_json_depth=64)
+    opened = reader.open({"path": "run/result.json"})
+    require(opened["stage"] == "simulation" and opened["end"]["reason"] == "finish", "unexpected termination")
+    require(opened["exitCode"] == 0 and opened["reports"]["error"] == "0", "simulation reported an error")
+    require(opened["args"] == args and opened["coverage"][0]["state"] == "loaded", "argument or path mismatch")
+    coverage = strictjson.loads((root / "run/coverage.json").read_bytes())
+    require(coverage["code"]["definitions"] == "code-1" and coverage["code"]["points"], "no code coverage")
+    print("Simulation finished and the reader reopened its result and coverage")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="path of a trusted kirimasim executable")
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
+        check(options.binary.resolve(strict=True), Path(directory))

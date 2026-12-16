@@ -71,6 +71,15 @@ class Service:
             opened = unr.read(real, self.root, self.max_json_depth)
         else:
             opened = self._open_file(real, cwd)
+        if "plan" in params:
+            if opened.kind != "formal":
+                raise ReaderError(INVALID_INPUT, "a plan requires a formal report", field="plan")
+            plan_path = self.root.resolve(params["plan"], field="plan", aliases=aliases)
+            plan = self.root.read(plan_path, field="plan")
+            try:
+                formal.check_plan(opened, strictjson.loads(plan.data, max_depth=self.max_json_depth), plan)
+            except ReaderError as exc:
+                raise exc.at(plan.rel)
         opened.aliases.update(aliases)
         # Most runs already report their input files. A fork's VCDs and both
         # spellings of a linked input also need editor and file-system watches.

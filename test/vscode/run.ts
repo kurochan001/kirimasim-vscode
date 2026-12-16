@@ -40,6 +40,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       : { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never', 'security.workspace.trust.emptyWindow': false };
     writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
       ...settings, 'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
+      'workbench.colorTheme': 'Default High Contrast', 'window.autoDetectHighContrast': false,
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',
     }));
     const report = path.join(tmp, 'report.txt');
@@ -49,7 +50,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       `--extensions-dir=${path.join(tmp, 'extensions')}`,
       `--extensionDevelopmentPath=${ROOT}`,
       `--extensionTestsPath=${path.join(ROOT, 'out', 'test', 'vscode', 'suite.js')}`,
-      '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry',
+      '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--locale=en',
       ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
     ], {
       env: { ...process.env, KIRIMASIM_TEST_MODE: mode, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },

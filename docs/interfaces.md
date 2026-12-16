@@ -42,6 +42,10 @@ Relative paths in `files.waveforms` and `files.coverage` are resolved from the d
 
 `backend` in `kirimasim-formal/1` is `informal` or `native`. Read `top`, `depth`, `assumptions`, the overall `status` and `properties[]`. In the version referred to, the depth N is an integer from 2 to 256, and `sample` runs from 0 to N−1. Within a run, a property is identified by its top and label, and `kind` is also checked. The same label is not repeated even across asserts, covers and assumptions. Zero targets, duplicates and an out-of-range `sample` are inconsistencies. If a plan exists, check the sets of targets and assumptions against it and show missing and extra items. Without a plan, whether the targets are complete is unconfirmed.
 
+**Optional V0 plan.** [formal-plan.json](example/formal-plan.json) uses the extension's own `kirimasim-vscode.formal-plan/1` format. Supply its root-relative path as `plan` in `results.open` along with a formal report. There is no automatic search. The plan requires the same `top`, an array of assumption labels in `assumptions`, and a nonempty `targets` array of objects with an `id` and a `kind` of `assert` or `cover`. Labels are nonempty and unique across the plan. A malformed plan or different top prevents opening the pair.
+
+The response's `plan` contains `path`, `sha256`, `matches`, `missing` and `extra`. Each difference has an `id` and `kind` (including `assume`). A changed kind produces a missing and an extra entry. A mismatch raises a `PLAN_MISMATCH` warning and leaves the original verdict intact. Matching the sets establishes neither a passing verdict nor common DUT provenance. Changes to the plan invalidate evidence just like report changes.
+
 | Overall verdict | Exit code of the run | Notes for display |
 |---|---:|---|
 | `BOUNDED_SAFE` | 0 | Asserts exist and none is violated within the given depth. Every required cover is reached. Show the depth with it |
@@ -204,17 +208,19 @@ With the repository as the root, open [report.json](example/report.json). Odd li
 
 ![A sequence of requests from the extension and responses from the reader service. hello returns the capabilities results.open, results.list, results.detail and results.close. results.open with the path docs/example/report.json makes the service read the file and check its schema, and returns runId r1, kind formal, total 2, status INCONCLUSIVE and observedExitCode null. results.list with limit 1 returns p1, cp_10 COVERED at sample 2, and the cursor c1. results.detail for p1 returns the origin properties\[0\] and a trace of 3 rows. results.list with cursor c1 returns p2, cp_11 NOT_REACHED, and next null. results.close for r1 returns closed true. After a close or a reconnect, c1 gets STALE_REFERENCE, and a response for an older selection generation is discarded.](diagrams/ipc-sequence.svg)
 
-- `total` is the total for the target view, `matched` the count after filtering, and `items` the current page. By default the order is that of the original file; `limit` is 1 to 500, with a default of 100. `filter={}` means all items, and `kind` and `status` are exact matches combined with AND. `itemId` is unique within a run, and labels or displayed row numbers are never reused as one.
+- `total` is the total for the target view, `matched` the count after filtering, and `items` the current page. By default the order is that of the original file; `limit` is 1 to 500, with a default of 100. `filter={}` means all items, and `kind`, `status` and `instance` are exact matches combined with AND. `itemId` is unique within a run, and labels or displayed row numbers are never reused as one.
 - A `cursor` is bound to the connection, the root, the `runId` as of loading, the view, the filter and the order. A cursor with different conditions, one already released, or one from before a reconnect gets `STALE_REFERENCE`; the first page of other data is never returned instead.
 - The extension records the connection, the view and the generation of the selection for each request. The generation advances every time the run, the item or the filter changes. Even after switching A → B → A, a response to the old A is discarded. A duplicate response to an `id` already completed, or a response with an unknown `id`, never updates the view.
 
-Parameters and fields of `results.list`:
+For `coverage` and `unr`, `filter.instance` matches the exact parent path in the point's full name. For example, `tb.u` matches `tb.u.cp` and excludes `tb.u.child.cp`. Dots in escaped identifiers are literal. Omit the field for all instances. An empty path or an instance filter on `formal` gives `INVALID_INPUT`.
+
+The following table lists the parameters and fields of `results.list`.
 
 | Field | In | Meaning |
 |---|---|---|
 | `runId` | Request | The run returned by `results.open` |
 | `view` | Request | The target view, for example `formal` |
-| `filter` | Request | `{}` for all items. `kind` and `status` are exact matches combined with AND |
+| `filter` | Request | `{}` for all items. `kind`, `status` and `instance` are exact matches combined with AND |
 | `limit` | Request | 1 to 500; 100 by default |
 | `cursor` | Request | Optional. The `next` of the previous page |
 | `total` | Response | The total for the target view |

@@ -10,6 +10,54 @@ from support import ReaderCase
 
 
 class FormalTests(ReaderCase):
+    def test_t28_plan_missing_extra_and_changed_kind(self):
+        report = self.report()
+        report["status"] = "COVERED"
+        report["properties"].pop()
+        path = self.put("partial.json", report)
+        opened = self.ok("results.open", path=path, plan="docs/example/formal-plan.json")
+        self.assertEqual(opened["plan"]["missing"], [{"kind": "cover", "id": "cp_11"}])
+        self.assertEqual(opened["plan"]["extra"], [])
+        self.assertFalse(opened["plan"]["matches"])
+        report["assumptions"] = ["actual"]
+        path = self.put("all-covered.json", report)
+        plan = {"schema": "kirimasim-vscode.formal-plan/1", "top": "fsm", "assumptions": ["expected"],
+                "targets": [{"kind": "assert", "id": "cp_10"}, {"kind": "cover", "id": "cp_11"}]}
+        opened = self.ok("results.open", path=path, plan=self.put("plan.json", plan))
+        self.assertEqual(opened["status"], "COVERED", "the raw verdict survives")
+        self.assertEqual(opened["warnings"][0]["code"], "PLAN_MISMATCH")
+        self.assertFalse(opened["plan"]["matches"])
+        self.assertCountEqual(opened["plan"]["missing"], plan["targets"] + [{"kind": "assume", "id": "expected"}])
+        self.assertCountEqual(opened["plan"]["extra"], [{"kind": "assume", "id": "actual"},
+                                                        {"kind": "cover", "id": "cp_10"}])
+
+    def test_t28_explicit_plan_alias_and_invalidation(self):
+        report = "docs/example/report.json"
+        plan = "docs/example/formal-plan.json"
+        self.assertNotIn("plan", self.ok("results.open", path=report))
+        (self.root / "alias.json").symlink_to(plan)
+        opened = self.ok("results.open", path=report, plan="alias.json")
+        self.assertTrue(opened["plan"]["matches"])
+        self.assertCountEqual(opened["watchedPaths"], [report, plan, "alias.json"])
+        self.put(plan, {})
+        detail = self.ok("results.detail", runId=opened["runId"], itemId="p1")
+        self.assertEqual(detail["changed"]["path"], plan)
+        self.assertNotIn("trace", detail)
+
+    def test_t28_reject_invalid_or_outside_plan(self):
+        report = "docs/example/report.json"
+        for patch, code in [({"schema": "other/1"}, "UNSUPPORTED_SCHEMA"), ({"top": "other"}, "INTEGRITY_ERROR"),
+                            ({"targets": []}, "INTEGRITY_ERROR"), ({"targets": True}, "INVALID_INPUT"),
+                            ({"assumptions": ["cp_10"]}, "INTEGRITY_ERROR"),
+                            ({"targets": [{"kind": "assume", "id": "x"}]}, "INTEGRITY_ERROR")]:
+            with self.subTest(patch=patch):
+                doc = json.loads((self.root / "docs/example/formal-plan.json").read_bytes())
+                error = self.fails(code, "results.open", path=report, plan=self.put("bad.json", doc | patch))
+                self.assertEqual(error["path"], "bad.json")
+        self.fails("REFUSED", "results.open", path=report, plan="../outside.json")
+        self.fails("INVALID_INPUT", "results.open", path="docs/example/scan", plan=report)
+        self.assertFalse(self.service.store.runs)
+
     def test_t01_first_view(self):
         opened = self.ok("results.open", path="docs/example/report.json")
         self.assertEqual((opened["kind"], opened["backend"], opened["top"], opened["depth"], opened["status"]),

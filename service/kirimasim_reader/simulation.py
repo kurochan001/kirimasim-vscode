@@ -67,7 +67,7 @@ def result_base(args: list[str], result_real: str, root: Root) -> str | None:
     return base
 
 
-def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]]:
+def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None) -> tuple[list[Item], dict[str, Any]]:
     """The ``directives`` of a functional coverage file (V0)."""
     cov = check.obj(doc, "")
     definitions = check.text(cov, "definitions")
@@ -78,6 +78,10 @@ def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]
         info["note"] = f"definitions {definitions!r} are not read in V0"
         return [], info
     items: list[Item] = []
+    # Every directive in this file has exactly the same provenance.
+    provenance = {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}
+    if result:
+        provenance["result"] = {"path": result.rel, "sha256": result.sha256}
     seen: set[tuple[str, str, tuple[int | str, ...]]] = set()
     for index, raw in enumerate(directives):
         prefix = f"directives[{index}]"
@@ -106,12 +110,13 @@ def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]
                 raise check.inconsistent(prefix, f"{name}: matches without attempts")
         else:
             issues.append(_note("UNKNOWN_KIND", f"kind {kind!r} is not known; counts are not read"))
-        listed = dict(fields)
         if issues:
-            listed["issues"] = issues
-        detail = {"origin": f"{file.rel}#{prefix}", **listed,
-                  "provenance": {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}}
-        items.append(Item(row=listed, detail=detail))
+            fields["issues"] = issues
+        detail = {"origin": f"{file.rel}#{prefix}", **fields, "provenance": provenance}
+        fields["file"] = file.rel
+        items.append(Item(row=fields, detail=detail))
+        # The parsed document belongs to this reader. Release each raw row as we go.
+        directives[index] = None
     return items, info
 
 
@@ -213,7 +218,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 cov_doc = strictjson.loads(file.data, max_depth=max_depth)
                 if not isinstance(cov_doc, dict) or cov_doc.get("schema") != COVERAGE_SCHEMA:
                     raise ReaderError(INVALID_INPUT, f"{file.rel} is not {COVERAGE_SCHEMA}", path=file.rel)
-                cov_items, info = read_coverage(cov_doc, file)
+                cov_items, info = read_coverage(cov_doc, file, source)
             except ReaderError as exc:
                 entry["state"] = "refused" if exc.code == REFUSED else "unreadable"
                 entry["reason"] = exc.message
@@ -223,9 +228,6 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 entry.update(state="loaded", **info)
                 sources.append(Source(file.rel, file.sha256))
                 aliases.update(links)
-                for item in cov_items:
-                    item.row["file"] = file.rel
-                    item.detail["provenance"]["result"] = {"path": source.rel, "sha256": source.sha256}
                 items.extend(cov_items)
         coverage_out.append(entry)
     summary["coverage"] = coverage_out
@@ -235,8 +237,6 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
 
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:
     items, info = read_coverage(doc, source)
-    for item in items:
-        item.row["file"] = source.rel
     summary = {"coverage": [{"reference": source.rel, "state": "loaded", **info}], "observedExitCode": None}
     return Opened(kind="coverage", summary=summary, views={"coverage": items},
                   sources=[Source(source.rel, source.sha256)])

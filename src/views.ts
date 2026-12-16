@@ -396,6 +396,9 @@ function runDescription(entry: RunEntry): string {
   const parts: string[] = [];
   if (o.kind === 'formal') {
     parts.push(t('formal'), str(o.top), str(o.status));
+    if (o.warnings.some((w) => w.code === 'PLAN_MISMATCH')) {
+      parts.push(t('plan mismatch'));
+    }
   } else if (o.kind === 'simulation') {
     const end = o.end as { reason?: string; time?: { text?: string } } | null;
     parts.push(t('simulation'), end ? `${str(end.reason)} ${str(end.time?.text)}` : str(o.stage));
@@ -429,7 +432,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
-        : entry.state === 'changed' ? themed('warning', WARN)
+        : entry.state === 'changed' || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
             : themed(entry.opened?.kind === 'formal' ? 'symbol-event' : entry.opened?.kind === 'unr' ? 'checklist' : 'pulse');
       item.accessibilityInformation = { label: `${item.label}, ${item.description}` };

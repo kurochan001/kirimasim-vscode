@@ -12,6 +12,7 @@
   "welcome.untrusted": "Kirimasim reads results only in a trusted workspace. In Restricted Mode no service or tool is started, and files can be viewed as text.\n[Manage Workspace Trust](command:workbench.trust.manage)",
   "welcome.comparison": "Lay out the same point of different runs, with the grounds of the mapping (UI-09). A comparison creates no new verification result.\n[Compare Results](command:kirimasim.compareResults)",
   "command.openResults": "Open Results…",
+  "command.openFormalWithPlan": "Open Formal Report with Plan…",
   "command.compareResults": "Compare Results…",
   "command.closeResults": "Close Results",
   "command.clearComparison": "Clear Comparison",

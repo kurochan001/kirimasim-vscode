@@ -78,7 +78,7 @@ V0 のコマンドは実装済みで、後の段階の識別子は提案です�
 | `kirimasim.openWaveform` | V2 | 選択した証拠と信号を開く。未変換のトレースは表として表示。V0 では項目の詳細に表示する |
 | `kirimasim.showSchematic` | V3 | モジュールまたは信号を起点に表示。深さ・方向・ノード上限を選ぶ |
 
-V0 には補助のコマンドとして `kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。
+V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。
 
 ## 5. 実行と保存
 

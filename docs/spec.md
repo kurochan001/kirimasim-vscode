@@ -78,7 +78,7 @@ The commands of V0 exist; the identifiers of later stages are proposals. They ar
 | `kirimasim.openWaveform` | V2 | Opens the selected evidence and signals. A trace that has not been converted is shown as a table; V0 shows it in the details of the item |
 | `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
 
-V0 adds helper commands: `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.
+V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.
 
 ## 5. Running and storing
 

@@ -24,12 +24,12 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS. WSL2 and Remote SSH have yet to be tested. See the [development handoff](HANDOFF.md#progress) for test coverage.
+**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS and Ubuntu. The Remote SSH multi-root check passed from macOS to Ubuntu. WSL2 is still untested. See the [development handoff](HANDOFF.md#progress) for test coverage.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | Not started |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [CLI contract check](scripts/check-v1.py) available for developers. No execution commands in the extension |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -98,7 +98,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-The integration suite passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7, Node.js 26.13 and VS Code 1.150. CI runs the checks outside VS Code.
+On 2026-12-17 the integration suite passed on macOS 27.2.1 (arm64, VS Code 1.151.0) and Ubuntu 24.04 (arm64, VS Code 1.90.0 under Xvfb). CI runs the checks outside VS Code. See [test results and remaining work](HANDOFF.md#progress) for the exact environments, the performance measurements and the optional V1 check.
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
@@ -125,13 +125,14 @@ V0 only reads files. Open a result with **Kirimasim: Open Results…**, and the 
 | Command | What it does |
 | --- | --- |
 | Open Results… | Reads a formal `report.json`, a simulation result of `kirimasim --result`, a coverage file, or the run directory of `kirimasim-unr scan` or its `manifest.json`, and adds it to Runs |
+| Open Formal Report with Plan… | Choose [report.json](docs/example/report.json) and then [formal-plan.json](docs/example/formal-plan.json) in the same workspace folder. Runs and details show missing and extra targets and assumptions beside the original verdict |
 | Compare Results… | Lays out the same point of two or more runs in one workspace folder, with the grounds of the mapping (UI-09) |
 | Clear Comparison | Clears the comparison. The runs stay |
 | Close Results | Releases the chosen runs in the service. It deletes no file, and clears the comparison only if it involves them |
 | Reopen Results | Reads a changed, disconnected or quarantined run again under a new `runId` |
 | Show Details | Opens the details of an item as read-only text, with the `trace` as a table of samples |
 | Go to Source | Opens the source only when the position can be determined. V0 inputs carry no source table, so it explains why it cannot |
-| Filter… | Shows only the Formal items with a status, or the points of a kind in Coverage / UNR. The count shown is given with the total |
+| Filter… | Filter Formal by status. In Coverage / UNR choose a kind, then enter the exact instance path (e.g. `tb.dut`). Leave it blank for all instances. The view shows the displayed, matching and total counts |
 | Open as Text | Opens the original file, or reveals the run directory |
 | Show Log | Shows the Kirimasim log. It records codes and events, not parameters or raw error text |
 

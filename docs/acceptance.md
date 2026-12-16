@@ -37,6 +37,8 @@ For the `drive` case of T05, `drive*.json` were also copied into the same tempor
 
 To check the fixed data alone, run `python3 tests/test_examples.py` directly under the repository. It uses only the standard library of Python 3.12. Converting line endings also changes the hashes, so the bundled JSON is kept with LF.
 
+For T28, open [the example](example/report.json) with [its plan](example/formal-plan.json). In a temporary copy of the report remove `cp_11` and set the overall status to `COVERED`. Reopen with the same plan. Runs and details must show the raw status, a plan mismatch and missing `cover cp_11`. Then change the plan and confirm that the previous evidence is withheld.
+
 ## 2. List of tests
 
 The stage of each test is given in the second column. V0 runs T01–T11, T18, T21–T24 and T26–T35. From V1 on, the tests of that stage and of all earlier stages are run again. Broken data are always made in a temporary copy, and the hashes of the original artifacts are confirmed to match before and after the test. When only a contradiction in content is tested for UNR, the hashes in the manifest of the temporary copy are also updated.

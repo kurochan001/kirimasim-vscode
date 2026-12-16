@@ -121,11 +121,11 @@ V0 の対象はデスクトップ版 VS Code 1.90 以降と Python 3.12 以降�
 
 | 環境 | 2026年12月14日の状況 |
 |---|---|
-| macOS、デスクトップ版 VS Code 1.150 | arm64 と Python 3.12・3.14 で、`check.sh` と VS Code の中の統合試験が通る |
-| Linux | CI の Ubuntu 24.04 で `check.sh` が通る。VS Code の中の統合試験は未実行 |
+| macOS、デスクトップ版 VS Code 1.151.0 | arm64 と Python 3.12・3.14 で、`check.sh` と VS Code の中の統合試験が通る |
+| Linux | Ubuntu 24.04 arm64 で `check.sh` と Xvfb 上の VS Code 1.90.0 の統合試験が通った |
 | Windows 11 から開いた WSL2 | 対象。未試験 |
-| Remote SSH | 対象。未試験 |
-| 下限とした VS Code 1.90 | 未試験 |
+| Remote SSH | VS Code 1.151.0 で macOS から Ubuntu 24.04 に接続し、T21 の SSH 部分が通った |
+| 下限とした VS Code 1.90 | Ubuntu で 1.90.0 を確認済み |
 | ブラウザーだけ、仮想ワークスペース | 対象外。仮想フォルダーは読まない |
 
 ### WSL や SSH の接続先では、拡張機能はどこで動きますか？

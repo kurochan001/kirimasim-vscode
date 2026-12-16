@@ -31,7 +31,7 @@ export interface Api {
   comparison: ComparisonProvider;
   formal: ItemsProvider;
   coverage: ItemsProvider;
-  open(uri: vscode.Uri, cwd?: string): Promise<RunEntry | undefined>;
+  open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   compareKeys(keys: CompareKey[]): Promise<void>;
 }
 
@@ -168,7 +168,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   async function openRun(folder: vscode.WorkspaceFolder, rel: string, cwd: string | undefined, uri: vscode.Uri | undefined,
-    replace?: RunEntry): Promise<RunEntry | undefined> {
+    replace?: RunEntry, plan = replace?.plan): Promise<RunEntry | undefined> {
     const key = rootKey(folder);
     const previous = replace?.opened;
     let client;
@@ -184,10 +184,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (cwd) {
         params.cwd = cwd;
       }
+      if (plan !== undefined) {
+        params.plan = plan;
+      }
       opened = await client.request<OpenResult>('results.open', params);
     } catch (error) {
       const body = errorBody(error);
-      if (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) {
+      if (!vscode.workspace.workspaceFolders?.some((f) => rootKey(f) === key)
+          || (replace && (registry.get(replace.key) !== replace || replace.opened !== previous))) {
         return undefined;
       }
       if (replace) {
@@ -195,7 +199,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         registry.update(replace, { note: t('Reopening failed: {0}: {1}', body.code, body.message) });
       } else if (!([CLIENT_CODES.unavailable, CLIENT_CODES.disconnected, CLIENT_CODES.timeout] as string[]).includes(body.code)) {
         // Only a file found faulty is quarantined; a lost or slow service says nothing about it.
-        registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, state: 'quarantined', error: body });
+        registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan, state: 'quarantined', error: body });
       }
       reportError(rel, uri, error);
       return undefined;
@@ -225,7 +229,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       details.refreshRun(entry.key);
     } else {
       entry = registry.add({
-        key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, state: 'open',
+        key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan, state: 'open',
         connection: client.connection, runId: opened.runId, opened,
       });
     }
@@ -271,7 +275,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     await openRun(folder, entry.path, relative(root, dir.fsPath) || '.', undefined, entry);
   }
 
-  async function open(uri: vscode.Uri, cwd?: string): Promise<RunEntry | undefined> {
+  async function open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined> {
     if (!trusted(uri)) {
       return undefined;
     }
@@ -282,7 +286,11 @@ export function activate(context: vscode.ExtensionContext): Api {
         t('{0} is not inside a workspace folder of files on this host. Only results inside an open folder are read.', uri.fsPath || uri.toString()));
       return undefined;
     }
-    return openRun(folder, relative(root, uri.fsPath) || '.', cwd, uri);
+    if (plan && vscode.workspace.getWorkspaceFolder(plan)?.uri.toString() !== rootKey(folder)) {
+      void warn(t('Select a report and a plan in the same workspace folder.'));
+      return undefined;
+    }
+    return openRun(folder, relative(root, uri.fsPath) || '.', cwd, uri, undefined, plan && relative(root, plan.fsPath));
   }
 
   async function itemsOf(entry: RunEntry): Promise<ListResult['items']> {
@@ -402,6 +410,24 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   });
 
+  register('kirimasim.openFormalWithPlan', async (report?: vscode.Uri) => {
+    if (!trusted()) {
+      return;
+    }
+    const pick = async (title: string, defaultUri?: vscode.Uri) => (await vscode.window.showOpenDialog({
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false, title, defaultUri,
+      filters: { JSON: ['json'] },
+    }))?.[0];
+    const target = report instanceof vscode.Uri ? report : await pick(t('Select the formal report'));
+    if (!target) {
+      return;
+    }
+    const plan = await pick(t('Select the formal plan'), vscode.Uri.joinPath(target, '..'));
+    if (plan) {
+      await open(target, undefined, plan);
+    }
+  });
+
   register('kirimasim.closeResults', async (node?: Node) => {
     let entries: RunEntry[] = [];
     if (node?.type === 'run') {
@@ -436,7 +462,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     if (node.entry.state === 'quarantined') {
       registry.remove(node.entry);
-      await openRun(folder, node.entry.path, node.entry.cwd, undefined);
+      await openRun(folder, node.entry.path, node.entry.cwd, undefined, undefined, node.entry.plan);
       return;
     }
     await openRun(folder, node.entry.path, node.entry.cwd, undefined, node.entry);
@@ -521,10 +547,27 @@ export function activate(context: vscode.ExtensionContext): Api {
     const kinds = ['cover-property', 'cover-sequence'];
     const pick = await vscode.window.showQuickPick([{ label: t('All kinds'), value: '' }, ...kinds.map((s) => ({ label: s, value: s }))],
       { title: t('Show Points of the Kind') });
-    if (pick) {
-      coverage.setFilter(pick.value ? { kind: pick.value } : {});
-      coverageView.description = pick.value ? t('kind = {0}', pick.value) : undefined;
+    if (!pick) {
+      return;
     }
+    const input = await vscode.window.showInputBox({
+      title: t('Filter by instance'),
+      prompt: t('Enter the exact instance path, such as tb.dut. Leave blank for all instances.'),
+      value: coverage.filter.instance ?? '',
+    });
+    if (input === undefined) {
+      return;
+    }
+    const instance = input.trim();
+    const filter: Record<string, string> = {};
+    if (pick.value) {
+      filter.kind = pick.value;
+    }
+    if (instance) {
+      filter.instance = instance;
+    }
+    coverage.setFilter(filter);
+    coverageView.description = [pick.value && t('kind = {0}', pick.value), instance].filter(Boolean).join(' · ') || undefined;
   });
 
   register('kirimasim.compareResults', async () => {

@@ -12,6 +12,7 @@
   "welcome.untrusted": "Kirimasim は信頼されたワークスペースでだけ結果を読みます。制限モードではサービスもツールも起動せず、ファイルはテキストとして見られます。\n[ワークスペースの信頼を管理](command:workbench.trust.manage)",
   "welcome.comparison": "別々の実行の同じ測定点を、対応付けの根拠とともに並べます（UI-09）。比較は新しい検証結果を作りません。\n[結果を比較](command:kirimasim.compareResults)",
   "command.openResults": "結果を開く…",
+  "command.openFormalWithPlan": "計画と照合してフォーマル結果を開く…",
   "command.compareResults": "結果を比較…",
   "command.closeResults": "結果を閉じる",
   "command.clearComparison": "比較を解除",

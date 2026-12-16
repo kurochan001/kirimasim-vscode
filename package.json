@@ -96,6 +96,12 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "kirimasim.openFormalWithPlan",
+        "title": "%command.openFormalWithPlan%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "kirimasim.compareResults",
         "title": "%command.compareResults%",
         "category": "Kirimasim",
@@ -238,6 +244,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "command": "kirimasim.openFormalWithPlan",
+          "when": "isWorkspaceTrusted && resourceExtname == .json",
+          "group": "navigation@91"
+        },
         {
           "command": "kirimasim.openResults",
           "when": "isWorkspaceTrusted && (explorerResourceIsFolder || resourceExtname == .json)",

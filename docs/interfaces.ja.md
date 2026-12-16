@@ -42,6 +42,10 @@
 
 `kirimasim-formal/1` の `backend` は `informal` または `native` です。`top`、`depth`、`assumptions`、全体 `status`、`properties[]` を読みます。参照版の深さ N は2〜256の整数で、`sample` は 0 から N−1 です。実行内ではトップとラベルで識別し、`kind` も照合します。assert、cover、仮定の間でも同じラベルを重複させません。対象0件、重複、範囲外の `sample` は不整合です。計画があれば対象と仮定の集合を照合し、欠落や余分な項目を表示します。計画がなければ対象の網羅性は未確認です。
 
+**V0 で任意に指定する計画**　[formal-plan.json](example/formal-plan.json) は拡張機能独自の形式 `kirimasim-vscode.formal-plan/1` です。フォーマルレポートを開く `results.open` の `plan` にルートからの相対パスを指定します。自動探索はしません。計画にはレポートと同じ `top`、仮定のラベルの配列 `assumptions`、1件以上の対象を並べる配列 `targets` が必要です。各対象は `id` と `kind`（`assert` または `cover`）を持ちます。ラベルは空にできず、計画内で重複できません。形式の誤りやトップの違いがあれば組を開きません。
+
+応答の `plan` は `path`、`sha256`、`matches`、`missing`（レポートに不足）、`extra`（レポートに余分）を持ちます。各差分は `id` と `kind`（仮定は `assume`）で表します。種類の変更は不足と余分の両方に出ます。不一致では `PLAN_MISMATCH` で警告し、元の判定を保持します。集合の一致だけで合格や DUT の同一性は判断しません。計画が変わった場合もレポートの変更と同様に証拠を無効にします。
+
 | 全体の判定 | 実行時の終了値 | 表示上の注意 |
 |---|---:|---|
 | `BOUNDED_SAFE` | 0 | assert があり、指定深さで違反なし。必須 cover は全て到達。深さを併記 |
@@ -204,9 +208,11 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 
 ![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
 
-- `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind` と `status` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
+- `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
 - `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。
 - 拡張機能は要求ごとに接続、ビューと選択の世代を記録します。実行、項目、フィルターを切り替えるたびに世代を進めます。A → B → A と戻った場合も古い A の応答は破棄します。完了済みの `id` への重複応答や未知の `id` で画面を更新しません。
+
+ビューが `coverage` と `unr` の場合、`filter.instance` は測定点の完全名から末尾のラベルを除いたパスと完全一致で照合します。`tb.u` は `tb.u.cp` に一致し、`tb.u.child.cp` には一致しません。エスケープ識別子内のドットは識別子の一部です。全件を対象にするときはこの欄を省きます。空のパスや `formal` への指定は `INVALID_INPUT` です。
 
 `results.list` の引数と応答の欄です。
 
@@ -214,7 +220,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 |---|---|---|
 | `runId` | 要求 | `results.open` が返した実行 |
 | `view` | 要求 | 対象のビュー。例：`formal` |
-| `filter` | 要求 | `{}` は全件。`kind` と `status` は完全一致の AND 条件 |
+| `filter` | 要求 | `{}` は全件。`kind`、`status`、`instance` は完全一致の AND 条件 |
 | `limit` | 要求 | 1〜500。既定は100 |
 | `cursor` | 要求 | 任意。前のページの `next` |
 | `total` | 応答 | 対象ビューの総数 |

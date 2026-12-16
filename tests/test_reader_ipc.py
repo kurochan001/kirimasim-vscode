@@ -19,6 +19,37 @@ def transcript() -> list[dict]:
 
 
 class ExchangeTests(ReaderCase):
+    def test_ui03_instance_filter_retains_ids_and_cursor_conditions(self):
+        names = ["tb.u.cp", "tb.v.cp", "tb.u.child.cp", r"tb.u.\a.b ", r"tb.\a.b .cp", "cp"]
+        doc = {"schema": "kirimasim.coverage/1", "definitions": "functional-1", "design": "d",
+               "directives": [{"kind": "cover-property", "name": name, "source": [0, i, 1],
+                               "attempts": 1, "successes": 0, "vacuous": 0} for i, name in enumerate(names)]}
+        run = self.ok("results.open", path=self.put("cov.json", doc))["runId"]
+        params = {"view": "coverage", "runId": run, "limit": 1}
+        filt = {"instance": "tb.u", "kind": "cover-property"}
+        first = self.ok("results.list", **params, filter=filt)
+        self.assertEqual((first["matched"], first["total"], first["items"][0]["itemId"]), (2, 6, "p1"))
+        other = self.ok("results.list", **params, filter={"instance": r"tb.\a.b"})
+        self.assertEqual(other["items"][0]["itemId"], "p5")
+        self.fails("STALE_REFERENCE", "results.list", **params, filter={"instance": "tb.v"}, cursor=first["next"])
+        second = self.ok("results.list", **params, filter=filt, cursor=first["next"])
+        self.assertEqual(second["items"][0]["itemId"], "p4")
+        self.assertIsNone(second["next"])
+        self.assertEqual(self.ok("results.detail", runId=run, itemId="p4")["name"], names[3])
+        self.assertEqual(self.ok("results.list", **params, filter=filt | {"kind": "cover-sequence"})["matched"], 0)
+        for item_id in ["p0", "p01", "p-1", "p7", "p１", "p" + "9" * 5000, None]:
+            self.fails("STALE_REFERENCE", "results.detail", runId=run, itemId=item_id)
+
+    def test_ui03_instance_filter_scope(self):
+        unr = self.ok("results.open", path="docs/example/scan")["runId"]
+        for name, n in [("tb.dut", 2), ("tb", 0), ("other.dut", 0)]:
+            page = self.ok("results.list", runId=unr, view="unr", filter={"instance": name})
+            self.assertEqual(page["matched"], n)
+        formal = self.ok("results.open", path="docs/example/report.json")["runId"]
+        self.fails("INVALID_INPUT", "results.list", runId=formal, view="formal", filter={"instance": "tb.dut"})
+        for bad in ["", " ", 1, None]:
+            self.fails("INVALID_INPUT", "results.list", runId=unr, view="unr", filter={"instance": bad})
+
     def test_documented_exchange(self):
         """Replay the V0 example, taking run IDs, item IDs and cursors from the responses."""
         messages = transcript()
@@ -202,12 +233,25 @@ class ExchangeTests(ReaderCase):
         self.assertEqual(caught.exception.code, "REFUSED")
 
     def test_lone_surrogates_are_refused_and_the_service_goes_on(self):
+        self.put("key.json", {**self.report(), "\udc80": "value"})
+        self.assertIn("surrogate", self.fails("INVALID_INPUT", "results.open", path="key.json")["message"])
         self.put("s.json", {**self.report(), "top": "\udc80"})
         self.assertIn("surrogate", self.fails("INVALID_INPUT", "results.open", path="s.json")["message"])
         line = b'{"v":1,"id":"\\ud800","method":"hello","params":{}}'
         response = json.loads(self.service.encode(self.service.handle(line)))
         self.assertEqual((response["id"], response["error"]["code"]), (None, "INVALID_INPUT"))
         self.ok("hello")
+
+    def test_json_depth_boundary_for_mixed_containers(self):
+        for count in (63, 64):
+            nested = 0
+            for level in range(count):
+                nested = [nested] if level % 2 else {"a": nested}
+            path = self.put("nested.json", {**self.report(), "other": nested})
+            if count == 63:
+                self.ok("results.open", path=path)
+            else:
+                self.fails("LIMIT_EXCEEDED", "results.open", path=path)
 
     def test_t34_exact_response_size_counts_the_encoded_envelope(self):
         request = b'{"v":1,"id":"a","method":"results.open","params":{"path":"docs/example/report.json"}}'

@@ -150,6 +150,18 @@ test('the trace table shows samples, not times', () => {
   assert.doesNotMatch(doc, /UNREACHABLE/);
 });
 
+test('T28 a plan mismatch stays visible beside a raw COVERED verdict', () => {
+  const plan = { path: 'plan.json', matches: false, missing: [{ kind: 'cover', id: 'goal' }],
+    extra: [{ kind: 'assume', id: 'env' }] };
+  const run = { kind: 'formal', path: 'report.json', rootName: 'r', opened: { plan, status: 'COVERED' } };
+  const fields = Object.fromEntries(runFields(run, plain));
+  assert.equal(fields['Overall verdict'], 'COVERED');
+  assert.equal(fields['Targets and assumptions'], 'plan mismatch');
+  assert.equal(fields['Missing from the report'], 'cover goal');
+  assert.equal(fields['Extra in the report'], 'assume env');
+  assert.match(detailDocument(run, { id: 'other', status: 'COVERED' }, plain), /plan mismatch/);
+});
+
 test('run fields of the first view (T01)', () => {
   const fields = Object.fromEntries(runFields({ kind: 'formal', path: 'docs/example/report.json', rootName: 'r', opened: runs.formal as never }, plain));
   assert.equal(fields['Overall verdict'], 'INCONCLUSIVE');

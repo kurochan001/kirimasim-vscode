@@ -2,7 +2,7 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-2026-12-14 · For Claude Code
+2026-12-17 · For Claude Code
 
 Start by reading the [specification](docs/spec.md), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md). Draft specification 0.2 comes with fixed simulation, formal and UNR data and a [Python check](tests/test_examples.py). The reader service and the extension are being implemented; see [Progress](#progress).
 
@@ -31,7 +31,7 @@ The eight tests to automate first in step 2:
 
 ## Progress
 
-2026-12-14. Steps 1 to 4 of the first work are implemented, and step 5 is partly done. V0 is available from source. There is no VSIX or Marketplace release.
+2026-12-17. Steps 1 to 4 of the first work are implemented, and step 5 is partly done. V0 is available from source. There is no VSIX or Marketplace release.
 
 - [`service/`](service) is the reader service on the Python 3.12 standard library. It implements `hello`, `results.open`, `results.list`, `results.detail` and `results.close` for the reports of both formal checkers, simulation results with the `directives` of their coverage, and UNR U0 run directories. It reproduces the [exchange example](docs/interfaces.md#v0-exchange-example) exactly.
 - [`src/`](src) is the Workspace Extension: the Runs, Formal, Coverage / UNR and Comparison views; details as read-only text, with `trace` as a table of samples; the UI-09 comparison with its grounds; Restricted Mode, which starts neither Python nor a tool; messages in English and Japanese.
@@ -41,15 +41,22 @@ The eight tests to automate first in step 2:
 
 | Choice | Reason |
 |---|---|
-| VS Code `^1.90.0` | The code compiles against `@types/vscode` 1.90, and every API it uses is older: workspace trust (1.57), `vscode.l10n` (1.73), tree views, text document content providers and file system watchers. Only VS Code 1.150 has been tried, so the lower bound itself is unconfirmed |
+| VS Code `^1.90.0` | The code compiles against `@types/vscode` 1.90, and every API it uses is older: workspace trust (1.57), `vscode.l10n` (1.73), tree views, text document content providers and file system watchers. The lower bound was tested on Ubuntu 24.04 |
 | Python 3.12 or later | The specification names Python 3.12, and kirimasim-unr, which wrote the UNR data, runs on it. The service uses only the standard library. `service/main.py` refuses an older Python with exit code 3 and a one-line message, which the extension shows as `UNAVAILABLE`. Tried with 3.12.14 and 3.14.7 |
 | No runtime npm package | Only the development packages listed in the [README](README.md#license) are used. `@vscode/test-electron` is not taken in: `npm run test:vscode` starts the installed VS Code |
 | One service per root | The service starts at the first open in a workspace folder, with that folder as `--root`, and every reference is resolved inside it (ENV-06). Removing the folder stops only its service |
 | Limits | 1 MiB a line, 64 MiB a file, a JSON depth of 64 and 500 items a page. The file limit follows the setting `kirimasim.maxFileMegabytes`. The [table of limits](docs/interfaces.md#handling-failures) gives the setting or service option behind each |
 
-After `npm ci`, `./check.sh` runs 62 Python tests, 27 TypeScript tests and the translation check. It passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13, and on Linux x86-64 with Python 3.12.16 and Node.js 24.24.0.
+On 2026-12-17, the working tree based on `6221d99` passed `./check.sh` (68 Python tests, 28 TypeScript tests and the translation check) and `npm run test:vscode` (trusted and Restricted Mode). The integration suite uses a disposable profile in English with Default High Contrast.
 
-Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts) in a trusted workspace and in Restricted Mode. The suite passed in VS Code 1.150 on macOS 27.2 (arm64), three times with Python 3.14.7 and once with 3.12.14. These runs include the checks for unsaved comparisons, old selections after reconnecting and comparisons across roots.
+| Host | Python | Node.js | Desktop VS Code |
+|---|---|---|---|
+| macOS 27.2.1 arm64 | 3.12.14, 3.14.7 | 26.13.1 | 1.151.0 |
+| Ubuntu 24.04 arm64, Xvfb | 3.12.3 | 24.12.0 | 1.90.0 |
+
+For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary Restricted Mode window, select Trust within 90 seconds. Granting trust alone leaves the service stopped. The first explicit open starts it. This interactive check passed on Ubuntu.
+
+T28 now checks the optional [formal plan](docs/example/formal-plan.json). The extension records missing and extra targets and assumptions separately from the checker verdict. An edited plan invalidates evidence. UI-03 supports an exact instance path with the kind filter, including escaped identifiers and pagination.
 
 | V0 test | Status | Where |
 |---|---|---|
@@ -66,19 +73,42 @@ Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts)
 | T31 | Automated | `compare.test`, the VS Code suite |
 | T09 | Partly | A position with only a file number opens no file (the VS Code suite). V0 inputs carry no source table, so the joins and changed RTL of T09 cannot arise yet |
 | T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
-| T35 | Partly | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). Granting trust is handled in the code but not tested, as a test cannot grant it |
+| T35 | Automated and interactive | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). See the trust test above |
 | T18 | Not applicable yet | No V0 input carries a source table, so the extension never opens RTL; it shows the original position and the reason (MAP-01) |
-| T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). WSL and SSH have not been tried |
-| T24 | Partly | Counts after filtering, and states as text (the VS Code suite). Keyboard use and high contrast are to be checked by hand |
+| T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below passed. WSL2 is outstanding |
+| T24 | Automated and keyboard check | The suite checks high contrast, filtered counts and accessible labels. Under Xvfb, keyboard input selected cover-property and `tb.dut`, then opened `cp_11` with End and Enter in Formal. Its details showed `NOT_REACHED` |
 
-Unconfirmed:
+| Test input | SHA-256 |
+|---|---|
+| `docs/example/report.json` | `765db751a11a225473d4b6dbc4911e1c4c354d6f858153581a21205e314f51ec` |
+| `docs/example/formal-plan.json` | `77620d1feed96ac13d27141a8592c374078b6368ce7a19473b3c4c36b0c64ace` |
+| `test/fixtures/design.sv` | `4713a3a0d32c0d1641c8eb899a1f493147bce1bf8c8e9871ce2551b3ebf00918` |
 
-- WSL2 and Remote SSH have not been tried. The extension accepts a `vscode-remote` folder only when `vscode.env.remoteName` is set, on the assumption that the extension host then runs on the remote side.
-- On Linux, `check.sh` passes in [CI](.github/workflows/ci.yml) (Ubuntu 24.04), but the suite inside VS Code has been run only on macOS. The lower bound VS Code 1.90 has not been tried.
-- UI-03 asks for a filter by instance as well. The protocol's `filter` has only `kind` and `status`, so V0 filters by kind; the example has a single instance.
+### V0 completion and remaining work
+
+The local examples satisfy the viewing criteria in [section 7](docs/spec.md#7-implementation-order-and-completion-criteria). The portions of T09, T18 and T32 that require an RTL source table remain outside the current input formats. Keep V0 in progress pending T21 on WSL2. From Windows 11, open two remote roots containing the same paths, verify the remote service and file identities, and confirm that removing one root leaves the other usable.
+
+T21 passed with Remote SSH 0.128.0 in VS Code 1.151.0 on macOS connected to Ubuntu 24.04.5 arm64. The Linux workspace extension host reported `remoteName=ssh-remote` and `file` URIs. Both machines had `a/report.json` and `b/report.json` under the same absolute directory. The Mac copies used the original `fsm` top. Only the Linux copies had their top changed to `remote_a` and `remote_b`. Both remote tops were read using separate services. A comparison across roots was refused. Removing b released its service and a still returned `cp_10`.
+
+- No Windows 11 host was available for the WSL2 test.
+- The [CI workflow](.github/workflows/ci.yml) runs the checks outside VS Code. The desktop runs above were local.
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
-- A file near the 64 MiB limit takes seconds and can take more than 1 GB of memory to parse, and the service answers one request at a time, so other requests wait meanwhile.
+- The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
+
+### Performance and the V1 CLI check
+
+Run `python3 -B scripts/benchmark-reader.py` in a fresh process. On macOS 27.2.1 arm64, Python 3.14.7, the script generates 580,000 directives (64,737,878 bytes). Medians of three alternating runs against `6221d99` and the working tree:
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Open | 6.485 s | 5.230 s |
+| First ten unfiltered pages of 500, reader only | 2,796.13 ms | 1.50 ms |
+| Peak process RSS | 1,431.1 MiB | 939.9 MiB |
+
+The benchmark excludes IPC encoding and VS Code rendering. Item IDs come from the original order. Each view caches only its last filtered index. The initial read still parses the whole document.
+
+Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted executable. This opt-in developer check uses [synthetic RTL](test/fixtures/design.sv) in a temporary directory. It calls `inspect` and checks the paths, declared bounds, port positions and parameter overrides of T13 and T40. It then runs a separate simulation and reopens its result and coverage. It passed on macOS with kirimasim 0.6.2 (`4d6d229a5d5d`). The extension still has no execution, cancellation or Design view. The check covers the CLI contract only.
 
 ## Boundaries and future work
 

@@ -121,11 +121,11 @@ V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. See the [test
 
 | Environment | Status on 2026-12-14 |
 |---|---|
-| macOS, desktop VS Code 1.150 | `check.sh` and the suite inside VS Code pass, on arm64 with Python 3.12 and 3.14 |
-| Linux | `check.sh` passes in CI on Ubuntu 24.04. The suite inside VS Code has not been run |
+| macOS, desktop VS Code 1.151.0 | `check.sh` and the suite inside VS Code pass, on arm64 with Python 3.12 and 3.14 |
+| Linux | `check.sh` and the suite in VS Code 1.90.0 passed on Ubuntu 24.04 arm64 with Xvfb |
 | WSL2 opened from Windows 11 | A target, not tried yet |
-| Remote SSH | A target, not tried yet |
-| VS Code 1.90, the declared lower bound | Not tried yet |
+| Remote SSH | T21 passed from macOS to Ubuntu 24.04 with VS Code 1.151.0 |
+| VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
 | Browser only, virtual workspaces | Out of scope. A virtual folder is never read |
 
 ### On WSL or an SSH host, where does the extension run?

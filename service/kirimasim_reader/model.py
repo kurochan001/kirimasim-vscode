@@ -14,7 +14,7 @@ class Source:
     sha256: str
 
 
-@dataclass
+@dataclass(slots=True)
 class Item:
     row: dict[str, Any]
     """The fields of the item in ``results.list``, without ``itemId``."""
