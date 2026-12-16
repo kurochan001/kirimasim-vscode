@@ -33,6 +33,9 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
+    const simulator = path.join(tmp, 'test simulator');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_kirimasim.py'), simulator);
+    chmodSync(simulator, 0o700);
     const scanner = path.join(tmp, 'test scanner');
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_scan.py'), scanner);
     chmodSync(scanner, 0o700);
@@ -49,7 +52,8 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       ? { 'security.workspace.trust.enabled': false }
       : { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never', 'security.workspace.trust.emptyWindow': false };
     writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
-      ...settings, 'kirimasim.unrPath': scanner, 'kirimasim.formalNativePath': native, 'kirimasim.formalPath': fork,
+      ...settings, 'kirimasim.executablePath': simulator, 'kirimasim.unrPath': scanner,
+      'kirimasim.formalNativePath': native, 'kirimasim.formalPath': fork,
       'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
       'workbench.colorTheme': 'Default High Contrast', 'window.autoDetectHighContrast': false,
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',

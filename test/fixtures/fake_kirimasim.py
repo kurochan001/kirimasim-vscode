@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Synthetic inspection and simulation for the disposable VS Code workspace."""
+
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+
+args = sys.argv[1:]
+example = Path("docs/example")
+for arg in args:
+    if arg.startswith("./"):
+        assert Path(arg).is_file()
+
+if args[0] == "inspect":
+    assert args[1] == "--top=demo"
+    assert args[-2:] == ["--depth=all", "--format=json"]
+    sys.stdout.buffer.write((example / "design.json").read_bytes())
+    sys.exit(0)
+
+
+def option(name):
+    return next(value.split("=", 1)[1] for value in args if value.startswith(name + "="))
+
+
+result = Path(option("--result"))
+if option("--top") == "hold":
+    # Give the test control over the natural finish of each concurrent run.
+    print("waiting for release", flush=True)
+    deadline = time.monotonic() + 30
+    while not (result.parent / "release").exists():
+        if time.monotonic() >= deadline:
+            sys.exit(2)
+        time.sleep(0.05)
+
+coverage = option("--coverage")
+saved = example / "runs/example"
+shutil.copyfile(saved / "idle.json", coverage)
+doc = json.loads((saved / "idle-result.json").read_bytes())
+doc["args"] = args
+doc["files"]["coverage"] = [coverage]
+result.write_text(json.dumps(doc))

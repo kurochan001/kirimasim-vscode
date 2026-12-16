@@ -61,11 +61,11 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
   return choice === save ? 'save' : choice === run ? 'disk' : undefined;
 }
 
-async function ordered(names: string[]): Promise<string[] | undefined> {
+async function ordered(dialogs: RunDialogs, names: string[]): Promise<string[] | undefined> {
   const remaining = [...names];
   const result: string[] = [];
   while (remaining.length > 1) {
-    const pick = await vscode.window.showQuickPick([
+    const pick = await dialogs.showQuickPick([
       { label: t('Keep the remaining files in this order'), index: -1 },
       ...remaining.map((name, index) => ({ label: quote(name), index })),
     ], { title: t('Choose source {0} of {1}', result.length + 1, names.length) });
@@ -111,7 +111,7 @@ export class Jobs implements vscode.Disposable {
     if (kind === 'scan') {
       return this.execute(folder, { kind, plan: paths[0] }, paths);
     }
-    const sources = await ordered(paths);
+    const sources = await ordered(this.dialogs, paths);
     if (!sources) {
       return;
     }
@@ -274,7 +274,9 @@ export class Jobs implements vscode.Disposable {
       void vscode.window.showInformationMessage(t('There is no active Kirimasim run to stop.'));
       return;
     }
-    const picked = await vscode.window.showQuickPick(running, { title: t('Select the run to stop') });
+    const picked = await this.dialogs.showQuickPick(running, {
+      title: t('Select the run to stop'), matchOnDescription: true, matchOnDetail: true,
+    });
     picked?.job.cancel();
   }
 

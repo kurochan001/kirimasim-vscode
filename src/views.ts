@@ -38,7 +38,10 @@ export function runLabel(entry: RunEntry): string {
   if (entry.opened?.kind === 'regression' && typeof entry.opened.directory === 'string') {
     return entry.opened.directory === '.' ? entry.rootName : base(entry.opened.directory);
   }
-  return base(entry.path);
+  // Several results can have the same basename. Use the directory for display only.
+  const run = /^runs\/([0-9a-f]{32})\//.exec(entry.path);
+  const file = base(entry.path);
+  return run ? `${file} · ${run[1].slice(0, 12)}` : file;
 }
 
 function themed(icon: string, color?: string): vscode.ThemeIcon {

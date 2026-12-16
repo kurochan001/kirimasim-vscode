@@ -133,11 +133,11 @@ The [V1 commands](README.md#running-kirimasim-v1) now run simulation and static 
 
 On 2026-12-17 the working tree based on `853d4d3` passed 96 Python and 39 TypeScript tests with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14, including direct calls to the new commands in Restricted Mode. The opt-in check with kirimasim 0.6.2 (`f49ffb9c1485`) reopened both outputs, found four instances and checked simulation arguments and code coverage. Input SHA-256 for `design.sv` was `4713a3a0d32c0d1641c8eb899a1f493147bce1bf8c8e9871ce2551b3ebf00918`.
 
-[Tests for T12 and T37](docs/acceptance.md#reproducing-t12-and-t37) cover the decision logic, actual POSIX child termination, a simulated PID reuse, the independent client connections and loss of contact. The interactive dialog flow and V1 execution outside macOS remain unconfirmed. Version metadata comes from a recognized result when present. A run without a readable result still records the executable hash.
+[Tests for T12 and T37](docs/acceptance.md#reproducing-t12-and-t37) cover the decision logic, actual POSIX child termination, a simulated PID reuse, the independent client connections and loss of contact. The desktop checks below also cover the dialog flow on Ubuntu. Version metadata comes from a recognized result when present. A run without a readable result still records the executable hash.
 
 [Scan UNR Plan (U0)](README.md#scanning-a-unr-plan-v1) implements T38. The [preflight](service/kirimasim_reader/scan.py) follows the pinned U0 contract. It reports incompatible options before invoking the tool and matches the scan manifest against the confirmed inputs before opening. The scanner owns its new `scan/` child. Newer plan extensions and `analyze` are outside this command.
 
-On 2026-12-17, in the working tree based on `8916453`, 104 Python tests, 40 TypeScript tests and translations passed with both Python versions above. VS Code 1.151.0 passed both modes on macOS. The trusted desktop test uses real dirty documents, scripted dialog choices and a synthetic scanner. Manual dialog operation and V1 testing on other hosts are still unconfirmed.
+On 2026-12-17, in the working tree based on `8916453`, 104 Python tests, 40 TypeScript tests and translations passed with both Python versions above. VS Code 1.151.0 passed both modes on macOS. The trusted desktop test uses real dirty documents, scripted dialog choices and a synthetic scanner. The Ubuntu check below also exercises the actual confirmation dialog.
 
 The [T38 CLI check](docs/acceptance.md#reproducing-t38) passed with Python 3.12.14, kirimasim 0.6.2 (`f49ffb9c1485`) and temporary copies of kirimasim-unr 0.1.0.dev0 at `ac8f5778` and `56fec6f`. Both rejected the instrumented input at extension preflight. The plain run produced one HIT, one MISS, two NOT_RUN verdicts and no candidates. The original results stayed unchanged.
 
@@ -166,7 +166,20 @@ On 2026-12-17 the working tree based on `4f17501` passed 121 Python and 44 TypeS
 
 The three opt-in checks reopened saved outputs through their records with kirimasim 0.6.2 (`00e538d1f030`), kirimasim-unr 0.1.0.dev0 (`ac8f5778`) and the same three formal executables listed above. Both formal methods retained the expected witnesses and counterexamples.
 
-Next V1 work includes running the tests on additional hosts and checking the interactive dialogs. Keep opening saved files independent of tool execution.
+### V1 desktop checks on two hosts
+
+On 2026-12-17, the working tree based on `5d88957` passed `./check.sh` (121 Python and 44 TypeScript tests plus translations) and `npm run test:vscode` in trusted and Restricted Mode on both hosts below.
+
+| Host | Python | Node.js | VS Code |
+|---|---|---|---|
+| macOS 27.2.1 arm64 | 3.12.14 | 26.13.1 | 1.151.0 |
+| Ubuntu 24.04.5 arm64, disposable container with Xvfb | 3.12.3 | 24.11.1 | 1.90.0 |
+
+The [T12 and T37 desktop tests](docs/acceptance.md#reproducing-t12-and-t37) use scripted dialog choices with real editors and process groups. The tests check source hashes across a save, different tree labels for repeated inspections, reordered sources, two simulations with the same top and access to a cancelled run's partial output.
+
+In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs with test executables. Cancelling the preview created no output. **Run from Disk** left the editor dirty. **Save and Review Again** required a second confirmation and kept the previous output hashes intact. Both designs showed four instances. Filtering **Cancel Run…** by the second output path stopped only that simulation. Its partial log opened, and the first finished with the selected file order. Formal rejected depth 1 and opened separate Native and InFormal reports at depth 3. U0 opened the manifest and left both input files unchanged.
+
+These checks used local extension hosts. The real CLI checks above ran on macOS. V1 with real Linux tools, Remote SSH and Windows 11 with WSL2 remains unconfirmed. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

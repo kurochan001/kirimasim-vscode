@@ -2,6 +2,7 @@
 // and throws on the first failure so that VS Code exits with a nonzero code.
 
 import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
@@ -593,6 +594,154 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.deepEqual(run?.opened?.result, { path: run?.path, sha256: results[0].hash });
     } finally {
       jobs.dispose();
+    }
+  });
+
+  await step('T37 inspect from disk or save and review again without overwriting a prior run', async () => {
+    const name = '設計 $d; [0] #1.sv';
+    const source = uri(name);
+    const directories = () => vscode.workspace.fs.readDirectory(uri('runs'));
+    const before = await directories();
+    const original = Buffer.from('module demo; endmodule\n');
+    await vscode.workspace.fs.writeFile(source, original);
+    const doc = await vscode.workspace.openTextDocument(source);
+    await vscode.window.showTextDocument(doc, { preview: false });
+    const change = new vscode.WorkspaceEdit();
+    change.insert(source, new vscode.Position(0, 0), '// unsaved\n');
+    assert.ok(await vscode.workspace.applyEdit(change));
+    const prompts: Array<{ detail: string; buttons: string[] }> = [];
+    const answers: Array<string | undefined> = [undefined, 'Run from Disk', 'Save and Review Again', 'Run'];
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'demo',
+      showQuickPick: async () => undefined,
+      showWarningMessage: async (_, options, ...buttons) => {
+        prompts.push({ detail: options.detail ?? '', buttons });
+        return answers.shift();
+      },
+    });
+    try {
+      await jobs.launch('inspect');
+      assert.ok(doc.isDirty);
+      assert.equal(outputs.length, 0);
+      assert.deepEqual(await directories(), before);
+      assert.match(prompts[0].detail, /Unsaved edits in "設計 \$d; \[0\] #1\.sv"/);
+      await jobs.launch('inspect');
+      assert.ok(doc.isDirty);
+      assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(source)), original);
+      assert.equal(outputs.length, 1);
+      const first = await vscode.workspace.fs.readFile(outputs[0]);
+      await jobs.launch('inspect');
+      assert.equal(doc.isDirty, false);
+      assert.equal(prompts.length, 4);
+      assert.deepEqual(prompts[2].buttons, ['Save and Review Again', 'Run from Disk']);
+      assert.deepEqual(prompts[3].buttons, ['Run']);
+      assert.doesNotMatch(prompts[3].detail, /Unsaved edits/);
+      assert.equal(outputs.length, 2);
+      assert.notEqual(outputs[0].toString(), outputs[1].toString());
+      assert.deepEqual(await vscode.workspace.fs.readFile(outputs[0]), first);
+      const saved = await vscode.workspace.fs.readFile(source);
+      assert.equal(Buffer.from(saved).toString(), doc.getText());
+      for (const [index, output] of outputs.entries()) {
+        const request = vscode.Uri.joinPath(output, '..', 'request.json');
+        const plan = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(request)).toString());
+        assert.equal(plan.sources[name], createHash('sha256').update(index === 0 ? original : saved).digest('hex'));
+        const entry = await api.open(output);
+        assert.equal(entry?.opened?.kind, 'design');
+        assert.equal(entry?.opened?.total, 4);
+        assert.ok(entry);
+        const prefix = entry.path.split('/')[1].slice(0, 12);
+        for (const tree of [api.runs, api.design]) {
+          const node: Node | undefined = (await children(tree)).find((n) => n.type === 'run' && n.entry === entry);
+          assert.ok(node);
+          const item: vscode.TreeItem = tree.getTreeItem(node);
+          assert.equal(item.label, 'design.json · ' + prefix);
+          assert.ok(item.accessibilityInformation?.label.includes(prefix));
+          assert.ok(String(item.tooltip).includes(entry.path));
+        }
+      }
+    } finally {
+      jobs.dispose();
+    }
+  });
+
+  await step('T12 reorder sources and stop just one of two simulations of the same top', async () => {
+    const names = ['+試験 $x; [1].sv', '-source #2.v'];
+    for (const name of names) {
+      await vscode.workspace.fs.writeFile(uri(name), Buffer.from('// synthetic\n'));
+    }
+    const outputs: vscode.Uri[] = [];
+    const directories: string[] = [];
+    let target: string | undefined;
+    let stopOptions: vscode.QuickPickOptions | undefined;
+    const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+      showOpenDialog: async (options) => options.canSelectMany ? names.map(uri) : undefined,
+      showInputBox: async () => 'hold',
+      showQuickPick: async (items, options) => {
+        if (options.title === 'Select the run to stop') {
+          stopOptions = options;
+          assert.equal(items.length, 2);
+          assert.ok(items.every((item) => item.label === 'hold' && item.description === folder.name));
+          return items.find((item) => item.detail === target);
+        }
+        return options.title === 'Select measurements' ? items[0] : items[2];
+      },
+      showWarningMessage: async (_, options, ...buttons) => {
+        const dir = options.detail?.match(/New output directory  (runs\/[a-f0-9]{32})/);
+        if (dir) {
+          directories.push(dir[1]);
+        }
+        return buttons[0];
+      },
+    });
+    const ready = (index: number) => until('waiting simulator ' + index, async () => {
+      if (!directories[index]) {
+        return;
+      }
+      try {
+        const log = await vscode.workspace.fs.readFile(uri(directories[index] + '/stdout.log'));
+        return Buffer.from(log).toString().includes('waiting for release') ? directories[index] : undefined;
+      } catch {
+        return undefined;
+      }
+    });
+    const pending: Promise<void>[] = [];
+    try {
+      pending.push(jobs.launch('simulation'));
+      const first = await ready(0);
+      pending.push(jobs.launch('simulation'));
+      const second = await ready(1);
+      assert.notEqual(first, second);
+      await jobs.cancel(); // Dismiss the picker.
+      target = second;
+      await jobs.cancel();
+      await jobs.cancel();
+      assert.ok(stopOptions?.matchOnDetail && stopOptions.matchOnDescription);
+      await pending[1];
+      assert.equal(outputs.length, 0);
+      const stopped = await api.open(uri(second));
+      assert.equal(stopped?.opened?.state, 'cancelled');
+      assert.equal(stopped?.opened?.stopReason, 'requested');
+      assert.equal(stopped?.opened?.artifact, undefined);
+      const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === stopped);
+      assert.ok(record);
+      const log = api.runs.getChildren(record).find((n) => n.type === 'output' && n.label.includes('stdout.log'));
+      assert.ok(log);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
+      assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /waiting for release/);
+      await vscode.workspace.fs.writeFile(uri(first + '/release'), Buffer.alloc(0));
+      await pending[0];
+      assert.deepEqual(outputs.map((out) => out.toString()), [uri(first + '/result.json').toString()]);
+      const result = await api.open(outputs[0]);
+      assert.equal(result?.opened?.kind, 'simulation');
+      const args = result?.opened?.args;
+      assert.ok(Array.isArray(args));
+      assert.deepEqual(args.slice(-2), ['./' + names[1], './' + names[0]]);
+      assert.equal((await api.open(uri(first)))?.opened?.state, 'finished');
+    } finally {
+      jobs.dispose();
+      await Promise.allSettled(pending);
     }
   });
 

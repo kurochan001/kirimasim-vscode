@@ -158,7 +158,7 @@ Use a trusted workspace and a trusted kirimasim on the extension host. Set `kiri
 1. Choose **Kirimasim: Inspect Design…** for the static hierarchy or **Kirimasim: Run Simulation…** for four-state simulation. Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. Choose their order and enter a simple top module name. Try [design.sv](test/fixtures/design.sv) with top `demo`.
 2. Simulation collects coverage. The optional line and branch coverage and VCD preset produces arguments that [U0 scan rejects](docs/interfaces.md#3-proposed-cli-invocations).
 3. Check the host, working directory, executable, top, sources, arguments, time limit and new output location. Unsaved targets offer **Save and Review Again** or **Run from Disk**. Dismiss the dialog to cancel. Changed files or a changed executable invalidate the preview.
-4. Stop from the progress notification or **Kirimasim: Cancel Run…**. Choose the run by its output path. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). A stop request waits for the process group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
+4. Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). A stop request waits for the process group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
 
 Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
 
@@ -166,7 +166,7 @@ A finished run opens its recognized result even on a nonzero exit. Check the ver
 
 ## Reviewing a run (V1)
 
-Choose **View Run Record** in the notification, or use **Open Results…** on `runs/<id>/`, its `request.json` or its `completion.json`. Expand the entry in **Runs**. Check the sources, process state, stop reason and recorded exit code. A result link opens the saved design, simulation, formal report or UNR scan after checking its path and SHA-256. Opening a record never starts or stops a tool.
+Choose **View Run Record** in the notification, or use **Open Results…** on `runs/<id>/`, its `request.json` or its `completion.json`. Expand the entry in **Runs**. To distinguish results with the same filename, the tree also shows the first 12 characters of the run directory name. The tooltip gives the full path relative to the workspace folder. Check the sources, process state, stop reason and recorded exit code. A result link opens the saved design, simulation, formal report or UNR scan after checking its path and SHA-256. Opening a record never starts or stops a tool.
 
 After a disconnect, **End unconfirmed** means the reader cannot confirm how the process ended. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
 
