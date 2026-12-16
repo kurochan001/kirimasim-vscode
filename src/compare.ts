@@ -99,18 +99,25 @@ function measured(a: Member, b: Member, t: Translate): Edge {
   const hb = hashes(b);
   const sameCoverage = !!ha.coverage && ha.coverage === hb.coverage;
   if (srcA && srcB) {
-    if (srcA[1] !== srcB[1] || srcA[2] !== srcB[2]) {
-      reasons.push(t('The positions differ: line {0} column {1} and line {2} column {3}.',
-        srcA[1], srcA[2], srcB[1], srcB[2]));
-    } else if (srcA[0] !== srcB[0]) {
+    // File numbers start at zero. Lines and byte columns start at one (MAP-02).
+    if (srcA[1] === '0' || srcB[1] === '0') {
+      missing.push(t('A source line for each point.'));
+    } else if (srcA[1] !== srcB[1]) {
+      reasons.push(t('The source lines differ: {0} and {1}.', srcA[1], srcB[1]));
+    } else if (srcA[2] === '0' || srcB[2] === '0') {
+      missing.push(t('A UTF-8 byte column for each point on line {0}.', srcA[1]));
+    } else if (srcA[2] !== srcB[2]) {
+      reasons.push(t('The UTF-8 byte columns on line {0} differ: {1} and {2}.', srcA[1], srcA[2], srcB[2]));
+    } else if (srcA[0] === srcB[0]) {
+      grounds.push(t('The same kind, full name and position (line {0}, UTF-8 byte column {1}).', srcA[1], srcA[2]));
+    }
+    if (srcA[0] !== srcB[0]) {
       // File numbers refer to one publisher's source table (MAP-01).
       if (sameCoverage) {
         reasons.push(t('File numbers differ in the same coverage file: {0} and {1}.', srcA[0], srcB[0]));
       } else {
         missing.push(t('A mapping between file numbers {0} and {1}.', srcA[0], srcB[0]));
       }
-    } else {
-      grounds.push(t('The same kind, full name and position (line {0}, column {1}).', srcA[1], srcA[2]));
     }
   } else {
     missing.push(t('The position of the point in the coverage file.'));

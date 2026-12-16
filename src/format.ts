@@ -59,6 +59,21 @@ export function traceTable(trace: unknown, t: Translate): string[] {
   return [line(header), widths.map((w) => '-'.repeat(w)).join('-+-'), ...body.map(line)];
 }
 
+/** A coverage file number is local to the producer's source table (MAP-01). */
+export function coveragePosition(source: unknown, t: Translate): string {
+  if (!Array.isArray(source)) {
+    return t('Coverage position unavailable');
+  }
+  const raw = str(source);
+  if (String(source[1]) === '0') {
+    return t('Coverage position {0} (line unavailable)', raw);
+  }
+  if (String(source[2]) === '0') {
+    return t('Coverage position {0} (line {1}, byte column unavailable)', raw, str(source[1]));
+  }
+  return t('Coverage position {0} (file number, one-based line, one-based UTF-8 byte column)', raw);
+}
+
 export function coverageAssociation(verified: boolean, t: Translate): string {
   return verified ? t('The coverage file matches the SHA-256 in the simulation result.')
     : t('The simulation result has no coverage hash. The association is unverified.');
@@ -291,7 +306,10 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
     if (isObject(o.firstError)) {
       // IO-02: shown as written; the position is text, and no file is opened from it (MAP-01).
       const fe = o.firstError;
-      const where = [fe.file, fe.line, fe.column].filter((v) => v !== undefined).map(str).join(':');
+      const where = [fe.file,
+        fe.line !== undefined && str(fe.line) !== '0' ? t('line {0}', str(fe.line)) : undefined,
+        fe.column !== undefined && str(fe.column) !== '0' ? t('UTF-8 byte column {0}', str(fe.column)) : undefined,
+      ].filter((v) => v !== undefined).join(', ');
       rows.push([t('First error'), [[fe.kind, fe.message].filter((v) => v !== undefined).map(str).join(': '), where].filter(Boolean).join(' · ')]);
     }
     const files = isObject(o.files) ? o.files : undefined;
@@ -381,7 +399,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     if (detail.category === 'bins') {
       lines.push(`bins = ${str(detail.bins)}    at_least = ${str(detail.at_least)}    weight = ${str(detail.weight)}`);
     }
-    lines.push(t('Position: {0} (file number, line, column)', str(detail.source)), t('Origin: {0}', str(detail.origin)));
+    lines.push(coveragePosition(detail.source, t), t('Origin: {0}', str(detail.origin)));
   } else if (run.kind === 'design') {
     lines.push(t('Origin: {0} in {1}', str(detail.origin), run.path));
     for (const line of designLines(detail, t)) {
@@ -411,7 +429,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       t('Counters: {0}', !counters ? t('unknown') : detail.kind === 'cover-sequence'
         ? t('{0} attempts, {1} matches', str(counters.attempts), str(counters.matches))
         : t('{0} attempts, {1} successes, {2} vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous))),
-      t('Position in the plan: {0}; in the coverage: {1} (file number, line, column)', str(source.plan), str(source.coverage)),
+      t('Position in the plan: {0}', str(source.plan)), coveragePosition(source.coverage, t),
       t('Origin: {0}', str(detail.origin)),
     );
     if (detail.message) {
@@ -424,7 +442,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     } else {
       lines.push(t('{0} attempts, {1} successes, {2} vacuous', str(detail.attempts), str(detail.successes), str(detail.vacuous)));
     }
-    lines.push(t('Position: {0} (file number, line, column)', str(detail.source)), t('Origin: {0}', str(detail.origin)));
+    lines.push(coveragePosition(detail.source, t), t('Origin: {0}', str(detail.origin)));
   }
   const issues = issueLines(detail.issues, t);
   if (issues.length) {

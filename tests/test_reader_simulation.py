@@ -109,6 +109,20 @@ class SimulationTests(ReaderCase):
         self.assertEqual(opened["total"], 0)
         self.assertEqual(opened["coverage"][0]["state"], "mismatch")
 
+    def test_t18_first_error_keeps_byte_coordinates_and_a_missing_column(self):
+        first = {"kind": "error", "file": "日本😀.sv", "line": 4}
+        path = self.put("bad.json", result(first_error=first))
+        error = self.ok("results.open", path=path)["firstError"]
+        self.assertEqual(error, first)
+        for column in (0, 17, 2**53 - 1, 2**53, 2**64 - 1):
+            first["column"] = column
+            self.put(path, result(first_error=first))
+            expected = column if column < 2**53 else str(column)
+            self.assertEqual(self.ok("results.open", path=path)["firstError"]["column"], expected)
+        for invalid in (False, -1, "4", 2**64):
+            self.put(path, result(first_error={"line": invalid}))
+            self.assertEqual(self.fails("INVALID_INPUT", "results.open", path=path)["field"], "first_error.line")
+
     def test_base_is_not_guessed_from_the_file_name(self):
         # Moved: --result no longer ends the actual path, so the base is unknown.
         moved = self.put("elsewhere/idle-result.json", result())

@@ -100,12 +100,18 @@ def inconsistent(field: str, message: str) -> ReaderError:
     return ReaderError(INTEGRITY_ERROR, message, field=field)
 
 
+def coordinate(value: Any, field: str) -> int | str:
+    """Keep source positions exact across IPC, including integers outside JavaScript's safe range."""
+    if not is_u64(value):
+        raise ReaderError(INVALID_INPUT, f"{field} must be an unsigned 64-bit integer", field=field)
+    return str(value) if value >= 2**53 else value
+
+
 def source_triple(value: Any, field: str, *, nullable: bool = False) -> Any:
     """``[file number, line, column]`` as published; the file number is opaque (MAP-01)."""
     if value is None and nullable:
         return None
-    if not isinstance(value, list) or len(value) != 3 or not all(is_u64(v) for v in value):
+    if not isinstance(value, list) or len(value) != 3:
         raise ReaderError(INVALID_INPUT, f"{field} must be [file number, line, column] of unsigned integers",
                           field=field)
-    # Preserve the original integer exactly when it would round in JavaScript.
-    return [str(v) if v >= 2**53 else v for v in value]
+    return [coordinate(v, field) for v in value]

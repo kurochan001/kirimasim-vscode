@@ -3,6 +3,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { compare, Member } from './compare';
+import { coveragePosition } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
@@ -616,8 +617,8 @@ export function activate(context: vscode.ExtensionContext): Api {
       const source = Array.isArray(item.source) ? item.source
         : (item.source as { coverage?: unknown } | undefined)?.coverage;
       message = Array.isArray(source)
-        ? t('{0} is at file number {1}, line {2}, column {3} of the source table of the run that wrote it. The result has no source table, so no file is opened (MAP-01).',
-          String(item.name), String(source[0]), String(source[1]), String(source[2]))
+        ? t('{0} · {1}. The result has no source table, so no file is opened (MAP-01).',
+          String(item.name), coveragePosition(source, t))
         : t('{0} has no position in the result.', String(item.name ?? item.id));
     }
     void inform(message);

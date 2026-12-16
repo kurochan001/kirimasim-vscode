@@ -49,6 +49,10 @@ Open [coverage.json](example/coverage.json) and expect four functional rows and 
 
 Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted binary. If the simulator emits `files.coverage_sha256`, the script checks the digest, appends one newline to a temporary measurement and reopens the saved result through its execution record. Expect `finish`, a mismatch and no rows from that file. The desktop test replaces the file with a different valid JSON document, restores the original and reopens to recover all four bins and 13 code rows. Older results display an unverified association.
 
+### Source coordinates (T14, T18 and T31)
+
+The same CLI check defines a macro that deliberately calls `$error` in a temporary include file. Its invocation follows a tab and a comment containing Japanese text and an emoji. Expect the first error at `pos.sv` line 4, byte column 17 (UTF-16 offset 10). Code coverage must distinguish `[0,4,17]` from the next statement at `[0,4,24]`. The desktop suite compares two copies of a directive at `[0,12,0]`. Expect no shared row, an unverified column and the original triple in Details. File number 0 is valid. Neither test requires an RTL editor to open.
+
 ### Regression attempts (T15 and T36)
 
 Open [the synthetic regression](example/regression). Expect one build and four test attempts, two tests outside the selected scope, a known failure of `wrap` with seed 23, a separate diagnostic pass with that seed, and a skipped `stall`. In a temporary copy, append a duplicate of line 3 and one truncated JSON row. Reopen and expect three accepted rows, three rejected rows and line numbers for the errors. Change `finished` to false and keep only the passing rows. The run remains unfinished.
@@ -110,7 +114,7 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 
 ### Reproducing T12 and T37
 
-Run `./check.sh` on a POSIX host. [Service tests](../tests/test_execution.py) use disposable executables and real process groups. [Extension tests](../test/execution.test.ts) exercise consent, late responses and the separate runner and reader connections. Run `npm run test:vscode` to check direct invocations in Restricted Mode. The [opt-in CLI check](../scripts/check-v1.py) runs only bundled RTL.
+Run `./check.sh` on a POSIX host. [Service tests](../tests/test_execution.py) use disposable executables and real process groups. [Extension tests](../test/execution.test.ts) exercise consent, late responses and the separate runner and reader connections. Run `npm run test:vscode` to check direct invocations in Restricted Mode. The [opt-in CLI check](../scripts/check-v1.py) runs the bundled design and the source position example in a temporary folder.
 
 For an interactive check, copy [design.sv](../test/fixtures/design.sv) to a trusted disposable folder. Add an unsaved comment and request **Inspect Design** with top `demo`. Dismiss, then repeat with **Run from Disk**. The buffer must remain dirty both times. Repeat with **Save and Review Again**. Check for a second preview before any execution, a fresh directory, a hierarchy of four instances and unchanged earlier output.
 

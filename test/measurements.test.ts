@@ -12,6 +12,9 @@ test('T14: partial runs retain the exact count and branch identity', () => {
   const text = detailDocument(run, item, plain);
   assert.match(text, /branch top · 1:30:42 #7 · default/);
   assert.match(text, /Partial measurements/);
+  assert.match(text, /one-based UTF-8 byte column/);
+  assert.match(detailDocument(run, { ...item, source: [0, 4, 0] }, plain), /line 4, byte column unavailable/);
+  assert.match(detailDocument(run, { ...item, source: [0, 0, 0] }, plain), /line unavailable/);
   assert.match(text, /Count 18446744073709551615/);
   assert.doesNotMatch(text, /attempts|successes/);
   assert.equal(Object.fromEntries(runFields(run, plain)).Coverage, 'Partial measurements');

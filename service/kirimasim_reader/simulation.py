@@ -200,8 +200,11 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         summary["diagnostics"] = {k: check.counter(d, k, "diagnostics", optional=True) for k in ("errors", "warnings")}
     if isinstance(res.get("first_error"), dict):
         fe = res["first_error"]
-        summary["firstError"] = {k: fe[k] for k in ("kind", "message", "file", "line", "column", "scope")
-                                 if isinstance(fe.get(k), (str, int)) and not isinstance(fe.get(k), bool)}
+        first = {k: fe[k] for k in ("kind", "message", "file", "scope") if isinstance(fe.get(k), str)}
+        for key in ("line", "column"):
+            if key in fe:
+                first[key] = check.coordinate(fe[key], f"first_error.{key}")
+        summary["firstError"] = first
     summary["end"] = end
     summary["reports"] = reports
     summary["notes"] = notes

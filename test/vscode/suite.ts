@@ -187,6 +187,34 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(sim.opened.total, 2, 'clearing keeps the original results');
   });
 
+  await step('T18 and T31: a shared zero byte column cannot establish a match', async () => {
+    const raw = await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle.json'));
+    const data = JSON.parse(Buffer.from(raw).toString());
+    data.directives[0].source = [0, 12, 0];
+    const keys = [];
+    for (const name of ['idle-no-column.json', 'copy-no-column.json']) {
+      const file = uri(name);
+      await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(data)));
+      const entry = await api.open(file);
+      assert.ok(entry?.opened);
+      keys.push({ runKey: entry.key, itemId: 'p1' });
+    }
+    await api.compareKeys(keys);
+    const c = api.comparison.comparison;
+    assert.ok(c);
+    assert.equal(c.rows.length, 0);
+    assert.equal(c.mismatches.length, 0);
+    assert.match(c.unverified[0].reasons.join(), /byte column/);
+    for (const run of await children(api.coverage)) {
+      if (run.type === 'run' && keys.some((key) => key.runKey === run.entry.key)) {
+        const [point] = await children(api.coverage, run);
+        assert.match((await showDetails(point)).getText(), /\[0,12,0\] .*byte column unavailable/);
+        await vscode.commands.executeCommand('kirimasim.closeResults', run);
+      }
+    }
+    assert.equal(api.comparison.comparison, undefined);
+  });
+
   await step('T24 instance and kind filters show the right counts for coverage and UNR', async () => {
     for (const [instance, expected] of [['tb.other', 0], ['tb.dut', 2]] as const) {
       api.coverage.setFilter({ instance, kind: 'cover-property' });
@@ -481,7 +509,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(String(api.coverage.getTreeItem(arms[0]).label), /0:24:9 #0 · true/);
     assert.match(String(api.coverage.getTreeItem(arms[1]).label), /0:24:9 #1 · false/);
     assert.equal(api.coverage.getTreeItem(arms[1]).description, 'Count 0');
-    assert.match((await showDetails(arms[1])).getText(), /coverage.json#code.points\[5\]/);
+    const details = (await showDetails(arms[1])).getText();
+    assert.match(details, /coverage.json#code.points\[5\]/);
+    assert.match(details, /Coverage position \[0,24,9\] .*one-based UTF-8 byte column/);
     await assert.rejects(api.compareKeys([{ runKey: entry.key, itemId: 'p1' }]));
     api.coverage.setFilter({});
     await vscode.commands.executeCommand('kirimasim.closeResults', run);

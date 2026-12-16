@@ -1,4 +1,4 @@
-"""Opt-in V1 CLI contract check. Only the bundled design runs, in a fresh temporary directory."""
+"""Opt-in V1 CLI contract check using small test designs in a fresh temporary directory."""
 
 import argparse
 import hashlib
@@ -92,6 +92,22 @@ def check(binary: Path, root: Path) -> None:
     require(points["total"] == len(coverage["code"]["points"]) + len(coverage["code"]["unmeasured"]),
             "reader lost code instrumentation")
     print("Simulation finished and the reader reopened its result and coverage")
+
+    # T14/T18: the two statements share a line. The diagnostic points at the
+    # macro invocation after a tab, Japanese characters and a non-BMP character.
+    (root / "diag.svh").write_text('`define FAIL $error("byte position")\n', encoding="utf-8")
+    (root / "pos.sv").write_text(
+        '`include "diag.svh"\nmodule top;\n  initial begin\n'
+        '\t/*日本😀*/ `FAIL; $display("again");\n    $finish;\n  end\nendmodule\n', encoding="utf-8")
+    run("--state=4", "--top=top", "--result=run/pos.json", "--coverage=run/pos-coverage.json",
+        "--code-coverage=line,branch", "./pos.sv")
+    position = reader.open({"path": "run/pos.json"})
+    first = position["firstError"]
+    require((first["file"], first["line"], first["column"]) == ("pos.sv", 4, 17), "wrong macro position")
+    code = reader.list({"runId": position["runId"], "view": "code"})
+    require([p["source"] for p in code["items"] if p["source"][1] == 4] == [[0, 4, 17], [0, 4, 24]],
+            "wrong UTF-8 byte columns in code coverage")
+    print("T14, T18: macro invocation and following statement at byte columns 17 and 24")
 
     for kind in ("inspect", "simulation"):
         job = Execution(reader.root, str(binary))

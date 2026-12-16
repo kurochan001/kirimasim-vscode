@@ -74,7 +74,7 @@ T28 now checks the optional [formal plan](docs/example/formal-plan.json). The ex
 | T09 | Partly | A position with only a file number opens no file (the VS Code suite). V0 inputs carry no source table, so the joins and changed RTL of T09 cannot arise yet |
 | T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
 | T35 | Automated and interactive | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). See the trust test above |
-| T18 | Not applicable yet | No V0 input carries a source table, so the extension never opens RTL; it shows the original position and the reason (MAP-01) |
+| T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. Without a source table the extension shows the original position and reason. Navigation in UTF-16 remains untested |
 | T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below passed. WSL2 is outstanding |
 | T24 | Automated and keyboard check | The suite checks high contrast, filtered counts and accessible labels. Under Xvfb, keyboard input selected cover-property and `tb.dut`, then opened `cp_11` with End and Enter in Formal. Its details showed `NOT_REACHED` |
 
@@ -186,6 +186,10 @@ These checks used local extension hosts. The real CLI checks above ran on macOS.
 On 2026-12-17 the working tree based on `2331b1d` passed `./check.sh` (125 Python tests, 45 TypeScript tests and translations) on macOS 27.2.1 arm64 with Python 3.12.14 and 3.14.7 and Node.js 26.13.1. Both desktop modes passed with Python 3.12.14 and VS Code 1.151.0.
 
 With a local kirimasim 0.6.2 build at `00e538d1f030` ([#280](https://github.com/kurochan001/kirimasim/issues/280)), [check-v1.py](scripts/check-v1.py) verified the recorded digest and rejected a measurement with one extra newline while retaining the run summary. [check-unr.py](scripts/check-unr.py) blocked the changed file before launch. With the original bytes restored, kirimasim-unr 0.1.0.dev0 (`ac8f5778`) produced one HIT, one MISS and two NOT_RUN verdicts. The reader also accepts older results without digests and labels the association unverified.
+
+### Coverage positions (T14, T18 and T31)
+
+On 2026-12-17 the working tree based on `b5650c1` passed the same macOS checks (126 Python tests, 46 TypeScript tests, translations and both VS Code modes). With kirimasim `00e538d1f030`, [check-v1.py](scripts/check-v1.py) confirmed the first error at the macro invocation and two code points at UTF-8 byte columns 17 and 24 on the same line. Under [#279](https://github.com/kurochan001/kirimasim/issues/279), file number zero is valid and a zero line or column means unknown. The desktop suite confirms that two missing columns leave the comparison unverified.
 
 ## Boundaries and future work
 
