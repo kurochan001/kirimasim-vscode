@@ -4,7 +4,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
-import { measurementLabel, measurementStatus, noteLines, runFields } from './format';
+import { attemptLabel, attemptStatus, measurementLabel, measurementStatus, noteLines, regressionState, runFields } from './format';
 import { Generations } from './generation';
 import { ListItem, ListResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, viewOf } from './runs';
@@ -30,6 +30,9 @@ function base(p: string): string {
 }
 
 export function runLabel(entry: RunEntry): string {
+  if (entry.opened?.kind === 'regression' && typeof entry.opened.directory === 'string') {
+    return entry.opened.directory === '.' ? entry.rootName : base(entry.opened.directory);
+  }
   return base(entry.path);
 }
 
@@ -52,6 +55,14 @@ function issuesText(item: ListItem): string[] {
 
 /** How an item reads in a list. `depth` is the run's, shown with bounded verdicts (IO-03). */
 export function describeItem(kind: string, item: ListItem, depth?: unknown): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
+  if (kind === 'regression') {
+    const label = attemptLabel(item, t);
+    const description = attemptStatus(item, t);
+    const icon = item.status === 'pass' ? themed('pass', PASS)
+      : item.status === 'skipped' || item.status === 'not run' ? themed('circle-slash', QUIET)
+        : item.status === 'known failure' || item.status === 'unknown' ? themed('warning', WARN) : themed('error', FAIL);
+    return { label, description, icon, text: `${label}: ${description}` };
+  }
   if (kind === 'bins' || kind === 'code') {
     const label = measurementLabel(item, t);
     const description = measurementStatus(item, t);
@@ -194,6 +205,9 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       if (entry.opened?.kind === 'formal') {
         return ['assert', 'cover'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
       }
+      if (entry.opened?.kind === 'regression') {
+        return ['build', 'test'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
+      }
       const counts = entry.opened?.viewCounts;
       if (counts && (counts.bins || counts.code)) {
         return ['coverage', 'bins', 'code'].filter((group) => counts[group] > 0)
@@ -248,7 +262,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     const previous = this.pages.get(key);
     const filter: Record<string, string> = entry.opened?.kind === 'design'
       ? { parent: group === 'all' ? '' : group }
-      : { ...this.filter, ...(group === 'assert' || group === 'cover' ? { kind: group } : {}) };
+      : { ...this.filter, ...(['assert', 'cover', 'build', 'test'].includes(group) ? { kind: group } : {}) };
     let state: PageState;
     try {
       const client = this.services.current(entry.rootKey);
@@ -427,6 +441,8 @@ function runDescription(entry: RunEntry): string {
     if (o.warnings.some((w) => w.code === 'PLAN_MISMATCH')) {
       parts.push(t('plan mismatch'));
     }
+  } else if (o.kind === 'regression') {
+    parts.push(t('Regression'), regressionState(o, t));
   } else if (o.kind === 'design') {
     parts.push(t('Static design'), t('{0} instances', o.total));
   } else if (o.kind === 'simulation') {
@@ -482,8 +498,11 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       return item;
     }
     case 'group': {
-      const label = node.group === 'bins' ? t('Functional bins') : node.group === 'code' ? t('Code coverage')
-        : node.group === 'coverage' ? t('Cover statements') : node.group === 'assert' ? t('Asserts') : t('Covers');
+      const labels: Record<string, string> = {
+        bins: t('Functional bins'), code: t('Code coverage'), coverage: t('Cover statements'),
+        assert: t('Asserts'), cover: t('Covers'), build: t('Builds'), test: t('Tests'),
+      };
+      const label = labels[node.group];
       const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.group}`;
       const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
@@ -500,7 +519,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.description = d.description;
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
-      item.contextValue = `item.${node.kind}`;
+      item.contextValue = node.kind === 'regression' && node.item.hasLog ? 'item.regressionLog' : `item.${node.kind}`;
       item.accessibilityInformation = { label: d.text };
       item.command = { command: 'kirimasim.showDetails', title: t('Show Details'), arguments: [node] };
       return item;

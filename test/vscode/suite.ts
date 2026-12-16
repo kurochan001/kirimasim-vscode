@@ -405,6 +405,48 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T15 and T36 regression attempts, selected scope and bounded log access', async () => {
+    const file = uri('docs/example/regression/results.jsonl');
+    const entry = await api.open(file);
+    assert.equal(entry?.opened?.kind, 'regression');
+    assert.ok(entry);
+    const [run] = await children(api.regression);
+    assert.match(String(api.regression.getTreeItem(run).description), /Regression · Finished/);
+    const groups = await children(api.regression, run);
+    assert.deepEqual(groups.map((g) => api.regression.getTreeItem(g).label), ['Builds', 'Tests']);
+    const rows = await until('test attempts', async () => {
+      const tests = await children(api.regression, groups[1]);
+      return tests.length === 4 ? tests : undefined;
+    });
+    const failed = api.regression.getTreeItem(rows[1]);
+    assert.equal(failed.label, 'counter / wrap · seed 23 · attempt 1');
+    assert.equal(failed.contextValue, 'item.regressionLog');
+    assert.equal(failed.description, 'known failure');
+    assert.equal(api.regression.getTreeItem(rows[2]).description, 'pass · diagnostic rerun');
+    assert.equal(api.regression.getTreeItem(rows[3]).description, 'skipped');
+    const detail = await showDetails(rows[1]);
+    assert.match(detail.getText(), /results.jsonl:3/);
+    assert.match(detail.getText(), /known_issue = demo-1/);
+    const logs = uri('docs/example/regression/tests/wrap-23');
+    await vscode.workspace.fs.createDirectory(logs);
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(logs, 'output.log'), Buffer.from('synthetic log\n'));
+    await vscode.commands.executeCommand('kirimasim.openRegressionLog', rows[1]);
+    const preview = await until('log preview', () => {
+      const doc = vscode.window.activeTextEditor?.document;
+      return doc?.getText().includes('synthetic log') ? doc : undefined;
+    });
+    assert.equal(preview.uri.scheme, 'kirimasim-detail');
+    await assert.rejects(api.compareKeys([{ runKey: entry.key, itemId: 'p3' }]));
+    appendFileSync(file.fsPath, '{broken\n');
+    await until('changed regression', () => entry.state === 'changed' ? true : undefined);
+    await until('log withheld after edit', () => preview.getText().includes('Reopen it') ? true : undefined);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.match(String(api.regression.getTreeItem(run).description), /Partially loaded/);
+    assert.equal(entry.opened?.total, 5);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    assert.deepEqual(await children(api.regression), []);
+  });
+
   await step('T14 bin thresholds, distinct branch arms and unmeasured code', async () => {
     const entry = await api.open(uri('docs/example/coverage.json'));
     assert.ok(entry?.opened);
@@ -488,6 +530,8 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     assert.equal(vscode.workspace.isTrusted, false);
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/design.json'));
+    await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/regression'));
+    await vscode.commands.executeCommand('kirimasim.openRegressionLog');
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);
     assert.equal(api.registry.all().length, 0);

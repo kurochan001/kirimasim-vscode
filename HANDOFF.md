@@ -118,7 +118,16 @@ T13 and T40 passed on macOS with Python 3.12.14, Node.js 26.13.1 and VS Code 1.1
 
 T14 passed in the working tree based on `38cc5b1` with the same macOS tools. The checks passed 77 Python and 32 TypeScript tests, translations and both desktop modes. To reproduce [coverage.json](docs/example/coverage.json) (SHA-256 `093bdebab01bed72727c414f2982a0bc3a777cbae3982a0948fee4e79c205533`), copy [coverage.sv](test/fixtures/coverage.sv) to a fresh temporary directory and run `kirimasim --state=4 --top=coverage_demo --result=result.json --coverage=coverage.json --code-coverage=line,branch coverage.sv` there with kirimasim 0.6.2 (`f49ffb9c1485`). The desktop suite verifies bin thresholds and both branch arms. The reader tests also cover unsigned 64-bit counts, an interrupted run and the case with only default bins. Later code definitions are reported as unsupported and their rows are skipped.
 
-Remaining V1 work includes reading saved regressions (T15 and T36) and explicit run, inspection and cancellation commands (T12, T37 and T38). The extension still starts no CLI. Keep opening saved files independent of tool execution.
+T15 and T36 cover the new Regression view and the [synthetic pair](docs/example/regression). Tests on macOS based on `b617e30` passed with 86 Python tests, 34 TypeScript tests, translations and both desktop modes. The summary treats completion, scope and partial loading separately. The reader drops all occurrences of a repeated identity. It exposes a bounded preview of an attempt's log on request. The example contains no logs.
+
+| Input | SHA-256 |
+|---|---|
+| `docs/example/regression/regression.json` | `6454a01a82f1eddea0f2360429f966d0f9b7b5f80a734086c79f8eaff4bb976b` |
+| `docs/example/regression/results.jsonl` | `7380cd14e3940ec56948635eb918f3355a1e5f0473c2e6af160584d3a98c937f` |
+
+The reader was also checked against kirimasim-regress 0.1.0.dev0 (`d0baa336`) with Python 3.14.7 and openpyxl 3.1.5 in a temporary copy of that project. Run its `test_the_junit_check_at_one_and_four_places` with `KIRIMASIM_REGRESS_JUNIT_ARTIFACTS` set to a fresh directory. Open `out-1` and `out-4`. Each had a pass for seed 1, a failure for seed 2 and a separate passing diagnostic attempt for seed 2. Both failed-attempt log previews showed the expected seed. This check adds no dependency to the extension.
+
+Remaining V1 work includes explicit run, inspection and cancellation commands (T12, T37 and T38). The extension still starts no CLI. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

@@ -11,7 +11,7 @@ import os
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, design, formal, simulation, strictjson, unr
+from . import PROTOCOL, VERSION, design, formal, regression, simulation, strictjson, unr
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -30,6 +30,7 @@ UNR_PARTS = {"kirimasim-unr.report/1", "kirimasim-unr.points/1", "kirimasim-unr.
 KNOWN_FAMILIES = {
     "kirimasim-formal": formal.SCHEMA,
     "kirimasim.introspect": design.SCHEMA,
+    "kirimasim-regress.regression": regression.SCHEMA,
     "kirimasim.result": simulation.SCHEMA,
     "kirimasim.coverage": simulation.COVERAGE_SCHEMA,
     "kirimasim-unr.manifest": unr.MANIFEST,
@@ -69,7 +70,17 @@ class Service:
         aliases: dict[str, str] = {}
         real = self.root.resolve(path, field="path", aliases=aliases)
         if self.root.is_dir(real):
-            opened = unr.read(real, self.root, self.max_json_depth)
+            manifest = os.path.lexists(os.path.join(real, "manifest.json"))
+            if os.path.lexists(os.path.join(real, regression.META)) or (
+                    not manifest and os.path.lexists(os.path.join(real, regression.LINES))):
+                if manifest:
+                    raise ReaderError(INVALID_INPUT, "choose regression.json or manifest.json in this directory",
+                                      field="path")
+                opened = regression.read(real, self.root, self.max_json_depth)
+            else:
+                opened = unr.read(real, self.root, self.max_json_depth)
+        elif os.path.basename(real) == regression.LINES:
+            opened = regression.read(os.path.dirname(real), self.root, self.max_json_depth)
         else:
             opened = self._open_file(real, cwd)
         if "plan" in params:
@@ -111,6 +122,10 @@ class Service:
                 return simulation.read_coverage_only(doc, file)
         except ReaderError as exc:
             raise exc.at(file.rel)
+        if schema == regression.SCHEMA:
+            if os.path.basename(real) != regression.META:
+                raise ReaderError(INVALID_INPUT, "select the run's regression.json", path=file.rel)
+            return regression.read(os.path.dirname(real), self.root, self.max_json_depth)
         if schema == unr.MANIFEST:
             if os.path.basename(real) != "manifest.json":
                 raise ReaderError(INVALID_INPUT, f"{file.rel} is not the run's manifest.json", path=file.rel)
@@ -135,7 +150,11 @@ class Service:
         out: dict[str, Any] = {"runId": run.run_id, "itemId": item_id}
         changed = self._changed(run.opened)
         if changed is None:
-            out.update(item.detail)
+            if params.get("log") is True:
+                out["log"] = regression.preview_log(self.root, run.opened, item)
+                out["origin"] = item.detail["origin"]
+            else:
+                out.update(item.detail)
         else:
             out.update({k: v for k, v in item.detail.items() if k not in item.evidence})
             out["changed"] = changed

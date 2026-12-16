@@ -1,0 +1,39 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { attemptLabel, attemptStatus, detailDocument, regressionState, runFields } from '../src/format';
+import { plain } from '../src/text';
+
+const opened = {
+  finished: false, interrupted: false, cleanup_error: false, total: 2, counts: { pass: 2 },
+  selection: { tests: ['wrap'], tags: [], items: [], not_selected: '2', priority: null },
+  planDigest: '0'.repeat(64),
+};
+const run = { kind: 'regression', rootName: 'root', path: 'regression', opened };
+
+test('T36: completion and selection remain independent of attempt counts', () => {
+  const summary = Object.fromEntries(runFields(run, plain));
+  assert.equal(summary.Completion, 'Unfinished');
+  assert.equal(summary['Attempts · pass'], '2');
+  assert.equal(summary['Tests not selected'], '2');
+  assert.equal(summary['selection.tests'], '["wrap"]');
+  assert.equal(regressionState({ ...opened, finished: true }, plain), 'Finished');
+  assert.equal(regressionState({ ...opened, finished: null }, plain), 'Completion unknown');
+  assert.equal(regressionState({ ...opened, interrupted: true, cleanup_error: true }, plain), 'Interrupted · Cleanup failed');
+  assert.match(regressionState({ ...opened, partial: true, rejected: 3 }, plain), /Partially loaded · 3 rejected lines/);
+  const replay = { ...opened, replay: { attempts: 2, source: 'previous' } };
+  assert.equal(Object.fromEntries(runFields({ ...run, opened: replay }, plain)).Replay, '2 selected attempts from previous');
+});
+
+test('T15: seed, attempt, known failure and masked arguments survive in details', () => {
+  const row = { kind: 'test', item: 'counter', test: 'wrap', seed: '23', attempt: '1', status: 'known failure',
+    class: 'fail', reason: 'mismatch', known_issue: 'sample', origin: 'results.jsonl:3', first_error: 'counter',
+    command: ['runner', '--token', 'do-not-copy', '--key=hidden', 'input file'] };
+  assert.equal(attemptLabel(row, plain), 'counter / wrap · seed 23 · attempt 1');
+  assert.equal(attemptStatus({ ...row, wave: true, status: 'pass' }, plain), 'pass · diagnostic rerun');
+  const text = detailDocument(run, row, plain);
+  assert.match(text, /known failure/);
+  assert.match(text, /known_issue = sample/);
+  assert.match(text, /results.jsonl:3/);
+  assert.match(text, /runner --token/);
+  assert.doesNotMatch(text, /do-not-copy|hidden|attempts,|successes/);
+});

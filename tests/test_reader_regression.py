@@ -1,0 +1,156 @@
+"""IO-06/T15/T36. Completion metadata, JSONL attempt identity and explicit log previews."""
+
+import json
+import unittest
+
+from support import ReaderCase, write_json
+
+
+class RegressionTests(ReaderCase):
+    def setUp(self):
+        super().setUp()
+        self.path = "docs/example/regression"
+        self.directory = self.root / self.path
+        self.meta = self.directory / "regression.json"
+        self.lines = self.directory / "results.jsonl"
+        self.record = json.loads(self.meta.read_bytes())
+        self.rows = [json.loads(line) for line in self.lines.read_bytes().splitlines()]
+
+    def put_rows(self, *rows):
+        self.lines.write_bytes(b"".join((row if isinstance(row, bytes) else json.dumps(row).encode()) + b"\n"
+                                       for row in rows))
+
+    def test_pair_entry_points_and_attempts(self):
+        for selection in ("", "/regression.json", "/results.jsonl"):
+            opened = self.ok("results.open", path=self.path + selection)
+            self.assertEqual(opened["kind"], "regression")
+            self.assertTrue(opened["finished"])
+            self.assertFalse(opened["partial"])
+            self.assertNotIn("status", opened)
+            self.assertEqual(opened["selection"]["not_selected"], "2")
+            self.assertEqual(opened["planDigest"], self.record["plan"]["digest"])
+            self.assertEqual(opened["total"], 5)
+            run = opened["runId"]
+            items = self.all_items(run, "regression")
+            self.assertEqual([(row["kind"], row["seed"], row["attempt"], row["status"]) for row in items], [
+                ("build", None, "1", "pass"), ("test", "17", "1", "pass"),
+                ("test", "23", "1", "known failure"), ("test", "23", "2", "pass"),
+                ("test", None, "1", "skipped")])
+            self.assertTrue(items[3]["wave"])
+            self.assertEqual(self.ok("results.detail", runId=run, itemId="p3")["known_issue"], "demo-1")
+            self.assertNotIn("command", items[2])
+            page = self.ok("results.list", runId=run, view="regression", filter={"kind": "test"}, limit=2)
+            self.assertEqual(page["matched"], 4)
+            self.fails("STALE_REFERENCE", "results.list", runId=run, view="regression",
+                       filter={"kind": "build"}, cursor=page["next"])
+
+    def test_broken_lines_and_conflicting_duplicates(self):
+        one, two = self.rows[:2]
+        self.put_rows(one, b'{"schema":', two, b'\xff', dict(two, **{"class": "fail"}),
+                      self.rows[2], b'{"x":1,"x":2}', b"", self.rows[4], two)
+        opened = self.ok("results.open", path=self.path)
+        self.assertTrue(opened["partial"])
+        self.assertEqual(opened["rejected"], 7)
+        self.assertEqual([w["line"] for w in opened["warnings"]], [2, 4, 5, 7, 8, 10])
+        self.assertEqual(opened["warnings"][2]["firstLine"], 3)
+        self.assertEqual(opened["warnings"][-1]["firstLine"], 3)
+        self.assertEqual([r["line"] for r in self.all_items(opened["runId"], "regression")], [1, 6, 9])
+        self.assertEqual(opened["counts"], {"pass": 1, "known failure": 1, "skipped": 1})
+
+    def test_strict_rows_and_bounded_error_report(self):
+        one = self.rows[1]
+        bad = [dict(one, **fields) for fields in [
+            {"seed": False}, {"attempt": 0}, {"attempt": True}, {"kind": "other"}, {"known": True},
+            {"wave": 1}, {"schema": "kirimasim-regress.results/2"}, {"command": [None]}, {"directory": 3},
+        ]]
+        self.put_rows(*bad, *([b"null"] * 100), dict(one, seed=2**60 + 1, **{"class": "future"}))
+        opened = self.ok("results.open", path=self.path)
+        self.assertEqual(opened["rejected"], len(bad) + 100)
+        self.assertEqual(len(opened["warnings"]), 50)
+        item, = self.all_items(opened["runId"], "regression")
+        self.assertEqual(item["seed"], str(2**60 + 1))
+        self.assertEqual((item["status"], item["class"]), ("unknown", "future"))
+
+    def test_empty_missing_incomplete_and_interrupted(self):
+        self.lines.unlink()
+        self.fails("INCOMPLETE", "results.open", path=self.path)
+        write_json(self.meta, dict(self.record, finished=False))
+        pending = self.ok("results.open", path=self.path)
+        self.assertTrue(pending["waitingForResults"])
+        self.assertIn(self.path + "/results.jsonl", pending["files"])
+        self.assertEqual(pending["total"], 0)
+        self.lines.touch()
+        write_json(self.meta, self.record)
+        self.fails("INCOMPLETE", "results.open", path=self.path)
+        self.put_rows(self.rows[1])
+        write_json(self.meta, dict(self.record, finished=False, interrupted=True, cleanup_error=True))
+        opened = self.ok("results.open", path=self.path)
+        self.assertTrue(opened["interrupted"] and opened["cleanup_error"])
+        self.assertEqual(opened["counts"], {"pass": 1})
+        self.assertNotIn("status", opened)
+        del self.record["finished"]
+        write_json(self.meta, self.record)
+        self.assertIsNone(self.ok("results.open", path=self.path)["finished"])
+
+    def test_selective_replay_and_invalid_metadata(self):
+        replay = dict(plan_digest=self.record["plan"]["digest"], source="previous",
+                      attempts=[dict(item="counter", test="wrap", seed=17)])
+        self.record.update(replay=replay, environment={"TOKEN": "not copied"})
+        write_json(self.meta, self.record)
+        opened = self.ok("results.open", path=self.path)
+        self.assertEqual(opened["replay"], {"source": "previous", "attempts": 1})
+        self.assertNotIn("not copied", json.dumps(opened))
+        for code, changes in [
+            ("INTEGRITY_ERROR", {"plan": {"digest": "malformed"}}),
+            ("INTEGRITY_ERROR", {"replay": dict(replay, plan_digest="f" * 64)}),
+            ("INVALID_INPUT", {"finished": 1}),
+            ("INVALID_INPUT", {"selection": dict(self.record["selection"], not_selected=True)}),
+            ("UNSUPPORTED_SCHEMA", {"schema": "kirimasim-regress.regression/2"}),
+        ]:
+            write_json(self.meta, dict(self.record, **changes))
+            self.fails(code, "results.open", path=self.path)
+
+    def test_rows_alone_identify_the_missing_regression_record(self):
+        self.meta.unlink()
+        error = self.fails("INCOMPLETE", "results.open", path=self.path)
+        self.assertEqual(error["path"], self.path + "/regression.json")
+
+    def test_ambiguous_directory_and_backup(self):
+        self.put(self.path + "/manifest.json", {})
+        self.fails("INVALID_INPUT", "results.open", path=self.path)
+        self.ok("results.open", path=self.path + "/regression.json")
+        self.fails("INVALID_INPUT", "results.open", path=self.put(self.path + "/backup.json", self.record))
+
+    def test_explicit_bounded_log_preview_and_stale_pair(self):
+        run = self.ok("results.open", path=self.path)["runId"]
+        args = dict(runId=run, itemId="p3")
+        self.assertNotIn("log", self.ok("results.detail", **args))
+        self.fails("INCOMPLETE", "results.detail", **args, log=True)
+        path = self.directory / "tests/wrap-23/output.log"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"example\n" + b"x" * 110000)
+        preview = self.ok("results.detail", **args, log=True)["log"]
+        self.assertTrue(preview["truncated"])
+        self.assertTrue(preview["text"].startswith("example"))
+        self.assertEqual(len(preview["text"]), 96 * 1024)
+        path.unlink()
+        path.symlink_to(self.root / "docs/example/report.json")
+        self.fails("REFUSED", "results.detail", **args, log=True)
+        write_json(self.meta, dict(self.record, finished=False))
+        stale = self.ok("results.detail", **args, log=True)
+        self.assertIn("changed", stale)
+        self.assertNotIn("log", stale)
+        self.assertNotIn("directory", stale)
+
+    def test_external_reference_and_linked_rows(self):
+        for bad in ["../bad", "command:bad", "/etc", "https://invalid.example"]:
+            self.put_rows(dict(self.rows[1], directory=bad))
+            run = self.ok("results.open", path=self.path)["runId"]
+            self.fails("REFUSED", "results.detail", runId=run, itemId="p1", log=True)
+        self.lines.unlink()
+        self.lines.symlink_to(self.root.parent / "outside")
+        self.fails("REFUSED", "results.open", path=self.path)
+
+
+if __name__ == "__main__":
+    unittest.main()

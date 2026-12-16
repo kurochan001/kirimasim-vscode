@@ -92,6 +92,71 @@ function planFields(o: RunView['opened'], t: Translate): Array<[string, string]>
   return rows;
 }
 
+type Fields = Record<string, unknown>;
+
+export function regressionState(o: Fields, t: Translate): string {
+  const states: string[] = [];
+  if (o.interrupted === true) {
+    states.push(t('Interrupted'));
+  }
+  if (o.cleanup_error === true) {
+    states.push(t('Cleanup failed'));
+  }
+  if ([o.finished, o.interrupted, o.cleanup_error].some((v) => typeof v !== 'boolean')) {
+    states.push(t('Completion unknown'));
+  } else if (!states.length) {
+    states.push(o.finished ? t('Finished') : t('Unfinished'));
+  }
+  if (o.partial) {
+    states.push(t('Partially loaded · {0} rejected lines', str(o.rejected)));
+  }
+  return states.join(' · ');
+}
+
+export function attemptLabel(row: Fields, t: Translate): string {
+  const name = row.kind === 'build' ? str(row.test) : `${str(row.item)} / ${str(row.test)}`;
+  const seed = row.seed === null ? t('unseeded') : t('seed {0}', str(row.seed));
+  return [name, seed, t('attempt {0}', str(row.attempt))].join(' · ');
+}
+
+export function attemptStatus(row: Fields, t: Translate): string {
+  const status = row.status === 'unknown' ? t('Unknown class {0}', str(row.class)) : str(row.status);
+  return row.wave ? t('{0} · diagnostic rerun', status) : status;
+}
+
+function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
+  const rows: Array<[string, string]> = [
+    [t('Kind'), t('Regression')],
+    [t('Completion'), regressionState(o, t)],
+    [t('Attempts loaded'), str(o.total)],
+    [t('Plan digest'), str(o.planDigest)],
+  ];
+  if (o.waitingForResults) {
+    rows.push([t('Results'), t('No results file yet')]);
+  }
+  if (isObject(o.selection)) {
+    const s = o.selection;
+    rows.push([t('Tests not selected'), str(s.not_selected)]);
+    for (const key of ['items', 'tests', 'tags', 'priority', 'random_seeds']) {
+      if (s[key] != null && (!Array.isArray(s[key]) || s[key].length)) {
+        rows.push([`selection.${key}`, str(s[key])]);
+      }
+    }
+  }
+  if (o.masterSeed !== undefined) {
+    rows.push([t('Master seed'), str(o.masterSeed)]);
+  }
+  if (isObject(o.replay)) {
+    rows.push([t('Replay'), t('{0} selected attempts from {1}', str(o.replay.attempts), str(o.replay.source))]);
+  }
+  if (isObject(o.counts)) {
+    for (const [status, count] of Object.entries(o.counts)) {
+      rows.push([t('Attempts · {0}', status), str(count)]);
+    }
+  }
+  return rows;
+}
+
 /** A measurement carries its published identity even when it has no count. */
 export function measurementLabel(item: Record<string, unknown>, t: Translate): string {
   if (item.category === 'bins') {
@@ -127,7 +192,9 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
   ];
   const observed = o.observedExitCode === null || o.observedExitCode === undefined
     ? t('not obtained') : str(o.observedExitCode);
-  if (run.kind === 'formal') {
+  if (run.kind === 'regression') {
+    rows.push(...regressionFields(o, t));
+  } else if (run.kind === 'formal') {
     const status = str(o.status);
     rows.push(
       [t('Kind'), t('formal ({0})', str(o.backend))],
@@ -231,7 +298,8 @@ export function noteLines(opened: { [key: string]: unknown }, t: Translate): str
 export function detailDocument(run: RunView, detail: { [key: string]: unknown }, t: Translate, extra: string[] = []): string {
   const lines: string[] = [];
   const measurement = detail.category === 'code' || detail.category === 'bins';
-  const title = measurement ? measurementLabel(detail, t) : str(detail.id ?? detail.name);
+  const title = run.kind === 'regression' ? attemptLabel(detail, t)
+    : measurement ? measurementLabel(detail, t) : str(detail.id ?? detail.name);
   lines.push(title, '='.repeat(Math.max(3, [...title].length)), '');
   if (isObject(detail.changed)) {
     lines.push(t('CHANGED: {0}', str(detail.changed.reason)),
@@ -241,7 +309,20 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   if (run.opened.coveragePartial) {
     lines.push(t('Partial measurements'), '');
   }
-  if (measurement) {
+  if (run.kind === 'regression') {
+    lines.push(regressionState(run.opened, t), t('Origin: {0} in {1}', str(detail.origin), run.path),
+      t('Kind: {0}', str(detail.kind)), t('Attempt result {0}', attemptStatus(detail, t)),
+      `class = ${str(detail.class)}    exit_code = ${str(detail.exit_code)}`,
+      `plan.digest = ${str(run.opened.planDigest)}`);
+    for (const key of ['reason', 'first_error', 'known_issue', 'directory']) {
+      if (detail[key]) {
+        lines.push(`${key} = ${str(detail[key])}`);
+      }
+    }
+    if (Array.isArray(detail.command) && detail.command.length) {
+      lines.push('', t('Recorded arguments (display only)'), shellWords(detail.command));
+    }
+  } else if (measurement) {
     lines.push(t('Kind: {0}', str(detail.kind)), measurementStatus(detail, t));
     if (detail.category === 'bins') {
       lines.push(`bins = ${str(detail.bins)}    at_least = ${str(detail.at_least)}    weight = ${str(detail.weight)}`);

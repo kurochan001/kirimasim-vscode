@@ -71,6 +71,11 @@
           "visibility": "collapsed"
         },
         {
+          "id": "kirimasim.regression",
+          "name": "%view.regression%",
+          "visibility": "collapsed"
+        },
+        {
           "id": "kirimasim.comparison",
           "name": "%view.comparison%"
         }
@@ -166,6 +171,13 @@
         "icon": "$(file-code)"
       },
       {
+        "command": "kirimasim.openRegressionLog",
+        "title": "%command.openRegressionLog%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(output)"
+      },
+      {
         "command": "kirimasim.showLog",
         "title": "%command.showLog%",
         "category": "Kirimasim"
@@ -173,6 +185,10 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "kirimasim.openRegressionLog",
+          "when": "false"
+        },
         {
           "command": "kirimasim.showDetails",
           "when": "false"
@@ -243,8 +259,13 @@
           "group": "inline@1"
         },
         {
+          "command": "kirimasim.openRegressionLog",
+          "when": "view == kirimasim.regression && viewItem == item.regressionLog",
+          "group": "inline@2"
+        },
+        {
           "command": "kirimasim.goToSource",
-          "when": "viewItem =~ /^item/",
+          "when": "view != kirimasim.regression && viewItem =~ /^item/",
           "group": "navigation@2"
         }
       ],
@@ -256,7 +277,7 @@
         },
         {
           "command": "kirimasim.openResults",
-          "when": "isWorkspaceTrusted && (explorerResourceIsFolder || resourceExtname == .json)",
+          "when": "isWorkspaceTrusted && (explorerResourceIsFolder || resourceExtname == .json || resourceFilename == results.jsonl)",
           "group": "navigation@90"
         }
       ]

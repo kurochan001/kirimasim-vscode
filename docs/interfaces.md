@@ -129,6 +129,10 @@ The following two files of a run directory are read as a pair. `summary.md`, `ju
 
 Distinguish an unfinished run that has no lines yet from a run whose results are missing after completion was declared. Even if every line read is a pass, do not show the whole plan as passed. Re-evaluating pass and fail, regenerating Excel, and applying coverage exclusions are the regression tool's responsibility.
 
+The [example](example/regression) opens with `kind=regression` and `view=regression`. Use `filter.kind` to select `build` or `test`. Rows retain their one-based JSONL line number. All occurrences of a duplicate identity are excluded. The summary counts all rejected rows and includes at most 50 warning records. `partial` describes loading, independently of the recorded completion flags and selection. With no completion record the pair is incomplete. With a valid record and missing flags, completion is unknown. Missing or empty results after `finished=true` give `INCOMPLETE`. While waiting for the first result, the extension watches both paths.
+
+For a log preview, `results.detail` takes `log=true` and the existing run and item IDs. The service rechecks the input pair and resolves only the selected attempt's `directory/output.log` within the regression. The reply contains a UTF-8 preview up to 96 KiB and a truncation flag. The normal file size limit still applies. No log path or command is accepted from the caller. Recorded environment variables are omitted from the response.
+
 ## 3. Proposed CLI invocations
 
 The following are examples of argument lists assembled in V1. `run-01` is a new parent directory for the run. The recorded `args` are for reference only. A rerun checks the corresponding settings, assembles the arguments again, and uses a new output location after the user confirms. These are separate command examples, not a script to run in one go.

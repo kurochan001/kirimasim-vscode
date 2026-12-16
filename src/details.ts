@@ -12,9 +12,13 @@ import { folderPath, Services } from './services';
 export const DETAIL_SCHEME = 'kirimasim-detail';
 const t = vscode.l10n.t;
 
-export function detailUri(entry: RunEntry, itemId: string, label: string): vscode.Uri {
+export function detailUri(entry: RunEntry, itemId: string, label: string, logPreview = false): vscode.Uri {
   // The connection is part of the address: a new service numbers its runs from r1 again.
   const query = new URLSearchParams({ run: entry.key, conn: String(entry.connection ?? ''), runId: entry.runId ?? '', item: itemId });
+  if (logPreview) {
+    query.set('log', '1');
+    label += ' output.log';
+  }
   return vscode.Uri.from({ scheme: DETAIL_SCHEME, path: `/${label.replace(/[\\/]/g, '_')}.txt`, query: query.toString() });
 }
 
@@ -75,9 +79,14 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       }
       return this.services.current(entry.rootKey) !== client ? disconnected() : undefined;
     };
+    const logPreview = q.get('log') === '1';
+    const logBlocked = () => t('The regression changed or has unsaved edits. Reopen it before reading the log.');
+    if (logPreview && (entry.state !== 'open' || this.dirtySources(entry).length)) {
+      return logBlocked();
+    }
     let detail: DetailResult;
     try {
-      detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId });
+      detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId, ...(logPreview ? { log: true } : {}) });
     } catch (error) {
       const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
       return stale() ?? (t('The details could not be read: {0}', e) + '\n');
@@ -91,6 +100,13 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
     const extra: string[] = [];
     const dirty = this.dirtySources(entry);
+    if (logPreview) {
+      if (dirty.length || detail.changed || entry.state !== 'open') {
+        return logBlocked();
+      }
+      const log = detail.log as { path: string; text: string; truncated: boolean };
+      return [log.path, ...(log.truncated ? [t('Only the first 96 KiB are shown.')] : []), '', log.text].join('\n');
+    }
     let shown: { [key: string]: unknown } = detail;
     if (dirty.length) {
       extra.push(t('UNSAVED EDITS: {0}. The evidence is withheld until the file is saved and the results are reopened.', dirty.join(', ')), '');

@@ -1,0 +1,174 @@
+"""Saved kirimasim-regress outputs (IO-06). Never judge a plan or run a recorded command."""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+from collections import Counter
+from typing import Any
+
+from . import check as c, strictjson
+from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, UNSUPPORTED_SCHEMA, ReaderError
+from .model import Item, Opened, Source
+from .paths import Root
+
+SCHEMA = "kirimasim-regress.regression/1"
+RESULT = "kirimasim-regress.results/1"
+META = "regression.json"
+LINES = "results.jsonl"
+MAX_WARNINGS = 50
+LOG_PREVIEW_BYTES = 96 * 1024
+Record = dict[str, Any]
+
+
+def _digest(data: Record, key: str, field: str) -> str:
+    value = c.text(data, key, field)
+    if not re.fullmatch("[0-9a-f]{64}", value):
+        raise c.inconsistent(c.join(field, key), "expected a lowercase SHA-256 digest")
+    return value
+
+
+def _metadata(raw: bytes, depth: int) -> Record:
+    doc = c.obj(strictjson.loads(raw, max_depth=depth), "")
+    if c.text(doc, "schema") != SCHEMA:
+        raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {SCHEMA}", field="schema")
+    plan = c.obj(c.member(doc, "plan"), "plan")
+    digest = _digest(plan, "digest", "plan")
+    chosen = c.obj(c.member(doc, "selection"), "selection")
+    selection = {key: c.strings(chosen, key, "selection") for key in ("items", "tests", "tags")}
+    selection["priority"] = c.integer(chosen, "priority", "selection", nullable=True)
+    selection["not_selected"] = c.counter(chosen, "not_selected", "selection")
+    if "random_seeds" in chosen:
+        selection["random_seeds"] = c.boolean(chosen, "random_seeds", "selection")
+    flags = {key: c.boolean(doc, key) if key in doc else None for key in ("finished", "interrupted", "cleanup_error")}
+    summary = {"planDigest": digest, "selection": selection, **flags, "observedExitCode": None}
+    if "tool" in doc:
+        summary["tool"] = c.text(doc, "tool")
+    if "master_seed" in doc and doc["master_seed"] is not None:
+        summary["masterSeed"] = c.counter(doc, "master_seed")
+    if "replay" in doc:
+        replay = c.obj(doc["replay"], "replay")
+        if _digest(replay, "plan_digest", "replay") != digest:
+            raise c.inconsistent("replay.plan_digest", "replay and plan digests differ")
+        attempts = c.array(replay, "attempts", "replay")
+        if not attempts:
+            raise c.inconsistent("replay.attempts", "a replay requires at least one selected attempt")
+        for index, raw_attempt in enumerate(attempts):
+            at = f"replay.attempts[{index}]"
+            attempt = c.obj(raw_attempt, at)
+            c.text(attempt, "item", at)
+            c.text(attempt, "test", at)
+            c.counter(attempt, "seed", at, nullable=True)
+        summary["replay"] = {"source": c.text(replay, "source", "replay"), "attempts": len(attempts)}
+    return summary
+
+
+def _attempt(raw: bytes, number: int, depth: int) -> Item:
+    row = c.obj(strictjson.loads(raw, max_depth=depth), "")
+    if c.text(row, "schema") != RESULT:
+        raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {RESULT}", field="schema")
+    kind = c.text(row, "kind")
+    if kind not in ("build", "test"):
+        raise c.inconsistent("kind", "expected a build or test")
+    attempt = c.counter(row, "attempt")
+    if attempt == "0":
+        raise c.inconsistent("attempt", "attempts start at one")
+    klass = c.text(row, "class")
+    known = c.boolean(row, "known")
+    if known and klass != "fail":
+        raise c.inconsistent("known", "only a failure can be a known failure")
+    reason = c.text(row, "reason", empty=True)
+    status = "known failure" if known else "skipped" if klass == "not run" and reason.startswith("skipped:") else klass
+    if klass not in ("pass", "fail", "error", "timeout", "not run"):
+        status = "unknown"
+    directory = c.member(row, "directory")
+    if directory is not None:
+        c.text(row, "directory")
+    fields = {"kind": kind, "item": c.text(row, "item"), "test": c.text(row, "test"),
+              "seed": c.counter(row, "seed", nullable=True), "attempt": attempt, "line": number,
+              "class": klass, "status": status, "wave": c.boolean(row, "wave"), "hasLog": directory is not None}
+    detail = {**fields, "origin": f"{LINES}:{number}", "reason": reason, "known": known,
+              "first_error": c.text(row, "first_error", empty=True), "command": c.strings(row, "command"),
+              "directory": directory, "exit_code": c.integer(row, "exit_code", nullable=True, optional=True)}
+    if row.get("known_issue") is not None:
+        detail["known_issue"] = c.text(row, "known_issue", empty=True)
+    return Item(fields, detail, evidence=("directory",))
+
+
+def _attempts(raw: bytes, depth: int, opened: Opened) -> None:
+    # Reject every row of a repeated identity rather than arbitrarily picking a verdict.
+    unique: dict[tuple, Item | int] = {}
+    rejected = 0
+    for number, line in enumerate(io.BytesIO(raw), 1):
+        try:
+            item = _attempt(line, number, depth)
+        except ReaderError as exc:
+            rejected += 1
+            if len(opened.warnings) < MAX_WARNINGS:
+                field = exc.field if exc.field in ("kind", "item", "test", "seed", "attempt", "class", "schema",
+                                                   "known", "wave", "first_error", "reason", "command", "directory",
+                                                   "known_issue", "exit_code") else "JSON"
+                opened.warnings.append({"code": exc.code, "line": number, "field": field,
+                                        "message": f"{LINES}:{number} — invalid {field}"})
+            continue
+        key = tuple(item.row[k] for k in ("kind", "item", "test", "seed", "attempt"))
+        previous = unique.get(key)
+        if previous is None:
+            unique[key] = item
+        else:
+            if isinstance(previous, Item):
+                previous = previous.row["line"]
+                unique[key] = previous
+                rejected += 1
+            rejected += 1
+            if len(opened.warnings) < MAX_WARNINGS:
+                opened.warnings.append({"code": "DUPLICATE_ATTEMPT", "line": number, "firstLine": previous,
+                                        "message": f"{LINES}:{number} — duplicate of line {previous}"})
+    items = [item for item in unique.values() if isinstance(item, Item)]
+    opened.views["regression"] = items
+    opened.summary.update(rejected=rejected, partial=bool(rejected),
+                          counts=dict(Counter(item.row["status"] for item in items)))
+
+
+def read(directory: str, root: Root, depth: int) -> Opened:
+    aliases: dict[str, str] = {}
+    paths = {name: root.resolve(name, base=directory, field=name, aliases=aliases) for name in (META, LINES)}
+    meta = root.read(paths[META], field=META, missing=INCOMPLETE)
+    try:
+        summary = _metadata(meta.data, depth)
+    except ReaderError as exc:
+        raise exc.at(meta.rel)
+    sources = [Source(meta.rel, meta.sha256)]
+    summary.update(files=[root.rel(p) for p in paths.values()], directory=root.rel(directory))
+    opened = Opened("regression", summary, {}, sources=sources, aliases=aliases)
+    try:
+        results = root.read(paths[LINES], field=LINES, missing=INCOMPLETE)
+    except ReaderError as exc:
+        if exc.code != INCOMPLETE or summary["finished"] is True:
+            raise
+        # The publisher creates results.jsonl only when the first attempt ends.
+        raw = b""
+        summary["waitingForResults"] = True
+    else:
+        sources.append(Source(results.rel, results.sha256))
+        raw = results.data
+    if not raw and summary["finished"] is True:
+        raise ReaderError(INCOMPLETE, "finished regression has no result rows", path=root.rel(paths[LINES]))
+    _attempts(raw, depth, opened)
+    return opened
+
+
+def preview_log(root: Root, opened: Opened, item: Item) -> Record:
+    """An explicit request can read only this attempt's output.log inside this run."""
+    relative = item.detail.get("directory")
+    if opened.kind != "regression" or not relative:
+        raise ReaderError(INVALID_INPUT, "no output directory recorded for this attempt", field="directory")
+    base = root.resolve(opened.summary["directory"])
+    folder = root.resolve(relative, base=base, field="directory")
+    log = root.resolve("output.log", base=folder, field="directory")
+    if not log.startswith(base.rstrip(os.sep) + os.sep) or os.path.basename(log) != "output.log":
+        raise ReaderError(REFUSED, "output.log must be inside this regression", field="directory")
+    data = root.read(log, field="output.log", missing=INCOMPLETE).data
+    return {"path": root.rel(log), "text": data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace"),
+            "truncated": len(data) > LOG_PREVIEW_BYTES}

@@ -118,7 +118,16 @@ V1 の最初の機能は、保存した `kirimasim.introspect/1` を表示する
 
 同じ macOS の環境で `38cc5b1` からの作業ツリーの T14 が通りました。Python 77件、TypeScript 32件、翻訳検査、デスクトップの両モードで成功しました。[coverage.json](docs/example/coverage.json)（SHA-256 `093bdebab01bed72727c414f2982a0bc3a777cbae3982a0948fee4e79c205533`）を再現するには、空の一時ディレクトリに [coverage.sv](test/fixtures/coverage.sv) をコピーし、そこで kirimasim 0.6.2（`f49ffb9c1485`）を使って `kirimasim --state=4 --top=coverage_demo --result=result.json --coverage=coverage.json --code-coverage=line,branch coverage.sv` を実行します。デスクトップ試験では bin のしきい値と分岐の両側を確認します。読取試験では符号なし64ビットのカウンター、中断、default bin だけのケースも扱います。後続のコード計測の定義は未対応と表示し、その行を読み飛ばします。
 
-V1 の残りは保存した回帰結果の読取（T15・T36）、明示的な実行・設計照会・停止コマンド（T12・T37・T38）です。拡張機能はまだ CLI を起動しません。保存済みファイルの読取とツールの起動を分けてください。
+回帰テストビューと[試験用の組](docs/example/regression)で T15・T36 を確認しました。`b617e30` からの作業ツリーを macOS で試験し、Python 86件、TypeScript 34件、翻訳検査、デスクトップの両モードで成功しました。完了状態、選択範囲、一部読取を区別します。試行の識別子が重複した場合は該当する行をすべて除外します。試行ログは明示的な操作で先頭部分をプレビューできます。同梱例にはログを含めません。
+
+| 入力 | SHA-256 |
+|---|---|
+| `docs/example/regression/regression.json` | `6454a01a82f1eddea0f2360429f966d0f9b7b5f80a734086c79f8eaff4bb976b` |
+| `docs/example/regression/results.jsonl` | `7380cd14e3940ec56948635eb918f3355a1e5f0473c2e6af160584d3a98c937f` |
+
+kirimasim-regress 0.1.0.dev0（`d0baa336`）の一時コピーで Python 3.14.7 と openpyxl 3.1.5 を使い、出力を読めることも確認しました。`KIRIMASIM_REGRESS_JUNIT_ARTIFACTS` に新規ディレクトリを指定して同プロジェクトの `test_the_junit_check_at_one_and_four_places` を実行し、`out-1` と `out-4` を開きます。どちらも seed 1 の成功、seed 2 の失敗、同じ seed 2 の診断再実行の成功が別々に表示され、失敗した試行のログで seed を確認できました。拡張機能に依存パッケージは追加していません。
+
+V1 の残りは明示的な実行・設計照会・停止コマンド（T12・T37・T38）です。拡張機能はまだ CLI を起動しません。保存済みファイルの読取とツールの起動を分けてください。
 
 ## 境界と将来の作業
 

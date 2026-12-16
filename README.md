@@ -29,7 +29,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Saved design hierarchy](#viewing-a-saved-design-v1) and [bin and code coverage](#viewing-coverage-v1) available. No execution commands in the extension |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available. No execution commands in the extension |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -162,6 +162,12 @@ The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --d
 Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
 
 The reader supports `functional-1` bins and `code-1` lines and branches. **Compare Results…** uses only cover statements from coverage files. Opening a simulation result also shows whether the run was cut short. Opening coverage alone cannot establish that.
+
+## Viewing a saved regression (V1)
+
+Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.
+
+**Preview Attempt Log** reads up to the first 96 KiB of an attempt's `output.log` as text in a read-only tab. The file must be inside the run directory and within the file size limit. The synthetic example omits logs. The integration suite creates its own disposable log. Recorded commands are for display only.
 
 ## Documents
 

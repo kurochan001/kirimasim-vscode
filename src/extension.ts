@@ -32,6 +32,7 @@ export interface Api {
   formal: ItemsProvider;
   coverage: ItemsProvider;
   design: ItemsProvider;
+  regression: ItemsProvider;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   compareKeys(keys: CompareKey[]): Promise<void>;
 }
@@ -72,27 +73,26 @@ export function activate(context: vscode.ExtensionContext): Api {
   const formal = new ItemsProvider('kirimasim.formal', ['formal'], registry, services, pageSize);
   const coverage = new ItemsProvider('kirimasim.coverage', ['coverage', 'unr'], registry, services, pageSize);
   const design = new ItemsProvider('kirimasim.design', ['design'], registry, services, pageSize);
+  const regression = new ItemsProvider('kirimasim.regression', ['regression'], registry, services, pageSize);
+  const providers = [formal, coverage, design, regression];
   const details = new DetailsProvider(registry, services, invalidate);
 
   function releasePages(entry: RunEntry): void {
-    formal.release(entry);
-    coverage.release(entry);
-    design.release(entry);
+    providers.forEach((provider) => provider.release(entry));
   }
 
   registry.onChange(() => {
     runs.refresh();
-    formal.refresh();
-    coverage.refresh();
-    design.refresh();
+    providers.forEach((provider) => provider.refresh());
   });
 
   const formalView = vscode.window.createTreeView('kirimasim.formal', { treeDataProvider: formal, showCollapseAll: true });
   const coverageView = vscode.window.createTreeView('kirimasim.coverage', { treeDataProvider: coverage, showCollapseAll: true });
   const designView = vscode.window.createTreeView('kirimasim.design', { treeDataProvider: design, showCollapseAll: true });
+  const regressionView = vscode.window.createTreeView(regression.viewId, { treeDataProvider: regression, showCollapseAll: true });
   const comparisonView = vscode.window.createTreeView('kirimasim.comparison', { treeDataProvider: comparison });
   context.subscriptions.push(
-    log, services, runs, formal, coverage, design, comparison, details, formalView, coverageView, designView, comparisonView,
+    log, services, runs, ...providers, comparison, details, formalView, coverageView, designView, regressionView, comparisonView,
     vscode.window.registerTreeDataProvider('kirimasim.runs', runs),
     vscode.workspace.registerTextDocumentContentProvider(DETAIL_SCHEME, details),
   );
@@ -240,7 +240,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     watch(entry, folder);
     log.info(`opened ${opened.kind} run ${opened.runId} (${opened.total} items)`);
-    const view = opened.kind === 'design' ? design.viewId : opened.kind === 'formal' ? formal.viewId : coverage.viewId;
+    const view = opened.kind === 'regression' ? regression.viewId : opened.kind === 'design' ? design.viewId
+      : opened.kind === 'formal' ? formal.viewId : coverage.viewId;
     void vscode.commands.executeCommand(`${view}.focus`);
     if (!cwd && opened.warnings.some((w) => w.code === 'BASE_UNKNOWN')) {
       void askWorkingDirectory(folder, entry);
@@ -326,7 +327,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   function comparable(entry: RunEntry): boolean {
-    return entry.state === 'open' && entry.opened?.kind !== 'design' && entry.opened?.viewCounts?.coverage !== 0;
+    return entry.state === 'open' && !!entry.opened && ['formal', 'simulation', 'coverage', 'unr'].includes(entry.opened.kind)
+      && entry.opened.viewCounts?.coverage !== 0;
   }
 
   async function compareKeys(keys: CompareKey[]): Promise<void> {
@@ -413,7 +415,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       const picked = await vscode.window.showOpenDialog({
         canSelectFiles: true, canSelectFolders: true, canSelectMany: false, defaultUri: folders[0].uri,
-        openLabel: t('Open Results'), title: t('A result file, or the run directory of UNR scan'),
+        openLabel: t('Open Results'), title: t('A saved result, UNR scan directory or regression directory'),
       });
       target = picked?.[0];
     }
@@ -496,7 +498,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   });
 
-  register('kirimasim.showDetails', async (node?: Node) => {
+  async function showItem(node: Node | undefined, logPreview: boolean): Promise<void> {
     if (node?.type !== 'item' || !trusted()) {
       return;
     }
@@ -506,17 +508,24 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
-    const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`);
+    const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`, logPreview);
     if (vscode.workspace.textDocuments.some((doc) => doc.uri.toString() === uri.toString())) {
       details.refresh(uri);
     }
     const doc = await vscode.workspace.openTextDocument(uri);
     await vscode.window.showTextDocument(doc, { preview: true });
+  }
+
+  register('kirimasim.showDetails', (node?: Node) => showItem(node, false));
+  register('kirimasim.openRegressionLog', async (node?: Node) => {
+    if (node?.type === 'item' && node.kind === 'regression' && node.item.hasLog) {
+      await showItem(node, true);
+    }
   });
 
   register('kirimasim.loadMore', async (node?: Node) => {
     if (node?.type === 'more') {
-      const provider = [formal, coverage, design].find((p) => p.viewId === node.view);
+      const provider = providers.find((p) => p.viewId === node.view);
       await provider?.loadMore(node.entry, node.group);
     }
   });
@@ -674,15 +683,13 @@ export function activate(context: vscode.ExtensionContext): Api {
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('kirimasim.pageSize')) {
-        formal.reset();
-        coverage.reset();
-        design.reset();
+        providers.forEach((provider) => provider.reset());
       }
     }),
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, services, comparison, formal, coverage, design, open, compareKeys };
+  return { registry, services, comparison, formal, coverage, design, regression, open, compareKeys };
 }
 
 export function deactivate(): void {
