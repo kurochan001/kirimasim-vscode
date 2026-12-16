@@ -4,13 +4,25 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { ServiceClient } from '../src/client';
-import { Edit, Job, Preview, review, Snapshot } from '../src/execution';
+import { Edit, inputPaths, Job, Preview, review, Snapshot } from '../src/execution';
 import { OpenResult, ServiceError } from '../src/protocol';
 
 const plan: Preview = {
   runId: 'job1', seq: 0, state: 'waiting', kind: 'inspect', top: 'design', executable: '/bin/example',
   cwd: '/root', sources: { 'a.v': 'abc' }, args: [], output: 'runs/job1', result: 'runs/job1/design.json', timeoutSeconds: 5,
 };
+
+test('T38 include the plan and measurements in review and never save raw results', async () => {
+  const scan: Preview = { ...plan, kind: 'scan', inputs: {
+    plan: { path: 'p.json', sha256: 'p' }, result: { path: 'r.json', sha256: 'r' },
+    coverage: { path: 'c.json', sha256: 'c' },
+  } };
+  assert.deepEqual(inputPaths(scan), ['a.v', 'p.json', 'r.json', 'c.json']);
+  const dirty = () => [{ name: 'a.v', version: 1, save: async () => assert.fail('unexpected save') },
+    { name: 'r.json', version: 1 }];
+  assert.equal(await review(async () => scan, dirty, async () => 'save', () => true), undefined);
+  assert.equal((await review(async () => scan, dirty, async () => 'disk', () => true))?.plan, scan);
+});
 
 test('T37 no save on dismiss or run from disk, and consent expires with new edits or a lost root', async () => {
   let saves = 0;

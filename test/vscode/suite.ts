@@ -5,6 +5,7 @@ import { strict as assert } from 'node:assert';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
+import { Jobs } from '../../src/jobs';
 import type { Node } from '../../src/views';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
@@ -516,6 +517,82 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(await children(api.design, top), []);
   });
 
+  await step('T38 scan a separate run and review unsaved indirect inputs in the editor', async () => {
+    const read = async (rel: string) => Buffer.from(await vscode.workspace.fs.readFile(uri(rel)));
+    const plan = uri('test/fixtures/unr/plan.json');
+    const sim = JSON.parse((await read('docs/example/runs/example/idle-result.json')).toString());
+    const plain = ['--top=tb', '--state=4', '--result=runs/example/result.json', '--coverage=runs/example/coverage.json',
+      './test/fixtures/unr/gate.sv', './test/fixtures/unr/tb.sv'];
+    sim.files.coverage = ['runs/example/coverage.json'];
+    const resultPath = 'runs/example/result.json';
+    const coveragePath = 'runs/example/coverage.json';
+    await vscode.workspace.fs.createDirectory(uri('runs/example'));
+    await vscode.workspace.fs.writeFile(uri(coveragePath), await read('docs/example/runs/example/idle.json'));
+    const resultWith = (args: string[]) => Buffer.from(JSON.stringify({ ...sim, args }));
+    const instrumented = resultWith([...plain, '--wave=waves.vcd', '--code-coverage=line,branch']);
+    await vscode.workspace.fs.writeFile(uri(resultPath), instrumented);
+
+    const prompts: Array<{ message: string; detail: string; options: string[] }> = [];
+    const answers: Array<string | undefined> = [];
+    const results: Array<{ manifest: vscode.Uri; hash: string; code: number | null }> = [];
+    const jobs = new Jobs(api.services, async (manifest, hash, code) => {
+      results.push({ manifest, hash, code });
+    }, {
+      showOpenDialog: async () => [plan],
+      showWarningMessage: async (message, options, ...items) => {
+        prompts.push({ message, detail: options.detail ?? '', options: items });
+        return answers.shift();
+      },
+    });
+    const dirty = async (rel: string) => {
+      const doc = await vscode.workspace.openTextDocument(uri(rel));
+      await vscode.window.showTextDocument(doc, { preview: false });
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(doc.uri, new vscode.Position(0, 0), ' ');
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      assert.ok(doc.isDirty);
+      return doc;
+    };
+    try {
+      await jobs.launch('scan');
+      assert.equal(prompts.length, 0);
+      assert.deepEqual(await read(resultPath), instrumented);
+      await vscode.workspace.fs.writeFile(uri(resultPath), resultWith(plain));
+      const rtl = await dirty('test/fixtures/unr/gate.sv');
+      await jobs.launch('scan'); // dismiss
+      assert.ok(rtl.isDirty);
+      assert.deepEqual(prompts[0].options, ['Save and Review Again', 'Run from Disk']);
+      assert.match(prompts[0].detail, /Unsaved edits in .*gate\.sv/);
+      assert.match(prompts[0].detail, /test scanner/);
+      answers.push('Save and Review Again');
+      await jobs.launch('scan'); // save, then dismiss the fresh preview
+      assert.ok(!rtl.isDirty);
+      assert.deepEqual(prompts[2].options, ['Run']);
+      assert.notEqual(prompts[2].detail, prompts[1].detail);
+      assert.equal(results.length, 0);
+      assert.equal((await vscode.workspace.fs.readDirectory(uri('runs'))).length, 1);
+
+      const before = await read(coveragePath);
+      const coverage = await dirty(coveragePath);
+      answers.push('Run from Disk');
+      await jobs.launch('scan');
+      assert.deepEqual(prompts[3].options, ['Run from Disk']);
+      assert.match(prompts[3].message, /kirimasim-unr U0/);
+      assert.match(prompts[3].detail, /Unsaved edits in .*coverage\.json/);
+      assert.ok(coverage.isDirty);
+      assert.deepEqual(await read(coveragePath), before);
+      assert.deepEqual(await read(resultPath), resultWith(plain));
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+      assert.equal(results.length, 1);
+      assert.equal(results[0].code, 0);
+      const run = await api.open(results[0].manifest);
+      assert.equal(run?.opened?.kind, 'unr');
+      assert.deepEqual(run?.opened?.result, { path: run?.path, sha256: results[0].hash });
+    } finally {
+      jobs.dispose();
+    }
+  });
+
   await step('closing releases the runs', async () => {
     for (const entry of api.registry.all()) {
       const run: Node = { type: 'run', view: 'kirimasim.runs', entry };
@@ -542,6 +619,7 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.openFormalWithPlan');
     await vscode.commands.executeCommand('kirimasim.runSimulation');
     await vscode.commands.executeCommand('kirimasim.inspectDesign');
+    await vscode.commands.executeCommand('kirimasim.scanUnr');
     await vscode.commands.executeCommand('kirimasim.cancelRun');
     assert.throws(() => api.services.runner(folder), /trusted|信頼/);
     assert.equal(api.services.current(folder.uri.toString()), undefined);

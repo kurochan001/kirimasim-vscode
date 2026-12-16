@@ -23,7 +23,7 @@ export interface ClientOptions {
   root: string;
   maxFrameBytes: number;
   maxFileBytes?: number;
-  /** Defined only for a dedicated execution connection. Empty selects kirimasim from PATH. */
+  /** Defined only for a dedicated execution connection. Empty selects the tool for this run kind from PATH. */
   runner?: string;
   timeoutMs: number;
   log?: (line: string) => void;

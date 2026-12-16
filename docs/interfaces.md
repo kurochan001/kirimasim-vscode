@@ -155,6 +155,8 @@ kirimasim --state=4 --top=tb --coverage=runs/example/idle.json --result=runs/exa
 
 U0 accepts only runs that completed to `finish` in four-state mode without errors or assertion failures. `assertion_failures=null` is also excluded. When viewing in V0, such inputs are still shown, with the reason.
 
+The V1 U0 preflight checks the plan's file references relative to its directory and derives the simulation working directory from the complete relative `--result` suffix. Each reference must stay in one workspace folder without links. The top, ordered sources, seed and sole coverage output must agree with the saved result. U0 accepts `--top=`, `--result=`, `--coverage=`, optional `--state=4`, `--seed=` and `--fail-on-error`. Plus arguments remain in the original result. The extension reports unsupported option names together and does not forward their values. It also checks the completion, report counters and functional coverage format. The scanner validates the detailed plan and classifies the targets.
+
 ## 4. Proposed internal protocol between the extension and the Python service
 
 **IPC-01**　This is this repository's proposal. The default reader implements `hello` and the `results` methods. A dedicated V1 runner offers `hello` and the `runs` methods. It is independent of the P9 control protocol and of WCP. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
@@ -166,11 +168,13 @@ U0 accepts only runs that completed to `finish` in four-state mode without error
 | `results.list` | Queries by `runId`, target view, filter, `limit` and optional `cursor`. `next=null` when there is no next page |
 | `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID. If an input changed after opening, `changed` gives its path and the reason, and the evidence is left out |
 | `results.close` | Releases a viewing `runId` and its cursors, and returns `closed=true`. Kept apart from stopping jobs |
-| `runs.preview` | Takes `kind` (`inspect` or `simulation`), `top`, ordered `sources`, optional `instrument` for simulation and `timeoutSeconds`. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
+| `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. `scan` takes only a root-relative `plan` in addition to the common fields. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
 | `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
 
 One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active.
+
+A scan preview includes `inputs.plan`, `inputs.result` and `inputs.coverage` with root-relative paths and SHA-256 digests, the ordered `sources` hashes and the `dut` path. The fixed argument sequence is `scan ./<plan> --out runs/<id>/scan`. The extension creates only the run parent. The scanner creates the child and writes its manifest last. If the manifest's arguments, plan or ordered input identities differ, the snapshot carries `inputMismatch=true` and omits the automatic result reference. For a saved scan, `results.open` returns the path and SHA-256 of the manifest as `result`.
 
 Snapshots carry `runId`, `seq` and `state`. Starting at zero, `seq` increases on each update. The states are `waiting`, `running`, `stopping`, `finished`, `cancelled`, `failedToStart` and `endUnconfirmed`. The runner writes `request.json` and, when possible, `completion.json` with timestamps, exit information, truncated log names and the result path, hash and tool version when available. A recognized result is opened through the separate reader. Its observed exit code is attached only when the path and SHA-256 still match.
 

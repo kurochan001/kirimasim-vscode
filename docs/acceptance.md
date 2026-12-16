@@ -112,6 +112,12 @@ Run `./check.sh` on a POSIX host. [Service tests](../tests/test_execution.py) us
 
 For an interactive check, copy [design.sv](../test/fixtures/design.sv) to a trusted disposable folder. Add an unsaved comment and request **Inspect Design** with top `demo`. Dismiss, then repeat with **Run from Disk**. The buffer must remain dirty both times. Repeat with **Save and Review Again**. Check for a second preview before any execution, a fresh directory, a hierarchy of four instances and unchanged earlier output.
 
+### Reproducing T38
+
+Use two trusted executables with `python3 -I -B scripts/check-unr.py /path/to/kirimasim /path/to/kirimasim-unr`. The script copies the [sample](../test/fixtures/unr) to a temporary directory, prints its input hashes and simulates it twice. The first preview must identify both `--wave` and `--code-coverage` and start no scanner. The second must let the scanner create a fresh directory, reopen the manifest and show one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Neither result file may change.
+
+[Automated cases](../tests/test_scan.py) also change one input at a time after confirmation, alter a manifest hash and try incompatible options, run states and paths. The desktop suite supplies scripted dialog responses and a test scanner in a disposable profile. It checks unsaved RTL, a second confirmation after saving, an edited coverage file that must stay unsaved, and opening the resulting manifest. The [manual procedure](../README.md#scanning-a-unr-plan-v1) uses real dialogs.
+
 ## 3. Overall judgment
 
 A stage fails if there is even one case of navigating to the wrong design or time, showing an undecided result as proven, starting a run without permission, overwriting an input, or reading a file without authority. Dependencies not installed and environments not tested are stated explicitly as unconfirmed. Display tests of the UI and integration tests on real machines are recorded separately.

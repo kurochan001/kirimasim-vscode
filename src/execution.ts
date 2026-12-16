@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ServiceClient } from './client';
 import { CLIENT_CODES, ServiceError } from './protocol';
 
-export type Kind = 'simulation' | 'inspect';
+export type Kind = 'simulation' | 'inspect' | 'scan';
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
 export interface Snapshot {
@@ -18,6 +18,7 @@ export interface Snapshot {
   result?: string;
   resultSha256?: string;
   recordError?: boolean;
+  inputMismatch?: boolean;
 }
 
 export interface Preview extends Snapshot {
@@ -26,16 +27,23 @@ export interface Preview extends Snapshot {
   executable: string;
   cwd: string;
   sources: Record<string, string>;
+  inputs?: Record<'plan' | 'result' | 'coverage', { path: string; sha256: string }>;
   args: string[];
   output: string;
   result: string;
   timeoutSeconds: number;
 }
 
+/** Include indirect scan inputs in the same trust and editor checks as selected sources. */
+export function inputPaths(plan: Preview): string[] {
+  return [...Object.keys(plan.sources), ...Object.values(plan.inputs ?? {}).map((file) => file.path)];
+}
+
 export interface Edit {
   name: string;
   version: number;
-  save(): PromiseLike<boolean>;
+  /** Raw measurement outputs are always read-only (RUN-04). */
+  save?(): PromiseLike<boolean>;
 }
 
 export type Choice = 'save' | 'disk' | undefined;
@@ -71,6 +79,9 @@ export async function review(
     if (choice === 'disk') {
       return { plan, stillCurrent };
     }
+    if (!dirty.length || dirty.some((file) => !file.save)) {
+      return;
+    }
     for (const edit of dirty) {
       if (!current()) {
         return;
@@ -79,7 +90,7 @@ export async function review(
       if (target?.version !== edit.version) {
         break;
       }
-      if (!await target.save()) {
+      if (!target.save || !await target.save()) {
         return;
       }
     }

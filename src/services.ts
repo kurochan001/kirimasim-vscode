@@ -51,8 +51,8 @@ export class Services implements vscode.Disposable {
   }
 
   /** The caller owns this connection. It cannot serve results or control another job. */
-  runner(folder: vscode.WorkspaceFolder): ServiceClient {
-    const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>('executablePath') ?? '';
+  runner(folder: vscode.WorkspaceFolder, setting: 'executablePath' | 'unrPath' = 'executablePath'): ServiceClient {
+    const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>(setting) ?? '';
     return this.make(folder, binary);
   }
 

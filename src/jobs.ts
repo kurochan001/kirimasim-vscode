@@ -4,8 +4,8 @@ import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { Choice, Edit, Job, Kind, Preview, review, Snapshot, State } from './execution';
-import { ServiceError } from './protocol';
+import { Choice, Edit, inputPaths, Job, Kind, Preview, review, Snapshot, State } from './execution';
+import { Json, ServiceError } from './protocol';
 import { folderPath, rootKey, Services } from './services';
 import { noLinks } from './text';
 
@@ -26,7 +26,12 @@ function status(state: State): string {
   }
 }
 
-async function confirm(plan: Preview, dirty: Edit[]): Promise<Choice> {
+interface RunDialogs {
+  showOpenDialog(options: vscode.OpenDialogOptions): Thenable<vscode.Uri[] | undefined>;
+  showWarningMessage(message: string, options: vscode.MessageOptions, ...items: string[]): Thenable<string | undefined>;
+}
+
+async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promise<Choice> {
   const run = dirty.length ? t('Run from Disk') : t('Run');
   const save = t('Save and Review Again');
   const detail = [
@@ -39,12 +44,22 @@ async function confirm(plan: Preview, dirty: Edit[]): Promise<Choice> {
     t('New output directory  {0}', plan.output),
     t('Time limit  {0} s', plan.timeoutSeconds),
   ];
+  if (plan.inputs) {
+    detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
+      t('Simulation result  {0}', quote(plan.inputs.result.path)),
+      t('Coverage file  {0}', quote(plan.inputs.coverage.path)));
+  }
   if (dirty.length) {
     detail.push(t('Unsaved edits in {0}. Running from disk ignores these edits.', dirty.map((f) => quote(f.name)).join(', ')));
   }
-  const choice = await vscode.window.showWarningMessage(
-    plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
-    { modal: true, detail: noLinks(detail.join('\n')) }, ...(dirty.length ? [save, run] : [run]));
+  const readOnly = dirty.some((edit) => !edit.save);
+  if (readOnly) {
+    detail.push(t('The extension cannot save edited results or coverage. Dismiss to review them in the editor.'));
+  }
+  const choice = await dialogs.showWarningMessage(
+    plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
+      : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
+    { modal: true, detail: noLinks(detail.join('\n')) }, ...(dirty.length && !readOnly ? [save, run] : [run]));
   return choice === save ? 'save' : choice === run ? 'disk' : undefined;
 }
 
@@ -76,12 +91,14 @@ export class Jobs implements vscode.Disposable {
   private readonly sessions = new Map<ServiceClient, Session>();
 
   constructor(private readonly services: Services,
-    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null) => Promise<void>) {}
+    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null) => Promise<void>,
+    private readonly dialogs: RunDialogs = vscode.window) {}
 
   async launch(kind: Kind): Promise<void> {
-    const files = await vscode.window.showOpenDialog({
-      canSelectFiles: true, canSelectFolders: false, canSelectMany: true,
-      filters: { SystemVerilog: ['sv', 'v'] }, openLabel: t('Select Sources'),
+    const files = await this.dialogs.showOpenDialog({
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: kind !== 'scan',
+      filters: kind === 'scan' ? { JSON: ['json'] } : { SystemVerilog: ['sv', 'v'] },
+      openLabel: kind === 'scan' ? t('Select UNR Plan') : t('Select Sources'),
     });
     if (!files?.length) {
       return;
@@ -92,7 +109,11 @@ export class Jobs implements vscode.Disposable {
       warn(t('Select sources in one workspace folder on this host.'));
       return;
     }
-    const sources = await ordered(files.map((uri) => path.relative(root, uri.fsPath).split(path.sep).join('/')));
+    const paths = files.map((uri) => path.relative(root, uri.fsPath).split(path.sep).join('/'));
+    if (kind === 'scan') {
+      return this.execute(folder, { kind, plan: paths[0] }, paths);
+    }
+    const sources = await ordered(paths);
     if (!sources) {
       return;
     }
@@ -112,32 +133,49 @@ export class Jobs implements vscode.Disposable {
       }
       instrument = preset.instrument;
     }
-    const selected = new Map(files.map((uri) => [uri.toString(), path.relative(root, uri.fsPath).split(path.sep).join('/')]));
+    return this.execute(folder, { kind, top, sources, instrument }, sources);
+  }
+
+  private async execute(folder: vscode.WorkspaceFolder, request: { kind: Kind; [key: string]: Json },
+    paths: string[]): Promise<void> {
+    const select = (names: string[]) => new Map(names.map((name) => [vscode.Uri.joinPath(folder.uri, name).toString(), name]));
+    let selected = select(paths);
+    const readOnly = new Set<string>();
     const edits = () => vscode.workspace.textDocuments.flatMap((doc) => {
       const name = selected.get(doc.uri.toString());
-      return doc.isDirty && name ? [{ name, version: doc.version, save: () => doc.save() }] : [];
+      return doc.isDirty && name ? [{ name, version: doc.version, save: readOnly.has(name) ? undefined : () => doc.save() }] : [];
     });
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const timeoutSeconds = config.get<number>('runTimeoutSeconds') ?? 600;
-    const current = () => vscode.workspace.isTrusted && files.every((uri) =>
-      vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() === rootKey(folder));
+    const current = () => vscode.workspace.isTrusted && [...selected.keys()].every((key) =>
+      vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(key))?.uri.toString() === rootKey(folder));
     if (!current()) {
       return;
     }
-    const client = this.services.runner(folder);
+    const client = this.services.runner(folder, request.kind === 'scan' ? 'unrPath' : 'executablePath');
     const session: Session = { folder };
     this.sessions.set(client, session);
     try {
       await client.start();
-      const checked = await review(
-        () => client.request<Preview>('runs.preview', { kind, top, sources, instrument, timeoutSeconds }),
-        edits, confirm, () => !client.closed && current());
+      const checked = await review(async () => {
+        const plan = await client.request<Preview>('runs.preview', { ...request, timeoutSeconds });
+        selected = select(inputPaths(plan));
+        readOnly.clear();
+        if (plan.inputs) {
+          readOnly.add(plan.inputs.result.path);
+          readOnly.add(plan.inputs.coverage.path);
+        }
+        if (!current()) {
+          warn(t('All inputs must belong to the same trusted workspace folder.'));
+        }
+        return plan;
+      }, edits, (plan, dirty) => confirm(this.dialogs, plan, dirty), () => !client.closed && current());
       if (!checked) {
         return;
       }
       const { plan } = checked;
       const result = await vscode.window.withProgress({
-        location: vscode.ProgressLocation.Notification, title: noLinks(t('Kirimasim · {0} · {1}', top, plan.output)), cancellable: true,
+        location: vscode.ProgressLocation.Notification, title: noLinks(t('Kirimasim · {0} · {1}', plan.top, plan.output)), cancellable: true,
       }, async (progress, token) => {
         if (!checked.stillCurrent() || token.isCancellationRequested) {
           warn(t('Run skipped. Review the current inputs before starting again.'));
@@ -159,6 +197,11 @@ export class Jobs implements vscode.Disposable {
         }
       }
     } catch (error) {
+      if (error instanceof ServiceError && Array.isArray(error.body.unsupportedOptions)) {
+        warn(t('U0 scan cannot use {0}. Select a separate simulation without these options.',
+          error.body.unsupportedOptions.join(', ')));
+        return;
+      }
       const reason = error instanceof ServiceError ? error.code + ' · ' + error.message : String(error);
       warn(t('Kirimasim could not complete the request. {0}', reason));
     } finally {
@@ -181,7 +224,9 @@ export class Jobs implements vscode.Disposable {
     if (result.truncated?.length) {
       parts.push(t('Truncated output in {0}', result.truncated.join(', ')));
     }
-    if (result.state === 'finished' && !result.result) {
+    if (result.inputMismatch) {
+      parts.push(t('The scan manifest does not match the confirmed inputs. The result was left unopened.'));
+    } else if (result.state === 'finished' && !result.result) {
       parts.push(t('No readable result. Check stderr.log.'));
     }
     const message = noLinks(parts.join(' · '));

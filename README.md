@@ -29,7 +29,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1) |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1) and [U0 scan](#scanning-a-unr-plan-v1) |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -162,7 +162,20 @@ Use a trusted workspace and a trusted kirimasim on the extension host. Set `kiri
 
 Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
 
-A finished run opens its recognized result even on a nonzero exit. Check the verdict and diagnostics separately. Closing a result never stops another job. Formal execution and UNR scan commands are still planned.
+A finished run opens its recognized result even on a nonzero exit. Check the verdict and diagnostics separately. Closing a result never stops another job. Formal execution is still planned.
+
+## Scanning a UNR plan (V1)
+
+**Kirimasim: Scan UNR Plan (U0)…** accepts a saved `kirimasim-unr.plan/1` in a trusted workspace. Set `kirimasim.unrPath` on the extension host to the absolute path of a trusted `kirimasim-unr`. An empty setting searches absolute directories on `PATH`. The extension follows the [U0 input contract](docs/interfaces.md#3-proposed-cli-invocations) even if a newer scanner supports other options.
+
+To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` under a disposable workspace root and open that root in VS Code.
+
+1. Run a simulation with `gate.sv` then `tb.sv`, top `tb`, and the first measurement preset. Use a separate run for waveforms or code coverage.
+2. In the copy of `plan.json`, replace `example` in both output paths with the simulation's new directory name under `runs/`. Save the plan and select it in **Scan UNR Plan (U0)…**.
+3. Check the executable, source order, plan, simulation result and coverage file. Unsaved results and coverage can only be used as stored on disk. The confirmation covers the inputs named by the saved plan.
+4. The scanner creates `runs/<id>/scan/`. The example gives a HIT for `cp_disabled` and a MISS for `cp_enabled`. Both have verdict `NOT_RUN`. A scan classifies observations and makes no reachability decision.
+
+A changed input invalidates confirmation. If the manifest describes different inputs, the extension warns and skips automatic opening. The source hashes record the files at scan time. They cannot establish the RTL contents at simulation time.
 
 ## Viewing a saved design (V1)
 

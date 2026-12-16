@@ -3,7 +3,7 @@
 // Each run uses a new user data directory and two temporary copies of docs/example.
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -33,13 +33,17 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
+    const scanner = path.join(tmp, 'test scanner');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_scan.py'), scanner);
+    chmodSync(scanner, 0o700);
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
     const user = path.join(tmp, 'user');
     mkdirSync(path.join(user, 'User'), { recursive: true });
     const settings = mode === 'trusted'
       ? { 'security.workspace.trust.enabled': false }
       : { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never', 'security.workspace.trust.emptyWindow': false };
     writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
-      ...settings, 'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
+      ...settings, 'kirimasim.unrPath': scanner, 'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
       'workbench.colorTheme': 'Default High Contrast', 'window.autoDetectHighContrast': false,
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',
     }));

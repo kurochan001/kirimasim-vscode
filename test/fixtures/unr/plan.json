@@ -1,0 +1,26 @@
+{
+  "schema": "kirimasim-unr.plan/1",
+  "simulation": {
+    "result": "../../../runs/example/result.json",
+    "coverage": "../../../runs/example/coverage.json",
+    "top": "tb",
+    "instance": "tb.dut",
+    "sources": ["gate.sv", "tb.sv"]
+  },
+  "formal": {
+    "top": "gate",
+    "source": "gate.sv",
+    "clock": "clk",
+    "edge": "posedge",
+    "initial": "declared_or_free",
+    "inputs": [{"name": "enable", "width": 1}],
+    "assumptions": [],
+    "depth": 3,
+    "backends": ["native"],
+    "timeout_s": 30
+  },
+  "targets": [
+    {"id": "enabled", "kind": "cover-property", "name": "tb.dut.cp_enabled", "source": [1, 2, 3], "label": "cp_enabled"},
+    {"id": "disabled", "kind": "cover-property", "name": "tb.dut.cp_disabled", "source": [1, 3, 3], "label": "cp_disabled"}
+  ]
+}

@@ -135,7 +135,19 @@ On 2026-12-17 the working tree based on `853d4d3` passed 96 Python and 39 TypeSc
 
 [Tests for T12 and T37](docs/acceptance.md#reproducing-t12-and-t37) cover the decision logic, actual POSIX child termination, a simulated PID reuse, the independent client connections and loss of contact. The interactive dialog flow and V1 execution outside macOS remain unconfirmed. Version metadata comes from a recognized result when present. A run without a readable result still records the executable hash.
 
-Next V1 work includes `kirimasim.scanUnr` with the U0 input checks (T38), `kirimasim.runFormal` for both methods, and checking saved completion records after disconnect without acting on PIDs. Keep opening saved files independent of tool execution.
+[Scan UNR Plan (U0)](README.md#scanning-a-unr-plan-v1) implements T38. The [preflight](service/kirimasim_reader/scan.py) follows the pinned U0 contract. It reports incompatible options before invoking the tool and matches the scan manifest against the confirmed inputs before opening. The scanner owns its new `scan/` child. Newer plan extensions and `analyze` are outside this command.
+
+On 2026-12-17, in the working tree based on `8916453`, 104 Python tests, 40 TypeScript tests and translations passed with both Python versions above. VS Code 1.151.0 passed both modes on macOS. The trusted desktop test uses real dirty documents, scripted dialog choices and a synthetic scanner. Manual dialog operation and V1 testing on other hosts are still unconfirmed.
+
+The [T38 CLI check](docs/acceptance.md#reproducing-t38) passed with Python 3.12.14, kirimasim 0.6.2 (`f49ffb9c1485`) and temporary copies of kirimasim-unr 0.1.0.dev0 at `ac8f5778` and `56fec6f`. Both rejected the instrumented input at extension preflight. The plain run produced one HIT, one MISS, two NOT_RUN verdicts and no candidates. The original results stayed unchanged.
+
+| T38 input under `test/fixtures/unr` | SHA-256 before substituting the new run directory |
+|---|---|
+| `gate.sv` | `a877bf7fed012f3817448af138f805ad3b118c5fb903c840b5d6abcccec8de98` |
+| `tb.sv` | `544c280cc1ceaea3bc4c0795e6765d233ca1dd19efe13e223d805ea954a693e3` |
+| `plan.json` | `401d9afa86f1bf6bd638d6ce4e7c01326db033fc7d9c2c7420aea2443e183fe4` |
+
+Next V1 work includes `kirimasim.runFormal` for both methods and checking saved completion records after disconnect without acting on PIDs. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

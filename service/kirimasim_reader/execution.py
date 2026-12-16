@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, strictjson
+from . import check, scan, strictjson, unr
 from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import Root
 
@@ -31,17 +31,17 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _executable(configured: str) -> tuple[str, str]:
+def _executable(configured: str, name: str) -> tuple[str, str]:
     if configured and not os.path.isabs(configured):
         raise ReaderError(INVALID_INPUT, "configure an absolute executable path", field="executable")
     search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
-    path = configured or shutil.which("kirimasim", path=search)
+    path = configured or shutil.which(name, path=search)
     if not path:
-        raise ReaderError(UNAVAILABLE, "kirimasim is unavailable on this host", field="executable")
+        raise ReaderError(UNAVAILABLE, f"{name} is unavailable on this host", field="executable")
     path = os.path.realpath(path)
     try:
         if not stat.S_ISREG(os.stat(path).st_mode) or not os.access(path, os.X_OK):
-            raise ReaderError(UNAVAILABLE, "kirimasim is not an executable file", field="executable")
+            raise ReaderError(UNAVAILABLE, f"{name} is not an executable file", field="executable")
         with open(path, "rb") as binary:
             return path, hashlib.file_digest(binary, "sha256").hexdigest()
     except OSError:
@@ -49,20 +49,34 @@ def _executable(configured: str) -> tuple[str, str]:
 
 
 def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
-    if params.keys() - {"kind", "sources", "top", "instrument", "timeoutSeconds"}:
-        raise ReaderError(INVALID_INPUT, "unexpected run settings")
     kind = check.text(params, "kind")
-    if kind not in ("inspect", "simulation"):
-        raise ReaderError(INVALID_INPUT, "expected inspect or simulation", field="kind")
+    if kind not in ("inspect", "simulation", "scan"):
+        raise ReaderError(INVALID_INPUT, "expected inspect, simulation or scan", field="kind")
+    allowed = {"plan"} if kind == "scan" else {"sources", "top", "instrument"}
+    if params.keys() - allowed - {"kind", "timeoutSeconds"}:
+        raise ReaderError(INVALID_INPUT, "unexpected run settings")
+    timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
+    if not 1 <= timeout <= 86400:
+        raise ReaderError(INVALID_INPUT, "timeout must be 1 to 86400 seconds", field="timeoutSeconds")
+    output = "runs/" + run_id
+    if kind == "scan":
+        command = scan.prepare(root, check.text(params, "plan"), output)
+        name = "kirimasim-unr"
+    else:
+        command = _simulator(root, params, kind, output)
+        name = "kirimasim"
+    binary, digest = _executable(configured, name)
+    return {"runId": run_id, "kind": kind, "executable": binary, "executableSha256": digest,
+            "cwd": root.real, "output": output, "timeoutSeconds": timeout, **command}
+
+
+def _simulator(root: Root, params: Record, kind: str, output: str) -> Record:
     top = check.text(params, "top")
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9$]*", top):
         raise ReaderError(INVALID_INPUT, "expected a simple top identifier", field="top")
     instrument = check.boolean(params, "instrument") if "instrument" in params else False
     if kind != "simulation" and instrument:
         raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
-    timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
-    if not 1 <= timeout <= 86400:
-        raise ReaderError(INVALID_INPUT, "timeout must be 1 to 86400 seconds", field="timeoutSeconds")
     paths = check.strings(params, "sources")
     if not paths:
         raise ReaderError(INVALID_INPUT, "select at least one source", field="sources")
@@ -75,8 +89,6 @@ def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
                 or any(ord(c) < 32 for c in rel)):
             raise ReaderError(REFUSED, "use each canonical .sv or .v path once, without links", field=field)
         sources[rel] = root.read(real, field=field).sha256
-    binary, digest = _executable(configured)
-    output = "runs/" + run_id
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
     if kind == "inspect":
         args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json"]
@@ -87,9 +99,7 @@ def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
         if instrument:
             args += ["--code-coverage=line,branch", "--wave=" + output + "/waves.vcd"]
         args += files
-    return {"runId": run_id, "kind": kind, "top": top, "executable": binary, "executableSha256": digest,
-            "cwd": root.real, "sources": sources, "args": args, "output": output, "result": result,
-            "timeoutSeconds": timeout}
+    return {"top": top, "sources": sources, "args": args, "result": result}
 
 
 def _reserve(root: Root, run_id: str) -> int:
@@ -298,8 +308,12 @@ class Execution:
             doc = strictjson.loads(file.data)
         except ReaderError:
             return
-        expected = "kirimasim.introspect/1" if plan["kind"] == "inspect" else "kirimasim.result/1"
+        expected = {"inspect": "kirimasim.introspect/1", "simulation": "kirimasim.result/1",
+                    "scan": unr.MANIFEST}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
+            if plan["kind"] == "scan" and not scan.matches(plan, doc):
+                result["inputMismatch"] = True
+                return
             result.update(result=file.rel, resultSha256=file.sha256)
             tool = doc.get("tool")
             if isinstance(tool, dict) and isinstance(tool.get("version"), str):

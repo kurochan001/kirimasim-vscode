@@ -322,6 +322,7 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
     tool = manifest.get("tool") if isinstance(manifest.get("tool"), dict) else {}
     summary = {
         "mode": "scan",
+        "result": {"path": manifest_file.rel, "sha256": manifest_file.sha256},
         "exitCode": manifest_exit,
         "observedExitCode": None,
         "selected": selected,

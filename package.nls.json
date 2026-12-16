@@ -16,6 +16,8 @@
   "welcome.comparison": "Lay out the same point of different runs, with the grounds of the mapping (UI-09). A comparison creates no new verification result.\n[Compare Results](command:kirimasim.compareResults)",
   "command.runSimulation": "Run Simulation…",
   "command.inspectDesign": "Inspect Design…",
+  "command.scanUnr": "Scan UNR Plan (U0)…",
+  "config.unrPath": "Absolute path to a trusted kirimasim-unr executable on the extension host. Leave empty to search absolute directories on PATH.",
   "command.cancelRun": "Cancel Run…",
   "config.executablePath": "Absolute path to a trusted kirimasim executable on the extension host. Leave empty to search absolute directories on PATH.",
   "config.runTimeoutSeconds": "Time limit in seconds for each confirmed CLI run. The extension requests a stop when the limit is reached.",

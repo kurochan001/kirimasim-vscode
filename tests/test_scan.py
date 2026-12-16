@@ -1,0 +1,164 @@
+"""T38. Scanner preflight uses the original simulation arguments and every input hash."""
+
+import copy
+import json
+import os
+import shutil
+import time
+import unittest
+from unittest.mock import patch
+
+from support import ReaderCase, ROOT, sha, write_json
+from kirimasim_reader.errors import ReaderError
+from kirimasim_reader.execution import Execution, TERMINAL
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX process groups")
+class ScanTests(ReaderCase):
+    def setUp(self):
+        super().setUp()
+        self.binary = self.root / "kirimasim-unr"
+        shutil.copyfile(ROOT / "test/fixtures/fake_scan.py", self.binary)
+        self.binary.chmod(0o700)
+        self.directory = self.root / "RTL 日本語; $a" / "spec"
+        shutil.copytree(ROOT / "test/fixtures/unr", self.directory)
+        self.plan_path = self.directory / "--plan.json"
+        self.plan = json.loads((self.directory / "plan.json").read_bytes())
+        self.sim = self.plan["simulation"]
+        self.sim.update(result="../../work/run/result.json", coverage="../../work/run/coverage.json")
+        self.source = self.directory / "gate.sv"
+        self.result_path = self.root / "work/run/result.json"
+        self.coverage_path = self.result_path.with_name("coverage.json")
+        example = self.root / "docs/example/runs/example"
+        self.result = json.loads((example / "idle-result.json").read_bytes())
+        self.result["args"] = ["--state=4", "--top=tb", "--result=run/result.json",
+                               "--coverage=run/coverage.json", "../RTL 日本語; $a/spec/gate.sv",
+                               "../RTL 日本語; $a/spec/tb.sv", "+keep", "--fail-on-error"]
+        self.result["files"]["coverage"] = ["run/coverage.json"]
+        write_json(self.result_path, self.result)
+        write_json(self.plan_path, self.plan)
+        shutil.copyfile(example / "idle.json", self.coverage_path)
+        self.job = Execution(self.service.root, str(self.binary))
+        self.addCleanup(self.job.close)
+        self.params = {"kind": "scan", "plan": self.plan_path.relative_to(self.root).as_posix()}
+
+    def preview(self):
+        return self.job.preview(self.params)
+
+    def refused(self):
+        with self.assertRaises(ReaderError) as caught:
+            self.preview()
+        self.assertFalse((self.root / "runs").exists())
+        return caught.exception
+
+    def launch(self, preview):
+        ref = {"runId": preview["runId"]}
+        self.job.start(ref)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            result = self.job.status(ref)
+            if result["state"] in TERMINAL:
+                self.assertEqual((result["state"], result["exitCode"]), ("finished", 0))
+                return result
+            time.sleep(0.025)
+        self.fail("scan did not finish")
+
+    def test_instrumented_options_reported_together_plain_only_scanned(self):
+        saved = self.result_path.read_bytes()
+        self.result["args"] += ["--wave=private.vcd", "--code-coverage=line,branch"]
+        write_json(self.result_path, self.result)
+        original = self.result_path.read_bytes()
+        error = self.refused()
+        self.assertEqual(error.extra["unsupportedOptions"], ["--wave", "--code-coverage"])
+        self.assertNotIn("private.vcd", error.message)
+        self.assertEqual(self.result_path.read_bytes(), original)
+        self.result_path.write_bytes(saved)
+        preview = self.preview()
+        self.assertEqual(preview["args"], ["scan", "./" + self.params["plan"], "--out", preview["output"] + "/scan"])
+        self.assertEqual(preview["inputs"]["plan"]["sha256"], sha(self.plan_path))
+        self.assertEqual(preview["inputs"]["result"]["sha256"], sha(self.result_path))
+        self.assertEqual(preview["inputs"]["coverage"]["sha256"], sha(self.coverage_path))
+        self.assertEqual(list(preview["sources"]), ["RTL 日本語; $a/spec/gate.sv", "RTL 日本語; $a/spec/tb.sv"])
+        before = {p: sha(p) for p in (self.plan_path, self.result_path, self.coverage_path, self.source)}
+        end = self.launch(preview)
+        opened = self.ok("results.open", path=end["result"])
+        self.assertEqual(opened["kind"], "unr")
+        self.assertEqual(opened["result"], {"path": preview["result"], "sha256": end["resultSha256"]})
+        self.assertEqual(before, {p: sha(p) for p in before})
+
+    def test_mismatched_manifest_is_not_attributed_to_the_job(self):
+        (self.root / "mismatch").touch()
+        end = self.launch(self.preview())
+        self.assertTrue(end["inputMismatch"])
+        self.assertNotIn("result", end)
+
+    def test_inputs_changed_after_preview_are_rejected_before_output(self):
+        for file in (self.source, self.plan_path, self.result_path, self.coverage_path):
+            with self.subTest(file=file):
+                preview = self.preview()
+                original = file.read_bytes()
+                file.write_bytes(original + b"\n")
+                with self.assertRaises(ReaderError) as caught:
+                    self.job.start({"runId": preview["runId"]})
+                self.assertEqual(caught.exception.code, "STALE_REFERENCE")
+                self.assertFalse((self.root / "runs").exists())
+                file.write_bytes(original)
+
+    def test_run_quality_checks_are_independent_of_exit_code(self):
+        for key, value in [
+            ("stage", "elaboration"), ("exit_code", False), ("exit_code", 1), ("end", {"reason": "time_limit"}),
+            ("first_error", {}), ("diagnostics", {"errors": 1, "warnings": 0}),
+            ("files", {"coverage": ["other.json"]}), ("seed", 1),
+            *(("reports", self.result["reports"] | {name: count})
+              for name, count in (("error", 1), ("fatal", 1), ("assertion_failures", 1), ("assertion_failures", None))),
+        ]:
+            with self.subTest(key=key, value=value):
+                write_json(self.result_path, self.result | {key: value})
+                self.refused()
+
+    def test_seed_option_order_cwd_and_sources(self):
+        args = self.result["args"]
+        for change in (["--state=2", *args[1:]], [*args, "--top=tb"], [*args, "--flag"], [*args, "--seed=00"],
+                       [*args[:4], args[5], args[4]], ["--top=other", *args[2:]],
+                       ["--top=tb", "--result=wrong/result.json", *args[3:]],
+                       ["--top=tb", "--result=../run/result.json", *args[3:]],
+                       [*args[:4], "/elsewhere.sv", args[5]]):
+            with self.subTest(change=change):
+                write_json(self.result_path, self.result | {"args": change})
+                self.refused()
+        write_json(self.result_path, self.result | {"args": [*args[1:], "--seed=18446744073709551615"], "seed": 2**64 - 1})
+        self.assertEqual(self.preview()["top"], "tb")
+
+    def test_unknown_plan_paths_and_escaped_or_linked_references(self):
+        for location, field, value in [
+            ("simulation", "result", "../../../other.json"), ("simulation", "sources", ["gate.sv", "command:foo"]),
+            ("simulation", "coverage", "/tmp/coverage.json"), ("formal", "source", "other.sv"),
+            ("", "code_target_runs", []), ("", "schema", "kirimasim-unr.plan/2"), ("", "targets", []),
+        ]:
+            with self.subTest(field=field):
+                plan = copy.deepcopy(self.plan)
+                (plan[location] if location else plan)[field] = value
+                write_json(self.plan_path, plan)
+                self.refused()
+        write_json(self.plan_path, self.plan)
+        self.source.rename(self.directory / "linked.sv")
+        self.source.symlink_to("linked.sv")
+        self.refused()
+
+    def test_plan_cannot_choose_command_or_output_and_old_preview_is_invalidated(self):
+        ref = {"runId": self.preview()["runId"]}
+        for settings in ({"args": ["analyze"]}, {"instrument": False}, {"output": "scan"}, {"kind": "analyze"}):
+            with self.assertRaises(ReaderError):
+                self.job.preview(self.params | settings)
+        with self.assertRaises(ReaderError):
+            self.job.start(ref)
+        self.assertFalse((self.root / "runs").exists())
+
+    def test_coverage_checked_and_path_search_is_for_scanner_only(self):
+        with patch.dict(os.environ, PATH="." + os.pathsep + str(self.root)):
+            preview = Execution(self.service.root, "").preview(self.params)
+            self.assertEqual(preview["executable"], str(self.binary.resolve()))
+        cov = json.loads(self.coverage_path.read_bytes())
+        for extra in ({"code": {}}, {"definitions": "other"}, {"schema": "other"}, {"design": "?"}):
+            write_json(self.coverage_path, cov | extra)
+            self.refused()
