@@ -34,6 +34,7 @@ export interface Preview extends Snapshot {
   backend?: Backend;
   depth?: number;
   companion?: string;
+  coverageVerified?: boolean;
   cwd: string;
   sources: Record<string, string>;
   inputs?: Record<'plan' | 'result' | 'coverage', { path: string; sha256: string }>;

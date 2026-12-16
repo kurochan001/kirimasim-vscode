@@ -154,6 +154,25 @@ class ScanTests(ReaderCase):
             self.job.start(ref)
         self.assertFalse((self.root / "runs").exists())
 
+    def test_t38_check_the_simulators_coverage_digest_before_scanning(self):
+        self.assertFalse(self.preview()["coverageVerified"])
+        digest = sha(self.coverage_path)
+        with patch("subprocess.Popen") as launch:
+            for bad in (None, [], [digest, digest], [digest.upper()], [False], ["b" * 64]):
+                with self.subTest(bad=bad):
+                    self.result["files"]["coverage_sha256"] = bad
+                    write_json(self.result_path, self.result)
+                    self.assertTrue(self.refused().field.startswith("files.coverage_sha256"))
+            self.result["files"]["coverage_sha256"] = [digest]
+            write_json(self.result_path, self.result)
+            checked = self.preview()
+            self.assertTrue(checked["coverageVerified"])
+            self.coverage_path.write_bytes(self.coverage_path.read_bytes() + b"\n")
+            with self.assertRaises(ReaderError):
+                self.job.start({"runId": checked["runId"]})
+            self.assertEqual(self.refused().field, "files.coverage_sha256[0]")
+            launch.assert_not_called()
+
     def test_coverage_checked_and_path_search_is_for_scanner_only(self):
         with patch.dict(os.environ, PATH="." + os.pathsep + str(self.root)):
             preview = Execution(self.service.root, "").preview(self.params)

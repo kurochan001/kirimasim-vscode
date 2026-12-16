@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from support import EXAMPLE, ReaderCase
+from support import EXAMPLE, ReaderCase, sha
 
 
 def result(**changes):
@@ -29,15 +29,85 @@ class SimulationTests(ReaderCase):
         self.assertEqual(opened["end"]["time"], {"steps": "40", "precision": "1ns", "text": "40 ns"})
         self.assertEqual(opened["base"], {"path": "docs/example", "from": "--result"})
         self.assertEqual(opened["notes"], [])
+        self.assertFalse(opened["coverage"][0]["verified"])
         self.assertIn("+idle", opened["args"])
         items = self.all_items(opened["runId"], "coverage")
         self.assertEqual([(i["name"], i["attempts"], i["successes"], i["vacuous"]) for i in items],
                          [("tb.dut.cp_10", "4", "0", "0"), ("tb.dut.cp_11", "4", "0", "0")])
         detail = self.ok("results.detail", runId=opened["runId"], itemId=items[0]["itemId"])
+        self.assertFalse(detail["provenance"]["coverage"]["verified"])
         self.assertEqual(detail["provenance"]["result"]["sha256"],
                          "c76a3efcc1f8e34c396ffef083411766051b33955cbe0589018d051bba011bbf")
         self.assertEqual(detail["provenance"]["coverage"]["sha256"],
                          "e36adc2b818455ddc4150051e5baa52470e5f6640a836ed6ac932b033ae79b55")
+
+    def test_t14_coverage_hashes_follow_path_order_and_check_exact_bytes(self):
+        first = "docs/example/runs/example/idle.json"
+        second = "docs/example/coverage.json"
+        digests = [sha(self.root / name) for name in (first, second)]
+        doc = result(files={"waveforms": [], "coverage": [first, second], "coverage_sha256": digests})
+        path = self.put("verified.json", doc)
+        verified = self.ok("results.open", path=path, cwd=".")
+        self.assertEqual(verified["viewCounts"], {"coverage": 2, "bins": 4, "code": 13})
+        self.assertEqual([entry["expectedSha256"] for entry in verified["coverage"]], digests)
+        self.assertTrue(all(entry["verified"] for entry in verified["coverage"]))
+        for view in ("coverage", "bins", "code"):
+            item = self.all_items(verified["runId"], view)[0]
+            detail = self.ok("results.detail", runId=verified["runId"], itemId=item["itemId"])
+            self.assertTrue(detail["provenance"]["coverage"]["verified"])
+
+        doc["files"]["coverage_sha256"] = list(reversed(digests))
+        swapped = self.ok("results.open", path=self.put("swapped.json", doc), cwd=".")
+        self.assertEqual(swapped["total"], 0)
+        self.assertEqual([f["state"] for f in swapped["coverage"]], ["mismatch", "mismatch"])
+
+        original = (self.root / second).read_bytes()
+        (self.root / second).write_bytes(original + b"\n")
+        try:
+            changed = self.ok("results.open", path=path, cwd=".")
+            self.assertEqual(changed["stage"], "simulation")
+            self.assertEqual(changed["end"]["reason"], "finish")
+            self.assertEqual(changed["viewCounts"], {"coverage": 2, "bins": 0, "code": 0})
+            self.assertEqual(changed["warnings"][0]["code"], "COVERAGE_HASH_MISMATCH")
+            self.assertEqual(changed["warnings"][0]["field"], "files.coverage[1]")
+            rejected = changed["coverage"][1]
+            self.assertEqual(rejected["sha256"], sha(self.root / second))
+            self.assertEqual(rejected["expectedSha256"], digests[1])
+            self.assertNotEqual(rejected["sha256"], digests[1])
+            (self.root / second).write_bytes(b"not JSON")
+            mismatch = self.ok("results.open", path=path, cwd=".")
+            self.assertEqual(mismatch["coverage"][1]["state"], "mismatch", "verify before JSON parsing")
+        finally:
+            (self.root / second).write_bytes(original)
+        self.assertEqual(self.ok("results.open", path=path, cwd=".")["total"], 19)
+
+    def test_bad_hashes_never_fall_back_to_legacy_loading(self):
+        doc = result()
+        good = sha(self.root / "docs/example/runs/example/idle.json")
+        for bad in (None, False, good, [], [good, good], [None], [1], [True], [good.upper()], [good + "\n"], ["a"]):
+            with self.subTest(bad=bad):
+                doc["files"]["coverage_sha256"] = bad
+                opened = self.ok("results.open", path=self.put("bad.json", doc), cwd="docs/example")
+                self.assertEqual(opened["total"], 0)
+                self.assertEqual(opened["exitCode"], 0)
+                self.assertEqual(opened["coverage"][0]["state"], "invalid")
+                self.assertEqual(opened["warnings"][0]["code"], "COVERAGE_HASH_INVALID")
+        doc["files"].update(coverage=["runs/example/idle.json", "coverage.json"], coverage_sha256=[good, "bad"])
+        valid = self.ok("results.open", path=self.put("partial.json", doc), cwd="docs/example")
+        self.assertEqual(valid["viewCounts"], {"coverage": 2, "bins": 0, "code": 0})
+        self.assertEqual(valid["warnings"][0]["field"], "files.coverage_sha256[1]")
+
+    def test_unknown_base_keeps_the_expected_digest_until_the_user_chooses(self):
+        doc = result()
+        doc["files"]["coverage_sha256"] = ["a" * 64]
+        path = self.put("moved/result.json", doc)
+        unresolved = self.ok("results.open", path=path)["coverage"][0]
+        self.assertEqual(unresolved["state"], "unresolved")
+        self.assertEqual(unresolved["expectedSha256"], "a" * 64)
+        self.assertNotIn("verified", unresolved)
+        opened = self.ok("results.open", path=path, cwd="docs/example")
+        self.assertEqual(opened["total"], 0)
+        self.assertEqual(opened["coverage"][0]["state"], "mismatch")
 
     def test_base_is_not_guessed_from_the_file_name(self):
         # Moved: --result no longer ends the actual path, so the base is unknown.

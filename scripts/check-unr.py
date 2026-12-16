@@ -72,8 +72,24 @@ def check(directory: Path, simulator: Path, scanner: Path) -> None:
             else:
                 raise RuntimeError("instrumented run was accepted")
         else:
+            measurement = directory / preview["output"] / "coverage.json"
+            raw = measurement.read_bytes()
+            has_hash = "coverage_sha256" in json.loads(original)["files"]
+            if has_hash:
+                try:
+                    measurement.write_bytes(raw + b"\n")
+                    scan.preview(params)
+                except ReaderError as exc:
+                    require(exc.field == "files.coverage_sha256[0]", "unexpected preflight failure")
+                    print("Rejected replaced coverage before launch")
+                else:
+                    raise RuntimeError("scan accepted a different coverage file")
+                finally:
+                    measurement.write_bytes(raw)
             checked = scan.preview(params)
+            require(checked["coverageVerified"] == has_hash, "unexpected coverage verification state")
             status = run(scan, checked)
+            require(measurement.read_bytes() == raw, "scan changed the coverage file")
             record = reader.open({"path": checked["output"] + "/request.json"})
             require(record["state"] == "finished" and record["recordedExitCode"] == 0, "wrong scan completion")
             opened = reader.open({"path": status["result"], "fromExecution": record["runId"]})

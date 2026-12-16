@@ -47,6 +47,8 @@ Open [design.json](example/design.json) through Open Results. Expand `demo` in D
 
 Open [coverage.json](example/coverage.json) and expect four functional rows and 13 code rows. The line points on line 24 have columns 9, 31 and 45. The two branch arms there have ordinals 0 and 1, with counts 1 and 0 respectively. The continuous assignment has a reason and no count. The reader tests also check a copy with maximum counters, duplicate points, a partial run, and files without code coverage.
 
+Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted binary. If the simulator emits `files.coverage_sha256`, the script checks the digest, appends one newline to a temporary measurement and reopens the saved result through its execution record. Expect `finish`, a mismatch and no rows from that file. The desktop test replaces the file with a different valid JSON document, restores the original and reopens to recover all four bins and 13 code rows. Older results display an unverified association.
+
 ### Regression attempts (T15 and T36)
 
 Open [the synthetic regression](example/regression). Expect one build and four test attempts, two tests outside the selected scope, a known failure of `wrap` with seed 23, a separate diagnostic pass with that seed, and a skipped `stall`. In a temporary copy, append a duplicate of line 3 and one truncated JSON row. Reopen and expect three accepted rows, three rejected rows and line numbers for the errors. Change `finished` to false and keep only the passing rows. The run remains unfinished.
@@ -128,7 +130,7 @@ Use `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /pat
 
 ### Reproducing T38
 
-Use two trusted executables with `python3 -I -B scripts/check-unr.py /path/to/kirimasim /path/to/kirimasim-unr`. The script copies the [sample](../test/fixtures/unr) to a temporary directory, prints its input hashes and simulates it twice. The first preview must identify both `--wave` and `--code-coverage` and start no scanner. The second must let the scanner create a fresh directory, reopen the manifest and show one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Neither result file may change.
+Use two trusted executables with `python3 -I -B scripts/check-unr.py /path/to/kirimasim /path/to/kirimasim-unr`. The script copies the [sample](../test/fixtures/unr) to a temporary directory, prints its input hashes and simulates it twice. The first preview must identify both `--wave` and `--code-coverage` and start no scanner. For the second run, if a coverage digest is present, adding a newline must block the preview before launch. Restore the original bytes, let the scanner create a fresh directory, reopen the manifest and show one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Neither result file may change.
 
 [Automated cases](../tests/test_scan.py) also change one input at a time after confirmation, alter a manifest hash and try incompatible options, run states and paths. The desktop suite supplies scripted dialog responses and a test scanner in a disposable profile. It checks unsaved RTL, a second confirmation after saving, an edited coverage file that must stay unsaved, and opening the resulting manifest. The [manual procedure](../README.md#scanning-a-unr-plan-v1) uses real dialogs.
 

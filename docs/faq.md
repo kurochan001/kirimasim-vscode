@@ -99,6 +99,10 @@ Because there are no grounds for the position. The first element of `source=[fil
 
 By the `schema` field inside: `kirimasim-formal/1` for formal and `kirimasim-unr.report/1` for UNR. An unknown version, a missing required field, a duplicate key or broken JSON quarantines only that input, and the file name, the field at fault and the reason are shown. Other results already shown stay.
 
+### Why are coverage counts missing from a completed simulation?
+
+Check the coverage entry in **Runs**. `COVERAGE_HASH_MISMATCH` means that the bytes on disk differ from the simulator's record. Even a line ending change matters. `COVERAGE_HASH_INVALID` means the digest or the list of digests is malformed. Restore the original result and coverage files together, then choose **Reopen Results**. If the originals are unavailable, run the simulation again in a fresh directory. Editing or removing the recorded digest loses the evidence needed to check the association.
+
 ### The UNR output is shown as "incomplete"
 
 Because `manifest.json` is missing, or it says `complete=false`. `scan` writes its three outputs and then, last, the completion record. If a file changes after the completion record, or a hash does not match, the output is shown separately as "inconsistent". In neither case is it merged with other results. The order of the checks is shown in the [figure in the interfaces](interfaces.md#io-04-unr).

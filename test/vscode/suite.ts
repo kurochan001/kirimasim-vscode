@@ -561,6 +561,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await jobs.launch('scan');
       assert.equal(prompts.length, 0);
       assert.deepEqual(await read(resultPath), instrumented);
+      sim.files.coverage_sha256 = ['0'.repeat(64)];
+      await vscode.workspace.fs.writeFile(uri(resultPath), resultWith(plain));
+      await jobs.launch('scan');
+      assert.equal(prompts.length, 0, 'a replaced measurement must not reach the run confirmation');
+      delete sim.files.coverage_sha256;
       await vscode.workspace.fs.writeFile(uri(resultPath), resultWith(plain));
       const rtl = await dirty('test/fixtures/unr/gate.sv');
       await jobs.launch('scan'); // dismiss
@@ -568,6 +573,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.deepEqual(prompts[0].options, ['Save and Review Again', 'Run from Disk']);
       assert.match(prompts[0].detail, /Unsaved edits in .*gate\.sv/);
       assert.match(prompts[0].detail, /test scanner/);
+      assert.match(prompts[0].detail, /association is unverified/);
       answers.push('Save and Review Again');
       await jobs.launch('scan'); // save, then dismiss the fresh preview
       assert.ok(!rtl.isDirty);
@@ -577,11 +583,14 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal((await vscode.workspace.fs.readDirectory(uri('runs'))).length, 1);
 
       const before = await read(coveragePath);
+      sim.files.coverage_sha256 = [createHash('sha256').update(before).digest('hex')];
+      await vscode.workspace.fs.writeFile(uri(resultPath), resultWith(plain));
       const coverage = await dirty(coveragePath);
       answers.push('Run from Disk');
       await jobs.launch('scan');
       assert.deepEqual(prompts[3].options, ['Run from Disk']);
       assert.match(prompts[3].message, /kirimasim-unr U0/);
+      assert.match(prompts[3].detail, /matches the SHA-256/);
       assert.match(prompts[3].detail, /Unsaved edits in .*coverage\.json/);
       assert.ok(coverage.isDirty);
       assert.deepEqual(await read(coveragePath), before);
@@ -595,6 +604,39 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     } finally {
       jobs.dispose();
     }
+  });
+
+  await step('T14 keep the run summary but withhold mismatched measurements until a verified reload', async () => {
+    const file = uri('identity/coverage.json');
+    const result = uri('identity/result.json');
+    const original = await vscode.workspace.fs.readFile(uri('docs/example/coverage.json'));
+    const sim = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle-result.json'))).toString());
+    sim.args = ['--result=identity/result.json', '--coverage=identity/coverage.json'];
+    sim.files.coverage = ['identity/coverage.json'];
+    sim.files.coverage_sha256 = [createHash('sha256').update(original).digest('hex')];
+    await vscode.workspace.fs.createDirectory(uri('identity'));
+    await vscode.workspace.fs.writeFile(result, Buffer.from(JSON.stringify(sim)));
+    await vscode.workspace.fs.copy(uri('docs/example/runs/example/idle.json'), file);
+    const entry = await api.open(result);
+    assert.ok(entry?.opened);
+    assert.equal(entry.state, 'open');
+    assert.equal(entry.opened.exitCode, 0);
+    assert.equal(entry.opened.total, 0);
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    assert.match(String(api.coverage.getTreeItem(run).description), /Coverage counts withheld/);
+    const [warning] = await children(api.coverage, run);
+    assert.ok(warning.type === 'message' && warning.label.includes('file hashes'));
+    assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes('Counts withheld')));
+    await vscode.workspace.fs.writeFile(file, original);
+    await until('restored measurement', () => entry.state === 'changed' ? true : undefined);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4, code: 13 });
+    assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes('Matches the simulation result')));
+    const [bins] = await children(api.coverage, run);
+    const [bin] = await children(api.coverage, bins);
+    assert.match((await showDetails(bin)).getText(), /matches the SHA-256/);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
   await step('T37 inspect from disk or save and review again without overwriting a prior run', async () => {

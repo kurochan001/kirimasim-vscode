@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { detailDocument, measurementLabel, measurementStatus, runFields } from '../src/format';
+import { detailDocument, measurementLabel, measurementStatus, noteLines, runFields } from '../src/format';
 import { plain } from '../src/text';
 
 test('T14: partial runs retain the exact count and branch identity', () => {
@@ -16,6 +16,28 @@ test('T14: partial runs retain the exact count and branch identity', () => {
   assert.doesNotMatch(text, /attempts|successes/);
   assert.equal(Object.fromEntries(runFields(run, plain)).Coverage, 'Partial measurements');
   assert.equal(measurementStatus({ ...item, status: 'unmeasured', reason: 'loop' }, plain), 'Unmeasured (loop)');
+});
+
+test('T14 distinguish a simulator digest from the hash computed when opening an older file', () => {
+  const prefix = '0'.repeat(63);
+  const run = { kind: 'simulation', rootName: 'demo', path: 'result.json', opened: {
+    coverage: [
+      { reference: 'a', state: 'loaded', verified: false, sha256: 'abc' },
+      { reference: 'b', state: 'loaded', verified: true, sha256: 'xyz' },
+      { reference: 'c', state: 'mismatch', expectedSha256: prefix + 'a', sha256: prefix + 'b' },
+      { reference: 'd', state: 'invalid' },
+    ],
+    warnings: [{ code: 'COVERAGE_HASH_INVALID', field: 'files.coverage_sha256[3]' }],
+  } };
+  const fields = Object.fromEntries(runFields(run, plain));
+  assert.match(fields['Coverage a'], /Association unverified/);
+  assert.match(fields['Coverage b'], /Matches the simulation result/);
+  assert.ok(fields['Coverage c'].includes(`Expected SHA-256 ${prefix}a, read ${prefix}b`));
+  assert.match(fields['Coverage d'], /invalid/);
+  assert.match(noteLines(run.opened, plain)[0], /files.coverage_sha256\[3\]/);
+  const item = { provenance: { coverage: { verified: false } } };
+  assert.match(detailDocument(run, item, plain), /association is unverified/);
+  assert.doesNotMatch(detailDocument({ ...run, kind: 'coverage' }, item, plain), /association is unverified/);
 });
 
 test('T14: a default bin is separate from achievement, even above threshold', () => {

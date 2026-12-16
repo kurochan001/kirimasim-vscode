@@ -181,6 +181,12 @@ In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs 
 
 These checks used local extension hosts. The real CLI checks above ran on macOS. V1 with real Linux tools, Remote SSH and Windows 11 with WSL2 remains unconfirmed. Keep opening saved files independent of tool execution.
 
+### Checking coverage against the simulator (T14 and T38)
+
+On 2026-12-17 the working tree based on `2331b1d` passed `./check.sh` (125 Python tests, 45 TypeScript tests and translations) on macOS 27.2.1 arm64 with Python 3.12.14 and 3.14.7 and Node.js 26.13.1. Both desktop modes passed with Python 3.12.14 and VS Code 1.151.0.
+
+With a local kirimasim 0.6.2 build at `00e538d1f030` ([#280](https://github.com/kurochan001/kirimasim/issues/280)), [check-v1.py](scripts/check-v1.py) verified the recorded digest and rejected a measurement with one extra newline while retaining the run summary. [check-unr.py](scripts/check-unr.py) blocked the changed file before launch. With the original bytes restored, kirimasim-unr 0.1.0.dev0 (`ac8f5778`) produced one HIT, one MISS and two NOT_RUN verdicts. The reader also accepts older results without digests and labels the association unverified.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

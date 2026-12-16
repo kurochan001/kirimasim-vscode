@@ -117,6 +117,22 @@ def check(binary: Path, root: Path) -> None:
             else:
                 require(reopened["end"]["reason"] == "finish" and reopened["viewCounts"]["code"], "missing coverage")
                 require(reopened["args"] == preview["args"], "argv differs from the preview")
+                files = strictjson.loads((root / state["result"]).read_bytes())["files"]
+                measurement = root / preview["output"] / "coverage.json"
+                raw = measurement.read_bytes()
+                if "coverage_sha256" in files:
+                    require(files["coverage_sha256"] == [hashlib.sha256(raw).hexdigest()], "wrong coverage hash")
+                    require(reopened["coverage"][0]["verified"], "coverage identity was not checked")
+                    try:
+                        measurement.write_bytes(raw + b"\n")
+                        changed = reader.open({"path": state["result"], "fromExecution": record["runId"]})
+                        require(changed["end"]["reason"] == "finish" and changed["total"] == 0
+                                and changed["coverage"][0]["state"] == "mismatch", "accepted replaced coverage")
+                    finally:
+                        measurement.write_bytes(raw)
+                    print("T14 verified files.coverage_sha256 and withheld the changed coverage")
+                else:
+                    require(not reopened["coverage"][0]["verified"], "a legacy association was marked verified")
             print(f"Dedicated {kind} runner: finished, kirimasim {state['version']}, output reopened")
         finally:
             job.close()

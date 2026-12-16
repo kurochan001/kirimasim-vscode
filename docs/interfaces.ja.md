@@ -38,6 +38,17 @@
 
 `files.waveforms` と `files.coverage` の相対パスは実行時のディレクトリから解決します。履歴だけで基準が一意に復元できなければ選択を求めます。ファイルの末尾名だけで対応付けません。`end.time.steps` の10進文字列と精度を保持します。
 
+結果に `files.coverage_sha256` があれば（[kirimasim #280](https://github.com/kurochan001/kirimasim/issues/280)、`00e538d1f030` で確認）、`files.coverage` の同じ添字のファイルと対応付けます。末尾の改行を含む解析対象のバイト列から SHA-256 を計算し、記録された小文字の16進数64桁と照合します。シミュレーションの概要と、問題のないファイルの計測値は残します。
+
+| 記録されたハッシュ | 読取サービスの応答 |
+|---|---|
+| 一致 | 読み込んだファイルは `coverage[i].verified=true`。測定点の詳細は `provenance.coverage.verified=true` |
+| 欄なし | 両方を false として読み込む。カバレッジ単体にはシミュレーションとの対応情報がない |
+| 不一致 | `COVERAGE_HASH_MISMATCH`、状態 `mismatch`、期待値 `expectedSha256`、実測値 `sha256`。解析前にこのファイルを除外 |
+| 形式不備 | `COVERAGE_HASH_INVALID`、状態 `invalid`。該当する要素を除外。配列でない場合や要素数が合わない場合は全件を除外 |
+
+U0 の事前検査では形式不備と不一致を拒否します。プレビューではシミュレーションとの対応を `coverageVerified` で返します。UNR の manifest が記録するのは scan 時点のバイト列です。UI-09 でそのハッシュが一致しても、旧版のシミュレーターが書き出した内容までは確認できません。
+
 ### IO-03 フォーマル検証
 
 `kirimasim-formal/1` の `backend` は `informal` または `native` です。`top`、`depth`、`assumptions`、全体 `status`、`properties[]` を読みます。参照版の深さ N は2〜256の整数で、`sample` は 0 から N−1 です。実行内ではトップとラベルで識別し、`kind` も照合します。assert、cover、仮定の間でも同じラベルを重複させません。対象0件、重複、範囲外の `sample` は不整合です。計画があれば対象と仮定の集合を照合し、欠落や余分な項目を表示します。計画がなければ対象の網羅性は未確認です。

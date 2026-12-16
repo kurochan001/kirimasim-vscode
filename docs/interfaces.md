@@ -38,6 +38,17 @@ From `kirimasim.result/1`, read `tool`, `stage`, `exit_code`, `args`, `seed`, `f
 
 Relative paths in `files.waveforms` and `files.coverage` are resolved from the directory of the run. If the base cannot be recovered uniquely from the history alone, ask the user to choose. Never match by the last component of a file name alone. Keep the decimal string of `end.time.steps` and its precision.
 
+For results with `files.coverage_sha256` ([kirimasim #280](https://github.com/kurochan001/kirimasim/issues/280), checked at `00e538d1f030`), pair entries by index with `files.coverage`. Compare each 64-digit lowercase hexadecimal SHA-256 with the exact bytes to be parsed, including the final newline. Keep the simulation summary and any unaffected measurements.
+
+| Recorded hash | Reader response |
+|---|---|
+| Matches | `coverage[i].verified=true` on load. Measurement details include `provenance.coverage.verified=true` |
+| Field absent | Load with both flags false. Standalone coverage has no simulation association |
+| Differs | `COVERAGE_HASH_MISMATCH`, state `mismatch`, `expectedSha256` and observed `sha256`. Skip this file before parsing |
+| Invalid | `COVERAGE_HASH_INVALID`, state `invalid`. Skip the affected entry, or all entries if the field is not an array of the required length |
+
+U0 preflight rejects invalid or mismatched hashes. Its preview returns `coverageVerified` for the simulation association. The UNR manifest separately identifies the bytes read at scan time. Matching those hashes in UI-09 cannot establish what an older simulator wrote.
+
 ### IO-03 Formal verification
 
 `backend` in `kirimasim-formal/1` is `informal` or `native`. Read `top`, `depth`, `assumptions`, the overall `status` and `properties[]`. In the version referred to, the depth N is an integer from 2 to 256, and `sample` runs from 0 to N−1. Within a run, a property is identified by its top and label, and `kind` is also checked. The same label is not repeated even across asserts, covers and assumptions. Zero targets, duplicates and an out-of-range `sample` are inconsistencies. If a plan exists, check the sets of targets and assumptions against it and show missing and extra items. Without a plan, whether the targets are complete is unconfirmed.

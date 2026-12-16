@@ -210,6 +210,8 @@ Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **
 
 The reader supports `functional-1` bins and `code-1` lines and branches. **Compare Results…** uses only cover statements from coverage files. Opening a simulation result also shows whether the run was cut short. Opening coverage alone cannot establish that.
 
+When you open a simulation result, **Runs** shows whether each coverage file matches the SHA-256 recorded by the simulator. A mismatch or an invalid digest hides the affected counts and blocks U0 scan. Restore the original bytes, including line endings, then choose **Reopen Results** in **Runs**. Older results without `files.coverage_sha256` remain readable and the association is marked unverified.
+
 ## Viewing a saved regression (V1)
 
 Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.

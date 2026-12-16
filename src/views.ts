@@ -216,12 +216,19 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       if (entry.opened?.kind === 'regression') {
         return ['build', 'test'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
       }
+      const withheld = coverageWithheld(entry);
       const counts = entry.opened?.viewCounts;
+      let children: Node[] = [];
       if (counts && (counts.bins || counts.code)) {
-        return ['coverage', 'bins', 'code'].filter((group) => counts[group] > 0)
+        children = ['coverage', 'bins', 'code'].filter((group) => counts[group] > 0)
           .map((group) => ({ type: 'group', view: this.viewId, entry, group }));
+      } else if (!withheld || entry.opened?.total) {
+        children = await this.pageNodes(entry, 'all');
       }
-      return this.pageNodes(entry, 'all');
+      if (withheld) {
+        children.unshift({ type: 'message', icon: 'warning', label: t('Coverage counts were withheld. Check the file hashes in Runs.') });
+      }
+      return children;
     }
     if (node.type === 'item' && node.kind === 'design' && node.item.children
         && node.entry.runId === node.runId && node.entry.connection === node.connection) {
@@ -445,6 +452,10 @@ export function memberText(member: Member): string {
   return `${member.runLabel}: ${d.text}`;
 }
 
+function coverageWithheld(entry: RunEntry): boolean {
+  return entry.opened?.warnings.some((w) => w.code === 'COVERAGE_HASH_MISMATCH' || w.code === 'COVERAGE_HASH_INVALID') ?? false;
+}
+
 function runDescription(entry: RunEntry): string {
   const o = entry.opened;
   if (entry.state === 'quarantined') {
@@ -476,6 +487,9 @@ function runDescription(entry: RunEntry): string {
   } else {
     parts.push(str(o.kind));
   }
+  if (coverageWithheld(entry)) {
+    parts.push(t('Coverage counts withheld'));
+  }
   if (o.coveragePartial) {
     parts.push(t('Partial measurements'));
   }
@@ -504,7 +518,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
-        : entry.state === 'changed' || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
+        : entry.state === 'changed' || coverageWithheld(entry)
+          || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
             : themed(entry.opened?.kind === 'formal' ? 'symbol-event' : entry.opened?.kind === 'unr' ? 'checklist' : 'pulse');
       item.accessibilityInformation = { label: `${item.label}, ${item.description}` };

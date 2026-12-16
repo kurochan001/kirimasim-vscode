@@ -2,7 +2,7 @@
 // Values from result files are always shown as plain text (ENV-07, ENV-09).
 
 import { designLines } from './design';
-import { Issue, isObject } from './protocol';
+import { isObject } from './protocol';
 import { Translate } from './text';
 import { processState } from './records';
 
@@ -59,11 +59,21 @@ export function traceTable(trace: unknown, t: Translate): string[] {
   return [line(header), widths.map((w) => '-'.repeat(w)).join('-+-'), ...body.map(line)];
 }
 
+export function coverageAssociation(verified: boolean, t: Translate): string {
+  return verified ? t('The coverage file matches the SHA-256 in the simulation result.')
+    : t('The simulation result has no coverage hash. The association is unverified.');
+}
+
 export function issueLines(issues: unknown, t: Translate): string[] {
   if (!Array.isArray(issues)) {
     return [];
   }
-  return issues.filter(isObject).map((i) => t('- {0}: {1}', str((i as Issue).code), str((i as Issue).message)));
+  return issues.filter(isObject).map((i) => {
+    const message = i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
+      : i.code === 'COVERAGE_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
+      : str(i.message);
+    return t('- {0}: {1}', str(i.code), message);
+  });
 }
 
 export interface RunView {
@@ -290,7 +300,17 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
     const base = isObject(o.base) ? o.base : undefined;
     rows.push([t('Working directory of the run'), base ? t('{0} (from {1})', str(base.path), str(base.from)) : t('not known')]);
     for (const c of Array.isArray(o.coverage) ? o.coverage.filter(isObject) : []) {
-      rows.push([t('Coverage {0}', str(c.reference)), c.state === 'loaded' ? t('read, SHA-256 {0}', str(c.sha256).slice(0, 12)) : str(c.reason)]);
+      let status = str(c.reason);
+      if (c.state === 'loaded') {
+        const digest = str(c.sha256).slice(0, 12);
+        status = c.verified === true ? t('Matches the simulation result, SHA-256 {0}', digest)
+          : t('Association unverified, read SHA-256 {0}', digest);
+      } else if (c.state === 'mismatch') {
+        status = t('Counts withheld. Expected SHA-256 {0}, read {1}.', str(c.expectedSha256), str(c.sha256));
+      } else if (c.state === 'invalid') {
+        status = t('Counts withheld. The recorded SHA-256 is invalid.');
+      }
+      rows.push([t('Coverage {0}', str(c.reference)), status]);
     }
   } else if (run.kind === 'unr') {
     const sc = isObject(o.scanCounts) ? o.scanCounts : {};
@@ -416,6 +436,9 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   const p = isObject(detail.provenance) ? detail.provenance : undefined;
   if (p) {
     lines.push('', t('Provenance:'));
+    if (run.kind === 'simulation' && isObject(p.coverage)) {
+      lines.push(coverageAssociation(p.coverage.verified === true, t));
+    }
     for (const [name, value] of Object.entries(p)) {
       lines.push(`- ${name}: ${typeof value === 'object' && value !== null ? JSON.stringify(value) : str(value)}`);
     }

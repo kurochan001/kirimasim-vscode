@@ -7,6 +7,7 @@ import { ServiceClient } from './client';
 import { Backend, Choice, Edit, inputPaths, Job, Kind, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
+import { coverageAssociation } from './format';
 import { folderPath, rootKey, Services } from './services';
 import { noLinks } from './text';
 
@@ -44,7 +45,8 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
   if (plan.inputs) {
     detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
       t('Simulation result  {0}', quote(plan.inputs.result.path)),
-      t('Coverage file  {0}', quote(plan.inputs.coverage.path)));
+      t('Coverage file  {0}', quote(plan.inputs.coverage.path)),
+      coverageAssociation(plan.coverageVerified === true, t));
   }
   if (dirty.length) {
     detail.push(t('Unsaved edits in {0}. Running from disk ignores these edits.', dirty.map((f) => quote(f.name)).join(', ')));
@@ -215,6 +217,10 @@ export class Jobs implements vscode.Disposable {
         }
       }
     } catch (error) {
+      if (error instanceof ServiceError && error.body.field?.startsWith('files.coverage_sha256')) {
+        warn(t('U0 scan requires the original coverage file. Check files.coverage_sha256 in the simulation result.'));
+        return;
+      }
       if (error instanceof ServiceError && Array.isArray(error.body.unsupportedOptions)) {
         warn(t('U0 scan cannot use {0}. Select a separate simulation without these options.',
           error.body.unsupportedOptions.join(', ')));
