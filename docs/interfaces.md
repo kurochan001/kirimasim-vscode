@@ -101,6 +101,8 @@ Display for U1a (InFormal integration), U1b (comparison with the native checker)
 
 ### IO-05 Hierarchy and coverage
 
+For [saved inspect output](example/design.json), `results.open` returns `kind=design`. In `results.list` with `view=design`, use `filter={}` for all instances in file order, `{"parent":""}` for the roots, or `{"parent":"p1"}` for the direct children of item `p1`. This filter is used alone. Each page uses the nearest ancestor present in the file. A generate scope omitted from the instance list stays in the child's label. The full path remains in `name`. The reader reports widths, range bounds and definition line numbers as decimal strings. A saved file supplies no source identity, so locations remain text.
+
 `kirimasim.introspect/1` is taken from the standard output of `inspect`. It is limited to the static information of P8 M1. Keep the full paths of instances, the declaration order and direction of ports, `packed` and `unpacked` of types, `left` and `right` of ranges, and value and type parameters with their override sources. Do not show the 16-bit `[31:16]` as `[15:0]`. Do not use dots or brackets inside escaped identifiers as hierarchy separators.
 
 Keep empty ports at their original `index` too, and do not fill in a bit width or direction for interface ports or empty ports. Distinguish a scalar from `[0:0]`, and keep every bound of multidimensional types. For parameters, keep whether they were overridden (`override`), the width of `value.bin`, and X/Z. Do not show a value without `dec` as 0.

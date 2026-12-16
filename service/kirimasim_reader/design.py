@@ -1,0 +1,171 @@
+"""Saved P8 M1 inspect output (IO-05). Definition locations are text, never file requests."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from . import check as c
+from .errors import INVALID_INPUT, ReaderError
+from .model import Item, Opened, Source
+from .paths import FileBytes
+
+SCHEMA = "kirimasim.introspect/1"
+Record = dict[str, Any]
+
+
+def _choice(o: Record, key: str, field: str, choices: tuple[str, ...]) -> str:
+    value = c.text(o, key, field)
+    if value not in choices:
+        name = c.join(field, key)
+        raise ReaderError(INVALID_INPUT, f"unknown {name}", field=name)
+    return value
+
+
+def _strings(o: Record, field: str, *keys: str) -> Record:
+    return {key: c.text(o, key, field) for key in keys if key in o}
+
+
+def _ranges(o: Record, key: str, field: str) -> list[Record]:
+    result = []
+    for index, value in enumerate(c.array(o, key, field)):
+        prefix = f"{field}.{key}[{index}]"
+        bound = c.obj(value, prefix)
+        # Even an outsize signed bound must survive the JavaScript side exactly.
+        result.append({k: str(c.integer(bound, k, prefix)) for k in ("left", "right")})
+    return result
+
+
+def _type(o: Record, field: str) -> Record:
+    raw = c.obj(c.member(o, "type", field), field + ".type")
+    field += ".type"
+    out = {"text": c.text(raw, "text", field), **_strings(raw, field, "typedef")}
+    for key in ("signed", "fourState"):
+        if key in raw:
+            out[key] = c.boolean(raw, key, field)
+    if "size" in raw:
+        out["size"] = c.counter(raw, "size", field)
+    for key in ("packed", "unpacked"):
+        out[key] = _ranges(raw, key, field)
+    return out
+
+
+def _ports(o: Record, key: str, field: str) -> list[Record]:
+    ports = []
+    for index, value in enumerate(c.array(o, key, field)):
+        prefix = f"{field}.{key}[{index}]"
+        p = c.obj(value, prefix)
+        if c.integer(p, "index", prefix) != index:
+            raise c.inconsistent(prefix + ".index", "port index differs from declaration order")
+        kind = _choice(p, "kind", prefix, ("data", "multi", "interface", "null"))
+        port = {"index": index, "kind": kind, **_strings(p, prefix, "name")}
+        ports.append(port)
+        if kind in ("null", "interface"):
+            for extra in ("size", "direction", "vector", "type", "parts", "highConn", "lowConn", "lowConnKind"):
+                if extra in p:
+                    raise c.inconsistent(prefix + "." + extra, f"{kind} port cannot have {extra}")
+            if kind == "interface":
+                at = prefix + ".interface"
+                binding = c.obj(c.member(p, "interface", prefix), at)
+                port["interface"] = {**_strings(binding, at, "path", "modport"),
+                                     "ranges": _ranges(binding, "ranges", at)}
+            continue
+        port["direction"] = _choice(p, "direction", prefix, ("input", "output", "inout", "ref"))
+        port["type"] = _type(p, prefix)
+        if "size" in p:
+            port["size"] = c.counter(p, "size", prefix)
+            if port["size"] != port["type"].get("size", port["size"]):
+                raise c.inconsistent(prefix + ".size", "port and type have different widths")
+        if "vector" in p:
+            port["vector"] = c.boolean(p, "vector", prefix)
+        port.update(_strings(p, prefix, "lowConnKind", "lowConn"))
+        if "highConn" in p:
+            at = prefix + ".highConn"
+            high = c.obj(p["highConn"], at)
+            port["highConn"] = {"text": c.text(high, "text", at, empty=True), **_strings(high, at, "object")}
+        if kind == "multi":
+            port["parts"] = _ports(p, "parts", prefix)
+    return ports
+
+
+def _parameters(o: Record, field: str) -> list[Record]:
+    params = []
+    for index, value in enumerate(c.array(o, "parameters", field)):
+        prefix = f"{field}.parameters[{index}]"
+        p = c.obj(value, prefix)
+        param = {"name": c.text(p, "name", prefix), "local": c.boolean(p, "local", prefix),
+                 "kind": _choice(p, "kind", prefix, ("value", "type")),
+                 "override": _choice(p, "override", prefix, ("assignment", "defparam", "none"))}
+        if param["kind"] == "type":
+            param["type"] = _type(p, prefix)
+        else:
+            param["constType"] = c.text(p, "constType", prefix)
+            if param["constType"] == "integral":
+                at = prefix + ".value"
+                v = c.obj(c.member(p, "value", prefix), at)
+                bits = c.text(v, "bin", at)
+                if not re.fullmatch("[01xXzZ]+", bits):
+                    raise c.inconsistent(at + ".bin", "invalid four-state bit string")
+                dec = c.text(v, "dec", at, optional=True)
+                if dec is not None and (not re.fullmatch("-?[0-9]+", dec) or re.search("[xXzZ]", bits)):
+                    raise c.inconsistent(at + ".dec", "invalid decimal text for integral parameter")
+                param["value"] = {"bin": bits} if dec is None else {"bin": bits, "dec": dec}
+            else:
+                param["value"] = c.text(p, "value", prefix, empty=True)
+        params.append(param)
+    return params
+
+
+def _hierarchy(items: list[Item]) -> dict[str, list[int]]:
+    """Find the closest *published* parent, including in a filtered, out-of-order export.
+
+    Sort complete paths with a trailing separator so descendants are contiguous.
+    An escaped component ends in a space, so a dot within it can never end a
+    matching prefix. Array indices and intervening generate scopes stay intact.
+    """
+    stack: list[str] = []
+    parents: dict[str, str] = {}
+    for prefix in sorted(item.row["name"] + "." for item in items):
+        while stack and not prefix.startswith(stack[-1]):
+            stack.pop()
+        parents[prefix[:-1]] = stack[-1][:-1] if stack else ""
+        stack.append(prefix)
+    children: dict[str, list[int]] = {}
+    for index, item in enumerate(items):
+        path = item.row["name"]
+        parent = parents[path]
+        children.setdefault(parent, []).append(index)
+        item.row["label"] = path[len(parent) + 1:] if parent else path
+    for item in items:
+        item.row["children"] = len(children.get(item.row["name"], ()))
+    return children
+
+
+def read(doc: Record, file: FileBytes) -> Opened:
+    tool = c.obj(c.member(doc, "tool"), "tool")
+    summary = {"tool": {k: c.text(tool, k, "tool") for k in ("name", "version", "slang")},
+               "result": {"path": file.rel, "sha256": file.sha256}, "observedExitCode": None}
+    items: list[Item] = []
+    seen: set[str] = set()
+    for index, value in enumerate(c.array(doc, "instances")):
+        field = f"instances[{index}]"
+        instance = c.obj(value, field)
+        path = c.text(instance, "path", field)
+        if path in seen:
+            raise c.inconsistent(field + ".path", "duplicate instance path")
+        if "\\" in path.rpartition(" ")[2] or any(ch in path for ch in "\0\r\n"):
+            raise c.inconsistent(field + ".path", "invalid instance path or unterminated escaped name")
+        seen.add(path)
+        identity = {"name": path, "definition": c.text(instance, "definition", field),
+                    "kind": _choice(instance, "kind", field, ("module", "interface", "program"))}
+        detail = {**identity, "origin": field, **_strings(instance, field, "library", "timescale", "bind")}
+        if "location" in instance:
+            at = field + ".location"
+            loc = c.obj(instance["location"], at)
+            detail["location"] = {"file": c.text(loc, "file", at), "line": c.counter(loc, "line", at)}
+        detail["ports"] = _ports(instance, "ports", field)
+        detail["parameters"] = _parameters(instance, field)
+        items.append(Item({**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}, detail))
+    children = _hierarchy(items)
+    summary["roots"] = len(children.get("", ()))
+    return Opened("design", summary, {"design": items}, sources=[Source(file.rel, file.sha256)], children=children)

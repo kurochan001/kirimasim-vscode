@@ -1,4 +1,4 @@
-// Activation and commands of kirimasim-vscode V0: viewing and comparing saved results.
+// Commands for saved verification results and static designs.
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -31,6 +31,7 @@ export interface Api {
   comparison: ComparisonProvider;
   formal: ItemsProvider;
   coverage: ItemsProvider;
+  design: ItemsProvider;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   compareKeys(keys: CompareKey[]): Promise<void>;
 }
@@ -70,24 +71,28 @@ export function activate(context: vscode.ExtensionContext): Api {
   const runs = new RunsProvider(registry);
   const formal = new ItemsProvider('kirimasim.formal', ['formal'], registry, services, pageSize);
   const coverage = new ItemsProvider('kirimasim.coverage', ['coverage', 'unr'], registry, services, pageSize);
+  const design = new ItemsProvider('kirimasim.design', ['design'], registry, services, pageSize);
   const details = new DetailsProvider(registry, services, invalidate);
 
   function releasePages(entry: RunEntry): void {
     formal.release(entry);
     coverage.release(entry);
+    design.release(entry);
   }
 
   registry.onChange(() => {
     runs.refresh();
     formal.refresh();
     coverage.refresh();
+    design.refresh();
   });
 
   const formalView = vscode.window.createTreeView('kirimasim.formal', { treeDataProvider: formal, showCollapseAll: true });
   const coverageView = vscode.window.createTreeView('kirimasim.coverage', { treeDataProvider: coverage, showCollapseAll: true });
+  const designView = vscode.window.createTreeView('kirimasim.design', { treeDataProvider: design, showCollapseAll: true });
   const comparisonView = vscode.window.createTreeView('kirimasim.comparison', { treeDataProvider: comparison });
   context.subscriptions.push(
-    log, services, runs, formal, coverage, comparison, details, formalView, coverageView, comparisonView,
+    log, services, runs, formal, coverage, design, comparison, details, formalView, coverageView, designView, comparisonView,
     vscode.window.registerTreeDataProvider('kirimasim.runs', runs),
     vscode.workspace.registerTextDocumentContentProvider(DETAIL_SCHEME, details),
   );
@@ -235,7 +240,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     watch(entry, folder);
     log.info(`opened ${opened.kind} run ${opened.runId} (${opened.total} items)`);
-    const view = viewOf(opened.kind) === 'formal' ? 'kirimasim.formal' : 'kirimasim.coverage';
+    const view = opened.kind === 'design' ? design.viewId : opened.kind === 'formal' ? formal.viewId : coverage.viewId;
     void vscode.commands.executeCommand(`${view}.focus`);
     if (!cwd && opened.warnings.some((w) => w.code === 'BASE_UNKNOWN')) {
       void askWorkingDirectory(folder, entry);
@@ -320,10 +325,14 @@ export function activate(context: vscode.ExtensionContext): Api {
     return out;
   }
 
+  function comparable(entry: RunEntry): boolean {
+    return entry.state === 'open' && entry.opened?.kind !== 'design';
+  }
+
   async function compareKeys(keys: CompareKey[]): Promise<void> {
     const members: Member[] = [];
     const seen: Array<{ entry: RunEntry; runId: string | undefined; connection: number | undefined }> = [];
-    const usable = (entry: RunEntry | undefined, key: CompareKey): entry is RunEntry => !!entry?.opened && entry.state === 'open'
+    const usable = (entry: RunEntry | undefined, key: CompareKey): entry is RunEntry => !!entry?.opened && comparable(entry)
       && (key.runId === undefined || key.runId === entry.runId)
       && (key.connection === undefined || key.connection === entry.connection);
     for (const key of keys) {
@@ -504,7 +513,8 @@ export function activate(context: vscode.ExtensionContext): Api {
 
   register('kirimasim.loadMore', async (node?: Node) => {
     if (node?.type === 'more') {
-      await (node.view === 'kirimasim.formal' ? formal : coverage).loadMore(node.entry, node.group);
+      const provider = [formal, coverage, design].find((p) => p.viewId === node.view);
+      await provider?.loadMore(node.entry, node.group);
     }
   });
 
@@ -514,7 +524,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     const item = node.item;
     let message: string;
-    if (node.kind === 'formal') {
+    if (node.kind === 'design') {
+      message = t('Saved inspect output has no source fingerprints. See the reported location in Details.');
+    } else if (node.kind === 'formal') {
       message = t('The report gives no file or position for {0}. No RTL is opened by guessing (MAP-01).', String(item.id));
     } else {
       const source = Array.isArray(item.source) ? item.source
@@ -575,7 +587,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     const counts = new Map<string, number>();
-    for (const e of registry.open().filter((e) => e.state === 'open')) {
+    for (const e of registry.open().filter(comparable)) {
       counts.set(e.rootKey, (counts.get(e.rootKey) ?? 0) + 1);
     }
     const roots = [...counts].filter(([, n]) => n >= 2).map(([key]) => key);
@@ -593,7 +605,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       root = pick.key;
     }
     const choices: Array<vscode.QuickPickItem & { key?: CompareKey }> = [];
-    for (const entry of registry.open(root).filter((e) => e.state === 'open')) {
+    for (const entry of registry.open(root).filter(comparable)) {
       const opened = entry.opened;
       const items = await itemsOf(entry).catch((error) => {
         void warn(errorBody(error).message);
@@ -661,12 +673,13 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (event.affectsConfiguration('kirimasim.pageSize')) {
         formal.reset();
         coverage.reset();
+        design.reset();
       }
     }),
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, services, comparison, formal, coverage, open, compareKeys };
+  return { registry, services, comparison, formal, coverage, design, open, compareKeys };
 }
 
 export function deactivate(): void {

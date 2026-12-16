@@ -118,6 +118,8 @@ class Store:
         if not isinstance(raw_filter, dict):
             raise ReaderError(INVALID_INPUT, "filter must be an object", field="filter")
         for key, value in raw_filter.items():
+            if key == "parent" and view == "design" and len(raw_filter) == 1 and isinstance(value, str):
+                continue
             if key not in FILTER_KEYS or (key == "instance" and view not in ("coverage", "unr")):
                 raise ReaderError(INVALID_INPUT, f"filter.{key} is not supported for {view}", field=f"filter.{key}")
             if not isinstance(value, str) or (key == "instance" and not value.strip()):
@@ -140,7 +142,12 @@ class Store:
             offset = cursor.offset
 
         items: list[Item] = run.opened.views[view]
-        matched = run.indices(view, filt)
+        if "parent" in raw_filter:
+            parent = raw_filter["parent"]
+            path = self.item(run, parent).row["name"] if parent else ""
+            matched = run.opened.children.get(path, [])
+        else:
+            matched = run.indices(view, filt)
         first_id = run.first_id(view)
         chunk = matched[offset: offset + limit]
         nxt = None

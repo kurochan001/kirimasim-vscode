@@ -108,7 +108,15 @@ Run `python3 -B scripts/benchmark-reader.py` in a fresh process. On macOS 27.2.1
 
 The benchmark excludes IPC encoding and VS Code rendering. Item IDs come from the original order. Each view caches only its last filtered index. The initial read still parses the whole document.
 
-Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted executable. This opt-in developer check uses [synthetic RTL](test/fixtures/design.sv) in a temporary directory. It calls `inspect` and checks the paths, declared bounds, port positions and parameter overrides of T13 and T40. It then runs a separate simulation and reopens its result and coverage. It passed on macOS with kirimasim 0.6.2 (`4d6d229a5d5d`). The extension still has no execution, cancellation or Design view. The check covers the CLI contract only.
+Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted executable. This opt-in developer check uses [synthetic RTL](test/fixtures/design.sv) in a temporary directory. It calls `inspect` and checks the paths, declared bounds, port positions and parameter overrides of T13 and T40. It then runs a separate simulation and reopens its result and coverage. It passed on macOS with kirimasim 0.6.2 (`4d6d229a5d5d`). The check also opens the CLI's JSON through the service.
+
+### V1 progress
+
+The first V1 feature is the Design view for saved `kirimasim.introspect/1` output. Open [design.json](docs/example/design.json) with Open Results. The service pages through each instance's direct children in declaration order. Selecting an instance shows its ports, parameters and definition location. The snapshot cannot establish source identity, so there is no source navigation or live value display.
+
+T13 and T40 passed on macOS with Python 3.12.14, Node.js 26.13.1 and VS Code 1.151.0 in the working tree based on `c15ca4c`. The complete check passed 72 Python and 30 TypeScript tests and both desktop modes. The saved example's SHA-256 is `d36e31efa219d73a4fcb445a3f40cb3be29d659b654e1ab8cef6534bb806ed98`. It was pretty-printed from kirimasim 0.6.2 with the command in the README. The reader tests cover partial exports and invalid data. The desktop suite checks the escaped instance, bounds, null port, X/Z and override origin.
+
+Remaining V1 work includes bin and code coverage (T14), reading saved regressions (T15 and T36) and explicit run, inspection and cancellation commands (T12, T37 and T38). The extension still starts no CLI. Keep opening saved files independent of tool execution.
 
 ## Boundaries and future work
 

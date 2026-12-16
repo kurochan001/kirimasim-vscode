@@ -66,6 +66,11 @@
           "name": "%view.coverage%"
         },
         {
+          "id": "kirimasim.design",
+          "name": "%view.design%",
+          "visibility": "collapsed"
+        },
+        {
           "id": "kirimasim.comparison",
           "name": "%view.comparison%"
         }

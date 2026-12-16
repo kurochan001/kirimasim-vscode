@@ -1,0 +1,278 @@
+{
+  "schema": "kirimasim.introspect/1",
+  "tool": {
+    "name": "kirimasim",
+    "version": "0.6.2",
+    "slang": "6a300f10"
+  },
+  "instances": [
+    {
+      "path": "demo",
+      "definition": "demo",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/design.sv",
+        "line": 16
+      },
+      "library": "work",
+      "ports": [],
+      "parameters": []
+    },
+    {
+      "path": "demo.link",
+      "definition": "bus",
+      "kind": "interface",
+      "location": {
+        "file": "test/fixtures/design.sv",
+        "line": 2
+      },
+      "library": "work",
+      "ports": [],
+      "parameters": []
+    },
+    {
+      "path": "demo.\\child.0 ",
+      "definition": "leaf",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/design.sv",
+        "line": 5
+      },
+      "library": "work",
+      "ports": [
+        {
+          "index": 0,
+          "kind": "data",
+          "name": "d",
+          "direction": "input",
+          "size": 16,
+          "vector": true,
+          "type": {
+            "text": "logic[31:16]",
+            "size": 16,
+            "signed": false,
+            "fourState": true,
+            "packed": [
+              {
+                "left": 31,
+                "right": 16
+              }
+            ],
+            "unpacked": []
+          },
+          "lowConnKind": "net",
+          "lowConn": "demo.\\child.0 .d",
+          "highConn": {
+            "text": "d",
+            "object": "demo.d"
+          }
+        },
+        {
+          "index": 1,
+          "kind": "data",
+          "name": "a",
+          "direction": "input",
+          "size": 8,
+          "vector": true,
+          "type": {
+            "text": "logic[0:7]",
+            "size": 8,
+            "signed": false,
+            "fourState": true,
+            "packed": [
+              {
+                "left": 0,
+                "right": 7
+              }
+            ],
+            "unpacked": []
+          },
+          "lowConnKind": "net",
+          "lowConn": "demo.\\child.0 .a",
+          "highConn": {
+            "text": "a",
+            "object": "demo.a"
+          }
+        },
+        {
+          "index": 2,
+          "kind": "data",
+          "name": "single",
+          "direction": "output",
+          "size": 1,
+          "vector": true,
+          "type": {
+            "text": "logic[0:0]",
+            "size": 1,
+            "signed": false,
+            "fourState": true,
+            "packed": [
+              {
+                "left": 0,
+                "right": 0
+              }
+            ],
+            "unpacked": []
+          },
+          "lowConnKind": "variable",
+          "lowConn": "demo.\\child.0 .single",
+          "highConn": {
+            "text": "single",
+            "object": "demo.single"
+          }
+        },
+        {
+          "index": 3,
+          "kind": "data",
+          "name": "scalar",
+          "direction": "input",
+          "size": 1,
+          "vector": false,
+          "type": {
+            "text": "logic",
+            "size": 1,
+            "signed": false,
+            "fourState": true,
+            "packed": [],
+            "unpacked": []
+          },
+          "lowConnKind": "net",
+          "lowConn": "demo.\\child.0 .scalar",
+          "highConn": {
+            "text": "scalar",
+            "object": "demo.scalar"
+          }
+        },
+        {
+          "index": 4,
+          "kind": "data",
+          "name": "mem",
+          "direction": "input",
+          "size": 18,
+          "vector": true,
+          "type": {
+            "text": "logic[2:0][3:1]$[4:5]",
+            "size": 18,
+            "signed": false,
+            "fourState": true,
+            "packed": [
+              {
+                "left": 2,
+                "right": 0
+              },
+              {
+                "left": 3,
+                "right": 1
+              }
+            ],
+            "unpacked": [
+              {
+                "left": 4,
+                "right": 5
+              }
+            ]
+          },
+          "lowConnKind": "net",
+          "lowConn": "demo.\\child.0 .mem",
+          "highConn": {
+            "text": "mem",
+            "object": "demo.mem"
+          }
+        },
+        {
+          "index": 5,
+          "kind": "interface",
+          "name": "link",
+          "interface": {
+            "ranges": [],
+            "path": "demo.link"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "N",
+          "local": false,
+          "override": "assignment",
+          "kind": "value",
+          "constType": "integral",
+          "value": {
+            "bin": "00000000000000000000000000010000",
+            "dec": "16"
+          }
+        },
+        {
+          "name": "MASK",
+          "local": false,
+          "override": "none",
+          "kind": "value",
+          "constType": "integral",
+          "value": {
+            "bin": "10xz"
+          }
+        }
+      ]
+    },
+    {
+      "path": "demo.h",
+      "definition": "holes",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/design.sv",
+        "line": 11
+      },
+      "library": "work",
+      "ports": [
+        {
+          "index": 0,
+          "kind": "data",
+          "name": "a",
+          "direction": "input",
+          "size": 1,
+          "vector": false,
+          "type": {
+            "text": "logic",
+            "size": 1,
+            "signed": false,
+            "fourState": true,
+            "packed": [],
+            "unpacked": []
+          },
+          "lowConnKind": "net",
+          "lowConn": "demo.h.a",
+          "highConn": {
+            "text": "scalar",
+            "object": "demo.scalar"
+          }
+        },
+        {
+          "index": 1,
+          "kind": "null"
+        },
+        {
+          "index": 2,
+          "kind": "data",
+          "name": "b",
+          "direction": "output",
+          "size": 1,
+          "vector": false,
+          "type": {
+            "text": "logic",
+            "size": 1,
+            "signed": false,
+            "fourState": true,
+            "packed": [],
+            "unpacked": []
+          },
+          "lowConnKind": "net",
+          "lowConn": "demo.h.b",
+          "highConn": {
+            "text": "other",
+            "object": "demo.other"
+          }
+        }
+      ],
+      "parameters": []
+    }
+  ]
+}

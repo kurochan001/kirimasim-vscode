@@ -1,4 +1,4 @@
-// Tree views: Runs (UI-01), Formal (UI-02), Coverage / UNR (UI-03) and the UI-09 comparison.
+// Tree views: Runs, Formal, Coverage / UNR, Design and Comparison.
 // Every label, description and tooltip is plain text taken from the results (ENV-07).
 
 import * as path from 'node:path';
@@ -52,6 +52,13 @@ function issuesText(item: ListItem): string[] {
 
 /** How an item reads in a list. `depth` is the run's, shown with bounded verdicts (IO-03). */
 export function describeItem(kind: string, item: ListItem, depth?: unknown): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
+  if (kind === 'design') {
+    const label = str(item.label);
+    const description = [str(item.kind), str(item.definition),
+      t('{0} ports · {1} parameters', str(item.ports), str(item.parameters))].join(' · ');
+    const icon = themed(item.kind === 'interface' ? 'symbol-interface' : 'symbol-module');
+    return { label, description, icon, text: `${str(item.name)}: ${description}` };
+  }
   if (kind === 'formal') {
     const status = str(item.status);
     const parts = [status];
@@ -109,7 +116,7 @@ interface PageState {
   error?: string;
 }
 
-/** Shared by the Formal and the Coverage / UNR views: runs, groups and pages of items. */
+/** Runs with independent pages per formal group, coverage filter or design parent. */
 export class ItemsProvider implements vscode.TreeDataProvider<Node> {
   private readonly changed = new vscode.EventEmitter<Node | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
@@ -180,6 +187,10 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       }
       return this.pageNodes(entry, 'all');
     }
+    if (node.type === 'item' && node.kind === 'design' && node.item.children
+        && node.entry.runId === node.runId && node.entry.connection === node.connection) {
+      return this.pageNodes(node.entry, node.item.itemId);
+    }
     if (node.type === 'group') {
       return this.pageNodes(node.entry, node.group);
     }
@@ -199,7 +210,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         return [];
       }
     }
-    const kind = viewOf(entry.opened?.kind ?? '') === 'unr' ? 'unr' : entry.opened?.kind === 'formal' ? 'formal' : 'coverage';
+    const kind = viewOf(entry.opened?.kind ?? '') ?? 'coverage';
     if (this.pages.get(this.pageKey(entry, group)) !== state) {
       return [];
     }
@@ -221,7 +232,9 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     const gk = this.genKey(key);
     const generation = this.gens.next(gk);
     const previous = this.pages.get(key);
-    const filter = { ...this.filter, ...(group === 'all' ? {} : { kind: group }) };
+    const filter: Record<string, string> = entry.opened?.kind === 'design'
+      ? { parent: group === 'all' ? '' : group }
+      : { ...this.filter, ...(group === 'all' ? {} : { kind: group }) };
     let state: PageState;
     try {
       const client = this.services.current(entry.rootKey);
@@ -399,6 +412,8 @@ function runDescription(entry: RunEntry): string {
     if (o.warnings.some((w) => w.code === 'PLAN_MISMATCH')) {
       parts.push(t('plan mismatch'));
     }
+  } else if (o.kind === 'design') {
+    parts.push(t('Static design'), t('{0} instances', o.total));
   } else if (o.kind === 'simulation') {
     const end = o.end as { reason?: string; time?: { text?: string } } | null;
     parts.push(t('simulation'), end ? `${str(end.reason)} ${str(end.time?.text)}` : str(o.stage));
@@ -460,7 +475,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     }
     case 'item': {
       const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
-      const item = new vscode.TreeItem(d.label, vscode.TreeItemCollapsibleState.None);
+      const expandable = node.kind === 'design' && node.item.children;
+      const item = new vscode.TreeItem(d.label, expandable ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
       item.id = `${viewId}/${node.entry.key}/${node.connection}/${node.runId}/${node.item.itemId}`;
       item.description = d.description;
       item.iconPath = d.icon;

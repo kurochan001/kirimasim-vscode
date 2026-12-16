@@ -39,6 +39,10 @@ To check the fixed data alone, run `python3 tests/test_examples.py` directly und
 
 For T28, open [the example](example/report.json) with [its plan](example/formal-plan.json). In a temporary copy of the report remove `cp_11` and set the overall status to `COVERED`. Reopen with the same plan. Runs and details must show the raw status, a plan mismatch and missing `cover cp_11`. Then change the plan and confirm that the previous evidence is withheld.
 
+### Saved hierarchy (T13 and T40)
+
+Open [design.json](example/design.json) through Open Results. Expand `demo` in Design. Expect `link`, `\child.0` and `h` in that order. In the second item, expect `[31:16]`, `[0:7]`, `[0:0]`, a scalar and separate packed `[2:0][3:1]` and unpacked `[4:5]` dimensions. Check the assignment to `N`, the four bits of `MASK` and the binding to `demo.link`. In `h` the null port stays at index 1. No source code is needed to open this saved example.
+
 ## 2. List of tests
 
 The stage of each test is given in the second column. V0 runs T01–T11, T18, T21–T24 and T26–T35. From V1 on, the tests of that stage and of all earlier stages are run again. Broken data are always made in a temporary copy, and the hashes of the original artifacts are confirmed to match before and after the test. When only a contradiction in content is tested for UNR, the hashes in the manifest of the temporary copy are also updated.

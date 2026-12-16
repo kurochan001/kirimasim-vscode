@@ -23,6 +23,8 @@ export interface RunEntry {
 
 export function viewOf(kind: string): string | undefined {
   switch (kind) {
+    case 'design':
+      return 'design';
     case 'formal':
       return 'formal';
     case 'unr':

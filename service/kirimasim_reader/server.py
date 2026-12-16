@@ -11,7 +11,7 @@ import os
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, formal, simulation, strictjson, unr
+from . import PROTOCOL, VERSION, design, formal, simulation, strictjson, unr
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -29,6 +29,7 @@ CAPABILITIES = ["results.open", "results.list", "results.detail", "results.close
 UNR_PARTS = {"kirimasim-unr.report/1", "kirimasim-unr.points/1", "kirimasim-unr.review/1"}
 KNOWN_FAMILIES = {
     "kirimasim-formal": formal.SCHEMA,
+    "kirimasim.introspect": design.SCHEMA,
     "kirimasim.result": simulation.SCHEMA,
     "kirimasim.coverage": simulation.COVERAGE_SCHEMA,
     "kirimasim-unr.manifest": unr.MANIFEST,
@@ -100,6 +101,8 @@ class Service:
             raise ReaderError(INVALID_INPUT, f"{file.rel} has no schema string; it is not a known result",
                               path=file.rel, field="schema")
         try:
+            if schema == design.SCHEMA:
+                return design.read(doc, file)
             if schema == formal.SCHEMA:
                 return formal.read(doc, file, self.root, os.path.dirname(real))
             if schema == simulation.SCHEMA:

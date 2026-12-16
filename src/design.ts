@@ -1,0 +1,116 @@
+// Read-only instance details. Keep the original type spelling alongside its evaluated bounds.
+import { isObject, Json } from './protocol';
+import { Translate } from './text';
+
+type Fields = { [key: string]: Json };
+
+function records(value: unknown): Fields[] {
+  return Array.isArray(value) ? value.filter(isObject) : [];
+}
+
+function ranges(value: Json): string {
+  return records(value).map((r) => `[${r.left}:${r.right}]`).join('');
+}
+
+function declared(type: Fields, t: Translate): string {
+  const fields = [String(type.text)];
+  if (type.typedef !== undefined) {
+    fields.push(`typedef ${type.typedef}`);
+  }
+  for (const kind of ['packed', 'unpacked']) {
+    const bounds = ranges(type[kind]);
+    if (bounds) {
+      fields.push(`${kind} ${bounds}`);
+    }
+  }
+  if (type.size !== undefined) {
+    fields.push(t('{0} bits', String(type.size)));
+  }
+  if (type.signed !== undefined) {
+    fields.push(type.signed ? 'signed' : 'unsigned');
+  }
+  if (type.fourState !== undefined) {
+    fields.push(type.fourState ? t('4-state') : t('2-state'));
+  }
+  return fields.join(' · ');
+}
+
+function portLines(ports: Fields[], t: Translate, indent = ''): string[] {
+  const lines: string[] = [];
+  for (const port of ports) {
+    const parts = [`${indent}#${port.index}`, String(port.direction ?? port.kind)];
+    if (port.name !== undefined) {
+      parts.push(String(port.name));
+    }
+    if (isObject(port.type)) {
+      parts.push(declared(port.type, t));
+      if (port.size !== undefined && port.type.size === undefined) {
+        parts.push(t('{0} bits', String(port.size)));
+      }
+      if (port.vector !== undefined) {
+        parts.push(`vector=${port.vector}`);
+      }
+    } else if (isObject(port.interface)) {
+      const binding = port.interface;
+      parts.push(ranges(binding.ranges));
+      if (binding.path) {
+        parts.push(`→ ${binding.path}`);
+      }
+      if (binding.modport) {
+        parts.push(`modport ${binding.modport}`);
+      }
+    }
+    lines.push(parts.filter(Boolean).join('  '));
+    if (port.lowConn !== undefined) {
+      lines.push(`${indent}    low   ${port.lowConnKind ?? ''} ${port.lowConn}`);
+    }
+    if (isObject(port.highConn)) {
+      const high = port.highConn;
+      lines.push(`${indent}    high  ${high.text}` + (high.object ? `  (${high.object})` : ''));
+    }
+    if (port.parts) {
+      for (const line of portLines(records(port.parts), t, indent + '    ')) {
+        lines.push(line);
+      }
+    }
+  }
+  return lines;
+}
+
+function parameterLine(param: Fields, t: Translate): string {
+  let value: string;
+  if (isObject(param.type)) {
+    value = declared(param.type, t);
+  } else if (isObject(param.value)) {
+    const bits = String(param.value.bin);
+    value = `${bits.length}'b${bits}` + (param.value.dec === undefined ? '' : `  (${param.value.dec})`);
+  } else {
+    value = param.constType === 'string' ? JSON.stringify(param.value) : String(param.value);
+  }
+  const declaration = param.local ? 'localparam' : 'parameter';
+  const kind = param.kind === 'type' ? ' type' : '';
+  return `${declaration}${kind} ${param.name} = ${value}  ·  override=${param.override}`;
+}
+
+export function designLines(detail: Record<string, unknown>, t: Translate): string[] {
+  const lines = [`${detail.kind} ${detail.definition}`];
+  for (const key of ['library', 'timescale', 'bind']) {
+    if (detail[key] !== undefined) {
+      lines.push(`${key} = ${detail[key]}`);
+    }
+  }
+  if (isObject(detail.location)) {
+    lines.push(t('Reported definition at {0}, line {1} (source unverified)', String(detail.location.file), String(detail.location.line)));
+  }
+  const ports = records(detail.ports);
+  const params = records(detail.parameters);
+  lines.push('', t('Ports ({0})', ports.length));
+  for (const line of portLines(ports, t)) {
+    lines.push(line);
+  }
+  lines.push('', t('Parameters ({0})', params.length));
+  for (const param of params) {
+    lines.push(parameterLine(param, t));
+  }
+  return lines;
+}

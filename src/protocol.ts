@@ -16,7 +16,7 @@ export interface HelloResult {
 
 export interface OpenResult {
   runId: string;
-  kind: 'formal' | 'simulation' | 'coverage' | 'unr' | string;
+  kind: 'formal' | 'simulation' | 'coverage' | 'unr' | 'design' | string;
   total: number;
   warnings: Issue[];
   observedExitCode: number | null;

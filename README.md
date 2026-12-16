@@ -29,7 +29,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [CLI contract check](scripts/check-v1.py) available for developers. No execution commands in the extension |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Saved design hierarchy](#viewing-a-saved-design-v1) available. No execution commands in the extension |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -150,6 +150,12 @@ Comparing the simulation result, the UNR scan and the formal report of the bundl
 ![The Comparison view and the details of the scan point state_10. Under "Same row: the grounds are complete", tb.dut.cp_10 joins the simulation result, 4 attempts and 0 successes, with the scan point state_10, MISS with reachability NOT_RUN. Its grounds are the same kind, full name and position at line 12, column 3, and the SHA-256 of the result and coverage files matching the UNR manifest. Under "Provenance unverified: counts are not merged", the simulation and the scan are each paired with cp_10 of report.json, COVERED at sample 2. The missing grounds of each pair are a hash of the DUT in the formal report, a record of which instance the formal top fsm is, the initial values and assumptions of both sides, and how formal samples relate to simulation time. No pair is a mismatch. The editor shows the details of state_10 with its counters, positions, origin and provenance hashes.](docs/images/v0-comparison.png)
 
 What moves an opened run between open, changed, disconnected and quarantined is shown in [section 5 of the specification](docs/spec.md#5-running-and-storing).
+
+## Viewing a saved design (V1)
+
+Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). In **Design**, expand `demo` and select `\child.0`. Its details show the declared ranges of the ports, the interface binding and the parameters. For example, `single` is a one-bit vector, `scalar` is a scalar and `MASK` retains all four bits of `10xz`. Select `h` to see the empty port at index 1.
+
+The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` with kirimasim 0.6.2. Opening saved JSON starts no CLI. The file contains no source fingerprints, so the reported definition location is text only. A static design is excluded from verification comparisons.
 
 ## Documents
 

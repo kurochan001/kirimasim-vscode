@@ -1,6 +1,7 @@
 // Text shown to people: summaries of runs, the trace table and the details of an item.
 // Values from result files are always shown as plain text (ENV-07, ENV-09).
 
+import { designLines } from './design';
 import { Issue, isObject } from './protocol';
 import { Translate } from './text';
 
@@ -119,6 +120,13 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
     if (o.assumptionDepthRaw !== undefined) {
       rows.push([t('assumption_depth_raw (as written)'), t('{0}; nothing is concluded from 0', str(o.assumptionDepthRaw))]);
     }
+  } else if (run.kind === 'design') {
+    const tool = isObject(o.tool) ? o.tool : {};
+    rows.push(
+      [t('Kind'), t('Static design')],
+      [t('Instances'), str(o.total)],
+      [t('Tool'), [tool.name, tool.version, 'slang', tool.slang].map(str).join(' ')],
+    );
   } else if (run.kind === 'simulation') {
     const end = isObject(o.end) ? o.end : undefined;
     const time = end && isObject(end.time) ? end.time : undefined;
@@ -191,7 +199,12 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       t('The evidence is withheld. Reopen the results to read the current files.'), '');
   }
   lines.push(...extra);
-  if (run.kind === 'formal') {
+  if (run.kind === 'design') {
+    lines.push(t('Origin: {0} in {1}', str(detail.origin), run.path));
+    for (const line of designLines(detail, t)) {
+      lines.push(line);
+    }
+  } else if (run.kind === 'formal') {
     if (run.opened.plan) {
       for (const [name, value] of planFields(run.opened, t)) {
         lines.push(`${name}: ${value}`);

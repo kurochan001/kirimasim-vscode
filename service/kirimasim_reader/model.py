@@ -34,6 +34,9 @@ class Opened:
     aliases: dict[str, str] = field(default_factory=dict)
     """Original root-relative reference -> resolved path, when a link was followed."""
 
+    children: dict[str, list[int]] = field(default_factory=dict)
+    """Design only. Full parent path (or empty for roots) to file-order instance indices."""
+
     @property
     def total(self) -> int:
         return sum(len(items) for items in self.views.values())

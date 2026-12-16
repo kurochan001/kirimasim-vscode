@@ -405,6 +405,38 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T13 and T40 saved inspect output has a separate tree with typed instance details', async () => {
+    const entry = await api.open(uri('docs/example/design.json'));
+    assert.equal(entry?.opened?.kind, 'design');
+    assert.ok(entry);
+    const [run] = await children(api.design);
+    assert.equal(run.type, 'run');
+    const top = await until('design root', async () => (await children(api.design, run)).find((n) => n.type === 'item'));
+    assert.equal(api.design.getTreeItem(top).label, 'demo');
+    assert.equal(api.design.getTreeItem(top).collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+    const nodes = await until('children of demo', async () => {
+      const items = await children(api.design, top);
+      return items.length === 3 ? items : undefined;
+    });
+    assert.deepEqual(itemLabels(nodes), ['demo.link', 'demo.\\child.0 ', 'demo.h']);
+    assert.equal(api.design.getTreeItem(nodes[1]).label, '\\child.0 ');
+    assert.match(api.design.getTreeItem(nodes[1]).accessibilityInformation?.label ?? '', /module · leaf · 6 ports · 2 parameters/);
+    const doc = await showDetails(nodes[1]);
+    assert.match(doc.getText(), /packed \[31:16\]/);
+    assert.match(doc.getText(), /packed \[0:7\]/);
+    assert.match(doc.getText(), /packed \[2:0\]\[3:1\] · unpacked \[4:5\]/);
+    assert.match(doc.getText(), /MASK = 4'b10xz/);
+    assert.match(doc.getText(), /N = 32'b0+10000  \(16\)  ·  override=assignment/);
+    await vscode.commands.executeCommand('kirimasim.goToSource', nodes[1]);
+    assert.equal(vscode.window.activeTextEditor?.document, doc);
+    await assert.rejects(api.compareKeys([{ runKey: entry.key, itemId: 'p3' }]));
+    const holes = await showDetails(nodes[2]);
+    assert.match(holes.getText(), /^#1  null$/m);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    assert.deepEqual(await children(api.design), []);
+    assert.deepEqual(await children(api.design, top), []);
+  });
+
   await step('closing releases the runs', async () => {
     for (const entry of api.registry.all()) {
       const run: Node = { type: 'run', view: 'kirimasim.runs', entry };
@@ -418,6 +450,7 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
   await step('T22 Restricted Mode starts neither Python nor a tool', async () => {
     assert.equal(vscode.workspace.isTrusted, false);
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
+    await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/design.json'));
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);
     assert.equal(api.registry.all().length, 0);
