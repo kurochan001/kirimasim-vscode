@@ -96,7 +96,7 @@ export class Jobs implements vscode.Disposable {
   private readonly sessions = new Map<ServiceClient, Session>();
 
   constructor(private readonly services: Services,
-    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null) => Promise<void>,
+    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null, owner: vscode.WorkspaceFolder) => Promise<void>,
     private readonly dialogs: RunDialogs = vscode.window) {}
 
   async launch(kind: Kind): Promise<void> {
@@ -227,7 +227,7 @@ export class Jobs implements vscode.Disposable {
       if (result) {
         this.notify(folder, plan, result);
         if (result.state === 'finished' && result.result === plan.result && result.resultSha256 && current() && !client.closed) {
-          await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null);
+          await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null, folder);
         }
       }
     } catch (error) {

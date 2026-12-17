@@ -179,7 +179,7 @@ The [T12 and T37 desktop tests](docs/acceptance.md#reproducing-t12-and-t37) use 
 
 In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs with test executables. Cancelling the preview created no output. **Run from Disk** left the editor dirty. **Save and Review Again** required a second confirmation and kept the previous output hashes intact. Both designs showed four instances. Filtering **Cancel Run…** by the second output path stopped only that simulation. Its partial log opened, and the first finished with the selected file order. Formal rejected depth 1 and opened separate Native and InFormal reports at depth 3. U0 opened the manifest and left both input files unchanged.
 
-These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression, simulator, U0 scanner and formal checker results are recorded below. V1 runs over Remote SSH and on Windows 11 with WSL2 remain unconfirmed. Keep opening saved files independent of tool execution.
+These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression, simulator, U0 scanner and formal checker results are recorded below. The V1 Remote SSH checks below cover inspection, simulation and cancellation. Windows 11 with WSL2 remains untested. Keep opening saved files independent of tool execution.
 
 ### Checking coverage against the simulator (T14 and T38)
 
@@ -273,6 +273,14 @@ For Ubuntu arm64 we built Native 0.1.0 at `c52e401d8386` with slang 12.2.0+0 (`1
 | `informal` | `0ac7e54e902b075bc08de4a65904020137a0749de6cda9a144c54dff78c3d95a` |
 
 The macOS fork and its companion matched the earlier hashes. The macOS Native executable reported the same versions as Ubuntu and had SHA-256 `8192842355d0e3664be91b2d24793cb2bfaafe9386043396bcc3bdc10c947c86` for this check.
+
+### V1 runs over Remote SSH (T12, T21, T35 and T37)
+
+On 2026-12-17 the working tree based on `e0052db` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. With `a/runs` open as a nested workspace folder, the previous code sent completed results from `a` to the nested reader. It lost the `runs/` prefix and quarantined valid output. The [desktop regression test](test/vscode/suite.ts) checks the originating connection, the three record entry points, unsaved edits and the separate handling of a directly selected report.
+
+The [multi-root procedure](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) passed with VS Code 1.151.0 and Remote SSH 0.128.0 on macOS 27.2.1 arm64 connected to a disposable Ubuntu 24.04.5 arm64 container over loopback SSH. The remote extension host reported `ssh-remote` with `file` URIs. It used Python 3.12.3 and the same [Linux simulator build](#coverage-summaries-and-linux-simulation-t14-t37-and-t38). Dialog choices were scripted. The Mac copies of `design.sv` stayed unchanged and the Mac had no run output.
+
+In each project, the saved design reopened with four instances and the verified `leaf` definition on line 5. Instrumented simulation showed nine executed line points. Selecting files across roots was refused. An unsaved edit in `b` only affected its own confirmation. Stopping `b` left `a` running at the next poll. Stopping `a` separately gave two cancellations with exit −15 and two verified logs each. Removing `b` released its reader and kept the original connection for `a`. Remote formal verification, U0 and a physical network interruption were outside this check.
 
 ## Boundaries and future work
 

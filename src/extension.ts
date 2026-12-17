@@ -47,12 +47,25 @@ export interface Api {
   design: ItemsProvider;
   regression: ItemsProvider;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
-  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null): Promise<void>;
+  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder): Promise<void>;
   compareKeys(keys: CompareKey[]): Promise<void>;
 }
 
 function relative(root: string, file: string): string {
   return path.relative(root, file).split(path.sep).join('/');
+}
+
+/** Execution records are relative to the folder that owns runs/<id>, even if runs is a nested root. */
+function resultFolder(uri: vscode.Uri): vscode.WorkspaceFolder | undefined {
+  const record = /\/runs\/[0-9a-f]{32}(?:\/(?:request|completion)\.json)?\/?$/.exec(uri.path);
+  if (record) {
+    const owner = uri.with({ path: uri.path.slice(0, record.index) || '/' });
+    const folder = vscode.workspace.workspaceFolders?.find((f) => rootKey(f) === owner.toString());
+    if (folder) {
+      return folder;
+    }
+  }
+  return vscode.workspace.getWorkspaceFolder(uri);
 }
 
 function errorBody(error: unknown): ErrorBody {
@@ -330,11 +343,11 @@ export function activate(context: vscode.ExtensionContext): Api {
     await openRun(folder, entry.path, { cwd: relative(root, dir.fsPath) || '.', replace: entry });
   }
 
-  async function open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri, completion?: OpenOptions['completion']): Promise<RunEntry | undefined> {
+  async function open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined> {
     if (!trusted(uri)) {
       return undefined;
     }
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    const folder = resultFolder(uri);
     const root = folder ? folderPath(folder) : undefined;
     if (!folder || !root) {
       void warn(
@@ -345,7 +358,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       void warn(t('Select a report and a plan in the same workspace folder.'));
       return undefined;
     }
-    return openRun(folder, relative(root, uri.fsPath) || '.', { cwd, uri, completion, plan: plan && relative(root, plan.fsPath) });
+    return openRun(folder, relative(root, uri.fsPath) || '.', { cwd, uri, plan: plan && relative(root, plan.fsPath) });
   }
 
   async function itemsOf(entry: RunEntry): Promise<ListResult['items']> {
@@ -433,27 +446,40 @@ export function activate(context: vscode.ExtensionContext): Api {
     } else {
       dirty.delete(key);
     }
-    const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
-    const root = folder && folderPath(folder);
-    if (!folder || !root) {
-      return;
-    }
-    for (const entry of registry.forRoot(rootKey(folder))) {
-      const rel = sourcesOf(entry).find((source) => sameFile(doc.uri, vscode.Uri.joinPath(folder.uri, source)));
-      if (rel) {
-        if (isDirty && comparison.involves(entry.key)) {
-          comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
+    // An input inside a nested workspace folder can be watched by its parent's run too.
+    let folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+    while (folder && folderPath(folder)) {
+      const base = folder.uri;
+      for (const entry of registry.forRoot(rootKey(folder))) {
+        const rel = sourcesOf(entry).find((source) => sameFile(doc.uri, vscode.Uri.joinPath(base, source)));
+        if (rel) {
+          if (isDirty && comparison.involves(entry.key)) {
+            comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
+          }
+          details.refreshRun(entry.key);
         }
-        details.refreshRun(entry.key);
       }
+      const parent = vscode.Uri.joinPath(base, '..');
+      folder = parent.path === base.path ? undefined : vscode.workspace.getWorkspaceFolder(parent);
     }
   }
 
   const register = (id: string, fn: (...args: never[]) => unknown) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, fn as (...args: unknown[]) => unknown));
 
-  async function openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null): Promise<void> {
-    await open(uri, '.', undefined, { sha256, exitCode });
+  async function openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null,
+    owner: vscode.WorkspaceFolder): Promise<void> {
+    // The completion digest and relative output path belong to the runner's original root.
+    const folder = vscode.workspace.workspaceFolders?.find((f) => rootKey(f) === rootKey(owner));
+    const root = folder && folderPath(folder);
+    if (!trusted(uri) || !folder || !root) {
+      return;
+    }
+    const rel = relative(root, uri.fsPath);
+    if (!rel.startsWith('runs/') || vscode.Uri.joinPath(folder.uri, rel).toString() !== uri.toString()) {
+      return;
+    }
+    await openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode } });
   }
   const jobs = new Jobs(services, openCompleted);
   context.subscriptions.push(jobs);

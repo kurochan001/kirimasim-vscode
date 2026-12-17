@@ -1070,17 +1070,89 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T12 and T21 keep a run with its source folder when runs is also a workspace folder', async () => {
+    const nested = uri('runs');
+    const source = uri('test/fixtures/design.sv');
+    await vscode.workspace.fs.createDirectory(nested);
+    await changeFolders(1, 0, { uri: nested, name: 'output files' });
+    const jobs = new Jobs(api.services, api.openCompleted, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'demo',
+      showQuickPick: async (items) => items[0],
+      showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+    });
+    try {
+      assert.equal(vscode.workspace.getWorkspaceFolder(uri('runs/example/report.json'))?.name, 'output files');
+      const before = api.registry.all().length;
+      await jobs.launch('simulation');
+      assert.equal(api.registry.all().length, before + 1);
+      const live = api.registry.all().at(-1);
+      assert.equal(live?.rootKey, folder.uri.toString());
+      assert.equal(live?.opened?.kind, 'simulation');
+      assert.equal(live?.opened?.observedExitCode, 0);
+      assert.ok(live);
+      assert.match(live.path, /^runs\/[a-f0-9]{32}\/result\.json$/);
+      const output = uri(live.path);
+      const digest = createHash('sha256').update(await vscode.workspace.fs.readFile(output)).digest('hex');
+      await api.openCompleted(output.with({ authority: 'other-host' }), digest, 0, folder);
+      assert.equal(api.registry.all().length, before + 1, 'a completion cannot switch URI authorities');
+      const directory = vscode.Uri.joinPath(output, '..');
+      const saved = await api.open(directory);
+      assert.equal(saved?.opened?.kind, 'execution');
+      assert.equal(saved?.connection, live.connection);
+      for (const name of ['request.json', 'completion.json']) {
+        const entry = await api.open(vscode.Uri.joinPath(directory, name));
+        assert.equal(entry?.opened?.kind, 'execution');
+        assert.equal(entry?.connection, live.connection);
+      }
+      const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
+      assert.ok(record);
+      const link = api.runs.getChildren(record).find((n) => n.type === 'output' && !n.streamId);
+      assert.ok(link);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
+      const reopened = api.registry.all().at(-1);
+      assert.equal(reopened?.opened?.recordedExitCode, 0);
+      assert.equal(reopened?.connection, live.connection);
+      assert.deepEqual(reopened?.opened?.result, live.opened?.result);
+      const stderr = api.runs.getChildren(record).find((n) => n.type === 'output' && n.label.includes('stderr.log'));
+      assert.ok(stderr);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', stderr);
+      const preview = vscode.window.activeTextEditor?.document;
+      assert.ok(preview && preview.getText().startsWith('stderr.log'));
+      const request = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(directory, 'request.json'));
+      await vscode.window.showTextDocument(request, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(request.uri, new vscode.Position(0, 0), ' ');
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      await until('nested edit hides the log', () => preview.getText().includes('run record or log changed'));
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+      await until('nested edit reverted', () => preview.getText().startsWith('stderr.log'));
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      assert.equal(api.services.current(nested.toString()), undefined);
+      const loose = vscode.Uri.joinPath(nested, 'report.json');
+      await vscode.workspace.fs.copy(uri('docs/example/report.json'), loose);
+      const unrelated = await api.open(loose);
+      assert.equal(unrelated?.rootKey, nested.toString());
+      assert.notEqual(unrelated?.connection, live.connection);
+    } finally {
+      jobs.dispose();
+      await changeFolders(1, 1);
+    }
+    assert.equal(api.services.current(nested.toString()), undefined);
+    assert.ok(api.services.current(folder.uri.toString()));
+  });
+
   await step('T12 and IO-01: check a live result before display and keep exit codes distinct', async () => {
     const before = api.registry.all().length;
     const outputs: vscode.Uri[] = [];
-    const jobs = new Jobs(api.services, async (output, digest, code) => {
+    const jobs = new Jobs(api.services, async (output, digest, code, owner) => {
       if (!outputs.length) {
         // Replace the first file with valid JSON after the runner reported its hash.
         const raw = await vscode.workspace.fs.readFile(output);
         const replacement = { ...JSON.parse(Buffer.from(raw).toString()), seed: 123 };
         await vscode.workspace.fs.writeFile(output, Buffer.from(JSON.stringify(replacement)));
       }
-      await api.openCompleted(output, digest, code);
+      await api.openCompleted(output, digest, code, owner);
       outputs.push(output);
     }, {
       showOpenDialog: async () => [uri('test/fixtures/design.sv')],

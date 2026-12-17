@@ -152,6 +152,14 @@ The desktop test for T12 and IO-01 replaces a finished simulation result with va
 
 The service tests also reverse two source arguments and check that the run keeps its logs without a result link. For U0, a process exit of 2 with consistent scan data for exit 0 must keep the scan readable. The reader opens the manifest only once per request.
 
+### Multiple workspace folders and Remote SSH (T12, T21, T35 and T37)
+
+1. In a disposable remote workspace, open folders `a` and `b`. Put [design.sv](../test/fixtures/design.sv) and [coverage.sv](../test/fixtures/coverage.sv) in each. Append a different comment to each `design.sv`. On the client, put different versions of `design.sv` at the same absolute paths. Configure a trusted kirimasim on the remote host.
+2. Add `a/runs` as a third workspace folder. Inspect `demo` and simulate `coverage_demo` with line and branch instrumentation separately in each project. Check the remote hostname, working directory, argument order and output in each preview. Confirm that no client copy changes and no client output appears.
+3. Open each `runs/<id>/`, `request.json` and `completion.json`. Follow the result link. The live and saved views must agree on the project, result hash and exit code. Verify the definition on line 5 against the selected remote input and check the coverage digest. The [desktop suite](../test/vscode/suite.ts) also checks a different URI authority, a directly opened report in the nested folder and a log hidden while the request has unsaved edits.
+4. Make an unsaved edit to `b/design.sv`. Selecting both projects' sources together must stop before confirmation. Inspect each separately. Only `b` should offer **Run from Disk**. Choose it and check both input hashes and the dirty editor, then revert.
+5. Run the [stop example](../scripts/check-v1.py) in both projects. Select `b` by its output path. Check that `a` is still running before stopping it separately. Verify both cancellation records and log hashes. Remove `b` and confirm that `a` can still reopen its record without reconnecting.
+
 ### Checking V1 formal runs
 
 Run `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script runs each checker at depth 3 on four temporary copies of [gate.sv](../test/fixtures/unr/gate.sv). Reopen all eight reports through their records and check the Native traces and InFormal VCD references. This test does not replay traces.
