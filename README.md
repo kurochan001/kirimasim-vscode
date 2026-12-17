@@ -170,6 +170,8 @@ When the simulator reports a first error, expand the result in **Runs**. Select 
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
 
+If **First error** or **Go to Source** reports that the source exceeds `kirimasim.maxFileMegabytes`, check the size and the selected file. Restore the original input if it changed. Once it fits the limit, choose **Reopen Results** and navigate again. The saved coordinates remain available while the preview and its diagnostic are hidden.
+
 ## Reviewing a run (V1)
 
 Choose **View Run Record** in the notification, or use **Open Results…** on `runs/<id>/`, its `request.json` or its `completion.json`. Expand the entry in **Runs**. To distinguish results with the same filename, the tree also shows the first 12 characters of the run directory name. The tooltip gives the full path relative to the workspace folder. Check the sources, process state, stop reason and recorded exit code. A result link opens the saved design, simulation, formal report or UNR scan after checking its path and SHA-256. Opening a record never starts or stops a tool.

@@ -1692,7 +1692,39 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const another = vscode.window.activeTextEditor?.document.uri;
     assert.ok(another && another.toString() !== checked.toString());
     assert.equal(vscode.languages.getDiagnostics(another).length, 1);
+    assert.ok(second);
+    const reader = api.services.current(second.rootKey);
+    assert.ok(reader);
+    const request = reader.request;
+    try {
+      // A frame limit says nothing about the file. The source itself growing past its limit does.
+      reader.request = async () => { throw ServiceError.of('LIMIT_EXCEEDED', 'Response too large'); };
+      await vscode.commands.executeCommand('kirimasim.goToSource', secondError);
+      assert.equal(second.state, 'open');
+      assert.equal(vscode.languages.getDiagnostics(another).length, 1);
+      reader.request = async () => {
+        throw ServiceError.of('LIMIT_EXCEEDED', 'File too large', { path: '位置 [0].sv' });
+      };
+      await vscode.commands.executeCommand('kirimasim.goToSource', secondError);
+      assert.equal(second.state, 'changed');
+      assert.match(second.note ?? '', /kirimasim\.maxFileMegabytes/);
+      assert.equal(vscode.languages.getDiagnostics(another).length, 0);
+      await until('oversized source preview revoked', () =>
+        vscode.window.activeTextEditor?.document.getText().includes('Source preview expired'));
+      assert.equal(entry.state, 'open');
+      assert.equal(vscode.languages.getDiagnostics(checked).length, 1);
+    } finally {
+      reader.request = request;
+    }
+    await vscode.commands.executeCommand('kirimasim.reopenResults', secondRun);
+    const retry = api.runs.getChildren(secondRun).find((n) => n.type === 'firstError');
+    assert.ok(retry);
+    await vscode.commands.executeCommand('kirimasim.goToSource', retry);
+    const recovered = vscode.window.activeTextEditor?.document.uri;
+    assert.ok(recovered && recovered.toString() !== another.toString());
+    assert.equal(vscode.languages.getDiagnostics(recovered).length, 1);
     await vscode.commands.executeCommand('kirimasim.closeResults', secondRun);
+    assert.equal(vscode.languages.getDiagnostics(recovered).length, 0);
     assert.equal(vscode.languages.getDiagnostics(another).length, 0);
     assert.equal(vscode.languages.getDiagnostics(checked).length, 1);
     await vscode.window.showTextDocument(preview.document, { preview: false });

@@ -230,8 +230,16 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         this.pendingSources.delete(uri.toString());
       }
     } catch (error) {
-      if (current() && error instanceof ServiceError && ['STALE_REFERENCE', 'REFUSED', 'INVALID_INPUT'].includes(error.code)) {
-        this.invalidate(entry, unavailable);
+      if (current() && error instanceof ServiceError) {
+        // A request or response can also exceed the IPC limit without a file change.
+        if (error.code === 'LIMIT_EXCEEDED' && error.body.path === source.path) {
+          const reason = t('The source file exceeds the size limit. Check kirimasim.maxFileMegabytes and reopen the result.');
+          this.invalidate(entry, reason);
+          return reason;
+        }
+        if (['STALE_REFERENCE', 'REFUSED', 'INVALID_INPUT', 'INCOMPLETE'].includes(error.code)) {
+          this.invalidate(entry, unavailable);
+        }
       }
       return unavailable;
     }

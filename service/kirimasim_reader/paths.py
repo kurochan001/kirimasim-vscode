@@ -157,33 +157,42 @@ class Root:
         finally:
             os.close(fd)
 
+    @contextmanager
+    def _preview(self, real: str, field: str | None, missing: str,
+                 maximum: int) -> Iterator[tuple[int, os.stat_result]]:
+        """Keep the descriptor open while confirming the path still names the file just read."""
+        with self._regular(real, field, missing, maximum) as (fd, before):
+            yield fd, before
+            # A rename can leave fd readable even when its bytes still match the recorded digest.
+            with self._regular(real, field, missing, maximum) as (_, after):
+                if (not os.path.samestat(before, after) or before.st_size != after.st_size
+                        or before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
+                    raise ReaderError(STALE_REFERENCE, "file changed during preview", path=self.rel(real), field=field)
+
     def read_block(self, real: str, *, offset: int, length: int, size: int) -> bytes:
         """A block of a previously measured file. The caller verifies the block digest."""
-        with self._regular(real, None, INCOMPLETE, self.max_file_bytes) as (fd, actual):
+        with self._preview(real, None, INCOMPLETE, self.max_file_bytes) as (fd, actual):
             if actual.st_size != size:
                 raise ReaderError(STALE_REFERENCE, "file size changed after opening", path=self.rel(real))
             return os.pread(fd, length, offset)
 
     def read_prefix(self, real: str, *, length: int, field: str) -> tuple[bytes, bool]:
         """Bound a preview read while applying the normal limit to the entire file."""
-        with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (fd, before):
+        with self._preview(real, field, INCOMPLETE, self.max_file_bytes) as (fd, before):
             size = before.st_size
             count = min(size, length)
             data = os.pread(fd, count, 0)
-            # A renamed file can still be read through fd. Check the recorded path
-            # again without following links or reading a second copy of the log.
-            with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (_, after):
-                if (len(data) != count or after.st_size != size or not os.path.samestat(before, after)
-                        or before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
-                    raise ReaderError(STALE_REFERENCE, "file changed during preview", path=self.rel(real))
+            if len(data) != count:
+                raise ReaderError(STALE_REFERENCE, "short read during preview", path=self.rel(real), field=field)
             return data, size > count
 
     def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,
-             limit: int | None = None, seen: ReadFiles | None = None) -> FileBytes:
+             limit: int | None = None, seen: ReadFiles | None = None, preview: bool = False) -> FileBytes:
         """Read a regular file inside the root, once, and hash exactly the bytes read."""
         rel = self.rel(real)
         maximum = self.max_file_bytes if limit is None else min(limit, self.max_file_bytes)
-        with self._regular(real, field, missing, maximum) as (fd, info):
+        opener = self._preview if preview else self._regular
+        with opener(real, field, missing, maximum) as (fd, info):
             if seen is not None:
                 # Match both a replacement at the same path and other names for the open file.
                 identity = info.st_dev, info.st_ino

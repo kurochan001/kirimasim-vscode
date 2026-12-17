@@ -73,6 +73,8 @@ The same CLI check defines a macro that deliberately calls `$error` in a tempora
 
 In **Runs**, select **First error** on a simulation of the macro example. Expect the read-only cursor at zero-based line 3, character 10. A diagnostic appears on the preview. Open the result a second time, navigate again and close the second run. The first diagnostic must stay. Change the source on disk. The first preview expires, its diagnostic disappears, unrelated diagnostics remain and Runs still shows byte column 17. The desktop suite uses a synthetic CLI for these steps.
 
+For T32, set `kirimasim.maxFileMegabytes` to 1 in a disposable profile and open the macro diagnostic. Grow `pos.sv` to 1,048,577 bytes just before the next source request. Expect `LIMIT_EXCEEDED` with that path, an expired preview and no diagnostic for it. Restore the bytes, reopen the result and navigate again. The [reader tests](../tests/test_records.py) also replace the input or execution log with a file of the same size during a read. Expect `STALE_REFERENCE` for both full and partial reads.
+
 ### Regression attempts (T15 and T36)
 
 Open [the synthetic regression](example/regression). Expect one build and four test attempts, two tests outside the selected scope, a known failure of `wrap` with seed 23, a separate diagnostic pass with that seed, and a skipped `stall`. In a temporary copy, append a duplicate of line 3 and one truncated JSON row. Reopen and expect three accepted rows, three rejected rows and line numbers for the errors. Change `finished` to false and keep only the passing rows. The run remains unfinished.

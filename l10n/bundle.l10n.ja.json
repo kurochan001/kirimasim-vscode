@@ -267,6 +267,7 @@
   "The saved output was truncated by the runner.": "実行サービスが出力を途中で打ち切りました。",
   "The scan manifest does not match the confirmed inputs. The result was left unopened.": "スキャンの manifest が確認済みの入力と一致しないため、結果を開きませんでした。",
   "The simulation arguments differ from the preview. The result was left unopened.": "シミュレーションの引数がプレビューと異なるため、結果を開きませんでした。",
+  "The source file exceeds the size limit. Check kirimasim.maxFileMegabytes and reopen the result.": "ソースファイルがサイズ上限を超えています。kirimasim.maxFileMegabytes を確認して結果を開き直してください。",
   "The simulation result has no coverage hash. The association is unverified.": "シミュレーション結果にカバレッジのハッシュがないため、対応は未確認です。",
   "The source lines differ: {0} and {1}.": "ソースの行番号が異なります（{0} 行と {1} 行）。",
   "The tops differ: {0} and {1}.": "トップが違います：{0} と {1}。",

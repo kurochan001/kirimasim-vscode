@@ -370,6 +370,12 @@ On 2026-12-17 the working tree based on `c1d61a9` passed `./check.sh` (174 Pytho
 
 An unknown functional definition used to hide all code rows. The [reader](service/kirimasim_reader/simulation.py) now checks each section separately. On macOS we changed the definitions in a temporary copy of kirimasim 0.6.2 (`00e538d1f030`) output as in [T14](docs/acceptance.md#bin-and-code-coverage-t14). A stale digest withheld all counts. With matching digests the four combinations gave 13 code rows only, four functional rows only, neither, then both. The unsupported names were synthetic.
 
+### File changes during source and log previews (T13, T18 and T32)
+
+On 2026-12-17 the working tree based on `2d955d6` passed `./check.sh` (176 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+The [reader tests](tests/test_records.py) replaced a source or execution log while its descriptor was open. The old descriptor could still supply the original bytes and pass the digest check. The reader now verifies the path again before returning a block. In a temporary macOS profile with kirimasim 0.6.2 (`00e538d1f030`), the [source limit test](docs/acceptance.md#source-coordinates-t14-t18-and-t31) removed the diagnostic and kept byte column 17 in Runs. Restoring the input and reopening returned the diagnostic at UTF-16 offset 10 with a single simulation overall.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

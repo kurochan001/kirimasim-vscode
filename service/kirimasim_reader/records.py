@@ -328,7 +328,7 @@ def source_block(root: Root, opened: Opened, target: Record | None, params: Reco
     offset = _offset(params, size)
     if offset == 0 or offset + BLOCK >= size:
         # Recheck the whole file at the end too, in case an earlier block changed.
-        source = root.read(os.path.join(root.real, path))
+        source = root.read(os.path.join(root.real, path), preview=True)
         if source.sha256 != target["sha256"]:
             raise ReaderError(STALE_REFERENCE, "the source differs from the recorded input", path=path)
         size = len(source.data)
@@ -347,7 +347,7 @@ def block(root: Root, item: Item, params: Record) -> Record:
     offset = _offset(params, size)
     if offset and offset + BLOCK >= size:
         # A previously delivered block can change without affecting the final block.
-        log = root.read(os.path.join(root.real, path), missing=INCOMPLETE, limit=LOG_LIMIT)
+        log = root.read(os.path.join(root.real, path), missing=INCOMPLETE, limit=LOG_LIMIT, preview=True)
         if len(log.data) != size or log.sha256 != digest:
             raise ReaderError(STALE_REFERENCE, "file changed after opening", path=path)
         return encode_block(path, size, digest, offset, log.data[offset:])

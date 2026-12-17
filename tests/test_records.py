@@ -156,6 +156,52 @@ class RecordTests(ReaderCase):
         self.fails("REFUSED", "results.detail", **ref)
         self.assertEqual(len(self.all_items(opened["runId"], "design")), 4)
 
+    def test_t32_recheck_paths_during_source_and_execution_log_reads(self):
+        rtl = self.inspection(b"a" * (2 * BLOCK + 1))
+        source = self.ok("results.open", path=self.plan["result"])
+        definition = dict(runId=source["runId"], itemId="p1", definition=True)
+        for path, offset, method in [(rtl, 0, "read"), (rtl, BLOCK, "pread"),
+                                     (self.log, 0, "pread"), (self.log, BLOCK, "read")]:
+            with self.subTest(path=path.name, offset=offset):
+                if path == rtl:
+                    request = definition
+                else:
+                    path.write_bytes(b"b" * (offset + 1))
+                    write_json(self.completion, self.status | {"logSha256": {"stderr.log": sha(path)}})
+                    request = dict(runId=self.open()["runId"], itemId="p1", log=True)
+                if offset:
+                    self.ok("results.detail", **request)
+                original = path.read_bytes()
+                read = getattr(os, method)
+
+                def replace(fd, *args):
+                    data = read(fd, *args)
+                    if data and os.path.samestat(os.fstat(fd), path.stat()):
+                        other = path.with_suffix(".new")
+                        other.write_bytes(b"x" * len(original))
+                        other.replace(path)
+                    return data
+
+                with patch.object(os, method, side_effect=replace):
+                    error = self.fails("STALE_REFERENCE", "results.detail", offset=offset, **request)
+                self.assertEqual(error["path"], path.relative_to(self.root).as_posix())
+                path.write_bytes(original)
+                self.ok("results.detail", offset=offset, **request)
+
+    def test_t32_source_limit_error_identifies_the_affected_input(self):
+        rtl = self.simulation_error()
+        run = self.ok("results.open", path=self.plan["result"])
+        ref = dict(runId=run["runId"], itemId="firstError", source=True)
+        data = rtl.read_bytes()
+        self.service.root.max_file_bytes = 8192
+        with rtl.open("wb") as stream:
+            stream.truncate(8193)
+        error = self.fails("LIMIT_EXCEEDED", "results.detail", **ref)
+        self.assertEqual(error["path"], run["firstErrorSource"]["path"])
+        rtl.write_bytes(data)
+        restored = self.ok("results.detail", **ref)["firstErrorSource"]
+        self.assertEqual(base64.b64decode(restored["base64"]), data)
+
     def test_t32_large_definition_checks_every_block(self):
         rtl = self.inspection(b"/" * (BLOCK - 1) + "日本語\n".encode())
         ref = dict(runId=self.ok("results.open", path=self.plan["result"])["runId"], itemId="p1", definition=True)
