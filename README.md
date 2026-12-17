@@ -199,6 +199,8 @@ Try [gate.sv](test/fixtures/unr/gate.sv), top `gate`, depth 3. Both covers are r
 
 A matched `report.json` opens even when the checker exits with a counterexample or an undecided verdict. Check the process exit code, overall verdict and each property separately. With no report, inspect the run's `stderr.log`. A target list can be compared separately with **Open Formal Report with Plan…**.
 
+When you [review a saved run](#reviewing-a-run-v1), **Runs** checks the recorded arguments before offering the report. Before reading any VCDs, it compares the report's backend, top and depth with the request. If the request and report disagree, the result link disappears. You can still read the logs. The [four test cases](docs/acceptance.md#checking-v1-formal-runs) include an undecided result with a usable witness.
+
 ## Scanning a UNR plan (V1)
 
 **Kirimasim: Scan UNR Plan (U0)…** accepts a saved `kirimasim-unr.plan/1` in a trusted workspace. Set `kirimasim.unrPath` on the extension host to the absolute path of a trusted `kirimasim-unr`. An empty setting searches absolute directories on `PATH`. The extension follows the [U0 input contract](docs/interfaces.md#3-proposed-cli-invocations) even if a newer scanner supports other options.

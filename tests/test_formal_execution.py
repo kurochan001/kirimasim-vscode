@@ -75,6 +75,58 @@ class FormalExecutionTests(ReaderCase):
                 job.preview(self.params | changes)
         self.assertFalse((self.root / "runs").exists())
 
+    def test_saved_report_identity_checked_before_reading_vcd(self):
+        job, plan = self.preview("informal")
+        status = self.launch(job, plan)
+        folder = self.root / plan["output"]
+        report = self.root / status["result"]
+        completion = folder / "completion.json"
+        original = json.loads(report.read_bytes())
+        end = json.loads(completion.read_bytes())
+        for delta in ({"depth": 4}, {"top": "other"}, {"backend": "native"}, {"depth": 3.0}):
+            with self.subTest(delta=delta):
+                write_json(report, original | delta)
+                write_json(completion, end | {"resultSha256": sha(report)})
+                record = self.ok("results.open", path=plan["output"])
+                with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                    error = self.fails("STALE_REFERENCE", "results.open", path=plan["result"],
+                                       fromExecution=record["runId"])
+                    self.assertFalse(any(call.args[0].endswith(".vcd") for call in read.call_args_list))
+                self.assertEqual(error["field"], "inputs")
+                self.assertEqual(len(record["streams"]), 2)
+
+    def test_saved_formal_arguments_must_match_the_single_dut_and_destination(self):
+        job, plan = self.preview("native")
+        self.launch(job, plan)
+        folder = self.root / plan["output"]
+        request = folder / "request.json"
+        completion = folder / "completion.json"
+        original = json.loads(request.read_bytes())
+        end = json.loads(completion.read_bytes())
+        self.dut.unlink()  # Reading a past result must not depend on current RTL.
+        for delta in ({"args": []}, {"args": plan["args"] + ["extra"]},
+                      {"top": "another"}, {"depth": 4},
+                      {"top": "gate$", "args": ["gate$", *plan["args"][1:]]},
+                      {"sources": {"gate.txt": "0" * 64},
+                       "args": ["gate", "3", "./gate.txt", plan["args"][3]]},
+                      {"sources": {"different.sv": "0" * 64}},
+                      {"sources": plan["sources"] | {"extra.sv": "1" * 64}},
+                      {"args": plan["args"][:-1] + ["elsewhere/native"]}):
+            with self.subTest(delta=delta):
+                write_json(request, original | delta)
+                write_json(completion, end | {"requestSha256": sha(request)})
+                record = self.ok("results.open", path=plan["output"])
+                self.assertNotIn("artifact", record)
+                self.assertTrue(record["inputMismatch"])
+                self.assertEqual(record["recordedExitCode"], 0)
+                self.assertEqual(len(record["streams"]), 2)
+                self.fails("INVALID_INPUT", "results.open", path=plan["result"], fromExecution=record["runId"])
+        write_json(request, original)
+        write_json(completion, end | {"requestSha256": sha(request)})
+        record = self.ok("results.open", path=plan["output"])
+        reopened = self.ok("results.open", path=plan["result"], fromExecution=record["runId"])
+        self.assertEqual((reopened["backend"], reopened["recordedExitCode"]), ("native", 0))
+
     def test_path_lookup_and_informal_companion_rechecked(self):
         with patch.dict(os.environ, PATH=str(self.root)):
             for backend, tool in (("native", self.native), ("informal", self.fork)):

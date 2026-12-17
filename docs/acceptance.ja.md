@@ -154,9 +154,18 @@ T12・IO-01 のデスクトップ試験では、読取サービスが読む直�
 
 ### V1 フォーマル実行の確認
 
-信頼できるツールで `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` を実行します。`informal` はフォークと同じディレクトリに置きます。[gate.sv](../test/fixtures/unr/gate.sv) のコピー2つを深さ3で調べます。両検証器で2つの cover に到達し、終了コード0になることを確認します。2つ目のコピーには、自由入力が全サンプルで1であることを要求するアサーションを追加します。両検証器で FAILED、終了コード1となり、反例に加えて2つの到達例が残ることを確認します。読取サービスは4つの独立したディレクトリでインラインのトレースと VCD の参照を検査します。トレースの再生は行いません。
+信頼できるツールで `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` を実行します。`informal` はフォークと同じディレクトリに置きます。[gate.sv](../test/fixtures/unr/gate.sv) の一時コピー4種類をそれぞれ両検証器で深さ3まで調べます。実行記録から8件のレポートを開き直し、Native のトレースと InFormal の VCD 参照を検査します。トレースの再生は行いません。
 
-[サービス試験](../tests/test_formal_execution.py)は深さの範囲、補助実行ファイルの差し替え、レポートの同一性、終了コードの矛盾を検査します。デスクトップ試験は選択の自動応答と試験用の実行ファイルを使います。実際のダイアログは[手動の手順](../README.ja.md#フォーマル検証を実行するv1)で試してください。
+| DUT の変更 | 全体判定 | 終了コード | プロパティと証拠の期待値 |
+|---|---|---|---|
+| 変更なし | COVERED | 0 | 両方の cover に到達例がある |
+| 全サンプルで `enable` が1であることを assert で検査 | FAILED | 1 | 両方の到達例と `ap_enabled` の反例がある |
+| 全サンプルで `enable` が1であると仮定 | INCONCLUSIVE | 4 | `cp_enabled` の到達例が残る。`cp_disabled` は Native で NOT_REACHED、InFormal で INCONCLUSIVE |
+| 全サンプルで同じ入力が1と0の両方になると仮定 | INCONSISTENT | 2 | 両方の cover が INCONCLUSIVE で到達例はない |
+
+[サービス試験](../tests/test_formal_execution.py)は深さの範囲、補助実行ファイルの差し替え、レポートの同一性、終了コードの矛盾を検査します。引数の不一致でリンクが表示されないこと、レポートが要求と異なると VCD を読まないことも確認します。記録と一致するレポートは DUT を削除した後も開けます。
+
+デスクトップ試験は選択の自動応答と試験用の実行ファイルを使います。試験用の InFormal 実行で要求の深さと対応する引数を3から4に変え、完了記録の要求ハッシュを更新します。レポートとそのハッシュはそのままにします。実行記録からレポートを開くと、リンクが消えて実行記録は開いたままになり、両方のログを確認できます。実際のダイアログは[手動の手順](../README.ja.md#フォーマル検証を実行するv1)で試してください。
 
 ### T38 の再現手順
 

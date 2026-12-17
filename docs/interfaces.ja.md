@@ -213,6 +213,8 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 
 フォーマル検証のプレビューでは `backend=native` または `backend=informal` を選びます。引数は単純識別子のトップ、10進の深さ（2〜256）、`./` を付けた単一の DUT パス、`runs/<id>/<backend>` です。最後のディレクトリは検証器が作成します。InFormal の場合は同階層の `informal` のパスとハッシュも `companion` と `companionSha256` に記録します。レポートの方式・トップ・深さに相違があれば `inputMismatch=true` として自動では開きません。終了コードと全体判定が矛盾するときは `exitMismatch=true` とし、レポートは閲覧できます。`results.open` のフォーマル応答の `result` はレポートのパスと SHA-256 を含みます。このハッシュが識別するのはレポートだけです。以下の V0 の例では同梱レポートのハッシュを使っています。
 
+レポートを伴うフォーマル実行の記録では、読取サービスが記録されたトップ、深さ、単一の DUT、選択した方式の出力ディレクトリから4引数を復元します。この処理で DUT や実行ファイルを開くことはありません。引数に相違があれば `results.open` は実行記録に `inputMismatch=true` を付け、`artifact` を省きます。`fromExecution` でリンクをたどると、VCD を読む前にレポートの検証方式、トップ、整数の深さを照合します。相違があれば `inputs` に対する `STALE_REFERENCE` を返します。ビューではリンクを外し、ログは引き続き読めるようにします。
+
 スキャンのプレビューには、ルート相対パスと SHA-256 を持つ `inputs.plan`、`inputs.result`、`inputs.coverage`、順序付きの `sources` のハッシュ、`dut` のパスが入ります。固定の引数列は `scan ./<plan> --out runs/<id>/scan` です。拡張機能が作るのは実行の親ディレクトリまでです。スキャナーが子ディレクトリを作り、最後に manifest を書きます。manifest の引数、計画、順序付きの入力の識別情報に相違があれば、応答に `inputMismatch=true` を付け、自動で開く結果の参照を省きます。保存済みの scan では `results.open` が manifest のパスと SHA-256 を `result` として返します。
 
 スキャンの実行記録では、`scanInputs` の `plan`、`result`、`coverage`、`dut` に記録されたワークスペース相対パスを返します。読取サービスは固定の引数列、入力パスの重複の有無、ハッシュの形式、DUT が `sources` に含まれることを確認します。実行記録は読めてもスキャンの要求に不備があれば、`inputMismatch=true` とし、`artifact` と `scanInputs` を省きます。

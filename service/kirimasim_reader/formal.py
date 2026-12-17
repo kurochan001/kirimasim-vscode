@@ -31,6 +31,12 @@ WITNESS = ("FAILED", "COVERED")
 EXPECTED_EXIT = {"BOUNDED_SAFE": 0, "COVERED": 0, "FAILED": 1, "INCONSISTENT": 2, "INCONCLUSIVE": 4}
 
 
+def matches_request(request: dict[str, Any], report: dict[str, Any]) -> bool:
+    """Check the four-argument checker's report before following any VCD references."""
+    return is_int(report.get("depth")) and all(
+        report.get(key) == request[key] for key in ("backend", "top", "depth"))
+
+
 def _issue(code: str, message: str, **extra: Any) -> dict[str, Any]:
     return {"code": code, "message": message, **extra}
 

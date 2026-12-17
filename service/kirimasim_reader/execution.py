@@ -19,7 +19,7 @@ from typing import Any
 from . import check, formal, scan, strictjson, unr
 from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import Root
-from .records import LOG_LIMIT, TERMINAL, simulator_args
+from .records import LOG_LIMIT, TERMINAL, formal_arguments, simulator_args
 
 Record = dict[str, Any]
 STOP_GRACE = 0.5
@@ -114,7 +114,7 @@ def _formal(root: Root, params: Record, output: str) -> Record:
     sources = _sources(root, params)
     destination = output + "/" + backend
     return {"backend": backend, "top": top, "depth": depth, "sources": sources,
-            "args": [top, str(depth), "./" + next(iter(sources)), destination],
+            "args": formal_arguments(top, depth, next(iter(sources)), destination),
             "result": destination + "/report.json"}
 
 
@@ -377,8 +377,7 @@ class Execution:
                 if result["exitCode"] != doc["exit_code"]:
                     result["exitMismatch"] = True
             if plan["kind"] == "formal":
-                if not strictjson.is_int(doc.get("depth")) or any(
-                        doc.get(key) != plan[key] for key in ("backend", "top", "depth")):
+                if not formal.matches_request(plan, doc):
                     result["inputMismatch"] = True
                     return
                 verdict = doc.get("status")

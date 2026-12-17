@@ -58,6 +58,19 @@ function itemLabels(nodes: Node[]): string[] {
   return nodes.filter((n) => n.type === 'item').map((n) => (n.type === 'item' ? String(n.item.id ?? n.item.name) : ''));
 }
 
+/** Keep both hashes valid so the reader has to compare the request with the result. */
+async function changeRecordedRequest(directory: vscode.Uri, edit: (request: Preview) => void): Promise<void> {
+  const request = vscode.Uri.joinPath(directory, 'request.json');
+  const completion = vscode.Uri.joinPath(directory, 'completion.json');
+  const recorded = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(request)).toString());
+  edit(recorded);
+  const changed = Buffer.from(JSON.stringify(recorded));
+  await vscode.workspace.fs.writeFile(request, changed);
+  const end = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(completion)).toString());
+  end.requestSha256 = createHash('sha256').update(changed).digest('hex');
+  await vscode.workspace.fs.writeFile(completion, Buffer.from(JSON.stringify(end)));
+}
+
 /** A file system with nothing in it, for a root that is not files on this host. */
 class MemoryFiles implements vscode.FileSystemProvider {
   private readonly emitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
@@ -685,15 +698,10 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 
       // A valid manifest and completion digest alone cannot identify the confirmed inputs.
       const directory = vscode.Uri.joinPath(results[0].manifest, '..', '..');
-      const request = vscode.Uri.joinPath(directory, 'request.json');
-      const completion = vscode.Uri.joinPath(directory, 'completion.json');
-      const recorded = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(request)).toString());
-      recorded.inputs.coverage.sha256 = '0'.repeat(64);
-      const changed = Buffer.from(JSON.stringify(recorded));
-      await vscode.workspace.fs.writeFile(request, changed);
-      const end = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(completion)).toString());
-      end.requestSha256 = createHash('sha256').update(changed).digest('hex');
-      await vscode.workspace.fs.writeFile(completion, Buffer.from(JSON.stringify(end)));
+      await changeRecordedRequest(directory, (recorded) => {
+        assert.ok(recorded.inputs);
+        recorded.inputs.coverage.sha256 = '0'.repeat(64);
+      });
       const saved = await api.open(directory);
       const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
       assert.ok(record);
@@ -1295,6 +1303,34 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       }
     }
     assert.equal(outputs.size, 2);
+  });
+
+  await step('IO-03 keep verified logs when a saved report has a different depth', async () => {
+    const formal = api.registry.all().find((e) => e.path.startsWith('runs/') && e.opened?.backend === 'informal');
+    assert.ok(formal);
+    const directory = uri(formal.path.split('/').slice(0, 2).join('/'));
+    await changeRecordedRequest(directory, (recorded) => {
+      recorded.depth = 4;
+      recorded.args[1] = '4';
+    });
+    const saved = await api.open(directory);
+    assert.equal(saved?.opened?.depth, 4);
+    const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
+    assert.ok(record);
+    const outputs = () => api.runs.getChildren(record).filter((n) => n.type === 'output');
+    const link = outputs().find((n) => !n.streamId);
+    assert.ok(link);
+    const before = api.registry.all().length;
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
+    assert.equal(api.registry.all().length, before);
+    assert.equal(saved?.state, 'open');
+    assert.equal(saved?.opened?.inputMismatch, true);
+    assert.equal(outputs().length, 2);
+    assert.ok(outputs().every((n) => n.streamId));
+    const log = outputs().find((n) => n.label.includes('stdout.log'));
+    assert.ok(log);
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
+    assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /Synthetic output only/);
   });
 
   await step('UI-01 and UI-08 recover an execution record, read its logs and reopen a checked report', async () => {

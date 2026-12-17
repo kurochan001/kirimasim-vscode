@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from . import check, strictjson
+from . import check, formal, strictjson
 from .errors import INCOMPLETE, INVALID_INPUT, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root, is_child_path
@@ -81,7 +81,7 @@ def _request(doc: Record, directory: str) -> Record:
     if kind == "formal":
         backend = check.text(doc, "backend")
         depth = check.integer(doc, "depth")
-        _require(backend in ("native", "informal") and 2 <= depth <= 256, "backend/depth")
+        _require(backend in formal.BACKENDS and formal.MIN_DEPTH <= depth <= formal.MAX_DEPTH, "backend/depth")
         result = backend + "/report.json"
         summary.update(backend=backend, depth=depth)
     _require(result is not None and doc.get("result") == directory + "/" + result, "result")
@@ -127,7 +127,21 @@ def matches(record: Opened, result: Opened) -> bool:
     kind = {"inspect": "design", "scan": "unr"}.get(fields["operation"], fields["operation"])
     if result.kind != kind or result.summary.get("result") != fields.get("artifact"):
         return False
-    return kind != "formal" or all(result.summary[key] == fields[key] for key in ("backend", "top", "depth"))
+    return kind != "formal" or formal.matches_request(fields, result.summary)
+
+
+def formal_arguments(top: str, depth: int, source: str, destination: str) -> list[str]:
+    return [top, str(depth), "./" + source, destination]
+
+
+def _valid_formal_arguments(doc: Record) -> bool:
+    """Reconstruct the fixed command without accessing the original DUT or tool."""
+    if len(doc["sources"]) != 1 or "$" in doc["top"]:
+        return False
+    source = next(iter(doc["sources"]))
+    destination = doc["output"] + "/" + doc["backend"]
+    return source.lower().endswith((".sv", ".v")) and doc.get("args") == formal_arguments(
+        doc["top"], doc["depth"], source, destination)
 
 
 def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[Source]]:
@@ -148,13 +162,17 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
         completion = _record(file)
         _completion(completion, summary, request, doc["result"])
         sources.append(Source(file.rel, file.sha256, execution_record=True))
-        if summary["operation"] == "simulation" and "artifact" in summary:
-            args = doc.get("args")
-            summary["instrument"] = isinstance(args, list) and "--code-coverage=line,branch" in args
-            if args != simulation_arguments(summary):
+        if "artifact" in summary:
+            if summary["operation"] == "simulation":
+                args = doc.get("args")
+                summary["instrument"] = isinstance(args, list) and "--code-coverage=line,branch" in args
+                if args != simulation_arguments(summary):
+                    summary["inputMismatch"] = True
+            elif summary["operation"] == "formal" and not _valid_formal_arguments(doc):
+                summary["inputMismatch"] = True
+            if summary.get("inputMismatch"):
                 # Keep the process history and logs even when the command cannot be verified.
                 summary.pop("artifact")
-                summary["inputMismatch"] = True
     return summary, doc, completion, sources
 
 

@@ -154,9 +154,18 @@ The service tests also reverse two source arguments and check that the run keeps
 
 ### Checking V1 formal runs
 
-Use `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script checks two copies of [gate.sv](../test/fixtures/unr/gate.sv) at depth 3. Both checkers must reach both covers and exit 0. For the second copy, the script adds an assertion requiring the free input to be high on every sample. Both checkers must return FAILED and exit 1, keeping both cover witnesses as well as the counterexample. The reader checks the inline traces and VCD references in four distinct directories. This test does not replay the traces.
+Run `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script runs each checker at depth 3 on four temporary copies of [gate.sv](../test/fixtures/unr/gate.sv). Reopen all eight reports through their records and check the Native traces and InFormal VCD references. This test does not replay traces.
 
-[Service tests](../tests/test_formal_execution.py) check the allowed depths, a replaced companion executable, report identity and exit disagreements. The desktop suite uses scripted choices and test executables. Follow the [manual procedure](../README.md#running-formal-verification-v1) to exercise real dialogs.
+| Change to the DUT | Overall verdict | Exit | Expected properties and evidence |
+|---|---|---|---|
+| None | COVERED | 0 | Both covers have witnesses |
+| Assert that `enable` is high on every sample | FAILED | 1 | Both witnesses and a counterexample for `ap_enabled` |
+| Assume that `enable` is high on every sample | INCONCLUSIVE | 4 | `cp_enabled` retains its witness. For `cp_disabled`, Native reports NOT_REACHED and InFormal reports INCONCLUSIVE |
+| Assume both high and low on every sample | INCONSISTENT | 2 | Both covers are INCONCLUSIVE. Neither has a witness |
+
+[Service tests](../tests/test_formal_execution.py) check depth limits, a replaced companion executable, report identity and exit disagreements. They also check that inconsistent arguments suppress the result link and a mismatched report causes no VCD reads. A consistent saved result still opens after removing the DUT.
+
+The desktop suite uses scripted choices and test executables. In a disposable InFormal run, change the requested depth and its argument from 3 to 4, then update the request hash in the completion record. Keep the original report and its hash. Open the report through the record. Expect the link to disappear, the run to remain open and both logs to remain available. Follow the [manual procedure](../README.md#running-formal-verification-v1) to exercise real dialogs.
 
 ### Reproducing T38
 

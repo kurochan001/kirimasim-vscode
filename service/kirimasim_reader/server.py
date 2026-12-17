@@ -163,6 +163,8 @@ class Service:
             operation = record.summary["operation"]
             if operation == "simulation" and doc.get("args") != records.simulation_arguments(record.summary):
                 raise ReaderError(STALE_REFERENCE, "the simulation arguments differ from the request", field="args")
+            if operation == "formal" and not formal.matches_request(record.summary, doc):
+                raise ReaderError(STALE_REFERENCE, "the formal report differs from the request", field="inputs")
             if operation == "scan" and (not record.scan_request or not scan.matches(record.scan_request, doc)):
                 raise ReaderError(STALE_REFERENCE, "the scan inputs differ from the request", field="inputs")
         try:

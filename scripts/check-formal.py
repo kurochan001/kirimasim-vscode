@@ -23,12 +23,17 @@ def require(condition: bool, message: str) -> None:
 def check(directory: Path, native: Path, informal: Path) -> None:
     reader = Service(Root(str(directory)), max_frame_bytes=1 << 20, max_json_depth=64)
     original = (ROOT / "test/fixtures/unr/gate.sv").read_bytes()
-    failing = original.replace(b"endmodule", b"  ap_enabled: assert property (@(posedge clk) enable);\nendmodule")
+    assertion = b"  ap_enabled: assert property (@(posedge clk) enable);\n"
+    enabled = b"  as_enabled: assume property (@(posedge clk) enable);\n"
+    disabled = b"  as_disabled: assume property (@(posedge clk) !enable);\n"
     outputs = set()
-    for source, content, expected, code in [
-        ("gate 例.sv", original, "COVERED", 0),
-        ("gate $fail.sv", failing, "FAILED", 1),
+    for source, extra, expected, code, assumptions in [
+        ("gate 例.sv", b"", "COVERED", 0, []),
+        ("gate $fail.sv", assertion, "FAILED", 1, []),
+        ("one.sv", enabled, "INCONCLUSIVE", 4, ["as_enabled"]),
+        ("none.sv", enabled + disabled, "INCONSISTENT", 2, ["as_enabled", "as_disabled"]),
     ]:
+        content = original.replace(b"endmodule", extra + b"endmodule")
         (directory / source).write_bytes(content)
         print(f"{source} SHA-256 {hashlib.sha256(content).hexdigest()}")
         for backend, tool in (("native", native), ("informal", informal)):
@@ -55,16 +60,26 @@ def check(directory: Path, native: Path, informal: Path) -> None:
                         "formal result or exit code changed on reopen")
                 require(opened["result"]["sha256"] == status["resultSha256"], "report changed")
                 require(opened["status"] == expected and opened["backend"] == backend, "wrong overall verdict or tool")
+                require(opened["assumptions"] == assumptions, "wrong assumptions")
                 items = reader.list({"runId": opened["runId"], "view": "formal", "limit": 10})["items"]
                 verdicts = {"cp_enabled": "COVERED", "cp_disabled": "COVERED"}
-                if code == 1:
+                if expected == "FAILED":
                     verdicts["ap_enabled"] = "FAILED"
+                elif expected == "INCONCLUSIVE":
+                    verdicts["cp_disabled"] = "NOT_REACHED" if backend == "native" else "INCONCLUSIVE"
+                elif expected == "INCONSISTENT":
+                    verdicts = {"cp_enabled": "INCONCLUSIVE", "cp_disabled": "INCONCLUSIVE"}
                 require({row["id"]: row["status"] for row in items} == verdicts, "wrong individual verdicts")
+                witnesses = 0
                 for row in items:
                     detail = reader.detail({"runId": opened["runId"], "itemId": row["itemId"]})
-                    evidence = "trace" if backend == "native" else "vcd"
-                    require(bool(detail.get(evidence)), f"no usable {evidence} for {row['id']}")
-                print(f"{backend} {expected} (exit {code}), {len(items)} checked witnesses or counterexamples")
+                    if row["status"] in ("COVERED", "FAILED"):
+                        evidence = "trace" if backend == "native" else "vcd"
+                        require(bool(detail.get(evidence)), f"no usable {evidence} for {row['id']}")
+                        witnesses += 1
+                    else:
+                        require(not {"trace", "vcd", "sample"}.intersection(detail), "unexpected evidence")
+                print(f"{backend} {expected} (exit {code}), evidence for {witnesses}/{len(items)} properties")
             finally:
                 job.close()
         require((directory / source).read_bytes() == content, "DUT changed")

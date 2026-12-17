@@ -179,7 +179,7 @@ The [T12 and T37 desktop tests](docs/acceptance.md#reproducing-t12-and-t37) use 
 
 In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs with test executables. Cancelling the preview created no output. **Run from Disk** left the editor dirty. **Save and Review Again** required a second confirmation and kept the previous output hashes intact. Both designs showed four instances. Filtering **Cancel Run…** by the second output path stopped only that simulation. Its partial log opened, and the first finished with the selected file order. Formal rejected depth 1 and opened separate Native and InFormal reports at depth 3. U0 opened the manifest and left both input files unchanged.
 
-These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression, simulator and U0 scanner checks are recorded below. V1 runs with the Linux formal checkers, over Remote SSH and on Windows 11 with WSL2 remain unconfirmed. Keep opening saved files independent of tool execution.
+These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression, simulator, U0 scanner and formal checker results are recorded below. V1 runs over Remote SSH and on Windows 11 with WSL2 remain unconfirmed. Keep opening saved files independent of tool execution.
 
 ### Checking coverage against the simulator (T14 and T38)
 
@@ -257,6 +257,22 @@ The Ubuntu check used kirimasim 0.6.2 built from a local archive of `00e538d1f03
 [check-v1.py](scripts/check-v1.py) with `--check-stop` and [check-unr.py](scripts/check-unr.py) with kirimasim-unr 0.1.0.dev0 (`ac8f5778`) passed on both hosts. They checked hierarchy, the definition of `leaf`, byte column 17 in both diagnostics, coverage replacement and cancellation. In a disposable Ubuntu VS Code profile, repeating the [stop test](docs/acceptance.md#reproducing-t12-and-t37) with the real simulator sent one stop per run. Both the connected and disconnected cases recorded exit −15 and two verified logs.
 
 Scripted dialog choices in VS Code on each host inspected [design.sv](test/fixtures/design.sv) and ran both [coverage.sv](test/fixtures/coverage.sv) and the [T38 sources](test/fixtures/unr) with each preset. For each T38 run, we updated both paths in a copy of [plan.json](test/fixtures/unr/plan.json) and tried U0. The reopened design showed four instances and the definition on line 5. Both `coverage.sv` runs matched their coverage hashes. Only the instrumented run showed line and branch counts. U0 rejected the instrumented simulation before confirmation. The plain scan reopened with one HIT, one MISS, two NOT_RUN verdicts and no candidates. The reopened outputs retained the live hashes and recorded exit 0.
+
+### Reopening formal reports on macOS and Linux (T02, IO-03 and RUN-02)
+
+On 2026-12-17 the working tree based on `23b02eb` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS. The reader now verifies the four arguments in the saved request before offering the report. It checks backend, top and depth before following any VCD reference.
+
+The [four cases](docs/acceptance.md#checking-v1-formal-runs) passed on both hosts with [check-formal.py](scripts/check-formal.py) and in separate VS Code profiles with scripted dialog choices and the real tools. Each host produced eight distinct runs per check. Opening the reports through the records preserved all hashes and exit codes (0, 1, 4 and 2). With exit 4, `cp_enabled` retained a witness in both tools. Changing only the requested depth and corresponding argument in a temporary InFormal run and updating the request hash removed the result link on opening and kept both logs. The tests did not replay traces or check beyond depth 3.
+
+For Ubuntu arm64 we built Native 0.1.0 at `c52e401d8386` with slang 12.2.0+0 (`1340a98f4ff8`), Z3 5.3.3.0, Clang 18.1.3, libc++ 18 and `-O0 -DNDEBUG`. The fork at `2e6dd928f2a9` used Rust 1.100.0, locked dependencies and standalone CaDiCaL 3.0.1 (`c6073042`). Its Release profile had optimization and LTO off, with 16 codegen units. Bitwuzla was disabled. These binaries were built for the integration tests.
+
+| Ubuntu executable | SHA-256 |
+|---|---|
+| `kirimasim-formal-native` | `257454d1de8801cda4b363549699cd4fdebb4e7f8636b43a2162d30ba3626b6b` |
+| `kirimasim-formal` | `1b749ded7af7e6ec4681a8d8ddb54a5cf2eb34ebc470ffdb742f8394d99816c5` |
+| `informal` | `0ac7e54e902b075bc08de4a65904020137a0749de6cda9a144c54dff78c3d95a` |
+
+The macOS fork and its companion matched the earlier hashes. The macOS Native executable reported the same versions as Ubuntu and had SHA-256 `8192842355d0e3664be91b2d24793cb2bfaafe9386043396bcc3bdc10c947c86` for this check.
 
 ## Boundaries and future work
 
