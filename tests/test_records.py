@@ -447,8 +447,40 @@ class RecordTests(ReaderCase):
             self.assertFalse(any(c.args[0].endswith(".log") for c in read.call_args_list))
         for update in ({"exitCode": 0}, {"state": "finished"}, {"stopReason": "timeout"},
                        {"cancelledBeforeLaunch": False}, {"truncated": ["design.json"]},
-                       {"version": "1"}, {"logSha256": {"stderr.log": sha(self.log)}},
+                       {"version": "1"}, {"sourcesVerified": True}, {"exitMismatch": True}, {"inputMismatch": True},
+                       {"logSha256": {"stderr.log": sha(self.log)}},
                        {"result": self.plan["result"], "resultSha256": sha(self.design)}):
+            with self.subTest(update=update):
+                write_json(self.completion, status | update)
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+
+    def test_t12_failed_launch_bound_to_the_request_has_no_tool_output(self):
+        status = {"state": "failedToStart", "runId": self.job, "seq": 1, "requestSha256": sha(self.request),
+                  "started": self.plan["started"], "ended": self.status["ended"]}
+        write_json(self.completion, status)
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            record = self.open()
+            self.assertEqual(record["streams"], [])
+            self.assertFalse(any(c.args[0].endswith(".log") for c in read.call_args_list))
+        for update in ({"truncated": ["stderr.log"]}, {"version": "1"}, {"sourcesVerified": False},
+                       {"exitMismatch": True}, {"inputMismatch": True}, {"logSha256": {"stderr.log": sha(self.log)}}):
+            with self.subTest(update=update):
+                write_json(self.completion, status | update)
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+
+    def test_t37_only_named_logs_are_available_after_a_capture_error(self):
+        self.plan.update(kind="simulation", result=self.rel + "/result.json")
+        write_json(self.request, self.plan)
+        status = {"state": "endUnconfirmed", "runId": self.job, "seq": 2, "requestSha256": sha(self.request),
+                  "started": self.plan["started"], "ended": self.status["ended"], "logSha256": {"stderr.log": sha(self.log)}}
+        (self.folder / "stdout.log").write_bytes(b"unrelated")
+        write_json(self.completion, status)
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            record = self.open()
+            self.assertEqual([s["name"] for s in record["streams"]], ["stderr.log"])
+            self.assertFalse(any(c.args[0].endswith("stdout.log") for c in read.call_args_list))
+        for update in ({"truncated": ["stdout.log"]}, {"logSha256": {}, "truncated": ["stderr.log"]},
+                       {"logSha256": {"design.json": sha(self.design)}}):
             with self.subTest(update=update):
                 write_json(self.completion, status | update)
                 self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)

@@ -109,6 +109,7 @@ export function issueLines(issues: unknown, t: Translate, kind?: unknown): strin
       : i.code === 'COVERAGE_UNREADABLE' && typeof i.duplicateOf === 'string'
         ? str(i.field) + ' · ' + duplicateCoverage(i.duplicateOf, t)
       : i.code === 'LOG_CHANGED' ? t('The SHA-256 of {0} differs from the completion record.', str(i.message))
+      : i.code === 'LOG_CAPTURE_FAILED' ? t('Log capture could not start. Check the output directory before running again.')
       : i.code === 'LOG_UNAVAILABLE' ? t('Could not read {0}.', str(i.message))
       : str(i.message);
     return t('- {0}: {1}', str(i.code), message);

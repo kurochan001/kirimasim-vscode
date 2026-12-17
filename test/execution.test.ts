@@ -172,6 +172,20 @@ test('T12 only a run that never launched can report an output conflict', async (
   assert.equal((await launched.job.run(() => launched.job.cancel())).state, 'endUnconfirmed');
 });
 
+test('T12 and T37 a failed or cancelled launch cannot claim tool output', async () => {
+  for (const base of [{ state: 'failedToStart' }, { state: 'failedToStart', outputConflict: true },
+    { state: 'cancelled', cancelledBeforeLaunch: true, stopReason: 'requested', exitCode: null }] as const) {
+    assert.equal((await simulate(base).job.run(() => undefined)).state, base.state);
+    for (const claims of [{ version: '1' }, { sourcesVerified: true }, { exitMismatch: true }, { inputMismatch: true },
+      { resultSha256: 'a'.repeat(64) }, { truncated: ['stderr.log'] }, { logSha256: { 'stderr.log': 'c'.repeat(64) } }]) {
+      const { job } = simulate({ ...base, ...claims });
+      assert.equal((await job.run(() => undefined)).state, 'endUnconfirmed');
+    }
+  }
+  const { job } = simulate({ state: 'running' }, { state: 'failedToStart' });
+  assert.equal((await job.run(() => job.cancel())).state, 'endUnconfirmed');
+});
+
 test('T37 a stopped preview cannot launch and cancellation wakes the waiting job once', async () => {
   const stopped = { state: 'cancelled', cancelledBeforeLaunch: true, stopReason: 'requested', exitCode: null } as const;
   const preview = simulate(stopped);

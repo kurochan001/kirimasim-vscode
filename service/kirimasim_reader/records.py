@@ -92,6 +92,12 @@ def _request(doc: Record, directory: str) -> Record:
     return summary
 
 
+def _before_launch(doc: Record) -> bool:
+    # Older failed starts without a request hash can include unverified diagnostic logs.
+    return bool(doc.get("cancelledBeforeLaunch") or doc.get("outputConflict")
+                or (doc.get("state") == "failedToStart" and "requestSha256" in doc))
+
+
 def _completion(doc: Record, summary: Record, request: FileBytes, expected: str) -> None:
     _require(doc.get("runId") == summary["executionId"] and doc.get("started") == summary["started"], "runId/started")
     if "requestSha256" in doc:
@@ -105,23 +111,21 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     _require(reason in (None, "requested", "timeout"), "stopReason")
     if "cancelledBeforeLaunch" in doc and check.boolean(doc, "cancelledBeforeLaunch"):
         _require(state == "cancelled" and code is None and reason == "requested", "cancelledBeforeLaunch")
-        _require(not doc.get("truncated") and not doc.get("logSha256") and "version" not in doc,
-                 "cancelledBeforeLaunch")
         summary["cancelledBeforeLaunch"] = True
     elif state in ("finished", "cancelled"):
         _require(code is not None and (state == "cancelled") == (reason is not None), "exitCode/stopReason")
     elif state == "failedToStart":
         _require(code is None and reason is None, "exitCode/stopReason")
     if "outputConflict" in doc and check.boolean(doc, "outputConflict"):
-        _require(state == "failedToStart" and not doc.get("truncated") and not doc.get("logSha256")
-                 and not {"version", "sourcesVerified", "inputMismatch", "exitMismatch"}.intersection(doc),
-                 "outputConflict")
+        _require(state == "failedToStart", "outputConflict")
         summary["outputConflict"] = True
+    metadata = {"result", "resultSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch"}
+    if _before_launch(doc):
+        _require(not doc.get("truncated") and not doc.get("logSha256") and metadata.isdisjoint(doc), "state")
     truncated = check.strings(doc, "truncated", optional=True) or []
     changed = "designChanged" in doc and check.boolean(doc, "designChanged")
     if changed or "design.json" in truncated:
         # Direct design opens also use this check before trusting source locations.
-        metadata = {"result", "resultSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch"}
         _require(summary["operation"] == "inspect" and metadata.isdisjoint(doc),
                  "designChanged" if changed else "truncated")
     if changed:
@@ -289,14 +293,20 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     warnings: list[Record] = []
     inspection = summary["operation"] == "inspect"
     streams = ("stderr.log",) if inspection else ("stdout.log", "stderr.log")
-    if summary.get("cancelledBeforeLaunch") or summary.get("outputConflict"):
+    if _before_launch(completion):
         streams = ()
     truncated = summary.get("truncated", [])
-    _require(set(truncated) <= set(streams) | ({"design.json"} if inspection else set()), "truncated")
     hashes = check.obj(completion.get("logSha256", {}), "logSha256")
     _require(set(hashes) <= set(streams), "logSha256")
     for name, digest in hashes.items():
         _hash(digest, "logSha256." + name)
+    if summary["state"] == "endUnconfirmed" and "logSha256" in completion:
+        # An empty map means capture never started. No map is the older, unverified format.
+        streams = tuple(name for name in streams if name in hashes)
+        if not streams:
+            _require(not truncated, "truncated")
+            warnings.append({"code": "LOG_CAPTURE_FAILED", "message": "log capture could not start"})
+    _require(set(truncated) <= set(streams) | ({"design.json"} if inspection else set()), "truncated")
     if not include_logs:
         # Rechecking a linked result needs the two records, never the log contents.
         return ExecutionRecord("execution", summary, {}, sources=sources, scan_request=scan_request)

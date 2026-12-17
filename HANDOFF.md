@@ -448,6 +448,12 @@ On 2026-12-17 the working tree based on `9690de1` passed `./check.sh` (205 Pytho
 
 In a temporary macOS profile, a wrapper around kirimasim 0.6.2 (`00e538d1f030`) exited with code 0 while a child held both pipes open past a shortened wait. A same-size edit to the 185-byte log previously went undetected on reopen. The Japanese UI showed **End unconfirmed**, the last observation time and a warning in the verified preview. On startup a file notification could be missed. Selecting the log again immediately revoked the old text. Reopening reported `LOG_CHANGED`, and restoring the bytes recovered the log without a result link. The [CLI check](scripts/check-v1.py) with `--check-stop` passed.
 
+### Log ownership at launch (T12, T37 and UI-08)
+
+On 2026-12-17 the working tree based on `19856e3` passed `./check.sh` (209 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [tests](docs/acceptance.md#reproducing-t12-and-t37) cover a launch failure, a collision after launch and an interrupted write. Previously a later file and an intervening file both opened as unverified logs.
+
+In a temporary Japanese macOS profile, a missing interpreter produced **Failed to start**. With kirimasim 0.6.2 (`00e538d1f030`), occupying `stderr.log` just before capture produced **End unconfirmed** and `LOG_CAPTURE_FAILED`. Neither record offered or watched unrelated files. In a separate inspection we limited a write to seven bytes. The reader verified those bytes and withheld a replacement of the same length. The [CLI check](scripts/check-v1.py) with `--check-stop` passed. With the group check forced to fail after disconnect, both manual and timed stops kept the original reason, exit code −15 and both verified logs. See the [protocol](docs/interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) for older records without hashes.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

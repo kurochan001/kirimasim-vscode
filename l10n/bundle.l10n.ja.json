@@ -133,6 +133,7 @@
   "Lines {0} and {1} of results.jsonl identify the same attempt. Both were excluded.": "results.jsonl の {0} 行目と {1} 行目は同じ試行を指すため、両方を除外しました。",
   "Load more": "続きを読む",
   "Load more ({0} of {1} shown)": "続きを読む（{1} 件中 {0} 件を表示）",
+  "Log capture could not start. Check the output directory before running again.": "ログの保存を開始できませんでした。再実行する前に出力ディレクトリを確認してください。",
   "Log provenance unverified. This preview shows the current file on disk.": "ログの来歴は未確認です。現在ディスクにある内容を表示しています。",
   "Manage Workspace Trust": "ワークスペースの信頼を管理",
   "Master seed": "マスター seed",

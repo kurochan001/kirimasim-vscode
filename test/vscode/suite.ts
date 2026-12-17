@@ -2295,30 +2295,41 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(log.getText(), /Synthetic output only/);
   });
 
-  await step('T12 an output conflict explains the failed start without offering unrelated files', async () => {
-    const runId = 'd'.repeat(32);
+  await step('T12 failed launch or capture never offers unrelated files', async () => {
+    const runId = 'e'.repeat(32);
     const output = 'runs/' + runId;
     const directory = uri(output);
     const started = '2026-12-17T06:00:00+00:00';
     const request = Buffer.from(JSON.stringify({ runId, output, started, kind: 'simulation', top: 'demo',
       sources: { 'demo.sv': 'c'.repeat(64) }, executableSha256: 'b'.repeat(64), result: output + '/result.json' }));
-    const completion = { runId, started, ended: started, seq: 1, state: 'failedToStart', outputConflict: true,
+    const completion = { runId, started, ended: started, seq: 1, state: 'failedToStart',
       requestSha256: createHash('sha256').update(request).digest('hex') };
     await vscode.workspace.fs.createDirectory(directory);
     await vscode.workspace.fs.writeFile(uri(output + '/request.json'), request);
-    await vscode.workspace.fs.writeFile(uri(output + '/completion.json'), Buffer.from(JSON.stringify(completion)));
     for (const file of ['stdout.log', 'result.json']) {
       await vscode.workspace.fs.writeFile(uri(output + '/' + file), Buffer.from('unrelated'));
     }
-    const entry = await api.open(directory);
-    assert.ok(entry?.opened?.outputConflict);
-    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
-    assert.ok(run);
-    const rows = api.runs.getChildren(run);
-    assert.match(String(api.runs.getTreeItem(run).description), /Failed to start/);
-    assert.ok(rows.some((n) => n.type === 'field' && n.label === 'Warning' && n.value.includes('fresh directory')));
-    assert.ok(!rows.some((n) => n.type === 'output'));
-    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    for (const status of [completion, { ...completion, outputConflict: true },
+      { ...completion, state: 'endUnconfirmed', seq: 2, logSha256: {} }]) {
+      await vscode.workspace.fs.writeFile(uri(output + '/completion.json'), Buffer.from(JSON.stringify(status)));
+      const entry = await api.open(directory);
+      assert.ok(entry?.opened);
+      assert.equal(entry.opened.state, status.state);
+      assert.deepEqual(entry.opened.streams, []);
+      const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+      assert.ok(run);
+      const rows = api.runs.getChildren(run);
+      const label = String(api.runs.getTreeItem(run).description);
+      assert.match(label, status.state === 'failedToStart' ? /Failed to start/ : /End unconfirmed/);
+      if ('outputConflict' in status) {
+        assert.ok(rows.some((n) => n.type === 'field' && n.label === 'Warning' && n.value.includes('fresh directory')));
+      }
+      if ('logSha256' in status) {
+        assert.ok(rows.some((n) => n.type === 'message' && n.label.includes('Log capture could not start')));
+      }
+      assert.ok(!rows.some((n) => n.type === 'output'));
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
   });
 
   await step('T32 a failed direct record check revokes output even before a file event', async () => {

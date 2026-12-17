@@ -233,6 +233,53 @@ class ExecutionTests(ReaderCase):
                 self.assertEqual((folder / "marker").read_bytes(), b"keep")
                 self.assertEqual(list(moved.rglob("completion.json")), [])
 
+    def test_t12_foreign_files_cannot_become_logs_before_capture_begins(self):
+        create = execution._new_file
+        for name in ("stdout.log", "stderr.log", "design.json"):
+            with self.subTest(occupied=name):
+                kind = "inspect" if name == "design.json" else "simulation"
+                job, ref, folder = self.prepare(kind=kind)
+                occupied = folder / name
+
+                def conflict(fd, file):
+                    if file == name:
+                        occupied.write_bytes(b"other output")
+                    return create(fd, file)
+
+                with patch.object(execution, "_new_file", side_effect=conflict):
+                    job.start(ref)
+                    end = self.done(job, ref)
+                self.assertEqual(end["state"], "endUnconfirmed")
+                self.assertEqual(occupied.read_bytes(), b"other output")
+                self.assertEqual(end["logSha256"], {})
+                if not (folder / "stderr.log").exists():
+                    (folder / "stderr.log").write_bytes(b"later log")
+                saved = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+                self.assertNotIn("artifact", saved)
+                self.assertEqual(saved["streams"], [])
+                self.assertEqual(saved["warnings"][0]["code"], "LOG_CAPTURE_FAILED")
+                self.assertFalse(any(path.endswith(".log") for path in saved["watchedPaths"]))
+
+    def test_t37_capture_error_preserves_hashes_of_bytes_already_written(self):
+        job, ref, folder = self.prepare(top="large")
+        create = execution._new_file
+
+        def short_write(fd, name):
+            target = create(fd, name)
+            if name == "stdout.log":
+                write = target.write
+                target.write = lambda data: write(data[:7])
+            return target
+
+        with patch.object(execution, "_new_file", side_effect=short_write):
+            job.start(ref)
+            end = self.done(job, ref)
+        self.assertEqual(end["state"], "endUnconfirmed")
+        self.assertEqual((folder / "stdout.log").read_bytes(), b"x" * 7)
+        self.assertEqual(end["logSha256"], {name: sha(folder / name) for name in ("stdout.log", "stderr.log")})
+        saved = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+        self.assertEqual([s["verified"] for s in saved["streams"]], [True, True])
+
     def test_t12_moved_output_after_launch_keeps_the_exit_but_not_a_replacement_result(self):
         job, ref, folder = self.prepare()
         moved = self.root / "moved"
@@ -620,6 +667,10 @@ class ExecutionTests(ReaderCase):
         job, ref, folder = self.prepare()
         job.start(ref)
         self.assertEqual(self.done(job, ref)["state"], "failedToStart")
+        (folder / "stderr.log").write_bytes(b"other output")
+        saved = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+        self.assertEqual(saved["streams"], [])
+        self.assertFalse(any(path.endswith(".log") for path in saved["watchedPaths"]))
 
     def test_disconnect_stops_only_owned_group_and_a_new_connection_knows_no_pid(self):
         with subprocess.Popen([sys.executable, "-I", "-B", str(SERVICE / "main.py"), "--runner", str(self.binary),

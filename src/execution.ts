@@ -22,6 +22,7 @@ export interface Snapshot {
   stopReason?: 'requested' | 'timeout' | null;
   cancelledBeforeLaunch?: boolean;
   truncated?: string[];
+  logSha256?: Record<string, string>;
   result?: string;
   resultSha256?: string;
   designChanged?: boolean;
@@ -153,13 +154,15 @@ function consistentStop(snapshot: Snapshot, ran: boolean, pending: Snapshot['sto
   if (pending && (state === 'stopping' || state === 'cancelled') && stopReason !== pending) {
     return false;
   }
-  if (snapshot.outputConflict === true) {
-    return !ran && state === 'failedToStart' && stopReason == null && !snapshot.cancelledBeforeLaunch
-      && snapshot.exitCode == null && snapshot.result === undefined && snapshot.resultSha256 === undefined;
-  }
-  if (snapshot.cancelledBeforeLaunch === true) {
-    return !ran && state === 'cancelled' && stopReason === 'requested'
-      && snapshot.exitCode === null && snapshot.result === undefined;
+  if (state === 'failedToStart' || snapshot.outputConflict || snapshot.cancelledBeforeLaunch) {
+    if (ran || snapshot.result !== undefined || snapshot.resultSha256 !== undefined || snapshot.version !== undefined
+      || snapshot.sourcesVerified !== undefined || snapshot.inputMismatch !== undefined || snapshot.exitMismatch !== undefined
+      || snapshot.truncated?.length || Object.keys(snapshot.logSha256 ?? {}).length) {
+      return false;
+    }
+    return snapshot.cancelledBeforeLaunch === true
+      ? !snapshot.outputConflict && state === 'cancelled' && stopReason === 'requested' && snapshot.exitCode === null
+      : state === 'failedToStart' && stopReason == null && snapshot.exitCode == null;
   }
   const known = stopReason === 'requested' || stopReason === 'timeout';
   if (state === 'cancelled') {

@@ -174,9 +174,11 @@ test('UI-08 distinguish a changed log from an unavailable one in Runs', () => {
   const warnings = noteLines({ warnings: [
     { code: 'LOG_CHANGED', message: 'stdout.log' },
     { code: 'LOG_UNAVAILABLE', message: 'stderr.log (INCOMPLETE)' },
+    { code: 'LOG_CAPTURE_FAILED', message: 'log capture could not start' },
   ] }, plain);
   assert.match(warnings[0], /SHA-256 of stdout\.log differs from the completion record/);
   assert.match(warnings[1], /Could not read stderr\.log \(INCOMPLETE\)/);
+  assert.match(warnings[2], /Log capture could not start/);
 });
 
 test('UI-01 recorded status is separate from a live exit or a verdict', () => {

@@ -14,6 +14,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -207,18 +208,29 @@ def _group_gone(pid: int) -> bool:
     return False
 
 
+@dataclass
+class _Capture:
+    """Keep evidence of writes even when monitoring ends with an I/O error."""
+
+    hashes: dict[str, Any] = field(default_factory=dict)
+    truncated: set[str] = field(default_factory=set)
+
+    def logs(self) -> dict[str, str]:
+        return {name: digest.hexdigest() for name, digest in self.hashes.items() if name != "design.json"}
+
+
 def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
-             inspect: bool, file_limit: int) -> tuple[Record, str | None]:
+             inspect: bool, file_limit: int, capture: _Capture) -> Record:
     """The sole owner of poll/wait/signal. Never signal a group after reaping its leader."""
     deadline = time.monotonic() + timeout
     kill_at = end_by = None
     reason = None
-    truncated = set()
     stdout = "design.json" if inspect else "stdout.log"
-    hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log")}
     assert process.stdout is not None and process.stderr is not None
     with selectors.DefaultSelector() as io, process.stdout, process.stderr, \
             _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
+        # Neither stream belongs to this run until both destinations opened exclusively.
+        capture.hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log")}
         io.register(process.stdout, selectors.EVENT_READ, (out, stdout, file_limit if inspect else LOG_LIMIT))
         io.register(process.stderr, selectors.EVENT_READ, (err, "stderr.log", LOG_LIMIT))
         while True:
@@ -263,18 +275,15 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                     continue
                 left = limit - target.tell()
                 if left < len(data):
-                    truncated.add(name)
+                    capture.truncated.add(name)
                 if left > 0:
                     captured = data[:left]
-                    if target.write(captured) != len(captured):
+                    written = target.write(captured)
+                    if written:
+                        capture.hashes[name].update(captured[:written])
+                    if written != len(captured):
                         raise OSError("partial run output write")
-                    hashes[name].update(captured)
-    # A digest identifies the bytes retained even if a descendant still holds a pipe open.
-    # Inspection stdout is a design, never a log or a result of an unconfirmed run.
-    design_hash = hashes.pop(stdout) if inspect else None
-    design_sha256 = design_hash.hexdigest() if design_hash is not None and state == "finished" else None
-    return {"state": state, "exitCode": process.returncode, "stopReason": reason, "truncated": sorted(truncated),
-            "logSha256": {name: digest.hexdigest() for name, digest in hashes.items()}}, design_sha256
+    return {"state": state, "exitCode": process.returncode, "stopReason": reason}
 
 
 class Execution:
@@ -358,6 +367,7 @@ class Execution:
 
     def _run(self, plan: Record, folder: int) -> None:
         process = None
+        capture = _Capture()
         start = _now()
         result: Record = {"state": "failedToStart", "stopReason": None}
         request = strictjson.dumps({**plan, "started": start}).encode()
@@ -385,14 +395,16 @@ class Execution:
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            start_new_session=True)
                 self._update(state="running")
-            result, design_sha256 = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"],
-                                             plan["kind"] == "inspect", self.root.max_file_bytes)
-            if result["state"] == "finished" and "design.json" not in result["truncated"]:
+            inspection = plan["kind"] == "inspect"
+            result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"],
+                              inspection, self.root.max_file_bytes, capture)
+            if result["state"] == "finished" and "design.json" not in capture.truncated:
                 if not _owns_output(self.root, folder, plan["output"], written):
                     result["recordError"] = True
                     return
                 # Keep the observed exit independent of anything learned from the result file.
                 candidate = result.copy()
+                design_sha256 = capture.hashes["design.json"].hexdigest() if inspection else None
                 self._artifact(plan, candidate, design_sha256)
                 collected = candidate
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -410,6 +422,8 @@ class Execution:
                     result["recordError"] = True
                 elif collected is not None:
                     result = collected
+                if process is not None:
+                    result.update(logSha256=capture.logs(), truncated=sorted(capture.truncated))
                 self._update(**result, started=start, ended=_now(), requestSha256=hashlib.sha256(request).hexdigest())
                 try:
                     if not result.get("recordError"):
