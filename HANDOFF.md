@@ -500,6 +500,12 @@ On 2026-12-17 the working tree based on `bee4ae8` passed `./check.sh` (230 Pytho
 
 The reader previously accepted copies with every false arm or every default removed. In a Japanese macOS profile the [macro test](docs/acceptance.md#bin-and-code-coverage-t14) showed 3 executed arms, 4 with zero hits and 1 unmeasured loop. Removing the implicit default and updating the recorded SHA-256 left exit 0 visible with a warning and no counts from that file. The intact run kept all eight rows. In a separate reader check, we listed the false arms at 25,000 positions before all their true arms. The reader counted 50,000 rows and rejected a copy missing the last false arm.
 
+### Shared regression log files (T15 and T36)
+
+On 2026-12-17 the working tree based on `468e129` passed `./check.sh` (233 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. Before the fix, distinct directories could show the diagnostic rerun’s log under the failed attempt’s line number.
+
+In a Japanese VS Code profile on macOS we used temporary copies of the JUnit outputs from kirimasim-regress (`d0baa336ffc5`, openpyxl 3.1.5). For seed 2 we linked the first log to the rerun’s log in `out-1` and to `results.jsonl` in `out-4`. Both [preview checks](docs/acceptance.md#regression-attempts-t15-and-t36) identified the conflict. The seed 1 log stayed available. Restoring the original logs recovered both previews without reopening. All 28 original output files retained their hashes.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

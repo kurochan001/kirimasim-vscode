@@ -443,6 +443,68 @@ class RegressionTests(ReaderCase):
         self.fails("REFUSED", "results.detail", **args)
         self.assertEqual(self.ok("results.detail", runId=run, itemId="p4", log=True)["log"]["text"], "retry only")
 
+    def test_t15_only_a_log_shared_with_another_attempt_is_withheld(self):
+        first, retry, other = (self.directory / self.rows[i]["directory"] / "output.log" for i in (2, 3, 1))
+        for path in (first, retry, other):
+            path.parent.mkdir(parents=True)
+        retry.write_text("diagnostic rerun")
+        other.write_text("diagnostic rerun")  # Identical bytes in an independent file.
+        (self.root / "notes.txt").hardlink_to(other)
+        run = self.ok("results.open", path=self.path)["runId"]
+        first.hardlink_to(retry)
+        with patch("os.pread", wraps=os.pread) as read:
+            for item, path in (("p3", first), ("p4", retry)):
+                error = self.fails("REFUSED", "results.detail", runId=run, itemId=item, log=True)
+                self.assertEqual(error["logConflict"], "attempt")
+                self.assertEqual(error["path"], path.relative_to(self.root).as_posix())
+            read.assert_not_called()
+        self.assertEqual(self.ok("results.detail", runId=run, itemId="p3")["status"], "known failure")
+        self.assertEqual(self.ok("results.detail", runId=run, itemId="p4")["status"], "pass")
+        self.assertEqual(self.ok("results.detail", runId=run, itemId="p2", log=True)["log"]["text"], "diagnostic rerun")
+        first.unlink()
+        first.write_text("first attempt")
+        with patch.object(self.service.root, "matches_file") as probe:
+            for item, expected in (("p3", "first attempt"), ("p4", "diagnostic rerun")):
+                detail = self.ok("results.detail", runId=run, itemId=item, log=True)
+                self.assertEqual(detail["log"]["text"], expected)
+            probe.assert_not_called()
+
+    def test_t15_directory_with_an_existing_link_moves_during_the_preview(self):
+        first, retry = (self.directory / row["directory"] / "output.log" for row in self.rows[2:4])
+        first.parent.mkdir(parents=True)
+        first.write_text("log")
+        staging = self.directory / "staging"
+        staging.mkdir()
+        (staging / "output.log").hardlink_to(first)
+        run = self.ok("results.open", path=self.path)["runId"]
+        read = os.pread
+
+        def move_directory(fd, count, offset):
+            data = read(fd, count, offset)
+            staging.rename(retry.parent)
+            return data
+
+        with patch("os.pread", side_effect=move_directory):
+            error = self.fails("REFUSED", "results.detail", runId=run, itemId="p3", log=True)
+        self.assertEqual(error["logConflict"], "attempt")
+
+    def test_t36_log_cannot_be_a_hard_link_to_a_rejected_attempt_or_an_input(self):
+        self.put_rows(self.rows[2], dict(self.rows[3], wave=1))
+        first, retry = (self.directory / row["directory"] / "output.log" for row in self.rows[2:4])
+        first.parent.mkdir(parents=True)
+        retry.parent.mkdir()
+        retry.write_text("rejected attempt")
+        opened = self.ok("results.open", path=self.path)
+        self.assertEqual((opened["total"], opened["rejected"]), (1, 1))
+        for source in (retry, self.meta, self.lines):
+            with self.subTest(source=source):
+                first.unlink(missing_ok=True)
+                first.hardlink_to(source)
+                with patch("os.pread", wraps=os.pread) as read:
+                    error = self.fails("REFUSED", "results.detail", runId=opened["runId"], itemId="p1", log=True)
+                    self.assertEqual(error["logConflict"], "attempt" if source == retry else "input")
+                    read.assert_not_called()
+
     def test_log_size_changes_during_preview(self):
         run = self.ok("results.open", path=self.path)["runId"]
         log = self.directory / self.rows[2]["directory"] / "output.log"

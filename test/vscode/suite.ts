@@ -566,6 +566,42 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T15 and T36 hard-linked attempt logs cannot substitute for one another', async () => {
+    const folder = uri('linked-attempts');
+    await vscode.workspace.fs.copy(uri('docs/example/regression'), folder);
+    const first = vscode.Uri.joinPath(folder, 'tests/wrap-23/output.log');
+    const second = vscode.Uri.joinPath(folder, 'tests/wrap-23-wave/output.log');
+    unlinkSync(first.fsPath);
+    linkSync(second.fsPath, first.fsPath);
+    const entry = await api.open(folder);
+    assert.ok(entry?.opened);
+    const [run] = await children(api.regression);
+    const [, tests] = await children(api.regression, run);
+    const rows = await until('linked attempts', async () => {
+      const attempts = await children(api.regression, tests);
+      return attempts.length === 4 ? attempts : undefined;
+    });
+    const preview = async (index: number) => {
+      await vscode.commands.executeCommand('kirimasim.openRegressionLog', rows[index]);
+      const doc = vscode.window.activeTextEditor?.document;
+      assert.ok(doc && doc.uri.scheme === 'kirimasim-detail');
+      return doc.getText();
+    };
+    for (const index of [1, 2]) {
+      const text = await preview(index);
+      assert.match(text, /Another attempt shares this output.log/);
+      assert.doesNotMatch(text, /rerun only/);
+    }
+    assert.equal(api.regression.getTreeItem(rows[1]).description, 'known failure');
+    assert.equal(api.regression.getTreeItem(rows[2]).description, 'pass · diagnostic rerun');
+    unlinkSync(first.fsPath);
+    writeFileSync(first.fsPath, 'restored failure');
+    await until('restored attempt log', async () => (await preview(1)).includes('restored failure'));
+    assert.match(await preview(2), /rerun only/);
+    assert.equal(entry.state, 'open');
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T15 and T36 a malformed row can conflict with an attempt or its log', async () => {
     const file = uri('docs/example/regression/results.jsonl');
     const original = await vscode.workspace.fs.readFile(file);

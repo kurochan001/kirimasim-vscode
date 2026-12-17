@@ -286,6 +286,8 @@ Keep `regression.json` and `results.jsonl` together in the original run director
 
 Two attempts can share a directory even when their paths differ in case or Unicode spelling. If the host resolves both names to one directory, **Regression** keeps both verdicts and withholds the ambiguous log.
 
+If **Preview Attempt Log** reports a shared file, check whether `output.log` is a hard link to another attempt’s log, `regression.json` or `results.jsonl`. The verdicts stay visible. Restore each attempt’s original log as a separate file and preview it again.
+
 Editing or replacing a log expires its previews. If the reader detects a change during a read, it also withholds the new preview. Other attempts stay available. Once the file is stable and you have saved or reverted any edits, choose **Preview Attempt Log** again. If either regression input changes, reopen the regression. Common credential assignments are masked for display. Other private information may remain. Recorded commands are for display only.
 
 ## Documents

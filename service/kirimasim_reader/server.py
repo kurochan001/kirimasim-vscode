@@ -263,7 +263,7 @@ class Service:
         elif params.get("log") is True:
             field = "log"
             data = (records.block(self.root, item, params) if opened.kind == "execution"
-                    else regression.preview_log(self.root, opened, item))
+                    else regression.preview_log(self.root, opened, item, versions))
         else:
             return {**out, **item.detail}
         # The preview itself can be unchanged while its request, result or completion is replaced.

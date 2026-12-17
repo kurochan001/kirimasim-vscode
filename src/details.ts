@@ -319,6 +319,12 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         if (attempt && (error.body.path === attempt.path || error.body.field === 'directory')) {
           // Keep this request's error visible and leave other attempts alone.
           this.expireAttemptLogs(attempt.target, uri.toString());
+          if (error.body.logConflict === 'attempt') {
+            return t('Another attempt shares this output.log. Restore separate logs before previewing.');
+          }
+          if (error.body.logConflict === 'input') {
+            return t('This output.log is a hard link to a regression input. Restore the original log before previewing.');
+          }
         }
       }
       const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);

@@ -30,6 +30,8 @@ Identity = tuple[str, str, str, str | None, str]
 class Attempt(Item):
     # Other spellings may become aliases after opening, when a missing directory appears.
     variants: tuple[str, ...] = ()
+    # Shared by all attempts, including directory names from rejected rows.
+    directories: tuple[str, ...] = ()
 
 
 def _digest(data: Record, key: str, field: str) -> str:
@@ -168,9 +170,9 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
     """Check paths of surviving attempts against all recorded directories, including rejected rows."""
     active = {item.detail["directory"] for item in items}
     groups: dict[str, list[str]] = {}
-    for name in directories:
-        if is_child_path(name):
-            groups.setdefault(unicodedata.normalize("NFD", name.casefold()), []).append(name)
+    candidates = tuple(name for name in directories if is_child_path(name))
+    for name in candidates:
+        groups.setdefault(unicodedata.normalize("NFD", name.casefold()), []).append(name)
     variants: dict[str, tuple[str, ...]] = {}
     shared: set[str] = set()
     for group in groups.values():
@@ -191,6 +193,7 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
             item.row["logUnavailable"] = item.detail["logUnavailable"] = True
         else:
             item.variants = variants.get(directory, ())
+            item.directories = candidates
             item.row["logPath"] = os.path.normpath(os.path.join(base, directory, "output.log"))
 
 
@@ -231,15 +234,28 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
     return opened
 
 
-def preview_log(root: Root, opened: Opened, item: Item) -> Record:
+def preview_log(root: Root, opened: Opened, item: Item, inputs: dict[str, os.stat_result]) -> Record:
     """An explicit request can read only this attempt's output.log inside this run."""
     if not isinstance(item, Attempt) or not item.detail.get("directory"):
         raise ReaderError(INVALID_INPUT, "no output directory recorded for this attempt", field="directory")
     relative = item.row.get("logPath")
-    if not relative or item.detail["directory"] in _shared_directories(root, opened.summary["directory"], item.variants):
+    base = opened.summary["directory"]
+    directory = item.detail["directory"]
+    if not relative or directory in _shared_directories(root, base, item.variants):
         raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
+
+    def check_links(info: os.stat_result) -> None:
+        if any(os.path.samestat(info, source) for source in inputs.values()):
+            raise ReaderError(REFUSED, "the attempt log is a regression input", field="output.log",
+                              path=relative, logConflict="input")
+        for other in item.directories:
+            if other != directory and root.matches_file(os.path.join(root.real, base, other, "output.log"), info):
+                raise ReaderError(REFUSED, "multiple attempts refer to the same log file",
+                                  field="output.log", path=relative, logConflict="attempt")
+
     # Open the original path component by component. Resolving a link first
     # could silently substitute the log of a different attempt in this run.
-    data, truncated = root.read_prefix(os.path.join(root.real, relative), length=LOG_PREVIEW_BYTES, field="output.log")
+    data, truncated = root.read_prefix(os.path.join(root.real, relative), length=LOG_PREVIEW_BYTES,
+                                       field="output.log", check_links=check_links)
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     return {"path": relative, "text": decoder.decode(data, final=not truncated), "truncated": truncated}

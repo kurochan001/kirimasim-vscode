@@ -11,7 +11,7 @@ import hashlib
 import os
 import re
 import stat
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -111,6 +111,18 @@ class Root:
             # Missing or inaccessible attempts cannot currently supply a log.
             return None
 
+    def matches_file(self, real: str, info: os.stat_result) -> bool:
+        """Compare another directory entry without opening its file or following links."""
+        directory, name = os.path.split(real)
+        try:
+            fd = self._open(directory, directory_only=True)
+            try:
+                return os.path.samestat(info, os.stat(name, dir_fd=fd, follow_symlinks=False))
+            finally:
+                os.close(fd)
+        except OSError:
+            return False
+
     def _open(self, real: str, *, directory_only: bool = False) -> int:
         """Open ``real`` by walking down from the root without following any link.
 
@@ -192,14 +204,20 @@ class Root:
                 raise ReaderError(STALE_REFERENCE, "file size changed after opening", path=self.rel(real))
             return os.pread(fd, length, offset)
 
-    def read_prefix(self, real: str, *, length: int, field: str) -> tuple[bytes, bool]:
+    def read_prefix(self, real: str, *, length: int, field: str,
+                    check_links: Callable[[os.stat_result], None]) -> tuple[bytes, bool]:
         """Bound a preview read while applying the normal limit to the entire file."""
         with self._preview(real, field, INCOMPLETE, self.max_file_bytes) as (fd, before):
+            if before.st_nlink > 1:
+                check_links(before)
             size = before.st_size
             count = min(size, length)
             data = os.pread(fd, count, 0)
             if len(data) != count:
                 raise ReaderError(STALE_REFERENCE, "short read during preview", path=self.rel(real), field=field)
+            if before.st_nlink > 1:
+                # A directory containing an existing link can move during the read.
+                check_links(before)
             return data, size > count
 
     def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,
