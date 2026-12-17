@@ -514,6 +514,12 @@ With kirimasim-regress `d0baa336ffc5` and openpyxl 3.1.5, run `test_saved_random
 
 On an extra Ubuntu run, the T12 and T21 check failed once when opening `stderr.log` under a nested workspace folder. Both subsequent trusted runs passed and showed the correct preview. The cause is unconfirmed.
 
+### Late file notifications in a nested workspace (T12 and T21)
+
+On 2026-12-17 the working tree based on `a9ef0c5` passed `./check.sh` (235 Python tests, 74 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts).
+
+On Ubuntu, 12 isolated runs of the original check passed. Writing back identical request bytes between listing and invoking the log action reproduced the failure above. The record was marked changed and the editor had no matching log. We cannot tell which notification arrived in the original failure. The [nested workspace test](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) now checks that the old action stays invalid after reopening and waits for the correct new preview. It passed 20 consecutive iterations on Ubuntu. The extension still requires an explicit reload.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

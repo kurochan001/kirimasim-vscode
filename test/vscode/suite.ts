@@ -132,15 +132,16 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   };
   const showRunLog = async (run: Node, name: 'stdout.log' | 'stderr.log') => {
     assert.ok(run.type === 'run');
+    const previous = vscode.window.activeTextEditor?.document;
     const open = async () => {
       const log = api.runs.getChildren(run).find((n) => n.type === 'output' && n.label.includes(name));
       assert.ok(log?.type === 'output' && log.streamId);
       await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
       return log;
     };
-    let action = await open();
+    let action = run.entry.state === 'changed' ? undefined : await open();
     // A delayed notification for a just-written record can invalidate the action during opening.
-    if (run.entry.state === 'changed') {
+    if (!action || run.entry.state === 'changed') {
       await vscode.commands.executeCommand('kirimasim.reopenResults', run);
       action = await open();
     }
@@ -148,7 +149,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(run.entry.state, 'open', run.entry.note);
       const doc = vscode.window.activeTextEditor?.document;
       const q = new URLSearchParams(doc?.uri.query);
-      return q.get('log') === '1' && q.get('run') === run.entry.key && q.get('runId') === action.runId
+      return doc !== previous && doc?.uri.scheme === 'kirimasim-detail' && q.get('log') === '1'
+        && q.get('run') === run.entry.key && q.get('conn') === String(action.connection) && q.get('runId') === action.runId
         && q.get('item') === action.streamId ? doc : undefined;
     });
   };
@@ -1950,29 +1952,44 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await api.openCompleted(output.with({ authority: 'other-host' }), digest, 0, folder);
       assert.equal(api.registry.all().length, before + 1, 'a completion cannot switch URI authorities');
       const directory = vscode.Uri.joinPath(output, '..');
-      const saved = await api.open(directory);
-      assert.equal(saved?.opened?.kind, 'execution');
-      assert.equal(saved?.connection, live.connection);
       for (const name of ['request.json', 'completion.json']) {
         const entry = await api.open(vscode.Uri.joinPath(directory, name));
         assert.equal(entry?.opened?.kind, 'execution');
         assert.equal(entry?.connection, live.connection);
       }
+      const saved = await api.open(directory);
+      assert.equal(saved?.opened?.kind, 'execution');
+      assert.equal(saved?.connection, live.connection);
       const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
       assert.ok(record);
-      const link = api.runs.getChildren(record).find((n) => n.type === 'output' && !n.streamId);
+      const outputs = api.runs.getChildren(record).filter((n) => n.type === 'output');
+      const link = outputs.find((n) => !n.streamId);
+      const stderr = outputs.find((n) => n.label.includes('stderr.log'));
       assert.ok(link);
+      assert.ok(stderr);
       await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
       const reopened = api.registry.all().at(-1);
       assert.equal(reopened?.opened?.recordedExitCode, 0);
       assert.equal(reopened?.connection, live.connection);
       assert.deepEqual(reopened?.opened?.result, live.opened?.result);
-      const stderr = api.runs.getChildren(record).find((n) => n.type === 'output' && n.label.includes('stderr.log'));
-      assert.ok(stderr);
+      // Deliver a file event after the action was listed, even on hosts with fast watchers.
+      const requestFile = vscode.Uri.joinPath(directory, 'request.json');
+      if (saved.state === 'open') {
+        await vscode.workspace.fs.writeFile(requestFile, await vscode.workspace.fs.readFile(requestFile));
+      }
+      await until('nested record notification', () => saved.state === 'changed');
+      assert.match(saved.note ?? '', /^VS Code reported .*runs\/[0-9a-f]{32}\//);
+      assert.ok(!api.runs.getChildren(record).some((n) => n.type === 'output'));
+      await vscode.commands.executeCommand('kirimasim.reopenResults', record);
+      assert.equal(saved.state, 'open');
+      assert.notEqual(saved.runId, stderr.runId);
+      assert.equal(saved.connection, live.connection);
       await vscode.commands.executeCommand('kirimasim.openRunOutput', stderr);
-      const preview = vscode.window.activeTextEditor?.document;
-      assert.ok(preview && preview.getText().startsWith('stderr.log'));
-      const request = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(directory, 'request.json'));
+      assert.ok(!vscode.workspace.textDocuments.some((doc) => doc.uri.scheme === 'kirimasim-detail'
+        && new URLSearchParams(doc.uri.query).get('run') === saved.key), 'a stale action cannot open a log');
+      const preview = await showRunLog(record, 'stderr.log');
+      assert.ok(preview.getText().startsWith('stderr.log'));
+      const request = await vscode.workspace.openTextDocument(requestFile);
       await vscode.window.showTextDocument(request, { viewColumn: vscode.ViewColumn.Beside, preview: false });
       const edit = new vscode.WorkspaceEdit();
       edit.insert(request.uri, new vscode.Position(0, 0), ' ');
