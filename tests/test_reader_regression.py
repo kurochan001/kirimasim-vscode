@@ -186,6 +186,92 @@ class RegressionTests(ReaderCase):
         self.assertEqual([r["line"] for r in self.all_items(opened["runId"], "regression")], [1, 6, 9])
         self.assertEqual(opened["counts"], {"pass": 1, "known failure": 1, "skipped": 1})
 
+    def test_t36_a_bad_verdict_cannot_leave_a_duplicate_pass_in_either_order(self):
+        passed, failure, retry = self.rows[1:4]
+        broken = dict(passed, **{"class": "fail", "first_error": None, "exit_code": 1})
+        for pair in [(passed, broken), (broken, passed), (broken, broken), (passed, broken, passed)]:
+            with self.subTest(pair=pair):
+                self.put_rows(*pair, failure, retry)
+                opened = self.ok("results.open", path=self.path)
+                self.assertTrue(opened["partial"])
+                self.assertEqual(opened["rejected"], len(pair))
+                self.assertEqual(opened["counts"], {"known failure": 1, "pass": 1})
+                items = self.all_items(opened["runId"], "regression")
+                self.assertEqual([(i["seed"], i["attempt"]) for i in items], [("23", "1"), ("23", "2")])
+                duplicates = [(w["firstLine"], w["line"]) for w in opened["warnings"]
+                              if w["code"] == "DUPLICATE_ATTEMPT"]
+                self.assertEqual(duplicates, [(1, n) for n in range(2, len(pair) + 1)])
+                self.assertEqual([w["line"] for w in opened["warnings"] if w.get("field") == "first_error"],
+                                 [n for n, row in enumerate(pair, 1) if row is broken])
+
+    def test_t36_only_a_complete_identity_in_the_known_schema_can_conflict(self):
+        row = dict(self.rows[1], seed=2**64 - 1, attempt=2**64 - 1)
+        other = dict(row, seed=2**64 - 2, directory="other")
+        self.put_rows(dict(row, command=[None]), dict(other, seed=False, directory="different"),
+                      dict(other, schema="kirimasim-regress.results/2"), b'{"seed":', other, row)
+        opened = self.ok("results.open", path=self.path)
+        self.assertEqual((opened["total"], opened["rejected"]), (1, 5))
+        self.assertEqual(opened["warnings"][0]["field"], "command")
+        item, = self.all_items(opened["runId"], "regression")
+        self.assertEqual((item["line"], item["seed"], item["attempt"]), (5, str(2**64 - 2), str(2**64 - 1)))
+        self.assertTrue(item["hasLog"])
+        self.assertEqual([(w["firstLine"], w["line"]) for w in opened["warnings"]
+                          if w["code"] == "DUPLICATE_ATTEMPT"], [(1, 6)])
+
+    def test_t36_do_not_infer_attempts_or_log_paths_from_unparseable_objects(self):
+        row = self.rows[1]
+        prefix = json.dumps(row).encode()[:-1]
+        self.put_rows(prefix + b',"seed":17}', prefix + b',"extra":"\xff"}',
+                      prefix + b',"extra":' + b"[" * 64 + b"]" * 64 + b"}", row)
+        opened = self.ok("results.open", path=self.path)
+        self.assertEqual(opened["rejected"], 3)
+        self.assertEqual([w["code"] for w in opened["warnings"]], ["INVALID_INPUT", "INVALID_INPUT", "LIMIT_EXCEEDED"])
+        item, = self.all_items(opened["runId"], "regression")
+        self.assertEqual((item["line"], item["hasLog"]), (4, True))
+
+    def test_t36_conflicts_after_the_warning_limit_still_affect_counts_and_logs(self):
+        passed, failure, retry = self.rows[1:4]
+        self.put_rows(passed, *([b"{"] * 55), dict(passed, wave=1, directory=failure["directory"]), failure, retry)
+        opened = self.ok("results.open", path=self.path)
+        self.assertEqual(len(opened["warnings"]), 50)
+        self.assertEqual(opened["rejected"], 57)
+        self.assertEqual(opened["counts"], {"known failure": 1, "pass": 1})
+        items = self.all_items(opened["runId"], "regression")
+        self.assertEqual([(i["line"], i["hasLog"]) for i in items], [(58, False), (59, True)])
+
+    def test_t15_directory_variants_require_a_surviving_attempt_before_lookup(self):
+        self.put_rows(dict(self.rows[1], directory="case"), dict(self.rows[2], directory="CASE", wave=1),
+                      dict(self.rows[3], directory="other", wave=1), dict(self.rows[3], directory="OTHER", wave=1))
+        with patch.object(self.service.root, "directory_identity", return_value=(1, 42)) as probe:
+            run = self.ok("results.open", path=self.path)["runId"]
+            self.assertEqual([os.path.basename(call.args[0]) for call in probe.call_args_list], ["case", "CASE"])
+        item, = self.all_items(run, "regression")
+        self.assertFalse(item["hasLog"])
+
+    def test_t15_rejected_attempt_sharing_a_directory_withholds_only_the_ambiguous_log(self):
+        failure, retry = self.rows[2:4]
+        for row in (failure, retry):
+            folder = self.directory / row["directory"]
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "output.log").write_text(row["directory"])
+        for invalid in ({"wave": 1}, {"attempt": 0}, {"command": [None]}):
+            with self.subTest(invalid=invalid):
+                broken = dict(failure, seed=77, **invalid)
+                self.put_rows(failure, broken, retry)
+                opened = self.ok("results.open", path=self.path)
+                self.assertEqual(opened["rejected"], 1)
+                self.assertEqual(opened["counts"], {"known failure": 1, "pass": 1})
+                run = opened["runId"]
+                first, second = self.all_items(run, "regression")
+                self.assertFalse(first["hasLog"])
+                self.assertTrue(first["logUnavailable"])
+                self.assertNotIn("logPath", first)
+                with patch.object(self.service.root, "read_prefix") as preview:
+                    self.fails("REFUSED", "results.detail", runId=run, itemId=first["itemId"], log=True)
+                    preview.assert_not_called()
+                log = self.ok("results.detail", runId=run, itemId=second["itemId"], log=True)
+                self.assertEqual(log["log"]["text"], retry["directory"])
+
     def test_strict_rows_and_bounded_error_report(self):
         one = self.rows[1]
         bad = [dict(one, **fields) for fields in [

@@ -491,6 +491,52 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T15 and T36 a malformed row can conflict with an attempt or its log', async () => {
+    const file = uri('docs/example/regression/results.jsonl');
+    const original = await vscode.workspace.fs.readFile(file);
+    const records = Buffer.from(original).toString().trimEnd().split('\n').map((line) => JSON.parse(line));
+    const entry = await api.open(file);
+    assert.ok(entry?.opened);
+    const [run] = await children(api.regression);
+    const replace = async (data: Uint8Array) => {
+      await vscode.workspace.fs.writeFile(file, data);
+      await until('updated regression file', () => entry.state === 'changed');
+      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    };
+    const messages = () => api.runs.getChildren(run).flatMap((n) => n.type === 'message' ? [n.label] : []);
+    const icon = () => (api.runs.getTreeItem(run).iconPath as vscode.ThemeIcon).id;
+    const tests = async (count: number) => {
+      const [, group] = await children(api.regression, run);
+      return until('current attempts', async () => {
+        const items = await children(api.regression, group);
+        return items.length === count ? items : undefined;
+      });
+    };
+    records.push({ ...records[1], class: 'fail', first_error: null }, { ...records[2], seed: 77, wave: 1 });
+    await replace(Buffer.from(records.map((row) => JSON.stringify(row)).join('\n') + '\n'));
+    assert.equal(entry.opened.total, 4);
+    assert.deepEqual(entry.opened.counts, { pass: 2, 'known failure': 1, skipped: 1 });
+    assert.match(String(api.runs.getTreeItem(run).description), /Finished · Partially loaded · 3 rejected lines/);
+    assert.equal(icon(), 'warning');
+    assert.match(messages().join('\n'), /Lines 2 and 6 of results.jsonl/);
+    assert.match(messages().join('\n'), /Invalid first_error on line 6/);
+    assert.match(messages().join('\n'), /Invalid wave on line 7/);
+    const [failure, retry] = await tests(3);
+    const item = api.regression.getTreeItem(failure);
+    assert.equal(item.label, 'counter / wrap · seed 23 · attempt 1');
+    assert.equal(item.contextValue, 'item.regression');
+    assert.equal(api.regression.getTreeItem(retry).contextValue, 'item.regressionLog');
+    await vscode.commands.executeCommand('kirimasim.openRegressionLog', retry);
+    assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /rerun only/);
+    await replace(original);
+    assert.deepEqual(messages(), []);
+    assert.notEqual(icon(), 'warning');
+    const restored = await tests(4);
+    assert.equal(api.regression.getTreeItem(restored[0]).label, 'counter / wrap · seed 17 · attempt 1');
+    assert.equal(api.regression.getTreeItem(restored[1]).contextValue, 'item.regressionLog');
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T15 and T36 regression attempts, selected scope and bounded log access', async () => {
     const file = uri('docs/example/regression/results.jsonl');
     const entry = await api.open(file);

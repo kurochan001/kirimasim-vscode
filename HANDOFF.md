@@ -412,6 +412,12 @@ On 2026-12-17 the working tree based on `038b8d7` passed `./check.sh` (195 Pytho
 
 The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS with kirimasim 0.6.2 (`00e538d1f030`). In a temporary Japanese VS Code profile with a 1 MiB file limit, the 4,096-port inspection produced a 1,029,219-byte design. Its normalized detail exceeded the 1 MiB frame limit. Both the live and reopened results showed every port after three blocks, and **Go to Source** opened line 1. With a synthetic 16 MiB parameter, the 33 block requests read the full file twice. The ordinary request before block transfer has its own input check.
 
+### Regression conflicts involving a rejected line (T15 and T36)
+
+On 2026-12-17 the working tree based on `8ef42a6` passed `./check.sh` (201 Python tests, 67 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. Previously a malformed failure with the same identity as a pass left the pass in the counts. [T15 and T36](docs/acceptance.md#regression-attempts-t15-and-t36) now cover the two line orders, the 50-warning limit and recovery after reopening corrected data.
+
+On each host we ran the kirimasim-regress JUnit test (`d0baa336ffc5`, openpyxl 3.1.5) with one and four workers. In temporary copies we added a conflicting record for seed 1 with `first_error=null` and an invalid row sharing the first log directory of seed 2. VS Code in Japanese on macOS and English on Ubuntu identified the duplicate lines and both invalid fields. Seed 2 kept the failure and the diagnostic pass. Only the rerun offered a log. We verified that the original outputs kept their hashes.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

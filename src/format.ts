@@ -83,12 +83,27 @@ function duplicateCoverage(first: string, t: Translate): string {
   return t('Same file as {0}. Only the first reference is used.', first);
 }
 
-export function issueLines(issues: unknown, t: Translate): string[] {
+function regressionWarning(issue: Fields, t: Translate): string {
+  if (issue.code === 'DUPLICATE_ATTEMPT' && typeof issue.firstLine === 'number') {
+    return t('Lines {0} and {1} of results.jsonl identify the same attempt. Both were excluded.', str(issue.firstLine), str(issue.line));
+  }
+  if (issue.code === 'UNSUPPORTED_SCHEMA') {
+    return t('Unsupported schema on line {0} of results.jsonl.', str(issue.line));
+  }
+  if (issue.code === 'LIMIT_EXCEEDED') {
+    return t('JSON nesting exceeds the limit on line {0} of results.jsonl.', str(issue.line));
+  }
+  return typeof issue.field === 'string' ? t('Invalid {0} on line {1} of results.jsonl.', issue.field, str(issue.line))
+    : str(issue.message);
+}
+
+export function issueLines(issues: unknown, t: Translate, kind?: unknown): string[] {
   if (!Array.isArray(issues)) {
     return [];
   }
   return issues.filter(isObject).map((i) => {
-    const message = i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
+    const message = kind === 'regression' && typeof i.line === 'number' ? regressionWarning(i, t)
+      : i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
       : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
       : i.code === 'COVERAGE_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
       : i.code === 'COVERAGE_UNREADABLE' && typeof i.duplicateOf === 'string'
@@ -163,7 +178,7 @@ export function regressionState(o: Fields, t: Translate): string {
     states.push(o.finished ? t('Finished') : t('Unfinished'));
   }
   if (o.partial) {
-    states.push(t('Partially loaded · {0} rejected lines', str(o.rejected)));
+    states.push(o.rejected === 1 ? t('Partially loaded · 1 rejected line') : t('Partially loaded · {0} rejected lines', str(o.rejected)));
   }
   return states.join(' · ');
 }
@@ -445,7 +460,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
 
 export function noteLines(opened: { [key: string]: unknown }, t: Translate): string[] {
   const notes = [...(Array.isArray(opened.notes) ? opened.notes : []), ...(Array.isArray(opened.warnings) ? opened.warnings : [])];
-  return issueLines(notes, t);
+  return issueLines(notes, t, opened.kind);
 }
 
 /** The details document of one item. */

@@ -23,6 +23,7 @@ LINES = "results.jsonl"
 MAX_WARNINGS = 50
 LOG_PREVIEW_BYTES = 96 * 1024
 Record = dict[str, Any]
+Identity = tuple[str, str, str, str | None, str]
 
 
 @dataclass(slots=True)
@@ -72,16 +73,18 @@ def _metadata(doc: Record) -> Record:
     return summary
 
 
-def _attempt(raw: bytes, number: int, depth: int) -> Attempt:
-    row = c.obj(strictjson.loads(raw, max_depth=depth), "")
-    if c.text(row, "schema") != RESULT:
-        raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {RESULT}", field="schema")
+def _identity(row: Record) -> Identity:
     kind = c.text(row, "kind")
     if kind not in ("build", "test"):
         raise c.inconsistent("kind", "expected a build or test")
     attempt = c.counter(row, "attempt")
     if attempt == "0":
         raise c.inconsistent("attempt", "attempts start at one")
+    return kind, c.text(row, "item"), c.text(row, "test"), c.counter(row, "seed", nullable=True), attempt
+
+
+def _attempt(row: Record, key: Identity, number: int) -> Attempt:
+    kind, item, test, seed, attempt = key
     klass = c.text(row, "class")
     known = c.boolean(row, "known")
     if known and klass != "fail":
@@ -93,8 +96,7 @@ def _attempt(raw: bytes, number: int, depth: int) -> Attempt:
     directory = c.member(row, "directory")
     if directory is not None:
         c.text(row, "directory")
-    fields = {"kind": kind, "item": c.text(row, "item"), "test": c.text(row, "test"),
-              "seed": c.counter(row, "seed", nullable=True), "attempt": attempt, "line": number,
+    fields = {"kind": kind, "item": item, "test": test, "seed": seed, "attempt": attempt, "line": number,
               "class": klass, "status": status, "wave": c.boolean(row, "wave"), "hasLog": directory is not None}
     detail = {**fields, "origin": f"{LINES}:{number}", "reason": reason, "known": known,
               "first_error": c.text(row, "first_error", empty=True), "command": c.strings(row, "command"),
@@ -119,37 +121,52 @@ def _shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set
 
 
 def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
-    # Reject every row of a repeated identity rather than arbitrarily picking a verdict.
-    unique: dict[tuple, Attempt | int] = {}
+    # A line number reserves an identity with a bad or duplicate result.
+    unique: dict[Identity, Attempt | int] = {}
     directories: Counter[str] = Counter()
-    rejected = 0
+    number = 0
     for number, line in enumerate(io.BytesIO(raw), 1):
         try:
-            item = _attempt(line, number, depth)
+            row = c.obj(strictjson.loads(line, max_depth=depth), "")
+            if c.text(row, "schema") != RESULT:
+                raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {RESULT}", field="schema")
+            # A rejected attempt can still have written another attempt's log.
+            directory = row.get("directory")
+            if isinstance(directory, str) and directory:
+                directories[directory] += 1
+            key = _identity(row)
+            previous = unique.get(key)
+            if previous is None:
+                unique[key] = number
+            else:
+                first = previous.row["line"] if isinstance(previous, Attempt) else previous
+                unique[key] = first
+                if len(opened.warnings) < MAX_WARNINGS:
+                    opened.warnings.append({"code": "DUPLICATE_ATTEMPT", "line": number, "firstLine": first,
+                                            "message": f"{LINES}:{number} — duplicate of line {first}"})
+            # Validate duplicates too so that a bad field still has its own diagnostic.
+            item = _attempt(row, key, number)
+            if previous is None:
+                unique[key] = item
         except ReaderError as exc:
-            rejected += 1
             if len(opened.warnings) < MAX_WARNINGS:
-                field = exc.field if exc.field in ("kind", "item", "test", "seed", "attempt", "class", "schema",
-                                                   "known", "wave", "first_error", "reason", "command", "directory",
-                                                   "known_issue", "exit_code") else "JSON"
+                field = (exc.field or "").partition("[")[0]
+                if field not in ("kind", "item", "test", "seed", "attempt", "class", "schema", "known", "wave",
+                                 "first_error", "reason", "command", "directory", "known_issue", "exit_code"):
+                    field = "JSON"
                 opened.warnings.append({"code": exc.code, "line": number, "field": field,
                                         "message": f"{LINES}:{number} — invalid {field}"})
-            continue
-        if directory := item.detail["directory"]:
-            directories[directory] += 1
-        key = tuple(item.row[k] for k in ("kind", "item", "test", "seed", "attempt"))
-        previous = unique.get(key)
-        if previous is None:
-            unique[key] = item
-        else:
-            if isinstance(previous, Attempt):
-                previous = previous.row["line"]
-                unique[key] = previous
-                rejected += 1
-            rejected += 1
-            if len(opened.warnings) < MAX_WARNINGS:
-                opened.warnings.append({"code": "DUPLICATE_ATTEMPT", "line": number, "firstLine": previous,
-                                        "message": f"{LINES}:{number} — duplicate of line {previous}"})
+    items = [item for item in unique.values() if isinstance(item, Attempt)]
+    _log_paths(root, opened.summary["directory"], items, directories)
+    opened.views["regression"] = items
+    rejected = number - len(items)
+    opened.summary.update(rejected=rejected, partial=bool(rejected),
+                          counts=dict(Counter(item.row["status"] for item in items)))
+
+
+def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter[str]) -> None:
+    """Check paths of surviving attempts against all recorded directories, including rejected rows."""
+    active = {item.detail["directory"] for item in items}
     groups: dict[str, list[str]] = {}
     for name in directories:
         if is_child_path(name):
@@ -157,13 +174,12 @@ def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
     variants: dict[str, tuple[str, ...]] = {}
     shared: set[str] = set()
     for group in groups.values():
-        if len(group) > 1:
+        if len(group) > 1 and not active.isdisjoint(group):
             names = tuple(group)
             for name in names:
                 variants[name] = names
-            shared.update(_shared_directories(root, opened.summary["directory"], names))
+            shared.update(_shared_directories(root, base, names))
 
-    items = [item for item in unique.values() if isinstance(item, Attempt)]
     for item in items:
         directory = item.detail["directory"]
         if not directory:
@@ -175,10 +191,7 @@ def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
             item.row["logUnavailable"] = item.detail["logUnavailable"] = True
         else:
             item.variants = variants.get(directory, ())
-            item.row["logPath"] = os.path.normpath(os.path.join(opened.summary["directory"], directory, "output.log"))
-    opened.views["regression"] = items
-    opened.summary.update(rejected=rejected, partial=bool(rejected),
-                          counts=dict(Counter(item.row["status"] for item in items)))
+            item.row["logPath"] = os.path.normpath(os.path.join(base, directory, "output.log"))
 
 
 def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, Record] | None = None) -> Opened:

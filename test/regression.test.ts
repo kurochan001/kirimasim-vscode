@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { attemptLabel, attemptStatus, detailDocument, regressionState, runFields } from '../src/format';
+import { attemptLabel, attemptStatus, detailDocument, noteLines, regressionState, runFields } from '../src/format';
 import { plain } from '../src/text';
 
 const opened = {
@@ -19,9 +19,26 @@ test('T36: completion and selection remain independent of attempt counts', () =>
   assert.equal(regressionState({ ...opened, finished: true }, plain), 'Finished');
   assert.equal(regressionState({ ...opened, finished: null }, plain), 'Completion unknown');
   assert.equal(regressionState({ ...opened, interrupted: true, cleanup_error: true }, plain), 'Interrupted · Cleanup failed');
+  assert.equal(regressionState({ ...opened, partial: true, rejected: 1 }, plain), 'Unfinished · Partially loaded · 1 rejected line');
   assert.match(regressionState({ ...opened, partial: true, rejected: 3 }, plain), /Partially loaded · 3 rejected lines/);
   const replay = { ...opened, replay: { attempts: 2, source: 'previous' } };
   assert.equal(Object.fromEntries(runFields({ ...run, opened: replay }, plain)).Replay, '2 selected attempts from previous');
+});
+
+test('T36: locate both excluded lines and any invalid fields without quoting the original values', () => {
+  const warnings = [
+    { code: 'DUPLICATE_ATTEMPT', firstLine: 2, line: 6 },
+    { code: 'INVALID_INPUT', field: 'first_error', line: 6, message: 'private text' },
+    { code: 'UNSUPPORTED_SCHEMA', field: 'schema', line: 7 },
+    { code: 'LIMIT_EXCEEDED', field: 'JSON', line: 8 },
+  ];
+  assert.deepEqual(noteLines({ kind: 'regression', warnings }, plain), [
+    '- DUPLICATE_ATTEMPT: Lines 2 and 6 of results.jsonl identify the same attempt. Both were excluded.',
+    '- INVALID_INPUT: Invalid first_error on line 6 of results.jsonl.',
+    '- UNSUPPORTED_SCHEMA: Unsupported schema on line 7 of results.jsonl.',
+    '- LIMIT_EXCEEDED: JSON nesting exceeds the limit on line 8 of results.jsonl.',
+  ]);
+  assert.deepEqual(noteLines({ kind: 'simulation', warnings: [warnings[1]] }, plain), ['- INVALID_INPUT: private text']);
 });
 
 test('T15: seed, attempt, known failure and masked arguments survive in details', () => {

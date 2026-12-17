@@ -174,6 +174,10 @@ Distinguish an unfinished run that has no lines yet from a run whose results are
 
 The [example](example/regression) opens with `kind=regression` and `view=regression`. Use `filter.kind` to select `build` or `test`. Rows retain their one-based JSONL line number. All occurrences of a duplicate identity are excluded. The summary counts all rejected rows and includes at most 50 warning records. `partial` describes loading, independently of the recorded completion flags and selection. With no completion record the pair is incomplete. With a valid record and missing flags, completion is unknown. Missing or empty results after `finished=true` give `INCOMPLETE`. While waiting for the first result, the extension watches both paths.
 
+For a strictly parsed `kirimasim-regress.results/1` object, check the five identity fields independently of the verdict and other fields. If all five are valid, a repeated identity excludes every matching row regardless of order. `DUPLICATE_ATTEMPT` gives the first occurrence in `firstLine` and the repeat in `line`. An invalid field can generate another warning on the same line. Count each excluded line once in `rejected`, even after the warning limit is reached.
+
+Include a valid relative `directory` from such an object in the shared directory check even if the identity or result is invalid. An unparseable line or an unsupported schema supplies neither an identity nor a directory.
+
 For an attempt with a unique, canonical relative `directory`, `results.list` includes `hasLog=true` and the workspace-relative `logPath` of `directory/output.log`. This identifies a recorded location. The reader checks file availability only on request. If the directory is invalid or shared, the row keeps its verdict with `hasLog=false` and `logUnavailable=true`. A null directory simply has no log.
 
 For directory names that coincide after Unicode case folding and NFD normalization, compare the device and inode of each existing directory without following symbolic links. Only matching identities indicate a shared directory. Repeat the check before preview in case the directories appeared after loading. Neither check reads the logs.
