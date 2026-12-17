@@ -37,12 +37,18 @@ def is_child_path(path: str) -> bool:
     return is_relative_path(path) and all(part not in ("", ".", "..") for part in path.split("/"))
 
 
+def _same_version(before: os.stat_result, after: os.stat_result) -> bool:
+    return (os.path.samestat(before, after) and before.st_size == after.st_size
+            and before.st_mtime_ns == after.st_mtime_ns and before.st_ctime_ns == after.st_ctime_ns)
+
+
 @dataclass(frozen=True)
 class FileBytes:
     rel: str
     real: str
     data: bytes
     sha256: str
+    info: os.stat_result
 
 
 class Root:
@@ -165,9 +171,19 @@ class Root:
             yield fd, before
             # A rename can leave fd readable even when its bytes still match the recorded digest.
             with self._regular(real, field, missing, maximum) as (_, after):
-                if (not os.path.samestat(before, after) or before.st_size != after.st_size
-                        or before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
+                if not _same_version(before, after):
                     raise ReaderError(STALE_REFERENCE, "file changed during preview", path=self.rel(real), field=field)
+
+    def check_version(self, real: str, before: os.stat_result | None, *, field: str) -> None:
+        """Recheck a member of a multi-file input without reading its bytes again. None means absent."""
+        try:
+            with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (_, after):
+                if before is None or not _same_version(before, after):
+                    raise ReaderError(STALE_REFERENCE, f"{self.rel(real)} changed while reading results",
+                                      path=self.rel(real), field=field, retryable=True)
+        except ReaderError as exc:
+            if before is not None or exc.code != INCOMPLETE:
+                raise
 
     def read_block(self, real: str, *, offset: int, length: int, size: int) -> bytes:
         """A block of a previously measured file. The caller verifies the block digest."""
@@ -214,4 +230,4 @@ class Root:
                                       retry="Check the file size limit before reopening")
                 chunks.append(chunk)
         data = b"".join(chunks)
-        return FileBytes(rel=rel, real=real, data=data, sha256=hashlib.sha256(data).hexdigest())
+        return FileBytes(rel=rel, real=real, data=data, sha256=hashlib.sha256(data).hexdigest(), info=info)

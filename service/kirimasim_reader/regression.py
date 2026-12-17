@@ -203,6 +203,7 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
         if exc.code != INCOMPLETE or summary["finished"] is True:
             raise
         # The publisher creates results.jsonl only when the first attempt ends.
+        results = None
         raw = b""
         summary["waitingForResults"] = True
     else:
@@ -211,6 +212,10 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
     if not raw and summary["finished"] is True:
         raise ReaderError(INCOMPLETE, "finished regression has no result rows", path=root.rel(paths[LINES]))
     _attempts(raw, depth, opened, root)
+    # A publisher can replace a run or append rows while we parse the pair,
+    # before the extension can start watching the paths returned by this open.
+    root.check_version(paths[META], meta.info, field=META)
+    root.check_version(paths[LINES], results.info if results else None, field=LINES)
     return opened
 
 

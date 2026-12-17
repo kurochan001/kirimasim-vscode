@@ -147,6 +147,8 @@ class Service:
             except ReaderError as exc:
                 raise exc.at(plan.rel)
         opened.aliases.update(aliases)
+        if opened.kind == "regression" and (changed := self._changed_paths(opened)):
+            raise ReaderError(STALE_REFERENCE, changed["reason"], path=changed["path"], retryable=True)
         if record:
             opened.summary["recordedExitCode"] = record.summary["recordedExitCode"]
             opened.summary["recordHashes"] = record.hashes
@@ -233,7 +235,9 @@ class Service:
             out["firstErrorSource"] = records.source_block(self.root, run.opened, target, params)
             return out
         item = self.store.item(run, item_id)
-        changed = self._changed(run.opened)
+        attempt_log = run.opened.kind == "regression" and params.get("log") is True
+        versions: dict[str, os.stat_result] = {}
+        changed = self._changed(run.opened, versions=versions if attempt_log else None)
         if changed is None:
             if params.get("definition") is True:
                 target = item.row.get("definitionSource") if run.opened.kind == "design" else None
@@ -243,7 +247,11 @@ class Service:
                 if run.opened.kind == "execution":
                     out["log"] = records.block(self.root, item, params)
                 else:
-                    out["log"] = regression.preview_log(self.root, run.opened, item)
+                    log = regression.preview_log(self.root, run.opened, item)
+                    # The log can stay unchanged while its plan or attempt is replaced.
+                    if changed := self._changed_paths(run.opened, versions):
+                        return {**out, "changed": changed}
+                    out["log"] = log
                 out["origin"] = item.detail["origin"]
             else:
                 out.update(item.detail)
@@ -252,7 +260,24 @@ class Service:
             out["changed"] = changed
         return out
 
-    def _changed(self, opened: Opened) -> dict[str, Any] | None:
+    def _changed_paths(self, opened: Opened, versions: dict[str, os.stat_result] | None = None) -> dict[str, str] | None:
+        """Check link targets and any file versions just read during the current request."""
+        for reference, target in opened.aliases.items():
+            try:
+                current = self.root.rel(self.root.resolve(reference))
+            except ReaderError as exc:
+                return {"path": reference, "reason": exc.message}
+            if current != target:
+                return {"path": reference, "reason": f"{reference} points to a different target"}
+        if versions:
+            for real, info in versions.items():
+                try:
+                    self.root.check_version(real, info, field=os.path.basename(real))
+                except ReaderError as exc:
+                    return {"path": self.root.rel(real), "reason": exc.message}
+        return None
+
+    def _changed(self, opened: Opened, *, versions: dict[str, os.stat_result] | None = None) -> dict[str, Any] | None:
         """Check the inputs again just before evidence is used (RUN-05)."""
         if opened.kind == "execution" and opened.summary.get("completionMissing"):
             rel = opened.summary["directory"] + "/completion.json"
@@ -263,13 +288,8 @@ class Service:
                     return {"path": rel, "reason": exc.message}
             else:
                 return {"path": rel, "reason": "a completion record appeared"}
-        for reference, target in opened.aliases.items():
-            try:
-                current = self.root.rel(self.root.resolve(reference))
-            except ReaderError as exc:
-                return {"path": reference, "reason": exc.message}
-            if current != target:
-                return {"path": reference, "reason": f"{reference} points to a different target"}
+        if changed := self._changed_paths(opened):
+            return changed
         for source in opened.sources:
             try:
                 if source.execution_record:
@@ -282,6 +302,8 @@ class Service:
                 return {"path": source.rel, "reason": exc.message}
             if now.rel != source.rel or now.sha256 != source.sha256:
                 return {"path": source.rel, "reason": f"{source.rel} changed after it was opened"}
+            if versions is not None:
+                versions[now.real] = now.info
         return None
 
     def close(self, params: dict[str, Any]) -> dict[str, Any]:

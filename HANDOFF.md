@@ -388,6 +388,8 @@ On 2026-12-17 the working tree based on `61a70b1` passed `./check.sh` (180 Pytho
 
 A link in place of `results.jsonl` previously displayed seed 1234 from another run alongside the log for seed 23. [T15 and T36](docs/acceptance.md#regression-attempts-t15-and-t36) now cover links in place of either file. In a disposable macOS profile we used the JUnit test outputs from kirimasim-regress (`d0baa336ffc5`, one and four parallel jobs). All six selections of the altered copies gave `REFUSED`. After each restore we waited for the file event and reopened. The seed 1 pass, seed 2 failure and diagnostic pass each showed their own log. Both original outputs retained their hashes.
 
+On the same day, the working tree based on `c8b1375` passed the same checks with 184 Python tests. In a temporary macOS profile we used a test wrapper to swap copies of the two JUnit outputs between the plan and row reads. VS Code quarantined the selection with `STALE_REFERENCE` and showed no attempts. Reopening recovered all three attempts and their logs. Editing either input during a log read returned `changed` without log text and invalidated both pinned previews. A malformed last line still allowed a partial reload. The original outputs retained their hashes.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

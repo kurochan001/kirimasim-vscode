@@ -54,6 +54,57 @@ class RegressionTests(ReaderCase):
                 self.assertCountEqual([call.args[0] for call in read.call_args_list],
                                       [str(self.meta.resolve()), str(self.lines.resolve())])
 
+    def test_t15_run_replaced_between_plan_and_rows(self):
+        read = self.service.root.read
+        for index, suffix in enumerate(("", "/regression.json", "/results.jsonl")):
+            with self.subTest(suffix=suffix):
+                new = self.root / "next"
+                digest = str(index) * 64
+                write_json(new / self.meta.name, self.record | {"plan": {"digest": digest}})
+                write_json(new / self.lines.name, self.rows[2] | {"seed": 100 + index}, compact=True)
+
+                def swap(real, **kwargs):
+                    file = read(real, **kwargs)
+                    if file.rel == self.path + "/regression.json":
+                        self.directory.rename(self.root / f"previous-{index}")
+                        new.rename(self.directory)
+                    return file
+
+                path = self.path + suffix
+                with patch.object(self.service.root, "read", side_effect=swap):
+                    error = self.fails("STALE_REFERENCE", "results.open", path=path)
+                self.assertEqual(error["path"], self.path + "/regression.json")
+                reopened = self.ok("results.open", path=path)
+                self.assertEqual(reopened["planDigest"], digest)
+                row, = self.all_items(reopened["runId"], "regression")
+                self.assertEqual(row["seed"], str(100 + index))
+
+    def test_t36_rows_change_or_first_appear_while_opening_an_unfinished_run(self):
+        write_json(self.meta, self.record | {"finished": False})
+        read = self.service.root.read
+
+        def change(real, **kwargs):
+            try:
+                return read(real, **kwargs)
+            finally:
+                if real.endswith("/results.jsonl"):
+                    self.put_rows(self.rows[2] | {"seed": 42})
+                    os.utime(self.lines, (1000, 1000))
+
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                if missing:
+                    self.lines.unlink()
+                else:
+                    self.put_rows(self.rows[2])
+                with patch.object(self.service.root, "read", side_effect=change):
+                    error = self.fails("STALE_REFERENCE", "results.open", path=self.path)
+                self.assertEqual(error["path"], self.path + "/results.jsonl")
+                reopened = self.ok("results.open", path=self.path)
+                self.assertFalse(reopened["finished"])
+                row, = self.all_items(reopened["runId"], "regression")
+                self.assertEqual(row["seed"], "42")
+
     def test_t15_redirecting_one_member_cannot_mix_plans_attempts_and_logs(self):
         other = self.root / "another"
         other.mkdir()
@@ -88,6 +139,23 @@ class RegressionTests(ReaderCase):
             self.assertEqual(detail["changed"]["path"], self.path + "/" + self.lines.name)
             self.assertNotIn("log", detail)
             self.assertFalse(any(call.args[0] == str(other.resolve()) for call in read.call_args_list))
+
+    def test_t36_directory_link_changes_before_watches_start(self):
+        alias = self.root / "current"
+        alias.symlink_to(self.directory, target_is_directory=True)
+        read = self.service.root.read
+
+        def retarget(real, **kwargs):
+            file = read(real, **kwargs)
+            if file.rel == self.path + "/results.jsonl":
+                alias.unlink()
+                alias.symlink_to(self.root, target_is_directory=True)
+            return file
+
+        with patch.object(self.service.root, "read", side_effect=retarget):
+            error = self.fails("STALE_REFERENCE", "results.open", path="current")
+        self.assertEqual(error["path"], "current")
+        self.assertTrue(error["retryable"])
 
     def test_t36_a_directory_link_keeps_the_pair_together_and_checks_for_retargeting(self):
         alias = self.root / "current"
@@ -202,6 +270,41 @@ class RegressionTests(ReaderCase):
         self.assertIn("changed", stale)
         self.assertNotIn("log", stale)
         self.assertNotIn("directory", stale)
+
+    def test_t15_pair_or_directory_alias_changes_during_log_read(self):
+        alias = self.root / "current"
+        alias.symlink_to(self.directory, target_is_directory=True)
+        run = self.ok("results.open", path="current")["runId"]
+        log = self.directory / self.rows[2]["directory"] / "output.log"
+        log.parent.mkdir(parents=True)
+        log.write_bytes(b"original")
+        ref = dict(runId=run, itemId="p3", log=True)
+        read = os.pread
+        for target in (self.meta, self.lines, alias):
+            with self.subTest(target=target.name):
+                original = target.read_bytes() if target != alias else None
+
+                def change(fd, length, offset):
+                    data = read(fd, length, offset)
+                    if target == alias:
+                        target.unlink()
+                        target.symlink_to(self.root, target_is_directory=True)
+                    else:
+                        target.write_bytes(original + b"\n")
+                    return data
+
+                with patch("os.pread", side_effect=change), \
+                        patch.object(self.service.root, "read", wraps=self.service.root.read) as reads:
+                    detail = self.ok("results.detail", **ref)
+                self.assertEqual(reads.call_count, 2)
+                self.assertNotIn("log", detail)
+                self.assertEqual(detail["changed"]["path"], target.relative_to(self.root).as_posix())
+                if target == alias:
+                    target.unlink()
+                    alias.symlink_to(self.directory, target_is_directory=True)
+                else:
+                    target.write_bytes(original)
+                self.assertEqual(self.ok("results.detail", **ref)["log"]["text"], "original")
 
     def test_preview_reads_only_a_prefix_and_respects_utf8_and_the_file_limit(self):
         directory = "runs/日本語 [1]/attempt-1"
