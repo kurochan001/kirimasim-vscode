@@ -488,6 +488,12 @@ On 2026-12-17 the working tree based on `1e3cd16` passed `./check.sh` (224 Pytho
 
 On macOS with kirimasim 0.6.2 (`00e538d1f030`), we replaced the first input with identical bytes while hashing a second source at completion. Reopening retained the four instances and exit 0 for inspection, and the first error and exit 2 for simulation. Neither result offered source navigation. Both stable runs did. The CLI check also passed with both stop cases.
 
+### Missing functional coverage rows (T14 and T38)
+
+On 2026-12-17 the working tree based on `e0022c4` passed `./check.sh` (228 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) with kirimasim 0.6.2 (`00e538d1f030`) passed with both stop cases, as did the U0 check with kirimasim-unr (`ac8f5778`).
+
+Dropping zero-hit rows from a temporary copy previously reduced the number of bins below threshold from 13 to 0. The [coverage checks](docs/acceptance.md#bin-and-code-coverage-t14) now reject that copy. In a Japanese VS Code profile on macOS, the simulation with one broken file retained 4 functional rows and 13 code rows. Restoring the file and explicitly reopening cleared the warning and showed 8 and 26 rows.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

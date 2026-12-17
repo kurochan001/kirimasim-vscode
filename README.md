@@ -262,6 +262,8 @@ Each group shows how many rows you have loaded, how many match and how many it c
 
 **Runs** summarizes each file even when you filter **Coverage / UNR**. In this example one regular bin meets its threshold and one falls short. A default bin and an unmeasured item appear separately. **Line points** counts each statement position, including all three on line 24. Nine points ran, one had a count of zero and one was unmeasured. **Branch arms** counts each direction separately. If you run [coverage.sv](test/fixtures/coverage.sv) with top `coverage_demo` and leave code instrumentation off, **Runs** shows **No code section in this file**.
 
+If **Coverage / UNR** shows **Unreadable coverage file**, check **Runs** for the file and reason. A missing bin can hide a missed target, even when its hit count was zero. The reader excludes the affected file and keeps the simulation summary and other readable files. Restore the original output and choose **Reopen Results**.
+
 The reader supports `functional-1` bins and `code-1` lines and branches. If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses only cover statements from coverage files. Opening a simulation result also shows whether the run was cut short. Opening coverage alone cannot establish that.
 
 For a simulation launched here, **Runs** expects `coverage.json` beside `result.json` in the same `runs/<id>/` directory. If a reference points elsewhere or uses a symbolic link, check the expected path in **Runs**. The run summary stays visible. Restore the original pair and choose **Reopen Results**.

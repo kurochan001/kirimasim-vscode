@@ -190,6 +190,27 @@ def check(binary: Path, root: Path) -> None:
     print("T14 filtered the unmeasured line by the escaped design path with and without its final space")
     print("Simulation finished and the reader reopened its result and coverage")
 
+    # T14. One constructed group is never sampled. Its zero-hit bins still matter.
+    (root / "bins.sv").write_text(
+        "module demo;\n  bit a; bit [1:0] b;\n  covergroup cg;\n"
+        "    p: coverpoint a;\n"
+        "    q: coverpoint b { bins ab[] = {0,1}; bins rest[] = default; }\n"
+        "    r: coverpoint b { bins misses = default; }\n"
+        "    pq: cross p,q;\n  endgroup\n  cg active, idle;\n"
+        "  initial begin active = new; idle = new; active.sample(); $finish; end\nendmodule\n",
+        encoding="utf-8")
+    run("--state=4", "--top=demo", "--result=run/bins-result.json", "--coverage=bins.json", "bins.sv")
+    measured = reader.open({"path": "run/bins-result.json"})
+    require(measured["coverage"][0].get("binCounts") == {"covered": 3, "below": 13, "default": 6, "unmeasured": 2},
+            "lost bins from a cross, a default-only point or an unsampled group")
+    incomplete = strictjson.loads((root / "bins.json").read_bytes())
+    incomplete["points"] = [row for row in incomplete["points"] if row["hits"]]
+    (root / "missing.json").write_text(strictjson.dumps(incomplete), encoding="utf-8")
+    request = {"v": 1, "id": "missing", "method": "results.open", "params": {"path": "missing.json"}}
+    response = reader.handle(strictjson.dumps(request).encode())
+    require(response.get("error", {}).get("code") == "INTEGRITY_ERROR", "accepted missing zero-hit bins")
+    print("T14 counted both groups and rejected a copy without zero-hit bins")
+
     # T14/T18: the two statements share a line. The diagnostic points at the
     # macro invocation after a tab, Japanese characters and a non-BMP character.
     (root / "diag.svh").write_text('`define FAIL $error("byte position")\n', encoding="utf-8")

@@ -146,6 +146,10 @@ Keep empty ports at their original `index` too, and do not fill in a bit width o
 
 `kirimasim.coverage/1` is read with functional coverage and code instrumentation kept apart. V0 reads the `directives` of `definitions=functional-1`, and V1 extends this to bins and code instrumentation. Measurements from an interrupted run are marked as partial.
 
+For `functional-1`, each constructed instance must account for all `items` (coverpoints and crosses). Within each point, regular bin numbers start at zero and cover all `bins` entries, including zero hits. Default bins follow with consecutive numbers. A point with zero regular bins needs an `unmeasured` row even when it has default bins. The reader checks the rows in any order. The file does not declare the number of default bins, so these checks alone cannot detect missing defaults at the end of a point.
+
+Missing rows cause `INTEGRITY_ERROR` on a standalone open or U0 scan preview, even with a matching digest. A simulation instead reports `COVERAGE_UNREADABLE` and marks only that file `unreadable`. No measurements from it enter the lists or counts.
+
 Within this schema the reader checks `definitions` and `code.definitions` independently. An unsupported functional definition suppresses directives and bins. An unsupported code definition suppresses line and branch points. `coverage[i].note` names all unsupported definitions in that file. Required fields and the rows of each supported section still undergo validation. A malformed supported row invalidates the file.
 
 | Location | Meaning and notes |

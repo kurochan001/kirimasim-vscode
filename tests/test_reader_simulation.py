@@ -239,6 +239,50 @@ class SimulationTests(ReaderCase):
         self.assertEqual(bins[2]["reason"], "no-bins")
         self.assertNotIn("hits", bins[2])
 
+    def test_t14_incomplete_functional_coverage_is_isolated_per_file(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        self.put("good.json", cov)
+        cov["points"].pop(0)  # The default bin cannot replace the missing regular bin.
+        self.put("gap.json", cov)
+        doc = result(files={"waveforms": [], "coverage": ["gap.json", "good.json"]})
+        opened = self.ok("results.open", path=self.put("run.json", doc), cwd=".")
+        broken, good = opened["coverage"]
+        self.assertEqual((broken["state"], broken["code"]), ("unreadable", "INTEGRITY_ERROR"))
+        self.assertNotIn("binCounts", broken)
+        self.assertNotIn("codeCounts", broken)
+        self.assertEqual(good["state"], "loaded")
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+
+    def test_t14_each_instance_and_point_needs_all_declared_rows(self):
+        maximum = 2**64 - 1
+        for label, change in [
+            ("empty point omitted", lambda d: d["unmeasured"].clear()),
+            ("default only", lambda d: d.update(points=[dict(d["points"][2], bins=0, bin=0)])),
+            ("last regular bin", lambda d: d.update(points=d["points"][:1])),
+            ("default gap", lambda d: d["points"][2].update(bin=maximum)),
+            ("item count", lambda d: d["instances"][0].update(items=maximum)),
+            ("bin count", lambda d: d.update(points=[dict(d["points"][0], bins=maximum)])),
+        ]:
+            with self.subTest(label=label):
+                cov = json.loads((EXAMPLE / "coverage.json").read_text())
+                change(cov)
+                error = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("incomplete.json", cov))
+                self.assertTrue(error["field"])
+
+    def test_t14_cross_bins_and_defaults_can_arrive_out_of_order(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        second = [0, 1, 0, 1, 1]
+        cov["instances"].append(dict(cov["instances"][0], id=second, items=1))
+        rows = cov["points"]
+        rows.append(dict(rows[2], bin=3))
+        rows.extend(dict(row, kind="cross-bin", instance=second, hits=0) for row in rows[:2])
+        rows.reverse()
+        opened = self.ok("results.open", path=self.put("both.json", cov))
+        self.assertEqual(opened["coverage"][0]["binCounts"],
+                         {"covered": 1, "below": 3, "default": 2, "unmeasured": 1})
+        rows.pop(0)
+        self.fails("INTEGRITY_ERROR", "results.open", path=self.put("short.json", cov))
+
     def test_t14_max_values_partial_run_and_comparison_scope(self):
         cov = json.loads((EXAMPLE / "coverage.json").read_text())
         maximum = 2**64 - 1

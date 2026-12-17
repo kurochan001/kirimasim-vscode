@@ -316,6 +316,15 @@ class ScanTests(ReaderCase):
             self.job.start(ref)
         self.assertFalse((self.root / "runs").exists())
 
+    def test_t38_matching_digest_cannot_mask_missing_bins(self):
+        cov = json.loads((self.root / "docs/example/coverage.json").read_bytes())
+        del cov["code"]
+        cov["points"].pop(0)
+        write_json(self.coverage_path, cov)
+        self.result["files"]["coverage_sha256"] = [sha(self.coverage_path)]
+        write_json(self.result_path, self.result)
+        self.assertEqual(self.refused().code, "INTEGRITY_ERROR")
+
     def test_t38_check_the_simulators_coverage_digest_before_scanning(self):
         self.assertFalse(self.preview()["coverageVerified"])
         digest = sha(self.coverage_path)

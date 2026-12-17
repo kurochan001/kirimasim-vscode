@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from . import check as c
@@ -31,20 +32,33 @@ def _item(fields: Record, category: str, provenance: Record, prefix: str) -> Ite
     return Item(fields, detail)
 
 
+@dataclass(slots=True)
+class _Point:
+    regular: int
+    metadata: tuple[Any, ...]
+    ordinals: set[int] = field(default_factory=set)
+    unmeasured: bool = False
+
+    def complete(self) -> bool:
+        # Distinct unsigned ordinals must fill 0..n-1, including any defaults.
+        # Never iterate or allocate based on a count supplied by the file.
+        size = len(self.ordinals)
+        return (size >= self.regular and max(self.ordinals, default=-1) < size
+                and (self.regular > 0 or self.unmeasured))
+
+
 def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
     """Keep the writer's per-bin thresholds. Default bins do not enter any score."""
-    instances = {}
+    instances: dict[str, tuple[str, int, dict[str, _Point]]] = {}
     for i, value in enumerate(c.array(doc, "instances", optional=True) or []):
         at = f"instances[{i}]"
         row = c.obj(value, at)
         key = _instance_id(c.member(row, "id", at), at + ".id")
         if key in instances:
             raise c.inconsistent(at + ".id", "duplicate covergroup instance")
-        instances[key] = (c.text(row, "type", at), c.counter(row, "items", at))
+        instances[key] = (c.text(row, "type", at), int(c.counter(row, "items", at)), {})
     items: list[Item] = []
     counts = {"covered": 0, "below": 0, "default": 0, "unmeasured": 0}
-    seen = set()
-    by_point = {}
     for table in ("points", "unmeasured"):
         rows = c.array(doc, table, optional=True) or []
         for i, value in enumerate(rows):
@@ -53,9 +67,9 @@ def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
             instance = _instance_id(c.member(row, "instance", at), at + ".instance")
             if instance not in instances:
                 raise c.inconsistent(at + ".instance", "unknown covergroup instance")
-            group, count = instances[instance]
+            group, count, by_point = instances[instance]
             point = c.counter(row, "point", at)
-            if int(point) >= int(count):
+            if int(point) >= count:
                 raise c.inconsistent(at + ".point", "point outside the declared covergroup")
             kind = c.text(row, "kind", at)
             default = kind == "coverpoint-default-bin"
@@ -68,15 +82,22 @@ def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
                 raise c.inconsistent(at + ".at_least", "expected a positive bin threshold")
             # A point with only default bins has a measured row for each default
             # and an unmeasured no-bins row for its zero regular bins.
-            metadata = (kind == "cross-bin", fields["source"], fields["name"], fields["bins"],
-                        fields["weight"], fields["at_least"])
-            if by_point.setdefault((instance, point), metadata) != metadata:
+            regular = int(fields["bins"])
+            metadata = (kind == "cross-bin", fields["source"], fields["name"], fields["weight"], fields["at_least"])
+            catalog = by_point.get(point)
+            if catalog is None:
+                catalog = by_point[point] = _Point(regular, metadata)
+            elif catalog.regular != regular or catalog.metadata != metadata:
                 raise c.inconsistent(at, "inconsistent metadata for a point")
             if table == "points":
                 ordinal = c.counter(row, "bin", at)
+                number = int(ordinal)
                 # 'bins' counts only the regular bins. Default bin ordinals follow them.
-                if default != (int(ordinal) >= int(fields["bins"])):
+                if default != (number >= regular):
                     raise c.inconsistent(at + ".bin", "bin index disagrees with the number of regular bins")
+                if number in catalog.ordinals:
+                    raise c.inconsistent(at, "duplicate functional bin")
+                catalog.ordinals.add(number)
                 hits = c.counter(row, "hits", at)
                 fields.update(bin=ordinal, hits=hits, status="default" if default else
                               "covered" if int(hits) >= int(fields["at_least"]) else "below")
@@ -87,14 +108,20 @@ def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
                     raise c.inconsistent(at, "expected an item without bins or hits")
                 if default:
                     raise c.inconsistent(at, "a default bin must have its own counter")
+                if catalog.unmeasured:
+                    raise c.inconsistent(at, "duplicate unmeasured point")
+                catalog.unmeasured = True
                 fields.update(reason=c.text(row, "reason", at), status="unmeasured")
-            identity = (instance, point, fields.get("bin"))
-            if identity in seen:
-                raise c.inconsistent(at, "duplicate functional bin or unmeasured point")
-            seen.add(identity)
             counts[fields["status"]] += 1
             items.append(_item(fields, "bins", provenance, at))
             rows[i] = None
+    for i, (_, count, by_point) in enumerate(instances.values()):
+        at = f"instances[{i}]"
+        if len(by_point) != count:
+            raise c.inconsistent(at + ".items", f"expected {count} points and crosses in {at}, found {len(by_point)}")
+        for point, catalog in by_point.items():
+            if not catalog.complete():
+                raise c.inconsistent(at, f"missing functional coverage rows for point {point} in {at}")
     if items:
         info["binCounts"] = counts
     return items

@@ -257,7 +257,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       if (entry.opened?.kind === 'regression') {
         return ['build', 'test'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
       }
-      const withheld = coverageWithheld(entry);
+      const withheld = coverageWarning(entry);
       const groups = coverageGroups(entry);
       let children: Node[] = [];
       if (groups.length) {
@@ -266,7 +266,10 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         children = await this.pageNodes(entry, 'all');
       }
       if (withheld) {
-        children.unshift({ type: 'message', icon: 'warning', label: t('Coverage counts were withheld. Check the file hashes and paths in Runs.') });
+        const label = withheld === 'unreadable'
+          ? t('Some coverage files could not be read. Check the affected files in Runs.')
+          : t('Coverage counts were withheld. Check the file hashes and paths in Runs.');
+        children.unshift({ type: 'message', icon: 'warning', label });
       }
       return children;
     }
@@ -504,9 +507,16 @@ export function memberText(member: Member): string {
   return `${member.runLabel}: ${d.text}`;
 }
 
-function coverageWithheld(entry: RunEntry): boolean {
-  return entry.opened?.warnings.some((w) => w.code === 'COVERAGE_HASH_MISMATCH' || w.code === 'COVERAGE_HASH_INVALID'
-    || w.code === 'COVERAGE_PATH_MISMATCH') ?? false;
+function coverageWarning(entry: RunEntry): 'unreadable' | 'identity' | undefined {
+  const warnings = entry.opened?.warnings;
+  if (warnings?.some((w) => w.code === 'COVERAGE_UNREADABLE' && typeof w.duplicateOf !== 'string')) {
+    return 'unreadable';
+  }
+  if (warnings?.some((w) => w.code === 'COVERAGE_HASH_MISMATCH' || w.code === 'COVERAGE_HASH_INVALID'
+    || w.code === 'COVERAGE_PATH_MISMATCH')) {
+    return 'identity';
+  }
+  return undefined;
 }
 
 function runDescription(entry: RunEntry): string {
@@ -554,8 +564,9 @@ function runDescription(entry: RunEntry): string {
   if (exitDisagrees(o.kind, o)) {
     parts.push(t('Exit code mismatch'));
   }
-  if (coverageWithheld(entry)) {
-    parts.push(t('Coverage counts withheld'));
+  const warning = coverageWarning(entry);
+  if (warning) {
+    parts.push(warning === 'unreadable' ? t('Unreadable coverage file') : t('Coverage counts withheld'));
   }
   if (o.coveragePartial) {
     parts.push(t('Partial measurements'));
@@ -584,7 +595,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
-        : entry.state === 'changed' || coverageWithheld(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
+        : entry.state === 'changed' || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || entry.opened?.inputsChanged || entry.opened?.designChanged || (entry.opened?.kind === 'regression' && entry.opened.partial)
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)

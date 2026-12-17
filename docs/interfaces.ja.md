@@ -146,6 +146,10 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 `kirimasim.coverage/1` は機能カバレッジとコード計測を分けて読みます。V0 では `definitions=functional-1` の `directives` を読み、V1 で bin とコード計測へ広げます。中断した実行の計測値は「途中まで」と明記します。
 
+`definitions` が `functional-1` の場合、生成されたインスタンスごとに `items` で宣言したすべての coverpoint と cross が必要です。各項目の通常の bin には、ヒット数が0のものも含め、0から始まる連番で `bins` 個分の行が必要です。その後に default bin が連番で続きます。通常の bin が0個の項目は、default bin があっても `unmeasured` の行が必要です。行の順序は問いません。default bin の総数はファイルに記録されないため、この検査だけでは末尾の default bin の欠落は検出できません。
+
+行の欠落を検出した場合、単体で開く操作と U0 スキャンの事前確認では、ハッシュが一致していても `INTEGRITY_ERROR` になります。シミュレーション結果から開いた場合は `COVERAGE_UNREADABLE` を報告し、該当ファイルだけを `unreadable` にします。そのファイルの計測値は一覧と集計から除外します。
+
 このスキーマ内で `definitions` と `code.definitions` を個別に判定します。機能カバレッジの定義が未対応なら cover 文と bin を、コード計測の定義が未対応なら行と分岐の測定点を除外します。`coverage[i].note` にはそのファイル内の未対応の定義名をすべて記載します。必須フィールドと対応済みの各欄の行は引き続き検査し、対応済みの行に不正があればファイル全体を除外します。
 
 | 場所 | 意味と注意 |

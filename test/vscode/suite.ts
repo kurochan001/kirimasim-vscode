@@ -1265,6 +1265,39 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(fields['Coverage [2] ' + variant], shared ? /Same file/ : /Matches the simulation result/);
     assert.match(fields['Coverage [3] ' + copy], /Matches the simulation result/);
     assert.ok(rows.some((n) => n.type === 'message' && n.label.includes('files.coverage[1] · Same file')));
+    assert.doesNotMatch(String(api.coverage.getTreeItem(run).description), /Coverage counts withheld|Unreadable coverage file/);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await step('T14 flag missing bins and keep the other coverage file visible', async () => {
+    const good = 'docs/example/coverage.json';
+    const broken = 'gap/incomplete.json';
+    const result = 'gap/result.json';
+    await vscode.workspace.fs.createDirectory(uri('gap'));
+    const cov = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri(good))).toString());
+    cov.points.shift();
+    await vscode.workspace.fs.writeFile(uri(broken), Buffer.from(JSON.stringify(cov)));
+    await api.open(uri(broken));
+    const bad = api.registry.all().find((e) => e.path === broken);
+    assert.ok(bad && bad.state === 'quarantined');
+    assert.equal(bad.error?.code, 'INTEGRITY_ERROR');
+    await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry: bad });
+    const sim = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle-result.json'))).toString());
+    sim.args = ['--result=' + result];
+    sim.files.coverage = [broken, good];
+    await vscode.workspace.fs.writeFile(uri(result), Buffer.from(JSON.stringify(sim)));
+    const entry = await api.open(uri(result));
+    assert.ok(entry?.opened);
+    assert.equal(entry.opened.exitCode, 0);
+    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4, code: 13 });
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    assert.match(String(api.coverage.getTreeItem(run).description), /Unreadable coverage file/);
+    const [warning, ...groups] = await children(api.coverage, run);
+    assert.ok(warning.type === 'message' && warning.label.includes('could not be read'));
+    assert.deepEqual(groups.map((n) => api.coverage.getTreeItem(n).label), ['Functional bins', 'Code coverage']);
+    assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.label.includes(broken)
+      && n.value.includes('point 0 in instances[0]')));
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
