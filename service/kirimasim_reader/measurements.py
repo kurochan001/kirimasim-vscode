@@ -158,16 +158,19 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
     body = c.obj(doc["code"], "code")
     version = c.text(body, "definitions", "code")
     info["codeDefinitions"] = version
-    if version != "code-1":
+    if version not in ("code-1", "code-2"):
         note = f"unsupported code definitions {version!r}"
         info["note"] = f"{info['note']}. {note}" if "note" in info else note
         return []
     kinds = c.strings(body, "kinds", "code")
-    if kinds not in (["line"], ["branch"], ["line", "branch"]):
-        raise c.inconsistent("code.kinds", "invalid code-1 instrumentation selection")
+    # code-2 always ends with toggle, which can be the only selected kind.
+    selected = [kind for kind in ("line", "branch") if kind in kinds]
+    expected = selected + (["toggle"] if version == "code-2" else [])
+    if not kinds or kinds != expected:
+        raise c.inconsistent("code.kinds", f"invalid {version} instrumentation selection")
     info["codeKinds"] = kinds
     # Count sites per selected kind. A missing kind has no measured zeroes.
-    counts = {kind: {"executed": 0, "zero": 0, "unmeasured": 0} for kind in kinds}
+    counts = {kind: {"executed": 0, "zero": 0, "unmeasured": 0} for kind in selected}
     info["codeCounts"] = counts
     c.strings(body, "scopes", "code")
     items: list[Item] = []
@@ -201,6 +204,10 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
             reason = fields.get("reason", "")
             if (not instance) != (reason == "no-instance"):
                 raise c.inconsistent(at + ".instance", "only no-instance rows have an empty instance path")
+            if kind == "toggle":
+                # Validate the shared row fields, but keep transitions out of V1 counts and identities.
+                rows[i] = None
+                continue
             if kind == "branch":
                 if reason not in ("", "loop", "constant-folded", "no-instance"):
                     raise c.inconsistent(at + ".reason", "invalid unmeasured branch reason")

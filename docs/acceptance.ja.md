@@ -81,6 +81,16 @@ T33 では元の条件に戻し、最初の「続きを読む」を再度実行�
 
 信頼できる実行ファイルを指定して `python3 -I -B scripts/check-v1.py /path/to/kirimasim` を実行します。シミュレーターが `files.coverage_sha256` を出力する場合、ハッシュを照合し、一時ディレクトリ内の計測ファイルに改行を1つ追加して実行記録から結果を開き直します。`finish` と不一致の警告が残り、そのファイルの測定点が表示されないことを確認します。デスクトップ試験では別の有効な JSON に差し替えた後、原本を復元して開き直し、bin 4件とコード計測13件が再表示されることを確認します。旧版の結果では対応関係が未確認と表示されます。
 
+`toggle` に対応した CLI では、上のコマンドに `--check-toggle` を付けます。`--code-coverage=line,branch,toggle` を指定する追加の実行でも、機能カバレッジ4件、行の測定点11件、分岐の各方向2件が得られることを確認します。デスクトップで確認するには、空のワークスペースフォルダーに `coverage.sv` をコピーし、そこで次のコマンドを実行します。
+
+```sh
+mkdir mixed toggle
+kirimasim --state=4 --top=coverage_demo --result=mixed/result.json --coverage=mixed/coverage.json --code-coverage=line,branch,toggle coverage.sv
+kirimasim --state=4 --top=coverage_demo --result=toggle/result.json --coverage=toggle/coverage.json --code-coverage=toggle coverage.sv
+```
+
+`mixed/result.json` を開き、**Runs** に行・分岐の集計と「トグルカバレッジは表示対象外です（code-2）」が表示されることを確認します。`toggle/result.json` を開くと同じ案内と機能カバレッジ4件が表示され、行・分岐の集計はありません。[デスクトップ試験](../test/vscode/suite.ts)では先頭にトグルの行を2件挿入し、false 側の詳細が元ファイルの `mixed.json#code.points[7]` を示すことを確認します。
+
 T07・T14 の CLI 試験では [cutoff.sv](../test/fixtures/cutoff.sv) を2回実行します。`--max-time=4ns --max-time-ok` を指定した場合は `cutoff.cp_active` の試行2回、成功0回です。両オプションを外すと 8 ns で終了し、試行4回、成功1回となります。終了コードはどちらも 0 です。
 
 デスクトップで確認するために両方の結果を残すには、空のワークスペースフォルダーに `cutoff.sv` をコピーします。信頼できる kirimasim に `PATH` を通し、そのフォルダーで次のコマンドを実行します。

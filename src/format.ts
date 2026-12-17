@@ -352,6 +352,9 @@ function measurementFields(files: unknown[], t: Translate): RunField[] {
             t('Executed {0} · zero count {1} · unmeasured {2}', str(counts.executed), str(counts.zero), str(counts.unmeasured))]);
         }
       }
+      if (Array.isArray(file.codeKinds) && file.codeKinds.includes('toggle')) {
+        rows.push([label(t('Code coverage')), t('Toggle coverage is not shown ({0})', str(file.codeDefinitions))]);
+      }
     } else if (file.codeDefinitions !== undefined && file.note) {
       rows.push([label(t('Code coverage')), t('Unsupported code definitions ({0})', logText(str(file.codeDefinitions)))]);
     } else if (file.definitions !== undefined && file.codeDefinitions === undefined) {

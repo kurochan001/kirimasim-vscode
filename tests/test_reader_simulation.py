@@ -320,6 +320,56 @@ class SimulationTests(ReaderCase):
         self.assertEqual(old["warnings"], [])
         self.assertEqual(self.all_items(old["runId"], "code"), [])
 
+    def test_t14_keep_line_and_branch_rows_alongside_toggle_instrumentation(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        code = cov["code"]
+        code.update(definitions="code-2", kinds=["line", "branch", "toggle"])
+        toggle = dict(kind="toggle", instance="coverage_demo", source=[0, 3, 15], ordinal=0, arm="rise@0", count=0)
+        code["points"][:0] = [toggle, dict(toggle, ordinal=1, arm="fall@0")]
+        code["unmeasured"].insert(0, dict(kind="toggle", instance="coverage_demo", source=[0, 19, 14],
+                                          ordinal=0, arm="", reason="non-integral"))
+        self.put("mixed.json", cov)
+        files = {"waveforms": [], "coverage": ["mixed.json"], "coverage_sha256": [sha(self.root / "mixed.json")]}
+        opened = self.ok("results.open", path=self.put("result.json", result(files=files)), cwd=".")
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+        info = opened["coverage"][0]
+        self.assertTrue(info["verified"])
+        self.assertEqual(info["codeKinds"], ["line", "branch", "toggle"])
+        self.assertEqual(info["codeCounts"], {"line": {"executed": 9, "zero": 1, "unmeasured": 1},
+                                              "branch": {"executed": 1, "zero": 1, "unmeasured": 0}})
+        rows = self.all_items(opened["runId"], "code")
+        self.assertEqual({r["kind"] for r in rows}, {"line", "branch"})
+        for row, origin in ((rows[5], "points[7]"), (rows[-1], "unmeasured[1]")):
+            detail = self.ok("results.detail", runId=opened["runId"], itemId=row["itemId"])
+            self.assertEqual(detail["origin"], "mixed.json#code." + origin)
+
+        for kinds in (["toggle", "line"], ["line", "branch"], ["toggle", "toggle"], ["future", "toggle"]):
+            code["kinds"] = kinds
+            invalid = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", cov))
+            self.assertEqual(invalid["field"], "code.kinds")
+        code["kinds"] = ["line", "toggle"]
+        invalid = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", cov))
+        self.assertEqual(invalid["field"], "code.points[6].kind")
+        code["kinds"] = ["line", "branch", "toggle"]
+        toggle["count"] = False
+        invalid = self.fails("INVALID_INPUT", "results.open", path=self.put("bad.json", cov))
+        self.assertEqual(invalid["field"], "code.points[0].count")
+        toggle["count"] = 0
+        del code["points"][7]
+        self.fails("INTEGRITY_ERROR", "results.open", path=self.put("incomplete.json", cov))
+
+    def test_t14_toggle_never_creates_zeroes_for_unselected_kinds(self):
+        for selection in ([], ["line"], ["branch"]):
+            cov = json.loads((EXAMPLE / "coverage.json").read_text())
+            code = cov["code"]
+            code.update(definitions="code-2", kinds=selection + ["toggle"])
+            for table in ("points", "unmeasured"):
+                code[table] = [row for row in code[table] if row["kind"] in selection]
+            opened = self.ok("results.open", path=self.put("selected.json", cov))
+            self.assertEqual(list(opened["coverage"][0]["codeCounts"]), selection)
+            self.assertEqual(opened["viewCounts"]["code"], len(code["points"]) + len(code["unmeasured"]))
+            self.assertEqual(opened["viewCounts"]["bins"], 4)
+
     def test_t14_code_points_survive_unknown_functional_definitions(self):
         cov = json.loads((EXAMPLE / "coverage.json").read_text())
         cov["definitions"] = "functional-99"

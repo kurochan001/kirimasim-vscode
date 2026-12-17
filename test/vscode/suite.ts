@@ -949,6 +949,33 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T14 keep line and branch counts and original source rows in a mixed code-2 file', async () => {
+    const file = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/coverage.json'))).toString());
+    file.code.definitions = 'code-2';
+    file.code.kinds.push('toggle');
+    const toggle = { kind: 'toggle', instance: 'coverage_demo', source: [0, 3, 15], ordinal: 0, arm: 'rise@0', count: 0 };
+    file.code.points.unshift(toggle, { ...toggle, ordinal: 1, arm: 'fall@0' });
+    const path = uri('mixed.json');
+    await vscode.workspace.fs.writeFile(path, Buffer.from(JSON.stringify(file)));
+    const entry = await api.open(path);
+    assert.ok(entry?.opened);
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const summary = Object.fromEntries(api.runs.getChildren(run)
+      .flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
+    assert.equal(summary['Line points'], 'Executed 9 · zero count 1 · unmeasured 1');
+    assert.equal(summary['Branch arms'], 'Executed 1 · zero count 1 · unmeasured 0');
+    assert.equal(summary['Code coverage'], 'Toggle coverage is not shown (code-2)');
+    const groups = await children(api.coverage, run);
+    assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins', 'Code coverage']);
+    const rows = await until('code-2 line and branch rows', async () => {
+      const list = await children(api.coverage, groups[1]);
+      return list.length === 13 ? list : undefined;
+    });
+    assert.match((await showDetails(rows[5])).getText(), /mixed.json#code.points\[7\]/);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T14 keep supported measurements when the other definition is unknown', async () => {
     const uriCopy = uri('definitions.json');
     const file = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/coverage.json'))).toString());

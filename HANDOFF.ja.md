@@ -116,7 +116,7 @@ V1 の最初の機能は、保存した `kirimasim.introspect/1` を表示する
 
 `c15ca4c` からの作業ツリーを macOS の Python 3.12.14、Node.js 26.13.1、VS Code 1.151.0 で試験し、T13 と T40 が通りました。全体では Python 72件、TypeScript 30件、デスクトップの両モードで成功しました。保存した例の SHA-256 は `d36e31efa219d73a4fcb445a3f40cb3be29d659b654e1ab8cef6534bb806ed98` です。README のコマンドを kirimasim 0.6.2 で実行し、結果を整形しました。読取試験では一部の階層だけを含む出力や不正な入力、デスクトップ試験ではエスケープ名、宣言範囲、空ポート、X/Z、上書き元を確認しました。
 
-同じ macOS の環境で `38cc5b1` からの作業ツリーの T14 が通りました。Python 77件、TypeScript 32件、翻訳検査、デスクトップの両モードで成功しました。[coverage.json](docs/example/coverage.json)（SHA-256 `093bdebab01bed72727c414f2982a0bc3a777cbae3982a0948fee4e79c205533`）を再現するには、空の一時ディレクトリに [coverage.sv](test/fixtures/coverage.sv) をコピーし、そこで kirimasim 0.6.2（`f49ffb9c1485`）を使って `kirimasim --state=4 --top=coverage_demo --result=result.json --coverage=coverage.json --code-coverage=line,branch coverage.sv` を実行します。デスクトップ試験では bin のしきい値と分岐の両側を確認します。読取試験では符号なし64ビットのカウンター、中断、default bin だけのケースも扱います。後続のコード計測の定義は未対応と表示し、その行を読み飛ばします。
+同じ macOS の環境で `38cc5b1` からの作業ツリーの T14 が通りました。Python 77件、TypeScript 32件、翻訳検査、デスクトップの両モードで成功しました。[coverage.json](docs/example/coverage.json)（SHA-256 `093bdebab01bed72727c414f2982a0bc3a777cbae3982a0948fee4e79c205533`）を再現するには、空の一時ディレクトリに [coverage.sv](test/fixtures/coverage.sv) をコピーし、そこで kirimasim 0.6.2（`f49ffb9c1485`）を使って `kirimasim --state=4 --top=coverage_demo --result=result.json --coverage=coverage.json --code-coverage=line,branch coverage.sv` を実行します。デスクトップ試験では bin のしきい値と分岐の両側を確認します。読取試験では符号なし64ビットのカウンター、中断、default bin だけのケースも扱います。当時は `code-1` より後のコード計測の定義を未対応として読み飛ばしていました。
 
 回帰テストビューと[試験用の組](docs/example/regression)で T15・T36 を確認しました。`b617e30` からの作業ツリーを macOS で試験し、Python 86件、TypeScript 34件、翻訳検査、デスクトップの両モードで成功しました。完了状態、選択範囲、一部読取を区別します。試行の識別子が重複した場合は該当する行をすべて除外します。試行ログは明示的な操作で先頭部分をプレビューできます。同梱例にはログを含めません。
 
@@ -549,6 +549,12 @@ macOS の日本語版 VS Code で [ports_demo](docs/acceptance.ja.md#保存し�
 2026-12-17 に `326adda` を基にした作業ツリーで、[macOS と Ubuntu](#2環境での-v1-デスクトップ試験) の `./check.sh`（Python 246件、TypeScript 78件、翻訳）と VS Code の両モードの試験に合格しました。macOS では Python 3.14.7 の検査にも合格しました。kirimasim 0.6.2（`00e538d1f030`）で停止2種類を含む [CLI 試験](scripts/check-v1.py)に合格しました。
 
 macOS の日本語版 VS Code で [cutoff.sv の2回の実行](docs/acceptance.ja.md#bin-とコードカバレッジt14)を比較しました。以前はどちらも終了コード 0 で `result.json` と表示され、計測値の横に打ち切りの注記がありませんでした。修正後は相対パスと閲覧 ID で区別できます。4 ns の実行だけに、cover 文、bin、行の計測値、読み上げ用テキストと比較結果に `time_limit` が表示されました。8 ns の実行と計測ファイル単独では注記がありませんでした。cover 文は 4 ns で試行2回・成功0回、8 ns で試行4回・成功1回でした。
+
+### code-2 ファイルの行・分岐（T14）
+
+2026-12-17 に `f01a191` からの作業ツリーで、[macOS と Ubuntu](#2環境での-v1-デスクトップ試験) の `./check.sh`（Python 248件、TypeScript 79件、翻訳検査）と VS Code の両モードが通りました。macOS の Python 3.14.7 でも検査が通りました。kirimasim 0.6.2（`00e538d1f030`）の [CLI 試験](scripts/check-v1.py)は `--check-stop --check-toggle` を付けて成功しました。
+
+[coverage.sv の実行](docs/acceptance.ja.md#bin-とコードカバレッジt14)で `toggle` を加えるとファイルが `code-2` に変わり、以前は行・分岐の13件が見えなくなりました。行・分岐の元のレコードを `code-1` の出力と照合し、macOS の日本語版 VS Code で `code-2` の全4通りを開きました。両方を選ぶと行の測定点11件と分岐の各方向2件が表示され、片方を選ぶとその種別だけが表示されました。`toggle` 単独では機能カバレッジ4件だけが残り、**Runs** に表示対象外の旨が出ます。V1 のシミュレーションの選択肢と U0 scan の入力条件は変更していません。
 
 ## 境界と将来の作業
 

@@ -270,7 +270,9 @@ Each group shows how many rows you have loaded, how many match and how many it c
 
 If **Coverage / UNR** shows **Unreadable coverage file**, check **Runs** for the file and reason. A missing bin or branch arm can hide a missed target, even when its hit count was zero. The reader excludes the affected file and keeps the simulation summary and other readable files. Restore the original output and choose **Reopen Results**.
 
-The reader supports `functional-1` bins and `code-1` lines and branches. If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses only cover statements from coverage files. Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
+The reader supports `functional-1` bins and the lines and branches in `code-1` and `code-2`. If a saved file includes `toggle`, **Runs** indicates that toggle coverage is omitted. The extension’s simulation presets still select only lines and branches when code coverage is enabled.
+
+If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses only cover statements from coverage files. Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
 
 For example, **Partial measurements (time_limit)** means the simulator reached its time limit, even with exit code 0. Check the marker beside each count in **Coverage / UNR** and in **Compare Results…** before interpreting a zero. In **Comparison**, results with the same short name show the path relative to the workspace folder and the viewing ID.
 

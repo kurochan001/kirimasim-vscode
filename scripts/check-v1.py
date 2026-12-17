@@ -182,7 +182,7 @@ def check_measurements(reader: Service, opened: dict, instrument: bool) -> None:
     print("T14 checked the same bins with and without code coverage, both branch arms and unmeasured sites")
 
 
-def check(binary: Path, root: Path) -> None:
+def check(binary: Path, root: Path, *, check_toggle: bool = False) -> None:
     def run(*args: str) -> bytes:
         result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=30)
@@ -307,6 +307,18 @@ def check(binary: Path, root: Path) -> None:
         "  for (genvar k = 0; k < 2; k++) begin: g\n    branch \\u.x [0:1] ();\n  end\nendmodule\n",
         encoding="utf-8")
     (root / "coverage.sv").write_bytes((ROOT / "test/fixtures/coverage.sv").read_bytes())
+    if check_toggle:
+        # Older CLIs lack toggle. This extra invocation checks saved files only, outside the V1 presets.
+        run("--state=4", "--top=coverage_demo", "--result=run/mixed-result.json", "--coverage=mixed.json",
+            "--code-coverage=line,branch,toggle", "coverage.sv")
+        mixed = reader.open({"path": "run/mixed-result.json"})
+        info = mixed["coverage"][0]
+        require(info.get("codeDefinitions") == "code-2" and info.get("codeKinds") == ["line", "branch", "toggle"],
+                "expected a mixed code-2 file")
+        require(mixed["viewCounts"] == {"coverage": 0, "bins": 4, "code": 13},
+                "lost code rows or included toggle measurements")
+        check_measurements(reader, mixed, True)
+        print("T14 kept 13 line and branch rows alongside toggle instrumentation")
     (root / "ports.sv").write_bytes((ROOT / "test/fixtures/ports.sv").read_bytes())
     ports = ",\n".join(f"  input logic [31:16] p{i}" for i in range(4096))
     (root / "wide.sv").write_text(
@@ -411,10 +423,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="path of a trusted kirimasim executable")
     parser.add_argument("--check-stop", action="store_true", help="also test manual cancellation and timeout")
+    parser.add_argument("--check-toggle", action="store_true", help="also read line and branch counts from code-2")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
         binary = options.binary.resolve(strict=True)
-        check(binary, Path(directory))
+        check(binary, Path(directory), check_toggle=options.check_toggle)
         if options.check_stop:
             for reason in ("requested", "timeout"):
                 check_stop(binary, Path(directory), reason)

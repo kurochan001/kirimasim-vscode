@@ -306,6 +306,7 @@
   "Time limit reached": "制限時間に達しました",
   "Time limit reached. Waiting for the process group to stop.": "制限時間に達しました。プロセスグループの終了を待っています。",
   "Timing violations": "タイミング違反",
+  "Toggle coverage is not shown ({0})": "トグルカバレッジは表示対象外です（{0}）",
   "Tool": "ツール",
   "Tool version": "ツールの版",
   "Top": "トップ",

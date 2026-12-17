@@ -45,6 +45,21 @@ test('T14 Runs separates missing code, selected kinds, empty measurements and un
   assert.equal(fields['Code coverage'], undefined);
 });
 
+test('T14 Runs names omitted toggle coverage even when no line or branch was selected', () => {
+  const file = { state: 'loaded', definitions: 'functional-1', codeDefinitions: 'code-2' };
+  const opened = { coverage: [
+    { ...file, reference: 'mixed.json', codeKinds: ['line', 'toggle'],
+      codeCounts: { line: { executed: 9, zero: 1, unmeasured: 1 } } },
+    { ...file, reference: 'toggle.json', codeKinds: ['toggle'], codeCounts: {} },
+  ] };
+  const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
+  assert.equal(fields['Line points · [0] mixed.json'], 'Executed 9 · zero count 1 · unmeasured 1');
+  assert.equal(fields['Branch arms · [0] mixed.json'], undefined);
+  assert.equal(fields['Line points · [1] toggle.json'], undefined);
+  assert.equal(fields['Code coverage · [0] mixed.json'], 'Toggle coverage is not shown (code-2)');
+  assert.equal(fields['Code coverage · [1] toggle.json'], 'Toggle coverage is not shown (code-2)');
+});
+
 test('T14 Runs identifies unsupported functional definitions independently of code coverage', () => {
   const file = { state: 'loaded', definitions: 'functional-99', note: 'unsupported functional definitions' };
   const opened = { coverage: [
