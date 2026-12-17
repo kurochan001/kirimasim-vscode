@@ -49,6 +49,8 @@ class SimulationTests(ReaderCase):
         path = self.put("verified.json", doc)
         verified = self.ok("results.open", path=path, cwd=".")
         self.assertEqual(verified["viewCounts"], {"coverage": 2, "bins": 4, "code": 13})
+        self.assertNotIn("codeCounts", verified["coverage"][0])
+        self.assertEqual(verified["coverage"][1]["codeCounts"]["branch"]["zero"], 1)
         self.assertEqual([entry["expectedSha256"] for entry in verified["coverage"]], digests)
         self.assertTrue(all(entry["verified"] for entry in verified["coverage"]))
         for view in ("coverage", "bins", "code"):
@@ -71,6 +73,8 @@ class SimulationTests(ReaderCase):
             self.assertEqual(changed["warnings"][0]["code"], "COVERAGE_HASH_MISMATCH")
             self.assertEqual(changed["warnings"][0]["field"], "files.coverage[1]")
             rejected = changed["coverage"][1]
+            self.assertNotIn("codeCounts", rejected)
+            self.assertNotIn("binCounts", rejected)
             self.assertEqual(rejected["sha256"], sha(self.root / second))
             self.assertEqual(rejected["expectedSha256"], digests[1])
             self.assertNotEqual(rejected["sha256"], digests[1])
@@ -188,6 +192,10 @@ class SimulationTests(ReaderCase):
     def test_t14_distinct_views_and_identities(self):
         opened = self.ok("results.open", path="docs/example/coverage.json")
         self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+        info = opened["coverage"][0]
+        self.assertEqual(info["binCounts"], {"covered": 1, "below": 1, "default": 1, "unmeasured": 1})
+        self.assertEqual(info["codeCounts"]["line"], {"executed": 9, "zero": 1, "unmeasured": 1})
+        self.assertEqual(info["codeCounts"]["branch"], {"executed": 1, "zero": 1, "unmeasured": 0})
         self.assertEqual(opened["total"], 17)
         run = opened["runId"]
         self.assertEqual(self.all_items(run, "coverage"), [])
@@ -241,6 +249,8 @@ class SimulationTests(ReaderCase):
                          end={"reason": "interrupted", "time": {"steps": "2", "precision": "1ns", "text": "2 ns"}})
         opened = self.ok("results.open", path=self.put("partial.json", partial), cwd=".")
         self.assertTrue(opened["coveragePartial"])
+        self.assertEqual(opened["coverage"][0]["binCounts"]["covered"], 2)
+        self.assertEqual(opened["coverage"][0]["codeCounts"]["line"]["executed"], 9)
         run = opened["runId"]
         self.assertEqual([i["name"] for i in self.all_items(run, "coverage")], ["top.x"])
         self.assertEqual(self.ok("results.detail", runId=run, itemId="p2")["hits"], str(maximum))
@@ -255,12 +265,31 @@ class SimulationTests(ReaderCase):
         cov["code"]["definitions"] = "code-99"
         future = self.ok("results.open", path=self.put("future.json", cov))
         self.assertIn("code-99", future["coverage"][0]["note"])
+        self.assertNotIn("codeCounts", future["coverage"][0])
         self.assertEqual(future["viewCounts"], {"coverage": 0, "bins": 4, "code": 0})
         del cov["code"]
         old = self.ok("results.open", path=self.put("old.json", cov))
         self.assertNotIn("note", old["coverage"][0])
+        self.assertNotIn("codeCounts", old["coverage"][0])
         self.assertEqual(old["warnings"], [])
         self.assertEqual(self.all_items(old["runId"], "code"), [])
+
+    def test_t14_per_file_counts_do_not_mix_selected_kinds_or_count_unmeasured_as_zero(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        code = cov["code"]
+        code.update(kinds=["branch"], points=[], unmeasured=[])
+        self.put("empty.json", cov)
+        code.update(kinds=["line"], unmeasured=[{"kind": "line", "instance": "dut", "source": [0, 8, 2],
+                                                "ordinal": 0, "arm": "", "reason": "continuous"}])
+        self.put("skip.json", cov)
+        doc = result(files={"waveforms": [], "coverage": ["empty.json", "skip.json"]})
+        opened = self.ok("results.open", path=self.put("both.json", doc), cwd=".")
+        empty, skipped = opened["coverage"]
+        self.assertEqual(empty["codeCounts"], {"branch": {"executed": 0, "zero": 0, "unmeasured": 0}})
+        self.assertEqual(skipped["codeCounts"], {"line": {"executed": 0, "zero": 0, "unmeasured": 1}})
+        self.assertEqual(opened["viewCounts"]["code"], 1)
+        self.assertEqual(opened["viewCounts"]["bins"], 8)
+        self.assertEqual([entry["binCounts"]["covered"] for entry in opened["coverage"]], [1, 1])
 
     def test_t14_malformed_rows_and_duplicates(self):
         for code, change in [

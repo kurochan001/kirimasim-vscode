@@ -31,7 +31,7 @@ def _item(fields: Record, category: str, provenance: Record, prefix: str) -> Ite
     return Item(fields, detail)
 
 
-def bins(doc: Record, provenance: Record) -> list[Item]:
+def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
     """Keep the writer's per-bin thresholds. Default bins do not enter any score."""
     instances = {}
     for i, value in enumerate(c.array(doc, "instances", optional=True) or []):
@@ -42,6 +42,7 @@ def bins(doc: Record, provenance: Record) -> list[Item]:
             raise c.inconsistent(at + ".id", "duplicate covergroup instance")
         instances[key] = (c.text(row, "type", at), c.counter(row, "items", at))
     items: list[Item] = []
+    counts = {"covered": 0, "below": 0, "default": 0, "unmeasured": 0}
     seen = set()
     by_point = {}
     for table in ("points", "unmeasured"):
@@ -91,8 +92,11 @@ def bins(doc: Record, provenance: Record) -> list[Item]:
             if identity in seen:
                 raise c.inconsistent(at, "duplicate functional bin or unmeasured point")
             seen.add(identity)
+            counts[fields["status"]] += 1
             items.append(_item(fields, "bins", provenance, at))
             rows[i] = None
+    if items:
+        info["binCounts"] = counts
     return items
 
 
@@ -107,6 +111,9 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
         return []
     kinds = c.strings(body, "kinds", "code")
     info["codeKinds"] = kinds
+    # Count sites per selected kind. A missing kind has no measured zeroes.
+    counts = {kind: {"executed": 0, "zero": 0, "unmeasured": 0} for kind in ("line", "branch") if kind in kinds}
+    info["codeCounts"] = counts
     c.strings(body, "scopes", "code")
     items: list[Item] = []
     seen = set()
@@ -139,6 +146,7 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
                 if "count" in row:
                     raise c.inconsistent(at, "an unmeasured code point cannot have a count")
                 fields.update(reason=c.text(row, "reason", at), status="unmeasured")
+            counts[kind][fields["status"]] += 1
             items.append(_item(fields, "code", provenance, at))
             rows[i] = None
     return items

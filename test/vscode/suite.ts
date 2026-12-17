@@ -527,6 +527,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(entry?.opened);
     const run = (await children(api.coverage)).find((r) => r.type === 'run' && r.entry === entry);
     assert.ok(run);
+    const summary = () => Object.fromEntries(api.runs.getChildren(run)
+      .flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
+    assert.equal(summary()['Functional bins'], 'Threshold met 1 · below threshold 1 · default 1 · unmeasured 1');
+    assert.equal(summary()['Line points'], 'Executed 9 · zero count 1 · unmeasured 1');
+    assert.equal(summary()['Branch arms'], 'Executed 1 · zero count 1 · unmeasured 0');
     const groups = await children(api.coverage, run);
     assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins', 'Code coverage']);
     const [bins, code] = groups;
@@ -556,6 +561,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const details = (await showDetails(arms[1])).getText();
     assert.match(details, /coverage.json#code.points\[5\]/);
     assert.match(details, /Coverage position \[0,24,9\] .*one-based UTF-8 byte column/);
+    assert.equal(summary()['Line points'], 'Executed 9 · zero count 1 · unmeasured 1', 'Runs covers the entire file');
     await assert.rejects(api.compareKeys([{ runKey: entry.key, itemId: 'p1' }]));
     api.coverage.setFilter({});
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
@@ -734,10 +740,13 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const [warning] = await children(api.coverage, run);
     assert.ok(warning.type === 'message' && warning.label.includes('file hashes'));
     assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes('Counts withheld')));
+    assert.ok(!api.runs.getChildren(run).some((n) => n.type === 'field' && n.label === 'Branch arms'));
     await vscode.workspace.fs.writeFile(file, original);
     await until('restored measurement', () => entry.state === 'changed' ? true : undefined);
     await vscode.commands.executeCommand('kirimasim.reopenResults', run);
     assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4, code: 13 });
+    assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.label === 'Branch arms'
+      && n.value === 'Executed 1 · zero count 1 · unmeasured 0'));
     assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes('Matches the simulation result')));
     const [bins] = await children(api.coverage, run);
     const [bin] = await children(api.coverage, bins);

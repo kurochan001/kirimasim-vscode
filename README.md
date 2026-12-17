@@ -226,6 +226,8 @@ The extension checks the exact input path and SHA-256. A changed input or unsave
 
 Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
 
+**Runs** summarizes each file even when you filter **Coverage / UNR**. In this example one regular bin meets its threshold and one falls short. A default bin and an unmeasured item appear separately. **Line points** counts each statement position, including all three on line 24. Nine points ran, one had a count of zero and one was unmeasured. **Branch arms** counts each direction separately. If you run [coverage.sv](test/fixtures/coverage.sv) with top `coverage_demo` and leave code instrumentation off, **Runs** shows **No code section in this file**.
+
 The reader supports `functional-1` bins and `code-1` lines and branches. **Compare Results…** uses only cover statements from coverage files. Opening a simulation result also shows whether the run was cut short. Opening coverage alone cannot establish that.
 
 When you open a simulation result, **Runs** shows whether each coverage file matches the SHA-256 recorded by the simulator. A mismatch or an invalid digest hides the affected counts and blocks U0 scan. Restore the original bytes, including line endings, then choose **Reopen Results** in **Runs**. Older results without `files.coverage_sha256` remain readable and the association is marked unverified.

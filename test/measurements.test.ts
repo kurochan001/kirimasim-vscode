@@ -3,6 +3,32 @@ import { test } from 'node:test';
 import { detailDocument, measurementLabel, measurementStatus, noteLines, runFields } from '../src/format';
 import { plain } from '../src/text';
 
+test('T14 Runs separates missing code, selected kinds, empty measurements and unsupported definitions by file', () => {
+  const file = { state: 'loaded', definitions: 'functional-1' };
+  const opened = {
+    viewCounts: { coverage: 0, bins: 4, code: 2 },
+    coverage: [
+      { ...file, reference: 'plain.json', binCounts: { covered: 1, below: 1, default: 1, unmeasured: 1 } },
+      { ...file, reference: 'arms.json', codeDefinitions: 'code-1',
+        codeCounts: { branch: { executed: 0, zero: 1, unmeasured: 1 } } },
+      { ...file, reference: 'empty.json', codeDefinitions: 'code-1',
+        codeCounts: { line: { executed: 0, zero: 0, unmeasured: 0 } } },
+      { ...file, reference: 'future.json', codeDefinitions: 'code-99', note: 'unsupported code definitions code-99' },
+      { state: 'mismatch', reference: 'changed.json' },
+    ],
+  };
+  const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
+  assert.equal(fields['Functional bins · plain.json'], 'Threshold met 1 · below threshold 1 · default 1 · unmeasured 1');
+  assert.equal(fields['Code coverage · plain.json'], 'No code section in this file');
+  assert.equal(fields['Branch arms · arms.json'], 'Executed 0 · zero count 1 · unmeasured 1');
+  assert.equal(fields['Line points · arms.json'], undefined);
+  assert.equal(fields['Line points · empty.json'], 'Executed 0 · zero count 0 · unmeasured 0');
+  assert.match(fields['Coverage future.json'], /Association unverified/);
+  assert.equal(fields['Code coverage · future.json'], 'Unsupported code definitions (code-99)');
+  assert.equal(fields['Code coverage · changed.json'], undefined);
+  assert.equal(fields['Code coverage'], undefined);
+});
+
 test('T14: partial runs retain the exact count and branch identity', () => {
   const run = { kind: 'simulation', rootName: 'demo', path: 'test.json', opened: {
     coveragePartial: true, viewCounts: { coverage: 0, bins: 4, code: 13 },

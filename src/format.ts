@@ -227,6 +227,38 @@ export function measurementStatus(item: Record<string, unknown>, t: Translate): 
 
 type RunField = [label: string, value: string, action?: 'firstError'];
 
+/** Counts of sites in each file. Keep missing instrumentation and unmeasured rows out of the zero count. */
+function measurementFields(files: Fields[], t: Translate): RunField[] {
+  const rows: RunField[] = [];
+  for (const file of files) {
+    if (file.state !== 'loaded') {
+      continue;
+    }
+    const label = (name: string) => files.length > 1 ? [name, logText(str(file.reference))].join(' · ') : name;
+    const bins = file.binCounts;
+    if (isObject(bins)) {
+      rows.push([label(t('Functional bins')), t('Threshold met {0} · below threshold {1} · default {2} · unmeasured {3}',
+        str(bins.covered), str(bins.below), str(bins.default), str(bins.unmeasured))]);
+    }
+    if (isObject(file.codeCounts)) {
+      for (const kind of ['line', 'branch']) {
+        const counts = file.codeCounts[kind];
+        if (isObject(counts)) {
+          rows.push([label(kind === 'line' ? t('Line points') : t('Branch arms')),
+            t('Executed {0} · zero count {1} · unmeasured {2}', str(counts.executed), str(counts.zero), str(counts.unmeasured))]);
+        }
+      }
+    } else if (file.codeDefinitions !== undefined && file.note) {
+      rows.push([label(t('Code coverage')), t('Unsupported code definitions ({0})', logText(str(file.codeDefinitions)))]);
+    } else if (file.note) {
+      rows.push([t('Coverage {0}', logText(str(file.reference))), logText(str(file.note))]);
+    } else if (file.definitions === 'functional-1' && file.codeDefinitions === undefined) {
+      rows.push([label(t('Code coverage')), t('No code section in this file')]);
+    }
+  }
+  return rows;
+}
+
 /** Field rows of a run. Keep actions independent of the translated label. */
 export function runFields(run: RunView, t: Translate): RunField[] {
   const o = run.opened;
@@ -386,14 +418,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     if (o.coveragePartial) {
       rows.push([t('Coverage'), t('Partial measurements')]);
     }
-    if (isObject(o.viewCounts) && (o.viewCounts.code || o.viewCounts.bins)) {
-      rows.push([t('Functional bins'), str(o.viewCounts.bins)], [t('Code coverage'), str(o.viewCounts.code)]);
-    }
-    for (const file of Array.isArray(o.coverage) ? o.coverage.filter(isObject) : []) {
-      if (file.note) {
-        rows.push([t('Coverage {0}', str(file.reference)), str(file.note)]);
-      }
-    }
+    rows.push(...measurementFields(Array.isArray(o.coverage) ? o.coverage.filter(isObject) : [], t));
   }
   return rows;
 }

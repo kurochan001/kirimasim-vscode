@@ -53,6 +53,8 @@ Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `de
 
 Open [coverage.json](example/coverage.json) and expect four functional rows and 13 code rows. The line points on line 24 have columns 9, 31 and 45. The two branch arms there have ordinals 0 and 1, with counts 1 and 0 respectively. The continuous assignment has a reason and no count. The reader tests also check a copy with maximum counters, duplicate points, a partial run, and files without code coverage.
 
+In **Runs**, expect one functional row in each category (threshold met, below threshold, default and unmeasured). Expect 9 executed line points, one with a zero count and one unmeasured. One branch arm ran and one had a zero count. Filter **Coverage / UNR** to branches and verify that the line totals stay visible. The CLI check below runs [coverage.sv](../test/fixtures/coverage.sv) twice with top `coverage_demo` and reopens each saved result. The functional counts must agree. Only the instrumented run has line and branch counts. In **Runs** the plain run should say **No code section in this file**.
+
 Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted binary. If the simulator emits `files.coverage_sha256`, the script checks the digest, appends one newline to a temporary measurement and reopens the saved result through its execution record. Expect `finish`, a mismatch and no rows from that file. The desktop test replaces the file with a different valid JSON document, restores the original and reopens to recover all four bins and 13 code rows. Older results display an unverified association.
 
 ### Source coordinates (T14, T18 and T31)

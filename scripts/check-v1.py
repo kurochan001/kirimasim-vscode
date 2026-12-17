@@ -91,6 +91,28 @@ def check_stop(binary: Path, root: Path) -> None:
     print(f'T37 confirmed cancellation, recorded exit {saved["recordedExitCode"]}, both log hashes verified')
 
 
+def check_measurements(reader: Service, opened: dict, instrument: bool) -> None:
+    """T14. Compare regular, default and unmeasured bins with and without code instrumentation."""
+    info = opened["coverage"][0]
+    require(info["binCounts"] == {"covered": 1, "below": 1, "default": 1, "unmeasured": 1},
+            "incorrect functional bin summary")
+    code = reader.list({"runId": opened["runId"], "view": "code"})["items"]
+    if not instrument:
+        require("codeCounts" not in info and not code, "invented code measurements")
+        return
+    require(info["codeCounts"] == {"line": {"executed": 9, "zero": 1, "unmeasured": 1},
+                                   "branch": {"executed": 1, "zero": 1, "unmeasured": 0}},
+            "zero and unmeasured sites must stay distinct")
+    same_line = [row for row in code if row["source"][1] == 24]
+    require([row["source"][2] for row in same_line if row["kind"] == "line"] == [9, 31, 45],
+            "expected three distinct line points")
+    require([(row["arm"], row["count"]) for row in same_line if row["kind"] == "branch"]
+            == [("true", "1"), ("false", "0")], "expected both branch arms")
+    require(any(row.get("reason") == "continuous" and "count" not in row for row in code),
+            "expected an unmeasured continuous assignment")
+    print("T14 checked the same bins with and without code coverage, both branch arms and unmeasured sites")
+
+
 def check(binary: Path, root: Path) -> None:
     def run(*args: str) -> bytes:
         result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
@@ -136,12 +158,17 @@ def check(binary: Path, root: Path) -> None:
         '\t/*日本😀*/ `FAIL; $display("again");\n    $finish;\n  end\nendmodule\n', encoding="utf-8")
     (root / "bad.sv").write_bytes('module top;\r\n  initial begin\r\n\t/*日本😀*/ @@@;\r\n  end\r\nendmodule\r\n'.encode())
 
-    for kind, top, filename, expected_exit in (("inspect", "demo", SOURCE, 0), ("simulation", "demo", SOURCE, 0),
-                                               ("simulation", "top", "pos.sv", 0), ("simulation", "top", "bad.sv", 2)):
+    (root / "coverage.sv").write_bytes((ROOT / "test/fixtures/coverage.sv").read_bytes())
+    for kind, top, filename, expected_exit, instrument in (
+        ("inspect", "demo", SOURCE, 0, False), ("simulation", "demo", SOURCE, 0, True),
+        ("simulation", "top", "pos.sv", 0, True), ("simulation", "top", "bad.sv", 2, False),
+        ("simulation", "coverage_demo", "coverage.sv", 0, False),
+        ("simulation", "coverage_demo", "coverage.sv", 0, True),
+    ):
         job = Execution(reader.root, str(binary))
         try:
             preview = job.preview({"kind": kind, "top": top, "sources": [filename],
-                                   "instrument": kind == "simulation" and expected_exit == 0, "timeoutSeconds": 30})
+                                   "instrument": instrument, "timeoutSeconds": 30})
             require(not (root / preview["output"]).exists(), "preview had side effects")
             ref = {"runId": preview["runId"]}
             state = job.start(ref)
@@ -171,6 +198,9 @@ def check(binary: Path, root: Path) -> None:
                 require(base64.b64decode(response["definitionSource"]["base64"]) == source.read_bytes(),
                         "definition preview differs from the inspected RTL")
                 print("UI-04: verified the definition of leaf on line 5")
+            elif filename == "coverage.sv":
+                require(live["coverage"] == reopened["coverage"], "coverage changed on reopen")
+                check_measurements(reader, reopened, instrument)
             elif filename != SOURCE:
                 line = 4 if filename == "pos.sv" else 3
                 first = reopened["firstError"]

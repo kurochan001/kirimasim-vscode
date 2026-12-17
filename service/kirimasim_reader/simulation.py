@@ -137,7 +137,7 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
         items.append(Item(row=fields, detail=detail))
         # The parsed document belongs to this reader. Release each raw row as we go.
         directives[index] = None
-    views = {"coverage": items, "bins": measurements.bins(cov, provenance),
+    views = {"coverage": items, "bins": measurements.bins(cov, provenance, info),
              "code": measurements.code(cov, provenance, info)}
     return views, info
 

@@ -141,6 +141,10 @@ Keep empty ports at their original `index` too, and do not fill in a bit width o
 
 For the [coverage example](example/coverage.json), `results.open` reports `viewCounts` for three independent lists. In `results.list`, `view=coverage` returns only directives, `view=bins` returns functional bins and unmeasured items, and `view=code` returns line and branch measurements and unmeasured sites. Only directives participate in UI-09. For bins, use the five-number ID as text with no spaces in `filter.instance`, for example `[0,1,0,1,0]`. For code, use the RTL path. A point with only default bins can report both default hits and `no-bins` for its regular bins. The reader retains both. If the simulation result reports a cut-off or an error end, `coveragePartial` is true. No completion state is inferred from a coverage file alone.
 
+In the `results.open` response, each loaded file in `coverage` can have two summaries. If functional rows exist, `binCounts` counts regular bins meeting their own threshold (`covered`), regular bins below it (`below`), default bins (`default`) and unmeasured items (`unmeasured`). For `code-1`, `codeCounts` has one object per selected kind (`line` or `branch`). Each object counts sites with a positive count (`executed`), a zero count (`zero`) or a reason for missing measurement (`unmeasured`). Each branch arm counts as one site.
+
+A selected kind with no sites has three zeroes. An absent or unsupported `code` section has no `codeCounts`. Files whose counts are withheld have neither summary. These counts cover the entire file and stay independent of filters, paging and the run's `viewCounts`.
+
 The confirmed version of the main project includes P12 M1 and M2. In older versions, or with instrumentation disabled, the absence of `code` is normal. Lines and branches with zero counts are not turned into targets of UNR U0. Several statements on one line, and the directions of a branch, are not collapsed into one. 64-bit counters are read as integers in Python and passed to the views as decimal strings.
 
 ### IO-06 Regression tests
