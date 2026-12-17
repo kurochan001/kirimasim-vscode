@@ -64,6 +64,32 @@ class ScanTests(ReaderCase):
             time.sleep(0.025)
         self.fail("scan did not finish")
 
+    def test_t38_input_changed_during_reservation_skips_scan(self):
+        create = execution._new_file
+        for target in (self.plan_path, self.result_path, self.coverage_path, self.source):
+            with self.subTest(target=target.name):
+                job = Execution(self.service.root, str(self.binary))
+                self.addCleanup(job.close)
+                preview = job.preview(self.params)
+                ref = {"runId": preview["runId"]}
+                data = target.read_bytes()
+
+                def change(fd, name):
+                    if name == "request.json":
+                        target.write_bytes(data + b" ")
+                    return create(fd, name)
+
+                with patch.object(execution, "_new_file", side_effect=change), \
+                        patch("subprocess.Popen", side_effect=OSError("unexpected launch")) as launch:
+                    job.start(ref)
+                    job.worker.join(5)
+                launch.assert_not_called()
+                self.assertEqual(job.status(ref)["state"], "failedToStart")
+                self.assertTrue(job.status(ref)["inputsChanged"])
+                self.assertFalse((self.root / preview["result"]).parent.exists())
+                self.assertEqual(target.read_bytes(), data + b" ")
+                target.write_bytes(data)
+
     def test_t12_occupied_scan_directory_refuses_launch_and_preserves_the_manifest(self):
         preview = self.preview()
         ref = {"runId": preview["runId"]}

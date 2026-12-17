@@ -172,8 +172,19 @@ test('T12 only a run that never launched can report an output conflict', async (
   assert.equal((await launched.job.run(() => launched.job.cancel())).state, 'endUnconfirmed');
 });
 
+test('T37 a change before launch cannot accompany a process or an output conflict', async () => {
+  const changed = { state: 'failedToStart', inputsChanged: true } as const;
+  assert.equal((await simulate(changed).job.run(() => undefined)).inputsChanged, true);
+  for (const invalid of [{ ...changed, outputConflict: true }, { ...changed, exitCode: 0 },
+    { ...changed, state: 'finished', exitCode: 0 },
+    { ...changed, state: 'cancelled', cancelledBeforeLaunch: true, stopReason: 'requested', exitCode: null }] as const) {
+    assert.equal((await simulate(invalid).job.run(() => undefined)).state, 'endUnconfirmed');
+  }
+});
+
 test('T12 and T37 a failed or cancelled launch cannot claim tool output', async () => {
   for (const base of [{ state: 'failedToStart' }, { state: 'failedToStart', outputConflict: true },
+    { state: 'failedToStart', inputsChanged: true },
     { state: 'cancelled', cancelledBeforeLaunch: true, stopReason: 'requested', exitCode: null }] as const) {
     assert.equal((await simulate(base).job.run(() => undefined)).state, base.state);
     for (const claims of [{ version: '1' }, { sourcesVerified: true }, { exitMismatch: true }, { inputMismatch: true },

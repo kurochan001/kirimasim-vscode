@@ -94,7 +94,7 @@ def _request(doc: Record, directory: str) -> Record:
 
 def _before_launch(doc: Record) -> bool:
     # Older failed starts without a request hash can include unverified diagnostic logs.
-    return bool(doc.get("cancelledBeforeLaunch") or doc.get("outputConflict")
+    return bool(doc.get("cancelledBeforeLaunch") or doc.get("outputConflict") or doc.get("inputsChanged")
                 or (doc.get("state") == "failedToStart" and "requestSha256" in doc))
 
 
@@ -119,6 +119,9 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     if "outputConflict" in doc and check.boolean(doc, "outputConflict"):
         _require(state == "failedToStart", "outputConflict")
         summary["outputConflict"] = True
+    if "inputsChanged" in doc and check.boolean(doc, "inputsChanged"):
+        _require(state == "failedToStart" and not summary.get("outputConflict"), "inputsChanged")
+        summary["inputsChanged"] = True
     metadata = {"result", "resultSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch"}
     if _before_launch(doc):
         _require(not doc.get("truncated") and not doc.get("logSha256") and metadata.isdisjoint(doc), "state")

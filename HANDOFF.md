@@ -472,6 +472,12 @@ On 2026-12-17 the working tree based on `cb926a9` passed `./check.sh` (219 Pytho
 
 In a disposable macOS profile, replacing the report during the detail check kept `cp_10` at COVERED and hid the trace until reopen. The [four formal cases](docs/acceptance.md#checking-v1-formal-runs) passed with both checkers using the macOS binaries recorded above for `23b02eb`. The kirimasim 0.6.2 CLI check passed, including the 4,096-port instance and both stop cases.
 
+### Input changes before launch (T12, T37 and T38)
+
+On 2026-12-17 the working tree based on `2ceee55` passed `./check.sh` (223 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [launch tests](docs/acceptance.md#reproducing-t12-and-t37) previously reached process creation in all eight cases. The runner now checks the versions of the inputs and tools again after writing the request.
+
+In a disposable Japanese profile on macOS, a test wrapper appended a newline to the selected RTL during request creation. The failed inspection kept only its request and completion. **Runs** explained the input change. A fresh confirmation launched the tool once and returned four instances. The CLI checks passed with kirimasim 0.6.2 (`00e538d1f030`), kirimasim-unr (`ac8f5778`) and the two macOS checkers used for `23b02eb`.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -7,7 +7,7 @@ import { ServiceClient } from './client';
 import { Backend, canSaveEdits, Choice, Edit, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
-import { coverageAssociation, designChangedWarning, exitWarning, outputConflictWarning } from './format';
+import { coverageAssociation, designChangedWarning, exitWarning, inputsChangedWarning, outputConflictWarning } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks } from './text';
 
@@ -279,6 +279,9 @@ export class Jobs implements vscode.Disposable {
     }
     if (result.outputConflict) {
       parts.push(outputConflictWarning(t));
+    }
+    if (result.inputsChanged) {
+      parts.push(inputsChangedWarning(t));
     }
     if (result.recordError) {
       parts.push(t('Could not write completion.json'));

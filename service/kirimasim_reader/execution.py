@@ -20,7 +20,7 @@ from typing import Any
 
 from . import check, design, formal, scan, strictjson, unr
 from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
-from .paths import Root
+from .paths import FileBytes, Root, same_version
 from .records import LOG_LIMIT, TERMINAL, formal_arguments, simulator_args
 
 Record = dict[str, Any]
@@ -34,7 +34,30 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _executable(configured: str, name: str) -> tuple[str, str]:
+@dataclass
+class _LaunchInputs:
+    """Keep the versions hashed for this start private to the worker."""
+
+    root: Root
+    files: dict[str, os.stat_result] = field(default_factory=dict)
+    tools: dict[str, os.stat_result] = field(default_factory=dict)
+
+    def read(self, real: str, *, field: str) -> FileBytes:
+        file = self.root.read(real, field=field)
+        self.files[real] = file.info
+        return file
+
+    def current(self) -> bool:
+        try:
+            for real, info in self.files.items():
+                self.root.check_version(real, info, field="inputs")
+            return all(same_version(info, os.stat(path, follow_symlinks=False))
+                       for path, info in self.tools.items())
+        except (OSError, ReaderError):
+            return False
+
+
+def _executable(inputs: _LaunchInputs, configured: str, name: str) -> tuple[str, str]:
     if configured and not os.path.isabs(configured):
         raise ReaderError(INVALID_INPUT, "configure an absolute executable path", field="executable")
     search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
@@ -46,12 +69,13 @@ def _executable(configured: str, name: str) -> tuple[str, str]:
         if not stat.S_ISREG(os.stat(path).st_mode) or not os.access(path, os.X_OK):
             raise ReaderError(UNAVAILABLE, f"{name} is not an executable file", field="executable")
         with open(path, "rb") as binary:
+            inputs.tools[path] = os.fstat(binary.fileno())
             return path, hashlib.file_digest(binary, "sha256").hexdigest()
     except OSError:
         raise ReaderError(UNAVAILABLE, "cannot read the selected executable", field="executable") from None
 
 
-def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
+def _plan(inputs: _LaunchInputs, configured: str, run_id: str, params: Record) -> Record:
     kind = check.text(params, "kind")
     allowed = {
         "inspect": {"sources", "top", "instrument"},
@@ -68,40 +92,40 @@ def _plan(root: Root, configured: str, run_id: str, params: Record) -> Record:
         raise ReaderError(INVALID_INPUT, "timeout must be 1 to 86400 seconds", field="timeoutSeconds")
     output = "runs/" + run_id
     if kind == "scan":
-        command = scan.prepare(root, check.text(params, "plan"), output)
+        command = scan.prepare(inputs.root, check.text(params, "plan"), output, read=inputs.read)
         name = "kirimasim-unr"
     elif kind == "formal":
-        command = _formal(root, params, output)
+        command = _formal(inputs, params, output)
         name = "kirimasim-formal-native" if command["backend"] == "native" else "kirimasim-formal"
     else:
-        command = _simulator(root, params, kind, output)
+        command = _simulator(inputs, params, kind, output)
         name = "kirimasim"
-    binary, digest = _executable(configured, name)
+    binary, digest = _executable(inputs, configured, name)
     if kind == "formal" and command["backend"] == "informal":
         # The fork starts the sibling of its own resolved executable, independently of PATH.
-        shell, fingerprint = _executable(os.path.join(os.path.dirname(binary), "informal"), "informal")
+        shell, fingerprint = _executable(inputs, os.path.join(os.path.dirname(binary), "informal"), "informal")
         command.update(companion=shell, companionSha256=fingerprint)
     return {"runId": run_id, "kind": kind, "executable": binary, "executableSha256": digest,
-            "cwd": root.real, "output": output, "timeoutSeconds": timeout, **command}
+            "cwd": inputs.root.real, "output": output, "timeoutSeconds": timeout, **command}
 
 
-def _sources(root: Root, params: Record) -> dict[str, str]:
+def _sources(inputs: _LaunchInputs, params: Record) -> dict[str, str]:
     paths = check.strings(params, "sources")
     if not paths:
         raise ReaderError(INVALID_INPUT, "select at least one source", field="sources")
     sources: dict[str, str] = {}
     for index, path in enumerate(paths):
         field = f"sources[{index}]"
-        real = root.resolve(path, field=field)
-        rel = root.rel(real)
+        real = inputs.root.resolve(path, field=field)
+        rel = inputs.root.rel(real)
         if (rel != path or rel in sources or not rel.lower().endswith((".sv", ".v"))
                 or any(ord(c) < 32 for c in rel)):
             raise ReaderError(REFUSED, "use each canonical .sv or .v path once, without links", field=field)
-        sources[rel] = root.read(real, field=field).sha256
+        sources[rel] = inputs.read(real, field=field).sha256
     return sources
 
 
-def _formal(root: Root, params: Record, output: str) -> Record:
+def _formal(inputs: _LaunchInputs, params: Record, output: str) -> Record:
     backend = check.text(params, "backend")
     if backend not in formal.BACKENDS:
         raise ReaderError(INVALID_INPUT, "choose native or informal", field="backend")
@@ -113,21 +137,21 @@ def _formal(root: Root, params: Record, output: str) -> Record:
         raise ReaderError(INVALID_INPUT, "depth must be 2 to 256 samples", field="depth")
     if len(check.strings(params, "sources")) != 1:
         raise ReaderError(INVALID_INPUT, "choose one self-contained formal DUT", field="sources")
-    sources = _sources(root, params)
+    sources = _sources(inputs, params)
     destination = output + "/" + backend
     return {"backend": backend, "top": top, "depth": depth, "sources": sources,
             "args": formal_arguments(top, depth, next(iter(sources)), destination),
             "result": destination + "/report.json"}
 
 
-def _simulator(root: Root, params: Record, kind: str, output: str) -> Record:
+def _simulator(inputs: _LaunchInputs, params: Record, kind: str, output: str) -> Record:
     top = check.text(params, "top")
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9$]*", top):
         raise ReaderError(INVALID_INPUT, "expected a simple top identifier", field="top")
     instrument = check.boolean(params, "instrument") if "instrument" in params else False
     if kind != "simulation" and instrument:
         raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
-    sources = _sources(root, params)
+    sources = _sources(inputs, params)
     args, result = simulator_args(kind, top, sources, output, instrument)
     return {"top": top, "sources": sources, "args": args, "result": result}
 
@@ -303,7 +327,7 @@ class Execution:
         if self.worker:
             raise ReaderError(REFUSED, "use a new connection for a new run")
         self.plan = None
-        plan = _plan(self.root, self.configured, secrets.token_hex(16), params)
+        plan = _plan(_LaunchInputs(self.root), self.configured, secrets.token_hex(16), params)
         self.settings = params
         self.plan = plan
         self.snapshot = {"runId": plan["runId"], "state": "waiting", "seq": 0}
@@ -318,10 +342,11 @@ class Execution:
         plan = self._check(params)
         if self.worker or self.stop.is_set() or self.snapshot["state"] != "waiting":
             raise ReaderError(REFUSED, "this run cannot be started again")
-        if _plan(self.root, self.configured, plan["runId"], self.settings) != plan:
+        inputs = _LaunchInputs(self.root)
+        if _plan(inputs, self.configured, plan["runId"], self.settings) != plan:
             raise ReaderError(STALE_REFERENCE, "inputs changed after preview, confirm a new preview")
         folder = _reserve(self.root, plan["runId"])
-        self.worker = threading.Thread(target=self._run, args=(plan, folder), name="kirimasim-run")
+        self.worker = threading.Thread(target=self._run, args=(plan, folder, inputs), name="kirimasim-run")
         self.worker.start()
         return self.status(params)
 
@@ -365,7 +390,7 @@ class Execution:
         if self.worker:
             self.worker.join()
 
-    def _run(self, plan: Record, folder: int) -> None:
+    def _run(self, plan: Record, folder: int, inputs: _LaunchInputs) -> None:
         process = None
         capture = _Capture()
         start = _now()
@@ -382,11 +407,16 @@ class Execution:
             except FileExistsError:
                 result["outputConflict"] = True
                 return
+            # A long input list must not delay accepting a stop or disconnect.
+            current = not self.stop.is_set() and inputs.current()
             # Serialize launch with cancel and EOF. After launch only the monitor
             # may confirm that the process group has ended.
             with self.lock:
                 if self.stop.is_set():
                     result.update(CANCELLED_BEFORE_LAUNCH)
+                    return
+                if not current:
+                    result["inputsChanged"] = True
                     return
                 if not _outputs_available(folder, plan) or not _owns_output(self.root, folder, plan["output"], written):
                     result["outputConflict"] = True

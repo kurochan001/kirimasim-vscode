@@ -37,7 +37,7 @@ def is_child_path(path: str) -> bool:
     return is_relative_path(path) and all(part not in ("", ".", "..") for part in path.split("/"))
 
 
-def _same_version(before: os.stat_result, after: os.stat_result) -> bool:
+def same_version(before: os.stat_result, after: os.stat_result) -> bool:
     return (os.path.samestat(before, after) and before.st_size == after.st_size
             and before.st_mtime_ns == after.st_mtime_ns and before.st_ctime_ns == after.st_ctime_ns)
 
@@ -171,14 +171,14 @@ class Root:
             yield fd, before
             # A rename can leave fd readable even when its bytes still match the recorded digest.
             with self._regular(real, field, missing, maximum) as (_, after):
-                if not _same_version(before, after):
+                if not same_version(before, after):
                     raise ReaderError(STALE_REFERENCE, "file changed during preview", path=self.rel(real), field=field)
 
     def check_version(self, real: str, before: os.stat_result | None, *, field: str) -> None:
         """Recheck a member of a multi-file input without reading its bytes again. None means absent."""
         try:
             with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (_, after):
-                if before is None or not _same_version(before, after):
+                if before is None or not same_version(before, after):
                     raise ReaderError(STALE_REFERENCE, f"{self.rel(real)} changed while reading results",
                                       path=self.rel(real), field=field, retryable=True)
         except ReaderError as exc:

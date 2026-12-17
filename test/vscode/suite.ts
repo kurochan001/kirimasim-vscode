@@ -2318,7 +2318,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     for (const file of ['stdout.log', 'result.json']) {
       await vscode.workspace.fs.writeFile(uri(output + '/' + file), Buffer.from('unrelated'));
     }
-    for (const status of [completion, { ...completion, outputConflict: true },
+    for (const status of [completion, { ...completion, outputConflict: true }, { ...completion, inputsChanged: true },
       { ...completion, state: 'endUnconfirmed', seq: 2, logSha256: {} }]) {
       await vscode.workspace.fs.writeFile(uri(output + '/completion.json'), Buffer.from(JSON.stringify(status)));
       const entry = await api.open(directory);
@@ -2332,6 +2332,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.match(label, status.state === 'failedToStart' ? /Failed to start/ : /End unconfirmed/);
       if ('outputConflict' in status) {
         assert.ok(rows.some((n) => n.type === 'field' && n.label === 'Warning' && n.value.includes('fresh directory')));
+      }
+      if ('inputsChanged' in status) {
+        assert.ok(rows.some((n) => n.type === 'field' && n.label === 'Warning' && n.value.includes('new preview')));
       }
       if ('logSha256' in status) {
         assert.ok(rows.some((n) => n.type === 'message' && n.label.includes('Log capture could not start')));

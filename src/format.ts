@@ -138,6 +138,10 @@ export function outputConflictWarning(t: Translate): string {
   return t('The output location changed or is already in use. Start a new run to use a fresh directory.');
 }
 
+export function inputsChangedWarning(t: Translate): string {
+  return t('An input or executable changed or could not be verified before launch. Review a new preview before starting again.');
+}
+
 export function designChangedWarning(t: Translate): string {
   return t('Could not verify design.json against the inspection output. Run Inspect Design again.');
 }
@@ -375,6 +379,9 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     }
     if (o.outputConflict) {
       rows.push([t('Warning'), outputConflictWarning(t)]);
+    }
+    if (o.inputsChanged) {
+      rows.push([t('Warning'), inputsChangedWarning(t)]);
     }
     if (o.designChanged) {
       rows.push([t('Warning'), designChangedWarning(t)]);

@@ -537,6 +537,23 @@ class RecordTests(ReaderCase):
         write_json(self.completion, status | {"outputConflict": 1})
         self.fails("INVALID_INPUT", "results.open", path=self.rel)
 
+    def test_t37_input_change_before_launch_cannot_claim_tool_output(self):
+        status = {"state": "failedToStart", "runId": self.job, "seq": 1, "inputsChanged": True,
+                  "started": self.plan["started"], "ended": self.status["ended"]}
+        write_json(self.completion, status)
+        record = self.open()
+        self.assertTrue(record["inputsChanged"])
+        self.assertEqual(record["streams"], [])
+        self.assertIsNone(record["recordedExitCode"])
+        for update in ({"exitCode": 0}, {"state": "finished", "exitCode": 0}, {"outputConflict": True},
+                       {"stopReason": "requested"}, {"logSha256": {"stderr.log": sha(self.log)}},
+                       {"result": self.plan["result"], "resultSha256": sha(self.design)}):
+            with self.subTest(update=update):
+                write_json(self.completion, status | update)
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+        write_json(self.completion, status | {"inputsChanged": 1})
+        self.fails("INVALID_INPUT", "results.open", path=self.rel)
+
     def test_mixed_ids_times_paths_hashes_and_impossible_states_fail_closed(self):
         for update in ({"runId": "1" * 32}, {"started": self.status["ended"]}, {"result": "docs/example/design.json"},
                        {"exitCode": None}, {"state": "running"}, {"state": "cancelled"}, {"seq": 0},

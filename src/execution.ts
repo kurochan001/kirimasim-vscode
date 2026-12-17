@@ -27,6 +27,7 @@ export interface Snapshot {
   resultSha256?: string;
   designChanged?: boolean;
   outputConflict?: boolean;
+  inputsChanged?: boolean;
   recordError?: boolean;
   sourcesVerified?: boolean;
   version?: string;
@@ -151,6 +152,10 @@ function consistentDesign(snapshot: Snapshot, kind: Kind): boolean {
 
 function consistentStop(snapshot: Snapshot, ran: boolean, pending: Snapshot['stopReason']): boolean {
   const { state, stopReason } = snapshot;
+  if ((snapshot.inputsChanged !== undefined && typeof snapshot.inputsChanged !== 'boolean')
+    || (snapshot.inputsChanged && (state !== 'failedToStart' || snapshot.outputConflict))) {
+    return false;
+  }
   if (pending && (state === 'stopping' || state === 'cancelled') && stopReason !== pending) {
     return false;
   }

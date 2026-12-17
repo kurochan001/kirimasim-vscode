@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from pathlib import PurePath
 from typing import Any
 
@@ -111,8 +112,8 @@ def _simulation(root: Root, result: FileBytes, top: str, coverage: str, sources:
     return simulation.coverage_digest(simulation.coverage_hashes(files), 0)
 
 
-def prepare(root: Root, plan: str, output: str) -> Record:
-    plan_file = root.read(_resolve(root, plan, root.real, "plan"), field="plan")
+def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes]) -> Record:
+    plan_file = read(_resolve(root, plan, root.real, "plan"), field="plan")
     _require(plan_file.rel == plan, "plan", "a canonical workspace-relative plan path")
     doc = _document(plan_file, "kirimasim-unr.plan/1")
     _require(doc.keys() == {"schema", "simulation", "formal", "targets"}, "plan", "a U0 plan without extensions")
@@ -132,9 +133,9 @@ def prepare(root: Root, plan: str, output: str) -> Record:
     result = _resolve(root, check.text(sim, "result", "simulation"), base, "simulation.result")
     coverage = _resolve(root, check.text(sim, "coverage", "simulation"), base, "simulation.coverage")
     _require(len(set([plan_file.real, result, coverage, *paths])) == len(paths) + 3, "plan", "distinct input paths")
-    result_file = root.read(result, field="simulation.result")
+    result_file = read(result, field="simulation.result")
     expected = _simulation(root, result_file, top, coverage, paths)
-    measurement = root.read(coverage, field="simulation.coverage")
+    measurement = read(coverage, field="simulation.coverage")
     _require(expected is None or expected == measurement.sha256, "files.coverage_sha256[0]",
              "the exact coverage bytes recorded by the simulator")
     cov = _document(measurement, simulation.COVERAGE_SCHEMA)
@@ -142,7 +143,7 @@ def prepare(root: Root, plan: str, output: str) -> Record:
              and cov.get("definitions") == "functional-1", "simulation.coverage", "functional-1 coverage only")
     _require(bool(re.fullmatch("[a-f0-9]{64}", check.text(cov, "design"))), "design", "a coverage design hash")
     simulation.read_coverage(cov, measurement)
-    sources = {root.rel(path): root.read(path, field="simulation.sources").sha256 for path in paths}
+    sources = {root.rel(path): read(path, field="simulation.sources").sha256 for path in paths}
     inputs = {key: {"path": file.rel, "sha256": file.sha256}
               for key, file in (("plan", plan_file), ("result", result_file), ("coverage", measurement))}
     return {"top": top, "sources": sources, "inputs": inputs, "dut": root.rel(dut),

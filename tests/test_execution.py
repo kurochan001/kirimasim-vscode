@@ -147,6 +147,80 @@ class ExecutionTests(ReaderCase):
             other.start(identity)
         self.assertFalse(target.exists())
 
+    def test_t12_t37_input_changed_during_reservation_never_launches(self):
+        companion = self.binary.with_name("informal")
+        companion.write_bytes(self.binary.read_bytes())
+        companion.chmod(0o700)
+        create = execution._new_file
+        for kind, target in (("simulation", self.root / self.files[0]), ("inspect", self.binary),
+                             ("native", self.root / self.files[1]), ("informal", companion)):
+            with self.subTest(kind=kind):
+                settings = {"kind": kind}
+                if kind in ("native", "informal"):
+                    settings = dict(kind="formal", backend=kind, depth=3, sources=self.files[1:])
+                job, ref, folder = self.prepare(**settings)
+                original = target.read_bytes()
+
+                def change(fd, name):
+                    if name == "request.json":
+                        if kind == "simulation":
+                            target.write_bytes(original + b" ")
+                        elif kind == "native":
+                            target.unlink()
+                        else:
+                            other = target.with_suffix(".new")
+                            other.write_bytes(original)
+                            other.chmod(0o700)
+                            other.replace(target)
+                    return create(fd, name)
+
+                with patch.object(execution, "_new_file", side_effect=change), \
+                        patch("subprocess.Popen", side_effect=OSError("unexpected launch")) as launch:
+                    job.start(ref)
+                    job.worker.join(5)
+                target.write_bytes(original)
+                launch.assert_not_called()
+                end = job.status(ref)
+                self.assertEqual(end["state"], "failedToStart")
+                self.assertTrue(end["inputsChanged"])
+                self.assertNotIn("outputConflict", end)
+                self.assertIsNone(end.get("exitCode"))
+                self.assertEqual({p.name for p in folder.iterdir()}, {"request.json", "completion.json"})
+                saved = self.ok("results.open", path="runs/" + ref["runId"])
+                self.assertTrue(saved["inputsChanged"])
+                self.assertEqual(saved["streams"], [])
+                self.assertNotIn("artifact", saved)
+
+    def test_t37_stop_accepted_during_input_recheck_prevents_launch(self):
+        job, ref, folder = self.prepare()
+        check_version = job.root.check_version
+        checking = threading.Event()
+        release = threading.Event()
+
+        def hold(real, before, *, field):
+            if real.endswith(self.files[0]):
+                checking.set()
+                if not release.wait(5):
+                    raise OSError("test did not release input check")
+            check_version(real, before, field=field)
+
+        with patch.object(job.root, "check_version", side_effect=hold), \
+                patch("subprocess.Popen", side_effect=OSError("unexpected launch")) as launch:
+            job.start(ref)
+            try:
+                self.assertTrue(checking.wait(5))
+                (self.root / self.files[0]).unlink()
+                self.assertEqual(job.cancel(ref)["state"], "stopping")
+            finally:
+                release.set()
+            job.worker.join(5)
+        launch.assert_not_called()
+        end = job.status(ref)
+        self.assertEqual(end["state"], "cancelled")
+        self.assertTrue(end["cancelledBeforeLaunch"])
+        self.assertNotIn("inputsChanged", end)
+        self.assertEqual(json.loads((folder / "completion.json").read_bytes()), end)
+
     def test_t12_occupied_output_after_reservation_never_launches(self):
         create = execution._new_file
         for occupied in ("result.json", "coverage.json", "waves.vcd", "stdout.log", "stderr.log",
