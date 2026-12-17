@@ -256,6 +256,8 @@ If a result lists the same coverage file more than once, **Runs** points to the 
 
 Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.
 
+Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder.
+
 **Preview Attempt Log** shows up to the first 96 KiB of the selected attempt's `output.log` in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The regression record has no log hash, so the extension cannot confirm that the file still contains the original output. The example omits logs.
 
 Two attempts can share a directory even when their paths differ in case or Unicode spelling. If the host resolves both names to one directory, **Regression** keeps both verdicts and withholds the ambiguous log.

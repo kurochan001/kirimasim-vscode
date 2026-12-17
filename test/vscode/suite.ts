@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, linkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
@@ -448,6 +448,47 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     } finally {
       registration.dispose();
     }
+  });
+
+  await step('T15 and T36 a regression cannot borrow attempts from a different run', async () => {
+    const example = uri('docs/example/regression');
+    const directory = uri('paired');
+    const file = uri('paired/results.jsonl');
+    const original = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(example, 'results.jsonl'));
+    await vscode.workspace.fs.copy(example, directory);
+    await vscode.workspace.fs.copy(example, uri('unrelated'));
+    const foreign = uri('unrelated/results.jsonl');
+    const other = Buffer.from(original).toString().replaceAll('"seed":23', '"seed":1234');
+    await vscode.workspace.fs.writeFile(foreign, Buffer.from(other));
+    await vscode.workspace.fs.delete(file);
+    symlinkSync(foreign.fsPath, file.fsPath);
+    assert.equal(await api.open(file), undefined);
+    const entry = api.registry.all().at(-1);
+    assert.ok(entry && entry.state === 'quarantined');
+    assert.equal(entry.error?.code, 'REFUSED');
+    assert.equal(entry.error?.path, 'paired/results.jsonl');
+    assert.deepEqual(await children(api.regression), []);
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    // A late restore event would correctly invalidate the newly opened run.
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(directory, 'results.jsonl'));
+    let seen = false;
+    try {
+      watcher.onDidCreate(() => { seen = true; });
+      watcher.onDidChange(() => { seen = true; });
+      unlinkSync(file.fsPath);
+      writeFileSync(file.fsPath, original);
+      await until('restored results.jsonl', () => seen);
+    } finally {
+      watcher.dispose();
+    }
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.equal(entry.state, 'open');
+    const [restored] = await children(api.regression);
+    const [, tests] = await children(api.regression, restored);
+    const attempt = await until('original test attempts', async () => (await children(api.regression, tests))[1]);
+    assert.equal(api.regression.getTreeItem(attempt).label, 'counter / wrap · seed 23 · attempt 1');
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
   await step('T15 and T36 regression attempts, selected scope and bounded log access', async () => {

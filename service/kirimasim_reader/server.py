@@ -98,8 +98,17 @@ class Service:
         real = self.root.resolve(path, field="path", aliases=aliases)
         rel = self.root.rel(real)
         location = records.LOCATION.fullmatch(rel)
-        if aliases and (location or records.LOCATION.fullmatch(os.path.normpath(path))):
-            raise ReaderError(REFUSED, "select a run directory without links", field="path")
+        if aliases:
+            selected = os.path.normpath(path)
+            if location or records.LOCATION.fullmatch(selected):
+                raise ReaderError(REFUSED, "select a run directory without links", field="path")
+            # A directory alias selects a whole regression. A redirected member
+            # would silently switch runs before the pair reader saw the selection.
+            parent, name = os.path.split(selected)
+            if (name.casefold() in (regression.META, regression.LINES)
+                    and real != os.path.join(self.root.resolve(parent or "."), name)):
+                raise ReaderError(REFUSED, "select the original regression files together in one directory",
+                                  path=selected, field=name)
         if expected:
             if aliases or rel != path or self.root.is_dir(real):
                 raise ReaderError(REFUSED, "recorded result must be a file without links", field="path")
@@ -193,7 +202,7 @@ class Service:
         if schema == regression.SCHEMA:
             if os.path.basename(real) != regression.META:
                 raise ReaderError(INVALID_INPUT, "select the run's regression.json", path=file.rel)
-            return regression.read(os.path.dirname(real), self.root, self.max_json_depth)
+            return regression.read(os.path.dirname(real), self.root, self.max_json_depth, metadata=(file, doc))
         if schema == unr.MANIFEST:
             if os.path.basename(real) != "manifest.json":
                 raise ReaderError(INVALID_INPUT, f"{file.rel} is not the run's manifest.json", path=file.rel)
@@ -265,7 +274,7 @@ class Service:
             try:
                 if source.execution_record:
                     now = self.root.read(os.path.join(self.root.real, source.rel), limit=records.RECORD_LIMIT)
-                elif opened.kind in ("design", "simulation") and not opened.aliases:
+                elif opened.kind == "regression" or (opened.kind in ("design", "simulation") and not opened.aliases):
                     now = self.root.read(os.path.join(self.root.real, source.rel))
                 else:
                     now = self.root.read(self.root.resolve(source.rel))

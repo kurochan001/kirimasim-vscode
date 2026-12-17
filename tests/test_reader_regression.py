@@ -46,6 +46,65 @@ class RegressionTests(ReaderCase):
             self.fails("STALE_REFERENCE", "results.list", runId=run, view="regression",
                        filter={"kind": "build"}, cursor=page["next"])
 
+    def test_t15_opening_either_file_or_directory_reads_each_member_once(self):
+        for name in ("", "/regression.json", "/results.jsonl"):
+            with self.subTest(name=name), patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                opened = self.ok("results.open", path=self.path + name)
+                self.assertEqual(opened["total"], 5)
+                self.assertCountEqual([call.args[0] for call in read.call_args_list],
+                                      [str(self.meta.resolve()), str(self.lines.resolve())])
+
+    def test_t15_redirecting_one_member_cannot_mix_plans_attempts_and_logs(self):
+        other = self.root / "another"
+        other.mkdir()
+        write_json(other / self.meta.name, self.record | {"plan": {"digest": "a" * 64}})
+        write_json(other / self.lines.name, self.rows[2] | {"seed": 1234}, compact=True)
+        for member in (self.meta, self.lines):
+            original = member.read_bytes()
+            member.unlink()
+            member.symlink_to(other / member.name)
+            for name in ("", "/regression.json", "/results.jsonl"):
+                with self.subTest(member=member.name, name=name), \
+                        patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                    error = self.fails("REFUSED", "results.open", path=self.path + name)
+                    self.assertEqual(error["path"], self.path + "/" + member.name)
+                    self.assertFalse(any(call.args[0].startswith(str(other.resolve()) + os.sep)
+                                         for call in read.call_args_list))
+            alternate = member.with_name(member.name.upper())
+            if alternate.is_symlink():
+                self.fails("REFUSED", "results.open", path=self.path + "/" + alternate.name)
+            member.unlink()
+            member.write_bytes(original)
+        self.assertEqual(self.ok("results.open", path=self.path)["total"], 5)
+        self.assertEqual(self.ok("results.open", path="another")["total"], 1)
+
+    def test_t15_redirect_after_open_withholds_the_log_without_reading_foreign_rows(self):
+        run = self.ok("results.open", path=self.path)["runId"]
+        other = self.root / self.lines.name
+        self.lines.rename(other)
+        self.lines.symlink_to(other)
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            detail = self.ok("results.detail", runId=run, itemId="p3", log=True)
+            self.assertEqual(detail["changed"]["path"], self.path + "/" + self.lines.name)
+            self.assertNotIn("log", detail)
+            self.assertFalse(any(call.args[0] == str(other.resolve()) for call in read.call_args_list))
+
+    def test_t36_a_directory_link_keeps_the_pair_together_and_checks_for_retargeting(self):
+        alias = self.root / "current"
+        alias.symlink_to(self.directory, target_is_directory=True)
+        runs = []
+        for name in ("", "/regression.json", "/results.jsonl"):
+            opened = self.ok("results.open", path="current" + name)
+            self.assertEqual(opened["directory"], self.path)
+            self.assertEqual(opened["total"], 5)
+            runs.append(opened["runId"])
+        alias.unlink()
+        alias.symlink_to(self.root, target_is_directory=True)
+        for run in runs:
+            detail = self.ok("results.detail", runId=run, itemId="p3", log=True)
+            self.assertIn("changed", detail)
+            self.assertNotIn("log", detail)
+
     def test_broken_lines_and_conflicting_duplicates(self):
         one, two = self.rows[:2]
         self.put_rows(one, b'{"schema":', two, b'\xff', dict(two, **{"class": "fail"}),

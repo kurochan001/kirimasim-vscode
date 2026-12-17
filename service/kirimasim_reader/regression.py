@@ -14,7 +14,7 @@ from typing import Any
 from . import check as c, strictjson
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
-from .paths import Root, is_child_path
+from .paths import FileBytes, Root, is_child_path
 
 SCHEMA = "kirimasim-regress.regression/1"
 RESULT = "kirimasim-regress.results/1"
@@ -38,8 +38,7 @@ def _digest(data: Record, key: str, field: str) -> str:
     return value
 
 
-def _metadata(raw: bytes, depth: int) -> Record:
-    doc = c.obj(strictjson.loads(raw, max_depth=depth), "")
+def _metadata(doc: Record) -> Record:
     if c.text(doc, "schema") != SCHEMA:
         raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {SCHEMA}", field="schema")
     plan = c.obj(c.member(doc, "plan"), "plan")
@@ -182,17 +181,22 @@ def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
                           counts=dict(Counter(item.row["status"] for item in items)))
 
 
-def read(directory: str, root: Root, depth: int) -> Opened:
-    aliases: dict[str, str] = {}
-    paths = {name: root.resolve(name, base=directory, field=name, aliases=aliases) for name in (META, LINES)}
-    meta = root.read(paths[META], field=META, missing=INCOMPLETE)
+def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, Record] | None = None) -> Opened:
+    # The directory is already resolved. Open each fixed name without following
+    # links so another run cannot supply either the plan or the attempt rows.
+    paths = {name: os.path.join(directory, name) for name in (META, LINES)}
     try:
-        summary = _metadata(meta.data, depth)
+        if metadata is None:
+            meta = root.read(paths[META], field=META, missing=INCOMPLETE)
+            doc = c.obj(strictjson.loads(meta.data, max_depth=depth), "")
+        else:
+            meta, doc = metadata
+        summary = _metadata(doc)
     except ReaderError as exc:
-        raise exc.at(meta.rel)
+        raise exc.at(root.rel(paths[META]))
     sources = [Source(meta.rel, meta.sha256)]
     summary.update(files=[root.rel(p) for p in paths.values()], directory=root.rel(directory))
-    opened = Opened("regression", summary, {}, sources=sources, aliases=aliases)
+    opened = Opened("regression", summary, {}, sources=sources)
     try:
         results = root.read(paths[LINES], field=LINES, missing=INCOMPLETE)
     except ReaderError as exc:

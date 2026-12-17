@@ -382,6 +382,12 @@ On 2026-12-17 the working tree based on `0b4dd28` passed `./check.sh` (176 Pytho
 
 Previously a directly opened execution record stayed open after a failed integrity check until the watcher fired. In the [reload test](docs/acceptance.md#reproducing-t12-and-t37) on macOS, we appended a newline to a temporary `request.json` from kirimasim 0.6.2 (`00e538d1f030`). The reader returned `INTEGRITY_ERROR` on `requestSha256` while the entry was still open. The extension hid the pinned log and disabled all three output actions. Restoring the original request and reopening recovered both logs and the result with no new process.
 
+### Keeping a regression plan and its attempts together (T15 and T36)
+
+On 2026-12-17 the working tree based on `61a70b1` passed `./check.sh` (180 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+A link in place of `results.jsonl` previously displayed seed 1234 from another run alongside the log for seed 23. [T15 and T36](docs/acceptance.md#regression-attempts-t15-and-t36) now cover links in place of either file. In a disposable macOS profile we used the JUnit test outputs from kirimasim-regress (`d0baa336ffc5`, one and four parallel jobs). All six selections of the altered copies gave `REFUSED`. After each restore we waited for the file event and reopened. The seed 1 pass, seed 2 failure and diagnostic pass each showed their own log. Both original outputs retained their hashes.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.
