@@ -1122,6 +1122,35 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const stdout = api.runs.getChildren(run).find((n) => n.type === 'output' && n.label.includes('stdout.log'));
       assert.ok(stdout);
       await vscode.commands.executeCommand('kirimasim.openRunOutput', stdout);
+
+      // A late event can block opening the log, leaving a different run's identical text visible.
+      const visibleRun = () => new URLSearchParams(vscode.window.activeTextEditor?.document.uri.query).get('run');
+      const oldLog = vscode.window.activeTextEditor?.document;
+      const shown = visibleRun() === saved.key;
+      const previous = saved.runId;
+      if (saved.state === 'open') {
+        assert.ok(shown, 'the log belongs to the recovered run');
+        assert.match(oldLog?.getText() ?? '', /waiting for release/);
+        const requestFile = uri(plan.output + '/request.json');
+        const bytes = await vscode.workspace.fs.readFile(requestFile);
+        await vscode.workspace.fs.writeFile(requestFile, bytes);
+      }
+      await until('file event after recovery', () => saved.state === 'changed');
+      assert.match(saved.note ?? '', /^VS Code reported .*runs\/[0-9a-f]{32}\/.*Reopen Results/);
+      assert.ok(!api.runs.getChildren(run).some((n) => n.type === 'output'));
+      if (shown) {
+        await until('withheld partial log', () => oldLog?.getText().includes('Reopen the run'));
+      }
+      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+      assert.equal(saved.state, 'open');
+      assert.notEqual(saved.runId, previous);
+      assert.equal(saved.note, undefined);
+      assert.equal(saved.opened?.state, 'cancelled');
+      const restored = api.runs.getChildren(run).find((n) => n.type === 'output' && n.label.includes('stdout.log'));
+      assert.ok(restored);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', restored);
+      assert.equal(visibleRun(), saved.key);
+      assert.notEqual(vscode.window.activeTextEditor?.document, oldLog);
       assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /waiting for release/);
       assert.deepEqual(await directories(), [...before, plan.runId].sort());
     } finally {

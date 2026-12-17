@@ -290,6 +290,16 @@ We repeated the [Remote SSH setup](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37)
 
 The [four formal cases](docs/acceptance.md#checking-v1-formal-runs) passed with both checkers at depth 3. All eight reports reopened in `a` with matching hashes and exit codes. The mismatched depth test withheld the report and kept both logs. The Linux checker builds matched the versions above. The rebuilt `informal` companion had SHA-256 `ab4fe06a870fad6f3f6795759c5db5b9ecb0b72b8150fd95a953f71d9339a66b`. Dialog choices were scripted. No output appeared on the client.
 
+### SSH reconnection after a stop request (T37 and ENV-05)
+
+On 2026-12-17 the working tree based on `faaf765` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7.
+
+Using the same [Remote SSH setup](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37), we interrupted the disposable SSH session immediately after `stopping` in two runs of the [stop example](scripts/check-v1.py). In both, the remote extension host stayed connected to its runner and confirmed cancellation with exit −15. Each had one start, one stop request, one new directory and two verified logs. Reopening the record after reconnection showed the recorded exit code and the partial log.
+
+During the first reconnection, a late creation event for `request.json` invalidated a newly opened record. The previous message claimed the file had been replaced after opening. The extension now reports the event and offers instructions for rechecking the result. On the second connection, rewriting the same bytes after reconnection triggered the check. [T37](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) also covers loss of the runner connection separately. The SSH test used loopback and did not simulate a prolonged network outage.
+
+A repeated desktop check timed out while waiting for a log to be hidden. Two consecutive cancellations can leave identical text in different editors. The test now checks the preview URI and handles a notification that prevents the new editor from opening. Five consecutive trusted runs passed on macOS and three on Ubuntu.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

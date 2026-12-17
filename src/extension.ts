@@ -168,11 +168,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       const dir = vscode.Uri.joinPath(folder.uri, path.posix.dirname(rel));
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(dir, literal ? base : '*'));
       const mine = (uri: vscode.Uri) => literal || sameFile(uri, target);
-      const reason = (what: string) => t('{0} was {1} after it was opened.', rel, what);
+      // Events can arrive late after reconnecting. Their delivery time cannot date a change.
       list.push(watcher,
-        watcher.onDidChange((uri) => mine(uri) && invalidate(entry, reason(t('changed')))),
-        watcher.onDidDelete((uri) => mine(uri) && invalidate(entry, reason(t('deleted')))),
-        watcher.onDidCreate((uri) => mine(uri) && invalidate(entry, reason(t('replaced')))));
+        watcher.onDidChange((uri) => mine(uri) && invalidate(entry,
+          t('VS Code reported a change to {0}. Use Reopen Results to check it.', rel))),
+        watcher.onDidDelete((uri) => mine(uri) && invalidate(entry,
+          t('VS Code reported that {0} was deleted. Use Reopen Results to check it.', rel))),
+        watcher.onDidCreate((uri) => mine(uri) && invalidate(entry,
+          t('VS Code reported that {0} was created. Use Reopen Results to check it.', rel))));
     }
     watchers.set(entry.key, list);
   }

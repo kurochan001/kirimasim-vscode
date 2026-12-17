@@ -186,6 +186,8 @@ If you restore a result file, a delayed change notification can still disable **
 
 After a disconnect, **End unconfirmed** means the reader cannot confirm how the process ended. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
 
+Remote SSH can reconnect while the remote runner continues to work. VS Code may deliver file notifications late. If **Runs** shows a change, wait for reconnection, then choose **Reopen Results** on the record. This checks the saved state and logs without sending another start or stop request.
+
 Select a log to read it in a read-only editor. The header flags truncated output and missing log hashes. The viewer masks common credential assignments. Other sensitive text may remain, and the files on disk retain the original bytes. Keep both the files and displayed text private.
 
 ## Running formal verification (V1)
