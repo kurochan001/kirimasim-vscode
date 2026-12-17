@@ -155,6 +155,14 @@ def check(binary: Path, root: Path) -> None:
     points = reader.list({"runId": opened["runId"], "view": "code"})
     require(points["total"] == len(coverage["code"]["points"]) + len(coverage["code"]["unmeasured"]),
             "reader lost code instrumentation")
+    leaf = next(item["name"] for item in children["items"] if item["definition"] == "leaf")
+    for spelling in (leaf, leaf.rstrip()):
+        selected = reader.list({"runId": opened["runId"], "view": "code", "filter": {"instance": spelling}})
+        require(selected["matched"] == 1, "escaped instance filter lost or included another assignment")
+        row = selected["items"][0]
+        require(row["instance"] == leaf and row["status"] == "unmeasured" and row["reason"] == "continuous",
+                "wrong continuous assignment for the inspected leaf")
+    print("T14 filtered the unmeasured line by the escaped design path with and without its final space")
     print("Simulation finished and the reader reopened its result and coverage")
 
     # T14/T18: the two statements share a line. The diagnostic points at the

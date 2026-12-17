@@ -390,6 +390,12 @@ A link in place of `results.jsonl` previously displayed seed 1234 from another r
 
 On the same day, the working tree based on `c8b1375` passed the same checks with 184 Python tests. In a temporary macOS profile we used a test wrapper to swap copies of the two JUnit outputs between the plan and row reads. VS Code quarantined the selection with `STALE_REFERENCE` and showed no attempts. Reopening recovered all three attempts and their logs. Editing either input during a log read returned `changed` without log text and invalidated both pinned previews. A malformed last line still allowed a partial reload. The original outputs retained their hashes.
 
+### Filtering coverage by an escaped instance (T14 and T24)
+
+On 2026-12-17 the working tree based on `f44e936` passed `./check.sh` (185 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`). A path copied from inspect previously matched no rows when it ended with the space terminating an escaped name. In disposable macOS profiles we checked the accessible labels in English and Japanese using the high contrast theme. Each of two sibling paths selected one cover statement and six code rows out of 19 in both the simulation result and the standalone file. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) also checks the separate group and run counts across pages.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

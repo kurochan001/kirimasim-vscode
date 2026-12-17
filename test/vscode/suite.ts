@@ -635,6 +635,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const list = await children(api.coverage, code);
       return list.length === 13 ? list : undefined;
     });
+    assert.equal(api.coverage.getTreeItem(bins).description, '4 shown of 4 matching, 4 in this group');
+    assert.equal(api.coverage.getTreeItem(code).description, '13 shown of 13 matching, 13 in this group');
+    assert.equal(api.coverage.getTreeItem(run).description, 'coverage file · 17 shown of 17 matching, 17 in the run');
     assert.equal(api.coverage.getTreeItem(rows[12]).description, 'Unmeasured (continuous)');
     assert.match((await showDetails(rows[12])).getText(), /Unmeasured \(continuous\)/);
     api.coverage.setFilter({ kind: 'branch', instance: 'coverage_demo' });
@@ -642,6 +645,10 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const list = await children(api.coverage, code);
       return list.length === 2 ? list : undefined;
     });
+    await until('no bins match the branch filter', async () => (await children(api.coverage, bins))[0]?.type === 'message');
+    assert.equal(api.coverage.getTreeItem(bins).description, '0 shown of 0 matching, 4 in this group');
+    assert.equal(api.coverage.getTreeItem(code).description, '2 shown of 2 matching, 13 in this group');
+    assert.match(String(api.coverage.getTreeItem(run).description), /2 shown of 2 matching, 17 in the run/);
     assert.match(String(api.coverage.getTreeItem(arms[0]).label), /0:24:9 #0 · true/);
     assert.match(String(api.coverage.getTreeItem(arms[1]).label), /0:24:9 #1 · false/);
     assert.equal(api.coverage.getTreeItem(arms[1]).description, 'Count 0');
@@ -651,6 +658,50 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(summary()['Line points'], 'Executed 9 · zero count 1 · unmeasured 1', 'Runs covers the entire file');
     await assert.rejects(api.compareKeys([{ runKey: entry.key, itemId: 'p1' }]));
     api.coverage.setFilter({});
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await step('T14 and T24 keep escaped instance counts across coverage pages', async () => {
+    const file = uri('escaped-instances.json');
+    const instance = 'demo.\\inst.with[0] ';
+    const sibling = 'demo.\\inst.with[1] ';
+    const points = Array.from({ length: 102 }, (_, i) => ({
+      kind: 'line', instance: i === 101 ? sibling : instance, source: [0, i + 1, 1], ordinal: 0, arm: '', count: 1,
+    }));
+    const directives = [instance, sibling].map((name) => ({
+      kind: 'cover-property', name: name + '.\\cp.a[1] ', source: [0, 5, 3], attempts: 1, successes: 1, vacuous: 0,
+    }));
+    await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify({
+      schema: 'kirimasim.coverage/1', definitions: 'functional-1', design: 'example', directives,
+      code: { definitions: 'code-1', kinds: ['line'], scopes: ['demo'], points, unmeasured: [] },
+    })));
+    const entry = await api.open(file);
+    assert.ok(entry?.opened);
+    const view = api.coverage;
+    const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    view.setFilter({ instance });
+    const [statements, code] = await children(view, run);
+    const statement = await until('one matching statement', async () => (await children(view, statements))[0]);
+    assert.equal(view.getTreeItem(statement).label, instance + '.\\cp.a[1] ');
+    const more = await until('first code page', async () => (await children(view, code)).find((n) => n.type === 'more'));
+    const label = (node: Node) => view.getTreeItem(node).accessibilityInformation?.label ?? '';
+    assert.match(label(statements), /Cover statements, 1 shown of 1 matching, 2 in this group/);
+    assert.match(label(code), /Code coverage, 100 shown of 101 matching, 102 in this group/);
+    assert.match(label(run), /101 shown of 102 matching, 104 in the run/);
+    await vscode.commands.executeCommand('kirimasim.loadMore', more);
+    const rows = await children(view, code);
+    assert.equal(rows.length, 101);
+    assert.ok(rows.every((n) => n.type === 'item' && n.item.instance === instance));
+    assert.match(label(code), /101 shown of 101 matching, 102 in this group/);
+    assert.match(label(run), /102 shown of 102 matching, 104 in the run/);
+    view.setFilter({ instance: sibling.trimEnd() });
+    assert.doesNotMatch(label(run), /102 matching/);
+    await until('sibling statement', async () => (await children(view, statements))[0]?.type === 'item');
+    const other = await until('sibling line', async () => (await children(view, code))[0]);
+    assert.ok(other.type === 'item' && other.item.instance === sibling);
+    assert.match(label(run), /2 shown of 2 matching, 104 in the run/);
+    view.setFilter({});
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 

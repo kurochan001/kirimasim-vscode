@@ -317,7 +317,7 @@ With the repository as the root, open [report.json](example/report.json). Odd li
 - A `cursor` is bound to the connection, the root, the `runId` as of loading, the view, the filter and the order. A cursor with different conditions, one already released, or one from before a reconnect gets `STALE_REFERENCE`; the first page of other data is never returned instead.
 - The extension records the connection, the view and the generation of the selection for each request. The generation advances every time the run, the item or the filter changes. Even after switching A → B → A, a response to the old A is discarded. A duplicate response to an `id` already completed, or a response with an unknown `id`, never updates the view.
 
-For `coverage` and `unr`, `filter.instance` matches the exact parent path in the point's full name. For example, `tb.u` matches `tb.u.cp` and excludes `tb.u.child.cp`. Dots in escaped identifiers are literal. Omit the field for all instances. An empty path or an instance filter on `formal` gives `INVALID_INPUT`.
+For `coverage` and `unr`, `filter.instance` matches the exact parent path in the point's full name. For example, `tb.u` matches `tb.u.cp` and excludes `tb.u.child.cp`. Dots in escaped identifiers are literal. For `coverage`, `unr` and `code`, the caller may use the published instance path or omit the space terminating its last escaped identifier. Internal spaces, brackets and dots remain significant. Use the same spelling on subsequent pages because the cursor retains the original filter. Omit the field for all instances. An empty path or an instance filter on `formal` gives `INVALID_INPUT`.
 
 The following table lists the parameters and fields of `results.list`.
 

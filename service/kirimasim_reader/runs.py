@@ -35,13 +35,17 @@ def _instance(name: str) -> str | None:
             escaped = True
         elif char == ".":
             last = i
-    return name[:last].rstrip() if last > 0 else None
+    return name[:last] if last > 0 else None
 
 
 def _matches(row: dict[str, Any], filt: Filter) -> bool:
     for key, value in filt:
         if key == "instance":
-            actual = row["instance"].rstrip() if "instance" in row else _instance(row["name"])
+            # Accept the published path verbatim as well as the UI spelling
+            # without the final space that terminates an escaped identifier.
+            actual = row["instance"] if "instance" in row else _instance(row["name"])
+            if actual is not None and actual != value:
+                actual = actual.rstrip()
         else:
             actual = row.get(key)
         if actual != value:

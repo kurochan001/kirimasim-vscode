@@ -40,6 +40,37 @@ class ExchangeTests(ReaderCase):
         for item_id in ["p0", "p01", "p-1", "p7", "p１", "p" + "9" * 5000, None]:
             self.fails("STALE_REFERENCE", "results.detail", runId=run, itemId=item_id)
 
+    def test_t14_escaped_instance_from_code_filters_the_same_code_and_directives(self):
+        path = r"demo.\scope.0 [2].\inst.with[0] "
+        names = [path, path + ".child", path.replace("[0]", "[1]"), path.replace(" [2]", "[2]")]
+        doc = {"schema": "kirimasim.coverage/1", "definitions": "functional-1", "design": "d",
+               "directives": [{"kind": "cover-property", "name": name + r".\cp.a[1] ", "source": [0, 5, 3],
+                               "attempts": 1, "successes": 1, "vacuous": 0} for name in names],
+               "code": {"definitions": "code-1", "kinds": ["branch"], "scopes": ["demo"], "unmeasured": [],
+                        "points": [{"kind": "branch", "instance": name, "source": [0, 3, 5],
+                                    "ordinal": i, "arm": arm, "count": i}
+                                   for name in names for i, arm in enumerate(("true", "false"))]}}
+        run = self.ok("results.open", path=self.put("escaped.json", doc))["runId"]
+        first = self.all_items(run, "code")[0]
+        self.assertEqual(first["instance"], path)
+        for instance in (first["instance"], path.rstrip()):
+            with self.subTest(instance=instance):
+                query = {"runId": run, "filter": {"instance": instance}}
+                page = self.ok("results.list", **query, view="coverage")
+                self.assertEqual(page["matched"], 1)
+                self.assertEqual(page["items"][0]["name"], path + r".\cp.a[1] ")
+                page = self.ok("results.list", **query, view="code", limit=1)
+                self.assertEqual((page["matched"], page["total"]), (2, 8))
+                self.assertEqual(page["items"][0], first)
+                if instance == path:
+                    self.fails("STALE_REFERENCE", "results.list", runId=run, view="code",
+                               filter={"instance": path.rstrip()}, cursor=page["next"])
+                more = self.ok("results.list", **query, view="code", cursor=page["next"])
+                self.assertEqual(more["items"][0]["arm"], "false")
+                self.assertEqual(more["items"][0]["instance"], path)
+        for name in (path + " ", path + ".child "):
+            self.assertEqual(self.ok("results.list", runId=run, view="code", filter={"instance": name})["matched"], 0)
+
     def test_ui03_instance_filter_scope(self):
         unr = self.ok("results.open", path="docs/example/scan")["runId"]
         for name, n in [("tb.dut", 2), ("tb", 0), ("other.dut", 0)]:

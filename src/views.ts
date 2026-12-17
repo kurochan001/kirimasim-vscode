@@ -145,6 +145,30 @@ interface PageState {
   error?: string;
 }
 
+function coverageGroups(entry: RunEntry): string[] {
+  const counts = entry.opened?.viewCounts;
+  return counts && (counts.bins || counts.code)
+    ? ['coverage', 'bins', 'code'].filter((group) => counts[group] > 0) : [];
+}
+
+/** Coverage pages have independent totals. Wait for all groups before summing the current filter. */
+function runCounts(entry: RunEntry, page: (group: string) => PageState | undefined): string | undefined {
+  const groups = coverageGroups(entry);
+  let shown = 0;
+  let matching = 0;
+  let total = 0;
+  for (const key of groups.length ? groups : ['all']) {
+    const state = page(key);
+    if (!state || state.error) {
+      return undefined;
+    }
+    shown += state.items.length;
+    matching += state.matched;
+    total += state.total;
+  }
+  return t('{0} shown of {1} matching, {2} in the run', shown, matching, total);
+}
+
 /** Runs with independent pages per formal group, coverage filter or design parent. */
 export class ItemsProvider implements vscode.TreeDataProvider<Node> {
   private readonly changed = new vscode.EventEmitter<Node | undefined>();
@@ -218,11 +242,10 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         return ['build', 'test'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
       }
       const withheld = coverageWithheld(entry);
-      const counts = entry.opened?.viewCounts;
+      const groups = coverageGroups(entry);
       let children: Node[] = [];
-      if (counts && (counts.bins || counts.code)) {
-        children = ['coverage', 'bins', 'code'].filter((group) => counts[group] > 0)
-          .map((group) => ({ type: 'group', view: this.viewId, entry, group }));
+      if (groups.length) {
+        children = groups.map((group) => ({ type: 'group', view: this.viewId, entry, group }));
       } else if (!withheld || entry.opened?.total) {
         children = await this.pageNodes(entry, 'all');
       }
@@ -496,6 +519,8 @@ function runDescription(entry: RunEntry): string {
     }
   } else if (o.kind === 'unr') {
     parts.push(t('UNR scan'), t('exit code {0}', str(o.exitCode)));
+  } else if (o.kind === 'coverage') {
+    parts.push(t('coverage file'));
   } else {
     parts.push(str(o.kind));
   }
@@ -528,10 +553,9 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       const item = new vscode.TreeItem(runLabel(entry), runs ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${entry.key}/${entry.runId ?? ''}`;
       item.description = runDescription(entry);
-      const state = !runs && entry.opened?.kind !== 'formal' && pages && pageKey ? pages.get(pageKey(entry, 'all')) : undefined;
-      if (state) {
-        // UI-03: the count shown, the count matching the filter, and the total of the run.
-        item.description += ` · ${t('{0} shown of {1} matching, {2} in the run', state.items.length, state.matched, state.total)}`;
+      const counts = !runs && pages && pageKey ? runCounts(entry, (group) => pages.get(pageKey(entry, group))) : undefined;
+      if (counts) {
+        item.description += ` · ${counts}`;
       }
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
@@ -575,8 +599,11 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.group}`;
       const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
-      if (state) {
-        item.description = t('{0} shown of {1} matching, {2} in the run', state.items.length, state.matched, state.total);
+      if (state && !state.error) {
+        item.description = coverageGroups(node.entry).includes(node.group)
+          ? t('{0} shown of {1} matching, {2} in this group', state.items.length, state.matched, state.total)
+          : t('{0} shown of {1} matching, {2} in the run', state.items.length, state.matched, state.total);
+        item.accessibilityInformation = { label: `${label}, ${item.description}` };
       }
       return item;
     }
