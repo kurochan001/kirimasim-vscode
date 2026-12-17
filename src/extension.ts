@@ -27,6 +27,15 @@ export interface CompareKey {
   connection?: number;
 }
 
+interface OpenOptions {
+  cwd?: string;
+  uri?: vscode.Uri;
+  plan?: string;
+  replace?: RunEntry;
+  from?: Extract<Node, { type: 'output' }>;
+  completion?: { sha256: string; exitCode: number | null };
+}
+
 /** What the commands need; exported for the integration tests. */
 export interface Api {
   registry: RunRegistry;
@@ -38,6 +47,7 @@ export interface Api {
   design: ItemsProvider;
   regression: ItemsProvider;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
+  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null): Promise<void>;
   compareKeys(keys: CompareKey[]): Promise<void>;
 }
 
@@ -176,8 +186,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     });
   }
 
-  async function openRun(folder: vscode.WorkspaceFolder, rel: string, cwd: string | undefined, uri: vscode.Uri | undefined,
-    replace?: RunEntry, plan = replace?.plan, from?: Extract<Node, { type: 'output' }>): Promise<RunEntry | undefined> {
+  async function openRun(folder: vscode.WorkspaceFolder, rel: string, options: OpenOptions): Promise<RunEntry | undefined> {
+    const { cwd, uri, replace, plan = replace?.plan, from, completion } = options;
     const key = rootKey(folder);
     const previous = replace?.opened;
     let client;
@@ -190,6 +200,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     let opened: OpenResult;
     try {
       const params: { [k: string]: string } = { path: rel };
+      if (completion) {
+        params.expectedSha256 = completion.sha256;
+      }
       if (from) {
         if (client.connection !== from.connection || !validOutput(from)) {
           return undefined;
@@ -210,6 +223,10 @@ export function activate(context: vscode.ExtensionContext): Api {
         return undefined;
       }
       const serviceFailure = ([CLIENT_CODES.unavailable, CLIENT_CODES.disconnected, CLIENT_CODES.timeout] as string[]).includes(body.code);
+      if (completion && (body.code === 'STALE_REFERENCE' || body.code === 'REFUSED')) {
+        void warn(t('The result at {0} changed before opening. Check the run record.', rel));
+        return;
+      }
       if (from) {
         if (validOutput(from)) {
           if (!serviceFailure) {
@@ -233,10 +250,17 @@ export function activate(context: vscode.ExtensionContext): Api {
       // The folder was removed or its service replaced while reading (ENV-08): show nothing of it.
       return undefined;
     }
-    if ((replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) || (from && !validOutput(from))) {
-      // Closed or replaced by another reload while reading.
+    const mismatch = completion && (!isObject(opened.result) || opened.result.sha256 !== completion.sha256 || opened.result.path !== rel);
+    if (mismatch || (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) || (from && !validOutput(from))) {
+      // Never register a discarded response, even temporarily.
       await client.request('results.close', { runId: opened.runId }).catch(() => undefined);
+      if (mismatch) {
+        void warn(t('The result at {0} changed before opening. Check the run record.', rel));
+      }
       return undefined;
+    }
+    if (completion) {
+      opened.observedExitCode = completion.exitCode;
     }
     let entry: RunEntry;
     if (replace) {
@@ -299,10 +323,10 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (registry.get(entry.key) !== entry || entry.opened !== opened || entry.state !== 'open' || !trusted()) {
       return;
     }
-    await openRun(folder, entry.path, relative(root, dir.fsPath) || '.', undefined, entry);
+    await openRun(folder, entry.path, { cwd: relative(root, dir.fsPath) || '.', replace: entry });
   }
 
-  async function open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined> {
+  async function open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri, completion?: OpenOptions['completion']): Promise<RunEntry | undefined> {
     if (!trusted(uri)) {
       return undefined;
     }
@@ -317,7 +341,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       void warn(t('Select a report and a plan in the same workspace folder.'));
       return undefined;
     }
-    return openRun(folder, relative(root, uri.fsPath) || '.', cwd, uri, undefined, plan && relative(root, plan.fsPath));
+    return openRun(folder, relative(root, uri.fsPath) || '.', { cwd, uri, completion, plan: plan && relative(root, plan.fsPath) });
   }
 
   async function itemsOf(entry: RunEntry): Promise<ListResult['items']> {
@@ -423,17 +447,10 @@ export function activate(context: vscode.ExtensionContext): Api {
   const register = (id: string, fn: (...args: never[]) => unknown) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, fn as (...args: unknown[]) => unknown));
 
-  const jobs = new Jobs(services, async (uri, digest, code) => {
-    const entry = await open(uri, '.');
-    if (entry?.opened && entry.state === 'open') {
-      const result = entry.opened.result;
-      if (isObject(result) && result.sha256 === digest && result.path === entry.path) {
-        registry.update(entry, { opened: { ...entry.opened, observedExitCode: code } });
-      } else {
-        invalidate(entry, t('The result changed between completion and opening.'));
-      }
-    }
-  });
+  async function openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null): Promise<void> {
+    await open(uri, '.', undefined, { sha256, exitCode });
+  }
+  const jobs = new Jobs(services, openCompleted);
   context.subscriptions.push(jobs);
   register('kirimasim.runSimulation', () => trusted() && jobs.launch('simulation'));
   register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
@@ -515,10 +532,10 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     if (node.entry.state === 'quarantined') {
       registry.remove(node.entry);
-      await openRun(folder, node.entry.path, node.entry.cwd, undefined, undefined, node.entry.plan);
+      await openRun(folder, node.entry.path, { cwd: node.entry.cwd, plan: node.entry.plan });
       return;
     }
-    await openRun(folder, node.entry.path, node.entry.cwd, undefined, node.entry);
+    await openRun(folder, node.entry.path, { cwd: node.entry.cwd, replace: node.entry });
   });
 
   register('kirimasim.openAsText', async (node?: Node) => {
@@ -586,7 +603,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const folder = folderOf(entry);
     const artifact = entry.opened.artifact;
     if (folder && isObject(artifact) && typeof artifact.path === 'string') {
-      await openRun(folder, artifact.path, undefined, undefined, undefined, undefined, node);
+      await openRun(folder, artifact.path, { from: node });
     }
   });
 
@@ -780,7 +797,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, runs, services, comparison, formal, coverage, design, regression, open, compareKeys };
+  return { registry, runs, services, comparison, formal, coverage, design, regression, open, openCompleted, compareKeys };
 }
 
 export function deactivate(): void {

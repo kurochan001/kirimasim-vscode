@@ -101,6 +101,30 @@ test('ENV-09 conceal common credentials and prevent command links in text logs',
   assert.match(text, /key timing\n測定値 = 7/);
 });
 
+test('IO-01 live and historical exit codes are compared separately with results', () => {
+  const fields = (kind: string, opened: Record<string, unknown>) =>
+    Object.fromEntries(runFields({ kind, path: 'run', rootName: 'a', opened }, plain));
+  const sim = fields('simulation', { exitCode: 0, observedExitCode: 2 });
+  assert.equal(sim['Exit code in the file'], '0');
+  assert.equal(sim['Exit code of the process'], '2');
+  assert.equal(sim['Recorded exit code'], undefined);
+  assert.match(sim.Warning, /disagrees with the result file/);
+  const scan = fields('unr', { exitCode: 4, recordedExitCode: 0, observedExitCode: null });
+  assert.equal(scan['Exit code in the manifest'], '4');
+  assert.equal(scan['Exit code of the process'], 'not obtained');
+  assert.equal(scan['Recorded exit code'], '0');
+  assert.match(scan.Warning, /disagrees with the result file/);
+  const formal = fields('formal', { status: 'COVERED', recordedExitCode: 4 });
+  assert.equal(formal['Overall verdict'], 'COVERED');
+  assert.equal(formal['Exit code expected by the specification'], '0');
+  assert.match(formal.Warning, /formal verdict/);
+  assert.match(fields('execution', { operation: 'simulation', exitMismatch: true }).Warning, /result file/);
+  assert.equal(fields('simulation', { exitCode: 1, observedExitCode: null }).Warning, undefined);
+  assert.equal(fields('unr', { exitCode: 4, recordedExitCode: 4 }).Warning, undefined);
+  assert.equal(fields('formal', { status: 'INCONCLUSIVE', observedExitCode: 4 }).Warning, undefined);
+  assert.equal(fields('design', { observedExitCode: 0 })['Exit code of the process'], '0');
+});
+
 test('UI-01 recorded status is separate from a live exit or a verdict', () => {
   const opened: OpenResult = { runId: 'r5', kind: 'execution', total: 1, observedExitCode: null, warnings: [],
     executionId: 'ab', state: 'endUnconfirmed', completionMissing: true, operation: 'formal', top: 'dut',

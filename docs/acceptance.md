@@ -134,6 +134,10 @@ For UI-01, UI-08 and ENV-05, choose **View Run Record** and open `stderr.log` in
 
 [Record tests](../tests/test_records.py) cover missing, late and conflicting records, links, size limits and changes between log blocks. [Extension tests](../test/records.test.ts) check split UTF-8, masking and interrupted reads. The desktop suite checks disconnect, stale actions, a simulated timeout, both output streams and reload in a real editor. The opt-in CLI checks also reopen the saved records and follow their result references.
 
+The desktop test for T12 and IO-01 replaces a finished simulation result with valid JSON containing a different seed before the reader sees it. Expect no new Runs entry. The next simulation exits with 2 and records 0 in its result. Expect **Exit code mismatch**, with 2 as the observed process code. Open the result through its saved execution record. Expect 2 as the recorded code and no observed code. Changing the completion record must invalidate the linked view while leaving the independently observed result open.
+
+The service tests also reverse two source arguments and check that the run keeps its logs without a result link. For U0, a process exit of 2 with consistent scan data for exit 0 must keep the scan readable. The reader opens the manifest only once per request.
+
 ### Checking V1 formal runs
 
 Use `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script checks two copies of [gate.sv](../test/fixtures/unr/gate.sv) at depth 3. Both checkers must reach both covers and exit 0. For the second copy, the script adds an assertion requiring the free input to be high on every sample. Both checkers must return FAILED and exit 1, keeping both cover witnesses as well as the counterexample. The reader checks the inline traces and VCD references in four distinct directories. This test does not replay the traces.

@@ -41,6 +41,10 @@ elif args[0] == "inspect":
 else:
     path = next(a.split("=", 1)[1] for a in args if a.startswith("--result="))
     doc = {"schema":"kirimasim.result/1","tool":{"version":"0.6.2"},"args":args}
+    if top == "wrong_order":
+        doc["args"] = args[:-2] + list(reversed(args[-2:]))
+    if top == "wrong_exit":
+        doc["exit_code"] = 0
     if top in ("error", "rewrite"):
         doc["first_error"] = {"file":args[-1][2:], "line":1}
         if top == "rewrite":
@@ -157,6 +161,28 @@ class ExecutionTests(ReaderCase):
         self.assertEqual(result["version"], "0.6.2")
         self.assertNotIn("sourcesVerified", result)
         self.assertNotIn("pid", result)
+
+    def test_t12_simulation_with_reordered_sources_is_not_linked_to_the_run(self):
+        job, ref, folder = self.prepare(top="wrong_order")
+        job.start(ref)
+        result = self.done(job, ref)
+        self.assertTrue(result["inputMismatch"])
+        self.assertNotIn("result", result)
+        self.assertTrue((folder / "result.json").is_file())
+        record = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+        self.assertNotIn("artifact", record)
+        self.assertTrue(record["inputMismatch"])
+        self.assertEqual(len(record["streams"]), 2)
+
+    def test_io01_simulation_exit_disagreement_keeps_the_result(self):
+        job, ref, folder = self.prepare(top="wrong_exit")
+        job.start(ref)
+        result = self.done(job, ref)
+        self.assertTrue(result["exitMismatch"])
+        self.assertEqual(result["exitCode"], 7)
+        record = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+        self.assertTrue(record["exitMismatch"])
+        self.assertEqual(record["artifact"]["path"], result["result"])
 
     def test_t18_nonzero_simulation_with_a_position_rechecks_all_selected_sources(self):
         for top, expected in (("error", True), ("rewrite", False)):

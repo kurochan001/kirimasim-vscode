@@ -12,6 +12,7 @@ class Source:
 
     rel: str
     sha256: str
+    execution_record: bool = False  # Keep the no-link and size rules in linked result views too.
 
 
 @dataclass(slots=True)

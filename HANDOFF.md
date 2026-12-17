@@ -205,6 +205,12 @@ On 2026-12-17 the working tree based on `cfed128` passed `./check.sh` (136 Pytho
 
 With kirimasim 0.6.2 (`00e538d1f030`) and a disposable VS Code profile, open each simulation through its execution record. The [macro invocation and elaboration error](docs/acceptance.md#source-coordinates-t14-t18-and-t31), a `$fatal` and a CRLF example all reached UTF-16 offset 10 from byte column 17. A first line starting with a UTF-8 BOM reached offset 34 from column 42. Only `error` and `fatal` with a checked position and message appeared in Problems. The desktop suite verifies that closing one run or changing its input leaves unrelated diagnostics intact. Unselected includes and coverage file numbers still have no checked mapping.
 
+### Checking completed outputs (IO-01, T12, T37 and T38)
+
+On 2026-12-17 the working tree based on `5592727` passed `./check.sh` (144 Python tests, 50 TypeScript tests and translations) with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14. The Python suite also passed on Ubuntu 24.04.4 arm64 with Python 3.12.3. The Mac CLI checks covered opening results at completion and from saved records for inspection, simulation, both formal methods and U0 scan.
+
+The [desktop tests](docs/acceptance.md#reproducing-t12-and-t37) distinguish the observed process exit from the saved exit and the result's own code. In a separate VS Code check with kirimasim 0.6.2 (`00e538d1f030`), substituting valid JSON after completion left no new Runs entry. Restoring the original bytes triggered a delayed change notification that disabled the old source action. Selecting the result again from the run record restored the macro preview and its diagnostic. All five first-error cases above passed after reopening.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

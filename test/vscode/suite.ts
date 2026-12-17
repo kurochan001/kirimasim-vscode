@@ -817,6 +817,62 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T12 and IO-01: check a live result before display and keep exit codes distinct', async () => {
+    const before = api.registry.all().length;
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async (output, digest, code) => {
+      if (!outputs.length) {
+        // Replace the first file with valid JSON after the runner reported its hash.
+        const raw = await vscode.workspace.fs.readFile(output);
+        const replacement = { ...JSON.parse(Buffer.from(raw).toString()), seed: 123 };
+        await vscode.workspace.fs.writeFile(output, Buffer.from(JSON.stringify(replacement)));
+      }
+      await api.openCompleted(output, digest, code);
+      outputs.push(output);
+    }, {
+      showOpenDialog: async () => [uri('test/fixtures/design.sv')],
+      showInputBox: async () => 'wrong_exit',
+      showQuickPick: async (items) => items[0],
+      showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+    });
+    try {
+      await jobs.launch('simulation');
+      assert.equal(outputs.length, 1);
+      assert.equal(api.registry.all().length, before, 'a substituted result must never enter Runs');
+      await jobs.launch('simulation');
+      assert.equal(outputs.length, 2);
+    } finally {
+      jobs.dispose();
+    }
+    assert.equal(api.registry.all().length, before + 1);
+    const live = api.registry.all().at(-1);
+    assert.equal(live?.opened?.exitCode, 0);
+    assert.equal(live?.opened?.observedExitCode, 2);
+    assert.equal(live?.opened?.recordedExitCode, undefined);
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === live);
+    assert.ok(run);
+    assert.match(String(api.runs.getTreeItem(run).description), /Exit code mismatch/);
+    const saved = await api.open(vscode.Uri.joinPath(outputs[1], '..'));
+    assert.equal(saved?.opened?.exitMismatch, true);
+    const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
+    assert.ok(record);
+    const link = api.runs.getChildren(record).find((n) => n.type === 'output' && !n.streamId);
+    assert.ok(link);
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
+    const reopened = api.registry.all().at(-1);
+    assert.equal(reopened?.opened?.kind, 'simulation');
+    assert.equal(reopened?.opened?.exitCode, 0);
+    assert.equal(reopened?.opened?.recordedExitCode, 2);
+    assert.equal(reopened?.opened?.observedExitCode, null);
+    const result = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === reopened);
+    assert.ok(result);
+    assert.match(String(api.runs.getTreeItem(result).description), /Exit code mismatch/);
+    assert.ok(api.runs.getChildren(result).some((n) => n.type === 'field' && n.value.includes('disagrees')));
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(outputs[1], '..', 'completion.json'), Buffer.from('{}'));
+    await until('only linked record and result changed', () => saved?.state === 'changed' && reopened?.state === 'changed');
+    assert.equal(live?.state, 'open');
+  });
+
   await step('UI-04 and T32: inspect, open the checked definition and revoke it on changes', async () => {
     const source = uri('test/fixtures/design.sv');
     const original = await vscode.workspace.fs.readFile(source);

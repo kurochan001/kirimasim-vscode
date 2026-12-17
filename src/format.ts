@@ -98,6 +98,22 @@ export interface RunView {
   opened: { [key: string]: unknown };
 }
 
+/** IO-01: a result, a saved completion and a live observation are distinct sources. */
+export function exitDisagrees(kind: string, o: RunView['opened']): boolean {
+  if (kind === 'execution') {
+    return o.exitMismatch === true;
+  }
+  const expected = kind === 'formal' && typeof o.status === 'string' && Object.hasOwn(FORMAL_EXIT, o.status)
+    ? FORMAL_EXIT[o.status] : kind === 'simulation' || kind === 'unr' ? o.exitCode : undefined;
+  return typeof expected === 'number' && [o.observedExitCode, o.recordedExitCode].some((code) =>
+    typeof code === 'number' && code !== expected);
+}
+
+export function exitWarning(kind: unknown, t: Translate): string {
+  return kind === 'formal' ? t('The process exit code disagrees with the formal verdict. Check the report and logs.')
+    : t('The process exit code disagrees with the result file. Check the result and logs.');
+}
+
 function planFields(o: RunView['opened'], t: Translate): Array<[string, string]> {
   const rows: Array<[string, string]> = [];
   const plan = isObject(o.plan) ? o.plan : undefined;
@@ -247,9 +263,6 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     if (o.completionMissing) {
       rows.push([t('Completion record'), t('Missing. Reopen to check again. No process will be stopped or restarted.')]);
     }
-    if (o.exitMismatch) {
-      rows.push([t('Warning'), t('The process exit code disagrees with the formal verdict. Check the report and logs.')]);
-    }
     if (o.inputMismatch) {
       rows.push([t('Warning'), t('The recorded result does not match the confirmed inputs.')]);
     }
@@ -283,6 +296,9 @@ export function runFields(run: RunView, t: Translate): RunField[] {
       [t('Instances'), str(o.total)],
       [t('Tool'), [tool.name, tool.version, 'slang', tool.slang].map(str).join(' ')],
     );
+    if (typeof o.observedExitCode === 'number') {
+      rows.push([t('Exit code of the process'), observed]);
+    }
   } else if (run.kind === 'simulation') {
     const end = isObject(o.end) ? o.end : undefined;
     const time = end && isObject(end.time) ? end.time : undefined;
@@ -350,6 +366,12 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     );
   } else if (run.kind === 'coverage') {
     rows.push([t('Kind'), t('coverage file')]);
+  }
+  if (run.kind !== 'execution' && typeof o.recordedExitCode === 'number') {
+    rows.push([t('Recorded exit code'), str(o.recordedExitCode)]);
+  }
+  if (exitDisagrees(run.kind, o)) {
+    rows.push([t('Warning'), exitWarning(run.kind === 'execution' ? o.operation : run.kind, t)]);
   }
   if (run.kind === 'coverage' || run.kind === 'simulation') {
     if (o.coveragePartial) {

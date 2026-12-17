@@ -6,6 +6,7 @@ import base64
 import hashlib
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -20,6 +21,7 @@ LOG_LIMIT = 8 * 1024 * 1024
 RECORD_LIMIT = 2 * 1024 * 1024
 BLOCK = 512 * 1024  # Leave room for base64 and metadata in a 1 MiB frame.
 LOCATION = re.compile(r"(runs/[0-9a-f]{32})(?:/(?:request|completion)\.json)?")
+RESULT_LOCATION = re.compile(r"runs/[0-9a-f]{32}/(?:design|result|scan/manifest|(?:native|informal)/report)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 
 
@@ -126,7 +128,7 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
     request = root.read(os.path.join(base, "request.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
     doc = _record(request)
     summary = _request(doc, directory)
-    sources = [Source(request.rel, request.sha256)]
+    sources = [Source(request.rel, request.sha256, execution_record=True)]
     completion: Record = {}
     try:
         file = root.read(os.path.join(base, "completion.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
@@ -137,11 +139,18 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
     else:
         completion = _record(file)
         _completion(completion, summary, request, doc["result"])
-        sources.append(Source(file.rel, file.sha256))
+        sources.append(Source(file.rel, file.sha256, execution_record=True))
+        if summary["operation"] == "simulation" and "artifact" in summary:
+            args = doc.get("args")
+            summary["instrument"] = isinstance(args, list) and "--code-coverage=line,branch" in args
+            if args != simulation_arguments(summary):
+                # Keep the process history and logs even when the command cannot be verified.
+                summary.pop("artifact")
+                summary["inputMismatch"] = True
     return summary, doc, completion, sources
 
 
-def simulator_args(kind: str, top: str, sources: dict[str, str], output: str, instrument: bool) -> tuple[list[str], str]:
+def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, instrument: bool) -> tuple[list[str], str]:
     """The two fixed command shapes shared by the preview and record checks."""
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
     if kind == "inspect":
@@ -154,6 +163,12 @@ def simulator_args(kind: str, top: str, sources: dict[str, str], output: str, in
             args += ["--code-coverage=line,branch", "--wave=" + output + "/waves.vcd"]
         args += files
     return args, result
+
+
+def simulation_arguments(fields: Record) -> list[str]:
+    """Reconstruct the fixed argument list without returning request arguments to the editor."""
+    args, _ = simulator_args("simulation", fields["top"], fields["sourcePaths"], fields["directory"], fields["instrument"])
+    return args
 
 
 def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple[dict[str, str], list[Source]]:
@@ -175,16 +190,13 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
             or any(not p.lower().endswith((".sv", ".v")) for p in paths)):
         return {}, []
     if inspection:
-        if summary["top"] != top or summary["recordedExitCode"] != 0:
+        args, _ = simulator_args(kind, summary["top"], paths, directory, False)
+        if summary["top"] != top or summary["recordedExitCode"] != 0 or doc.get("args") != args:
             return {}, []
     elif (result["tool"].get("name") != "kirimasim" or not summary.get("version")
           or summary["version"] != result["tool"].get("version")
           or summary["recordedExitCode"] != result["exitCode"] or result["args"] != doc.get("args")
           or not result["base"] or result["base"]["path"] != "."):
-        return {}, []
-    instrument = not inspection and "--code-coverage=line,branch" in result["args"]
-    args, _ = simulator_args(kind, summary["top"], paths, directory, instrument)
-    if doc.get("args") != args:
         return {}, []
     return paths, records
 

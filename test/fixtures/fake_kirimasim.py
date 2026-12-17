@@ -45,3 +45,5 @@ if option("--top") == "error_demo":
     doc["first_error"] = {"kind": "error", "message": "byte position token=private",
                           "file": args[-1][2:], "line": 4, "column": 17}
 result.write_text(json.dumps(doc))
+if option("--top") == "wrong_exit":
+    sys.exit(2)

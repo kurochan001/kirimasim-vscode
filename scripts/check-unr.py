@@ -92,7 +92,10 @@ def check(directory: Path, simulator: Path, scanner: Path) -> None:
             require(measurement.read_bytes() == raw, "scan changed the coverage file")
             record = reader.open({"path": checked["output"] + "/request.json"})
             require(record["state"] == "finished" and record["recordedExitCode"] == 0, "wrong scan completion")
+            live = reader.open({"path": status["result"], "expectedSha256": status["resultSha256"], "cwd": "."})
             opened = reader.open({"path": status["result"], "fromExecution": record["runId"]})
+            require(live["result"] == opened["result"] and opened["recordedExitCode"] == opened["exitCode"] == 0,
+                    "scan result or exit code changed on reopen")
             counts = opened["scanCounts"]
             require(opened["kind"] == "unr" and opened["selected"] == 2 and counts["HIT"] == counts["MISS"] == 1,
                     "unexpected scan classes")

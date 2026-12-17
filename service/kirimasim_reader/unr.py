@@ -63,7 +63,7 @@ def expected_exit(classes: set[str]) -> int:
     return 0
 
 
-def read(directory: str, root: Root, max_depth: int) -> Opened:
+def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | None = None) -> Opened:
     """Open a scan run directory, given as a real path inside the root."""
     dir_rel = root.rel(directory)
 
@@ -72,10 +72,11 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
 
     # 1. The completion record.
     aliases: dict[str, str] = {}
-    manifest_real = root.resolve("manifest.json", base=directory, aliases=aliases)
-    if os.path.dirname(manifest_real) != directory:
-        raise _bad(rel("manifest.json"), "path", "manifest.json is not directly in the run directory")
-    manifest_file = root.read(manifest_real, missing=INCOMPLETE)
+    if manifest_file is None:
+        manifest_real = root.resolve("manifest.json", base=directory, aliases=aliases)
+        if os.path.dirname(manifest_real) != directory:
+            raise _bad(rel("manifest.json"), "path", "manifest.json is not directly in the run directory")
+        manifest_file = root.read(manifest_real, missing=INCOMPLETE)
     try:
         manifest = check.obj(strictjson.loads(manifest_file.data, max_depth=max_depth), "")
     except ReaderError as exc:

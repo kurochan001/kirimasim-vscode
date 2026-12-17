@@ -162,7 +162,7 @@ Use a trusted workspace and a trusted kirimasim on the extension host. Set `kiri
 
 Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
 
-A finished run opens its recognized result even on a nonzero exit. Check the verdict and diagnostics separately. Closing a result never stops another job.
+A finished run can open its result even on a nonzero exit. Before a result enters **Runs**, the reader checks the original path, file type and SHA-256 from completion. The simulator's arguments must also match the preview in order. If the inputs disagree, check the run record and logs. Closing a result never stops another job.
 
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
 
@@ -171,6 +171,10 @@ Keep `result.json`, `request.json` and `completion.json` together in the origina
 ## Reviewing a run (V1)
 
 Choose **View Run Record** in the notification, or use **Open Results…** on `runs/<id>/`, its `request.json` or its `completion.json`. Expand the entry in **Runs**. To distinguish results with the same filename, the tree also shows the first 12 characters of the run directory name. The tooltip gives the full path relative to the workspace folder. Check the sources, process state, stop reason and recorded exit code. A result link opens the saved design, simulation, formal report or UNR scan after checking its path and SHA-256. Opening a record never starts or stops a tool.
+
+The result opened at completion shows the observed process exit code. Opening it from a saved record shows the recorded code instead. **Exit code mismatch** means that this code differs from the simulation result, the scan manifest or the code expected for a formal verdict. Check the logs and diagnostics. The original verdict remains visible.
+
+If you restore a result file, a delayed change notification can still disable **First error** and clear its diagnostic. Once the file is stable, select the result again under its run record in **Runs** to recheck it.
 
 After a disconnect, **End unconfirmed** means the reader cannot confirm how the process ended. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
 

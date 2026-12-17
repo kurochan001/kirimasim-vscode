@@ -4,7 +4,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
-import { attemptLabel, attemptStatus, measurementLabel, measurementStatus, noteLines, regressionState, runFields } from './format';
+import { attemptLabel, attemptStatus, exitDisagrees, measurementLabel, measurementStatus, noteLines, regressionState, runFields } from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
 import { processState, streams } from './records';
@@ -498,6 +498,12 @@ function runDescription(entry: RunEntry): string {
   } else {
     parts.push(str(o.kind));
   }
+  if (o.inputMismatch) {
+    parts.push(t('Input mismatch'));
+  }
+  if (exitDisagrees(o.kind, o)) {
+    parts.push(t('Exit code mismatch'));
+  }
   if (coverageWithheld(entry)) {
     parts.push(t('Coverage counts withheld'));
   }
@@ -529,7 +535,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
-        : entry.state === 'changed' || coverageWithheld(entry)
+        : entry.state === 'changed' || coverageWithheld(entry) || entry.opened?.inputMismatch
+          || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
             : themed(entry.opened?.kind === 'formal' ? 'symbol-event' : entry.opened?.kind === 'unr' ? 'checklist' : 'pulse');

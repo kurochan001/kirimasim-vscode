@@ -7,7 +7,7 @@ import { ServiceClient } from './client';
 import { Backend, Choice, Edit, inputPaths, Job, Kind, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
-import { coverageAssociation } from './format';
+import { coverageAssociation, exitWarning } from './format';
 import { folderPath, rootKey, Services } from './services';
 import { noLinks } from './text';
 
@@ -252,12 +252,14 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('Inputs changed or could not be checked after the run. Go to Source is unavailable.'));
     }
     if (result.exitMismatch) {
-      parts.push(t('The process exit code disagrees with the formal verdict. Check the report and logs.'));
+      parts.push(exitWarning(plan.kind, t));
     }
     if (result.inputMismatch) {
       parts.push(plan.kind === 'formal'
         ? t('The report does not match the confirmed checker, top or depth. The result was left unopened.')
-        : t('The scan manifest does not match the confirmed inputs. The result was left unopened.'));
+        : plan.kind === 'simulation'
+          ? t('The simulation arguments differ from the preview. The result was left unopened.')
+          : t('The scan manifest does not match the confirmed inputs. The result was left unopened.'));
     } else if (result.state === 'finished' && !result.result) {
       parts.push(t('No readable result. Check stderr.log.'));
     }

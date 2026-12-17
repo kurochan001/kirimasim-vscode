@@ -275,6 +275,81 @@ class RecordTests(ReaderCase):
         self.request.write_bytes(self.request.read_bytes() + b"\n")
         self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
 
+    def test_t12_live_result_checked_before_parsing_or_loading_related_files(self):
+        self.simulation_error()
+        result = self.root / self.plan["result"]
+        ref = {"path": self.plan["result"], "expectedSha256": sha(result)}
+        good = self.ok("results.open", **ref)
+        self.assertEqual(good["kind"], "simulation")
+        self.assertNotIn("recordedExitCode", good)
+        self.assertIsNone(good["observedExitCode"])
+        write_json(result, self.doc | {"files": {"waveforms": [], "coverage": ["replacement.json"]}})
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            self.fails("STALE_REFERENCE", "results.open", **ref)
+            self.assertEqual(read.call_count, 1)
+        result.write_bytes(b"not JSON")
+        self.fails("STALE_REFERENCE", "results.open", **ref)
+        result.unlink()
+        result.symlink_to(self.design)
+        self.fails("REFUSED", "results.open", path=ref["path"], expectedSha256=sha(self.design))
+
+    def test_t12_expected_hash_does_not_allow_other_paths_or_conflicting_references(self):
+        for digest in ("", True, None, "x" * 64, "a" * 65):
+            self.fails("INVALID_INPUT", "results.open", path=self.plan["result"], expectedSha256=digest)
+        for path in (self.rel, self.rel + "/completion.json", "docs/example/design.json", self.rel + "/../design.json"):
+            self.fails("INVALID_INPUT", "results.open", path=path, expectedSha256=sha(self.design))
+        self.fails("INVALID_INPUT", "results.open", path=self.plan["result"], expectedSha256=sha(self.design),
+                   fromExecution=self.open()["runId"])
+
+    def test_t12_reopened_simulation_matches_ordered_request_before_reading_coverage(self):
+        self.simulation_error()
+        path = self.plan["result"]
+        result = self.root / path
+        changed = self.doc | {"args": self.doc["args"] + ["+extra"],
+                              "files": {"waveforms": [], "coverage": ["replacement.json"]}}
+        write_json(result, changed)
+        write_json(self.completion, self.status | {"resultSha256": sha(result)})
+        record = self.open()
+        self.assertNotIn("args", record)
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            error = self.fails("STALE_REFERENCE", "results.open", path=path, fromExecution=record["runId"])
+            self.assertEqual(error["field"], "args")
+            self.assertFalse(any(call.args[0].endswith("replacement.json") for call in read.call_args_list))
+        self.assertEqual(self.ok("results.open", path=path)["kind"], "simulation")
+        write_json(self.request, self.plan | {"args": changed["args"]})
+        write_json(self.completion, self.status | {"resultSha256": sha(result), "requestSha256": sha(self.request)})
+        record = self.open()
+        self.assertTrue(record["inputMismatch"])
+        self.assertNotIn("artifact", record)
+        self.assertEqual(len(record["streams"]), 1)
+
+    def test_io01_reopening_keeps_the_recorded_exit_separate_and_watches_the_record(self):
+        self.simulation_error()
+        write_json(self.completion, self.status | {"exitCode": 0})
+        run = self.ok("results.open", path=self.plan["result"], fromExecution=self.open()["runId"])
+        self.assertEqual((run["exitCode"], run["recordedExitCode"], run["observedExitCode"]), (2, 0, None))
+        self.assertNotIn("firstErrorSource", run)
+        self.assertIn(self.rel + "/completion.json", run["watchedPaths"])
+        self.assertIn(self.rel + "/request.json", run["watchedPaths"])
+        self.assertNotIn("recordedExitCode", self.ok("results.open", path=self.plan["result"]))
+
+    def test_linked_evidence_keeps_record_limits_and_denies_links(self):
+        self.inspection()
+        run = self.ok("results.open", path=self.plan["result"], fromExecution=self.open()["runId"])
+        ref = {"runId": run["runId"], "itemId": "p1", "definition": True}
+        other = self.folder / "copy.json"
+        self.completion.rename(other)
+        self.completion.symlink_to(other)
+        stale = self.ok("results.detail", **ref)
+        self.assertEqual(stale["changed"]["path"], self.rel + "/completion.json")
+        self.assertNotIn("definitionSource", stale)
+        self.completion.unlink()
+        with self.completion.open("wb") as file:
+            file.truncate(2 * 1024 * 1024 + 1)
+        stale = self.ok("results.detail", **ref)
+        self.assertIn("2097152", stale["changed"]["reason"])
+        self.assertNotIn("definitionSource", stale)
+
     def test_result_rechecked_before_open_and_cannot_be_redirected(self):
         ref = self.open()["runId"]
         self.fails("STALE_REFERENCE", "results.open", fromExecution=ref, path="docs/example/design.json")
@@ -286,6 +361,7 @@ class RecordTests(ReaderCase):
 
     def test_result_with_matching_hash_but_wrong_operation_is_refused(self):
         shutil.copyfile(self.root / "docs/example/report.json", self.design)
+        self.fails("STALE_REFERENCE", "results.open", path=self.plan["result"], expectedSha256=sha(self.design))
         write_json(self.completion, self.status | {"resultSha256": sha(self.design)})
         ref = self.open()["runId"]
         self.fails("STALE_REFERENCE", "results.open", fromExecution=ref, path=self.plan["result"])

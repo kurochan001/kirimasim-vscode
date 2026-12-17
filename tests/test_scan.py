@@ -51,14 +51,14 @@ class ScanTests(ReaderCase):
         self.assertFalse((self.root / "runs").exists())
         return caught.exception
 
-    def launch(self, preview):
+    def launch(self, preview, expected_exit=0):
         ref = {"runId": preview["runId"]}
         self.job.start(ref)
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             result = self.job.status(ref)
             if result["state"] in TERMINAL:
-                self.assertEqual((result["state"], result["exitCode"]), ("finished", 0))
+                self.assertEqual((result["state"], result["exitCode"]), ("finished", expected_exit))
                 return result
             time.sleep(0.025)
         self.fail("scan did not finish")
@@ -85,6 +85,22 @@ class ScanTests(ReaderCase):
         self.assertEqual(opened["kind"], "unr")
         self.assertEqual(opened["result"], {"path": preview["result"], "sha256": end["resultSha256"]})
         self.assertEqual(before, {p: sha(p) for p in before})
+
+    def test_t38_process_exit_differs_from_scan_and_manifest_is_read_once(self):
+        with self.binary.open("a") as script:
+            script.write("\nsys.exit(2)\n")
+        preview = self.preview()
+        end = self.launch(preview, expected_exit=2)
+        self.assertTrue(end["exitMismatch"])
+        run = self.ok("results.open", path=preview["output"])
+        self.assertEqual(run["recordedExitCode"], 2)
+        for ref in ({"expectedSha256": end["resultSha256"]}, {"fromExecution": run["runId"]}):
+            with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                opened = self.ok("results.open", path=end["result"], **ref)
+                self.assertEqual(sum(call.args[0].endswith("/manifest.json") for call in read.call_args_list), 1)
+            self.assertEqual(opened["exitCode"], 0)
+            self.assertIsNone(opened["observedExitCode"])
+            self.assertEqual(opened.get("recordedExitCode"), 2 if "fromExecution" in ref else None)
 
     def test_mismatched_manifest_is_not_attributed_to_the_job(self):
         (self.root / "mismatch").touch()

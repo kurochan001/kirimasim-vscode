@@ -347,6 +347,9 @@ class Execution:
         expected = {"inspect": "kirimasim.introspect/1", "simulation": "kirimasim.result/1",
                     "scan": unr.MANIFEST, "formal": formal.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
+            if plan["kind"] == "simulation" and doc.get("args") != plan["args"]:
+                result["inputMismatch"] = True
+                return
             if ((plan["kind"] == "inspect" and result["exitCode"] == 0)
                     or (plan["kind"] == "simulation" and isinstance(doc.get("first_error"), dict))):
                 # The preview was checked again just before starting. Record whether
@@ -360,6 +363,9 @@ class Execution:
             if plan["kind"] == "scan" and not scan.matches(plan, doc):
                 result["inputMismatch"] = True
                 return
+            if plan["kind"] in ("simulation", "scan") and strictjson.is_int(doc.get("exit_code")):
+                if result["exitCode"] != doc["exit_code"]:
+                    result["exitMismatch"] = True
             if plan["kind"] == "formal":
                 if not strictjson.is_int(doc.get("depth")) or any(
                         doc.get(key) != plan[key] for key in ("backend", "top", "depth")):

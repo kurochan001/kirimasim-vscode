@@ -121,7 +121,11 @@ def check(binary: Path, root: Path) -> None:
             require([s["name"] for s in record["streams"]] == (
                 ["stderr.log"] if kind == "inspect" else ["stdout.log", "stderr.log"]), "missing captured logs")
             require(all(s["verified"] for s in record["streams"]), "log hash mismatch")
+            live = reader.open({"path": state["result"], "expectedSha256": state["resultSha256"], "cwd": "."})
             reopened = reader.open({"path": state["result"], "fromExecution": record["runId"]})
+            require(live["result"] == reopened["result"] and "recordedExitCode" not in live
+                    and reopened["recordedExitCode"] == expected_exit and reopened["observedExitCode"] is None,
+                    "result or exit identity changed on reopen")
             if kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
                 require(state.get("sourcesVerified") is True, "inspect inputs changed")

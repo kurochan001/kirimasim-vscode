@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from typing import Any, BinaryIO, Callable
 
@@ -69,22 +70,35 @@ class Service:
         cwd = params.get("cwd")
         if cwd is not None and not isinstance(cwd, str):
             raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
-        artifact = None
+        record = None
+        expected = None
+        expected_args = None
+        if "expectedSha256" in params:
+            # Only a fixed runner output can be opened automatically after completion.
+            expected = params["expectedSha256"]
+            if ("fromExecution" in params or not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected)
+                    or not isinstance(path, str) or not records.RESULT_LOCATION.fullmatch(path)):
+                raise ReaderError(INVALID_INPUT, "expected a run output and its SHA-256", field="expectedSha256")
         if "fromExecution" in params:
             record = self.store.get(params["fromExecution"]).opened
             if record.kind != "execution" or not (artifact := record.summary.get("artifact")):
                 raise ReaderError(INVALID_INPUT, "no result linked to this execution", field="fromExecution")
             if path != artifact["path"] or self._changed(record):
                 raise ReaderError(STALE_REFERENCE, "execution or recorded path changed", field="fromExecution")
+            expected = artifact["sha256"]
+            if record.summary["operation"] == "simulation":
+                expected_args = records.simulation_arguments(record.summary)
         aliases: dict[str, str] = {}
         real = self.root.resolve(path, field="path", aliases=aliases)
         rel = self.root.rel(real)
         location = records.LOCATION.fullmatch(rel)
-        if artifact and (aliases or self.root.is_dir(real)):
-            raise ReaderError(REFUSED, "recorded result must be a file without links", field="path")
         if aliases and (location or records.LOCATION.fullmatch(os.path.normpath(path))):
             raise ReaderError(REFUSED, "select a run directory without links", field="path")
-        if location and rel != location[1]:
+        if expected:
+            if aliases or rel != path or self.root.is_dir(real):
+                raise ReaderError(REFUSED, "recorded result must be a file without links", field="path")
+            opened = self._open_file(real, cwd, expected, expected_args)
+        elif location and rel != location[1]:
             opened = records.read(self.root, location[1])
         elif self.root.is_dir(real):
             manifest = os.path.lexists(os.path.join(real, "manifest.json"))
@@ -101,8 +115,8 @@ class Service:
         elif os.path.basename(real) == regression.LINES:
             opened = regression.read(os.path.dirname(real), self.root, self.max_json_depth)
         else:
-            opened = self._open_file(real, cwd, artifact["sha256"] if artifact else None)
-        if artifact and not records.matches(record, opened):
+            opened = self._open_file(real, cwd)
+        if record and not records.matches(record, opened):
             raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
         if opened.kind == "design" and not aliases:
             design.attach_inputs(self.root, opened)
@@ -118,15 +132,20 @@ class Service:
             except ReaderError as exc:
                 raise exc.at(plan.rel)
         opened.aliases.update(aliases)
+        if record:
+            opened.summary["recordedExitCode"] = record.summary["recordedExitCode"]
+            opened.sources.extend(source for source in record.sources if source not in opened.sources)
         # Most runs already report their input files. A fork's VCDs and both
         # spellings of a linked input also need editor and file-system watches.
-        if opened.aliases or (opened.kind == "formal" and len(opened.sources) > 1):
-            opened.summary["watchedPaths"] = sorted({s.rel for s in opened.sources} | set(opened.aliases))
+        if record or opened.aliases or (opened.kind == "formal" and len(opened.sources) > 1):
+            watched = set(opened.summary.get("watchedPaths", ()))
+            opened.summary["watchedPaths"] = sorted(watched | {s.rel for s in opened.sources} | set(opened.aliases))
         run = self.store.add(opened)
         return {"runId": run.run_id, "kind": opened.kind, "total": opened.total, "warnings": opened.warnings,
                 **opened.summary}
 
-    def _open_file(self, real: str, cwd: str | None, expected: str | None = None) -> Opened:
+    def _open_file(self, real: str, cwd: str | None, expected: str | None = None,
+                   expected_args: list[str] | None = None) -> Opened:
         file = self.root.read(real, field="path")
         if expected and file.sha256 != expected:
             raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
@@ -135,9 +154,16 @@ class Service:
         except ReaderError as exc:
             raise exc.at(file.rel)
         schema = doc.get("schema") if isinstance(doc, dict) else None
+        if expected:
+            output_schema = {"design.json": design.SCHEMA, "result.json": simulation.SCHEMA,
+                             "report.json": formal.SCHEMA, "manifest.json": unr.MANIFEST}
+            if schema != output_schema.get(os.path.basename(real)):
+                raise ReaderError(STALE_REFERENCE, "unexpected result type for this output", field="schema")
         if not isinstance(schema, str):
             raise ReaderError(INVALID_INPUT, f"{file.rel} has no schema string; it is not a known result",
                               path=file.rel, field="schema")
+        if expected_args is not None and doc.get("args") != expected_args:
+            raise ReaderError(STALE_REFERENCE, "the simulation arguments differ from the request", field="args")
         try:
             if schema == design.SCHEMA:
                 return design.read(doc, file)
@@ -156,7 +182,7 @@ class Service:
         if schema == unr.MANIFEST:
             if os.path.basename(real) != "manifest.json":
                 raise ReaderError(INVALID_INPUT, f"{file.rel} is not the run's manifest.json", path=file.rel)
-            return unr.read(os.path.dirname(real), self.root, self.max_json_depth)
+            return unr.read(os.path.dirname(real), self.root, self.max_json_depth, file)
         if schema in UNR_PARTS:
             raise ReaderError(INCOMPLETE, f"{file.rel} is part of a UNR run; open the run directory instead",
                               path=file.rel, field="schema")
@@ -222,7 +248,7 @@ class Service:
                 return {"path": reference, "reason": f"{reference} points to a different target"}
         for source in opened.sources:
             try:
-                if opened.kind == "execution":
+                if source.execution_record:
                     now = self.root.read(os.path.join(self.root.real, source.rel), limit=records.RECORD_LIMIT)
                 elif opened.kind in ("design", "simulation") and not opened.aliases:
                     now = self.root.read(os.path.join(self.root.real, source.rel))
