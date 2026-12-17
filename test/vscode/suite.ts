@@ -1365,6 +1365,16 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
           await vscode.window.showTextDocument(doc);
           await vscode.commands.executeCommand('workbench.action.files.revert');
         }
+        // A plan input can also have an edited name inside the nested workspace.
+        const dut = input.formal.source;
+        linkSync(uri(dut).fsPath, uri('runs/alternate.sv').fsPath);
+        const edited = await dirty('runs/alternate.sv');
+        await jobs.launch('scan');
+        assert.deepEqual(prompts.at(-1)?.options, ['Run from Disk']);
+        assert.ok(prompts.at(-1)?.detail.includes('"runs/alternate.sv" is a hard link to "' + dut + '"'));
+        assert.ok(edited.isDirty);
+        assert.equal(results.length, 2);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
       } finally {
         await changeFolders(1, 1);
       }
@@ -1827,6 +1837,46 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       }
     } finally {
       jobs.dispose();
+    }
+  });
+
+  await step('T21 and T37 recheck edits through a hard link in a nested workspace before saving', async () => {
+    const source = uri('parent.sv');
+    const alias = uri('nested/child.sv');
+    const original = Buffer.from('module demo; endmodule\n');
+    await vscode.workspace.fs.createDirectory(uri('nested'));
+    await vscode.workspace.fs.writeFile(source, original);
+    linkSync(source.fsPath, alias.fsPath);
+    await changeFolders(1, 0, { uri: uri('nested') });
+    let other: vscode.TextDocument | undefined;
+    const prompts: Array<{ options: string[]; detail: string }> = [];
+    const jobs = new Jobs(api.services, async () => assert.fail('unexpected output'), {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'demo',
+      showQuickPick: async () => undefined,
+      showWarningMessage: async (_, options, ...items) => {
+        prompts.push({ options: items, detail: options.detail ?? '' });
+        if (prompts.length === 1) {
+          other = await editDocument(alias);
+          return 'Save and Review Again';
+        }
+        return undefined;
+      },
+    });
+    try {
+      const first = await editDocument(source);
+      await jobs.launch('inspect');
+      assert.deepEqual(prompts.map((p) => p.options), [['Save and Review Again', 'Run from Disk'], ['Run from Disk']]);
+      assert.ok(prompts[1].detail.includes('"nested/child.sv" is a hard link to "parent.sv"'));
+      assert.ok(first.isDirty && other?.isDirty);
+      for (const doc of [other, first]) {
+        assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(doc.uri)), original);
+        await vscode.window.showTextDocument(doc);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+      }
+    } finally {
+      jobs.dispose();
+      await changeFolders(1, 1);
     }
   });
 

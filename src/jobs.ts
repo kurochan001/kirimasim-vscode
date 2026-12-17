@@ -183,8 +183,10 @@ export class Jobs implements vscode.Disposable {
       const local = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.toString() === rootKey(folder);
       const match = matchEditor(doc.uri, folder);
       const inputs = selected.flatMap((input) => {
-        const via = (local || input.projectOutput) && match(input.uri);
-        return via ? [{ ...input, via }] : [];
+        const via = match(input.uri);
+        // A hard link inside this project can belong to a nested folder.
+        // It blocks saving but never becomes a selected input of the parent.
+        return via && (via === 'hardLink' || local || input.projectOutput) ? [{ ...input, via }] : [];
       });
       if (!inputs.length) {
         return [];

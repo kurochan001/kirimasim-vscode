@@ -570,6 +570,12 @@ In Japanese VS Code on macOS the [205-instance design](docs/acceptance.md#saved-
 
 Two Ubuntu desktop checks each failed once when a file became stale during the test. The [test setup](test/vscode/run.ts) now prepares the T18/T31 pair before starting VS Code. T12/T37 replaces the hard link with a separate log in one rename. Each check then passed 20 isolated iterations. No file watcher behavior changed.
 
+### Unsaved edits in a nested workspace (T21, T37 and T38)
+
+On 2026-12-17 the working tree based on `ac0a9e4` passed `./check.sh` (250 Python tests, 80 TypeScript tests and translations) and 63 VS Code checks across both modes on each of the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with `--check-stop --check-toggle`.
+
+In a temporary Japanese VS Code profile on macOS, we edited a hard link in a nested workspace while reviewing the parent’s [inspection](docs/acceptance.md#reproducing-t12-and-t37). **Save and Review Again** used to save the selected source despite the new edit. The fresh preview now lists both names and leaves both edits unsaved. **Run from Disk** with kirimasim 0.6.2 (`00e538d1f030`) recorded the original digest and opened four instances. An independent copy in the nested folder and a hard link outside the project did not affect confirmation. The [scan test](docs/acceptance.md#reproducing-t38) also caught a missed edit to the DUT through a link under `runs/`.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.
