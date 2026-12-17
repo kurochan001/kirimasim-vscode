@@ -8,12 +8,13 @@ reported errors, an unknown count of assertion failures, timing violations.
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
-from . import check, strictjson
+from . import check, measurements, records, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes, Root
+from .paths import FileBytes, ReadFiles, Root
 
 SCHEMA = "kirimasim.result/1"
 COVERAGE_SCHEMA = "kirimasim.coverage/1"
@@ -67,16 +68,57 @@ def result_base(args: list[str], result_real: str, root: Root) -> str | None:
     return base
 
 
-def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]]:
-    """The ``directives`` of a functional coverage file (V0)."""
+def _run_coverage(result: str, args: list[str]) -> str | None:
+    """Recognize the V1 output pair even on a direct reopen without a process record."""
+    directory, _, filename = result.rpartition("/")
+    if filename != "result.json" or not records.RESULT_LOCATION.fullmatch(result) or len(args) < 4:
+        return None
+    prefix, _ = records.simulator_args("simulation", args[1].removeprefix("--top="), [], directory, False)
+    return directory + "/coverage.json" if args[:len(prefix)] == prefix else None
+
+
+def coverage_hashes(files: dict[str, Any]) -> list[Any] | None:
+    """A missing array is a legacy result. A malformed one cannot establish file order."""
+    hashes = check.array(files, "coverage_sha256", "files", optional=True)
+    if hashes is not None and len(hashes) != len(files["coverage"]):
+        raise check.inconsistent("files.coverage_sha256", "expected one SHA-256 per coverage file")
+    return hashes
+
+
+def coverage_digest(hashes: list[Any] | None, index: int) -> str | None:
+    if hashes is None:
+        return None
+    value = hashes[index]
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+        raise check.inconsistent(f"files.coverage_sha256[{index}]", "expected 64 lowercase hexadecimal digits")
+    return value
+
+
+def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
+                  verified: bool = False) -> tuple[dict[str, list[Item]], dict[str, Any]]:
+    """Build independent lists so only directives participate in UI-09 comparisons."""
     cov = check.obj(doc, "")
     definitions = check.text(cov, "definitions")
     design = check.text(cov, "design")
     directives = check.array(cov, "directives")
     info: dict[str, Any] = {"path": file.rel, "sha256": file.sha256, "definitions": definitions, "design": design}
-    if definitions != "functional-1":
-        info["note"] = f"definitions {definitions!r} are not read in V0"
-        return [], info
+    provenance = {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}
+    if result:
+        provenance["coverage"]["verified"] = verified
+        provenance["result"] = {"path": result.rel, "sha256": result.sha256}
+
+    views: dict[str, list[Item]] = {"coverage": [], "bins": []}
+    if definitions == "functional-1":
+        views["coverage"] = _directives(directives, provenance)
+        views["bins"] = measurements.bins(cov, provenance, info)
+    else:
+        info["note"] = f"unsupported functional definitions {definitions!r}"
+    views["code"] = measurements.code(cov, provenance, info)
+    return views, info
+
+
+def _directives(directives: list[Any], provenance: dict[str, Any]) -> list[Item]:
+    path = provenance["coverage"]["path"]
     items: list[Item] = []
     seen: set[tuple[str, str, tuple[int | str, ...]]] = set()
     for index, raw in enumerate(directives):
@@ -106,13 +148,20 @@ def read_coverage(doc: Any, file: FileBytes) -> tuple[list[Item], dict[str, Any]
                 raise check.inconsistent(prefix, f"{name}: matches without attempts")
         else:
             issues.append(_note("UNKNOWN_KIND", f"kind {kind!r} is not known; counts are not read"))
-        listed = dict(fields)
         if issues:
-            listed["issues"] = issues
-        detail = {"origin": f"{file.rel}#{prefix}", **listed,
-                  "provenance": {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}}
-        items.append(Item(row=listed, detail=detail))
-    return items, info
+            fields["issues"] = issues
+        detail = {"origin": f"{path}#{prefix}", **fields, "provenance": provenance}
+        fields["file"] = path
+        items.append(Item(row=fields, detail=detail))
+        # The parsed document belongs to this reader. Release each raw row as we go.
+        directives[index] = None
+    return items
+
+
+def _summarize(views: dict[str, list[Item]], summary: dict[str, Any]) -> None:
+    summary["viewCounts"] = {key: len(items) for key, items in views.items()}
+    if any(note["code"] in ("CUT_OFF", "ERROR_END") for note in summary.get("notes", ())):
+        summary["coveragePartial"] = True
 
 
 def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: int) -> Opened:
@@ -167,8 +216,11 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         summary["diagnostics"] = {k: check.counter(d, k, "diagnostics", optional=True) for k in ("errors", "warnings")}
     if isinstance(res.get("first_error"), dict):
         fe = res["first_error"]
-        summary["firstError"] = {k: fe[k] for k in ("kind", "message", "file", "line", "column", "scope")
-                                 if isinstance(fe.get(k), (str, int)) and not isinstance(fe.get(k), bool)}
+        first = {k: fe[k] for k in ("kind", "message", "file", "scope") if isinstance(fe.get(k), str)}
+        for key in ("line", "column"):
+            if key in fe:
+                first[key] = check.coordinate(fe[key], f"first_error.{key}")
+        summary["firstError"] = first
     summary["end"] = end
     summary["reports"] = reports
     summary["notes"] = notes
@@ -176,7 +228,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
     summary["result"] = {"path": source.rel, "sha256": source.sha256}
 
     warnings: list[dict[str, Any]] = []
-    sources = [Source(source.rel, source.sha256)]
+    sources = [Source.from_file(source)]
     aliases: dict[str, str] = {}
     base = None
     base_from = None
@@ -190,12 +242,29 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         base_from = "--result" if base else None
     summary["base"] = {"path": root.rel(base), "from": base_from} if base else None
 
-    items: list[Item] = []
+    views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
     coverage_out = []
-    read_coverage_paths: set[str] = set()
+    run_output = _run_coverage(source.rel, args)
+    seen_coverage: ReadFiles = {}
+    try:
+        hashes = coverage_hashes(files)
+    except ReaderError as exc:
+        warnings.append(_note("COVERAGE_HASH_INVALID", exc.message, field=exc.field))
+        coverage_out = [{"reference": ref, "state": "invalid", "reason": exc.message} for ref in coverage_refs]
+        coverage_refs = []
+        hashes = None
     for index, ref in enumerate(coverage_refs):
         entry: dict[str, Any] = {"reference": ref}
+        coverage_out.append(entry)
         field = f"files.coverage[{index}]"
+        try:
+            expected = coverage_digest(hashes, index)
+        except ReaderError as exc:
+            entry.update(state="invalid", reason=exc.message)
+            warnings.append(_note("COVERAGE_HASH_INVALID", exc.message, field=exc.field))
+            continue
+        if expected is not None:
+            entry["expectedSha256"] = expected
         if base is None:
             entry["state"] = "unresolved"
             entry["reason"] = "the working directory of the run is not known; choose it to read the coverage"
@@ -203,41 +272,64 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         else:
             try:
                 links: dict[str, str] = {}
-                real = root.resolve(ref, base=base, field=field, aliases=links)
-                if real in read_coverage_paths:
-                    # The same file under another spelling: its points are not counted twice.
-                    raise ReaderError(INVALID_INPUT, f"{ref} is {root.rel(real)} again; it is read once",
-                                      path=root.rel(real), field=field)
-                read_coverage_paths.add(real)
-                file = root.read(real, field=field)
+                redirected = run_output is not None and (ref != run_output or base != root.real)
+                real = None if redirected else root.resolve(ref, base=base, field=field, aliases=links)
+                if real is None or (run_output and links):
+                    reason = f"expected {run_output} without symbolic links"
+                    entry.update(state="unexpected", expectedPath=run_output, reason=reason)
+                    warnings.append(_note("COVERAGE_PATH_MISMATCH", reason, field=field, expectedPath=run_output))
+                    continue
+                file = root.read(real, field=field, seen=seen_coverage)
+                if expected is not None and file.sha256 != expected:
+                    reason = f"{file.rel} differs from the coverage output recorded by the simulator"
+                    entry.update(state="mismatch", path=file.rel, sha256=file.sha256, reason=reason)
+                    warnings.append(_note("COVERAGE_HASH_MISMATCH", reason, field=field, path=file.rel))
+                    continue
                 cov_doc = strictjson.loads(file.data, max_depth=max_depth)
                 if not isinstance(cov_doc, dict) or cov_doc.get("schema") != COVERAGE_SCHEMA:
                     raise ReaderError(INVALID_INPUT, f"{file.rel} is not {COVERAGE_SCHEMA}", path=file.rel)
-                cov_items, info = read_coverage(cov_doc, file)
+                cov_views, info = read_coverage(cov_doc, file, source, verified=expected is not None)
             except ReaderError as exc:
                 entry["state"] = "refused" if exc.code == REFUSED else "unreadable"
                 entry["reason"] = exc.message
                 entry["code"] = exc.code
-                warnings.append(_note("COVERAGE_UNREADABLE", exc.message, field=field, cause=exc.code))
+                warning = _note("COVERAGE_UNREADABLE", exc.message, field=field, cause=exc.code)
+                if "duplicateOf" in exc.extra:
+                    entry["duplicateOf"] = warning["duplicateOf"] = exc.extra["duplicateOf"]
+                warnings.append(warning)
             else:
-                entry.update(state="loaded", **info)
-                sources.append(Source(file.rel, file.sha256))
+                entry.update(state="loaded", verified=expected is not None, **info)
+                sources.append(Source.from_file(file))
                 aliases.update(links)
-                for item in cov_items:
-                    item.row["file"] = file.rel
-                    item.detail["provenance"]["result"] = {"path": source.rel, "sha256": source.sha256}
-                items.extend(cov_items)
-        coverage_out.append(entry)
+                for view, items in cov_views.items():
+                    views[view].extend(items)
     summary["coverage"] = coverage_out
-    return Opened(kind="simulation", summary=summary, views={"coverage": items}, warnings=warnings,
+    _summarize(views, summary)
+    return Opened(kind="simulation", summary=summary, views=views, warnings=warnings,
                   sources=sources, aliases=aliases)
 
 
+def attach_first_error(root: Root, opened: Opened) -> None:
+    """MAP-02: only the exact selected input named at the diagnostic site qualifies."""
+    error = opened.summary.get("firstError")
+    if not error or not error.get("file") or not error.get("line"):
+        return
+    inputs, metadata = records.verified_inputs(root, opened)
+    path = error["file"]
+    if path not in inputs:
+        return
+    target = {"path": path, "line": str(error["line"]), "sha256": inputs[path]}
+    if error.get("column"):
+        target["column"] = str(error["column"])
+    opened.summary["firstErrorSource"] = target
+    opened.sources.extend(metadata)
+    opened.summary["watchedPaths"] = sorted({path} | {s.rel for s in opened.sources})
+
+
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:
-    items, info = read_coverage(doc, source)
-    for item in items:
-        item.row["file"] = source.rel
+    views, info = read_coverage(doc, source)
     summary = {"coverage": [{"reference": source.rel, "state": "loaded", **info}], "observedExitCode": None}
-    return Opened(kind="coverage", summary=summary, views={"coverage": items},
-                  sources=[Source(source.rel, source.sha256)])
+    _summarize(views, summary)
+    return Opened(kind="coverage", summary=summary, views=views,
+                  sources=[Source.from_file(source)])
 

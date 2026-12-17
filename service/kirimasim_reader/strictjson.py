@@ -56,27 +56,31 @@ def _too_deep(limit: int) -> ReaderError:
     )
 
 
-def _walk(value: Any, limit: int) -> None:
+def _walk(value: Any, limit: int, check_surrogates: bool) -> None:
     """One pass over the parsed value: the nesting limit, and no lone surrogate.
 
     A lone surrogate such as ``"\\ud800"`` is not text and cannot be sent as UTF-8.
     """
-    stack: list[tuple[Any, int]] = [(value, 0)]
+    # Traverse one level at a time. A wide array should not allocate a stack entry per element.
+    stack = [iter((value,))]
     while stack:
-        item, depth = stack.pop()
+        try:
+            item = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            continue
         if isinstance(item, str):
-            if _LONE_SURROGATE.search(item):
+            if check_surrogates and _LONE_SURROGATE.search(item):
                 raise ReaderError(INVALID_INPUT, "a string contains a lone UTF-16 surrogate")
-        elif isinstance(item, dict):
-            if depth + 1 > limit:
+        elif isinstance(item, (dict, list)):
+            if len(stack) > limit:
                 raise _too_deep(limit)
-            for key, child in item.items():
-                stack.append((key, depth + 1))
-                stack.append((child, depth + 1))
-        elif isinstance(item, list):
-            if depth + 1 > limit:
-                raise _too_deep(limit)
-            stack.extend((child, depth + 1) for child in item)
+            if isinstance(item, dict):
+                if check_surrogates and any(_LONE_SURROGATE.search(key) for key in item):
+                    raise ReaderError(INVALID_INPUT, "a string contains a lone UTF-16 surrogate")
+                stack.append(iter(item.values()))
+            else:
+                stack.append(iter(item))
 
 
 def loads(data: bytes, *, max_depth: int = DEFAULT_MAX_DEPTH) -> Any:
@@ -97,7 +101,9 @@ def loads(data: bytes, *, max_depth: int = DEFAULT_MAX_DEPTH) -> Any:
         raise _too_deep(max_depth) from None
     except ValueError as exc:
         raise ReaderError(INVALID_INPUT, f"unacceptable JSON value: {exc}") from None
-    _walk(value, max_depth)
+    # Strict UTF-8 decoding already rejects surrogates. JSON escapes can introduce them.
+    del text
+    _walk(value, max_depth, b"\\u" in data)
     return value
 
 

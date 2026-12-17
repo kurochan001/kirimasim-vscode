@@ -50,7 +50,7 @@ test('T31: the three kinds of the example', () => {
   assert.equal(c.rows.length, 1);
   assert.deepEqual(c.rows[0].members.map((m) => m.runKey), ['sim', 'unr']);
   assert.ok(c.rows[0].grounds.some((g) => g.includes('result file matches the UNR manifest')), c.rows[0].grounds.join('\n'));
-  assert.ok(c.rows[0].grounds.some((g) => g.includes('line 12, column 3')));
+  assert.ok(c.rows[0].grounds.some((g) => g.includes('line 12, UTF-8 byte column 3')));
   assert.equal(c.mismatches.length, 0);
   assert.deepEqual(c.unverified.map((e) => [e.a.runKey, e.b.runKey].sort().join('+')).sort(), ['formal+sim', 'formal+unr']);
   assert.ok(c.unverified[0].reasons.some((r) => r.includes('hash of the DUT')));
@@ -115,6 +115,31 @@ test('T31: agreement through a third result cannot override a mismatch or missin
   assert.equal(compare([standalone, idle, drive], plain).rows[0].members.length, 3);
 });
 
+test('T18 and T31: zero file number is valid, zero line or byte column is unknown', () => {
+  const pair = (left: number[], right: number[], scan = false) => {
+    const a = structuredClone(members['sim:tb.dut.cp_10']);
+    const b = structuredClone(members[scan ? 'unr:state_10' : 'drive:tb.dut.cp_10']);
+    a.detail.source = left;
+    b.detail.source = scan ? { coverage: right } : right;
+    return compare([a, b], plain);
+  };
+  for (const scan of [false, true]) {
+    assert.equal(pair([0, 1, 1], [0, 1, 1], scan).rows.length, 1);
+    for (const [a, b] of [
+      [[0, 0, 0], [0, 0, 0]], [[0, 4, 0], [0, 4, 0]],
+      [[0, 4, 0], [0, 4, 17]], [[0, 4, 17], [0, 0, 24]],
+    ]) {
+      const c = pair(a, b, scan);
+      assert.equal(c.rows.length, 0);
+      assert.equal(c.mismatches.length, 0);
+      assert.match(c.unverified[0].reasons.join(), /source line|byte column/);
+    }
+    assert.match(pair([0, 4, 0], [0, 5, 17], scan).mismatches[0].reasons.join(), /lines differ/);
+    assert.match(pair([0, 4, 17], [0, 4, 24], scan).mismatches[0].reasons.join(), /byte columns/);
+  }
+  assert.match(pair([0, 0, 0], [1, 0, 0], true).mismatches[0].reasons.join(), /File numbers differ/);
+});
+
 test('T31: the same coverage file requires the same file number, design and counts', () => {
   const sim = members['sim:tb.dut.cp_10'];
   for (const change of [
@@ -150,6 +175,18 @@ test('the trace table shows samples, not times', () => {
   assert.doesNotMatch(doc, /UNREACHABLE/);
 });
 
+test('T28 a plan mismatch stays visible beside a raw COVERED verdict', () => {
+  const plan = { path: 'plan.json', matches: false, missing: [{ kind: 'cover', id: 'goal' }],
+    extra: [{ kind: 'assume', id: 'env' }] };
+  const run = { kind: 'formal', path: 'report.json', rootName: 'r', opened: { plan, status: 'COVERED' } };
+  const fields = Object.fromEntries(runFields(run, plain));
+  assert.equal(fields['Overall verdict'], 'COVERED');
+  assert.equal(fields['Targets and assumptions'], 'plan mismatch');
+  assert.equal(fields['Missing from the report'], 'cover goal');
+  assert.equal(fields['Extra in the report'], 'assume env');
+  assert.match(detailDocument(run, { id: 'other', status: 'COVERED' }, plain), /plan mismatch/);
+});
+
 test('run fields of the first view (T01)', () => {
   const fields = Object.fromEntries(runFields({ kind: 'formal', path: 'docs/example/report.json', rootName: 'r', opened: runs.formal as never }, plain));
   assert.equal(fields['Overall verdict'], 'INCONCLUSIVE');
@@ -171,8 +208,11 @@ test('IO-02: diagnostics, the first error and waveforms are shown as written', (
   };
   const sim = Object.fromEntries(runFields({ kind: 'simulation', path: 'x', rootName: 'r', opened: opened as never }, plain));
   assert.equal(sim.Diagnostics, '1 errors, - warnings');
-  assert.equal(sim['First error'], 'elaboration: unknown module <m> · rtl/top.sv:12:3');
+  assert.equal(sim['First error'], 'elaboration: unknown module <m> · rtl/top.sv, line 12, UTF-8 byte column 3');
   assert.equal(sim.Waveforms, 'wave.vcd');
+  const lineOnly = { firstError: { file: 'pos.sv', line: 4 } };
+  const fields = runFields({ kind: 'simulation', path: 'x', rootName: 'r', opened: lineOnly }, plain);
+  assert.equal(Object.fromEntries(fields)['First error'], 'pos.sv, line 4');
 });
 
 test('T29: a matched but unsupported UNR sequence retains its own counts and warnings', () => {

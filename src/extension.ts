@@ -1,14 +1,17 @@
-// Activation and commands of kirimasim-vscode V0: viewing and comparing saved results.
+// Commands for saved results, static designs and confirmed CLI runs.
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { compare, Member } from './compare';
+import { coveragePosition } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
-import { CLIENT_CODES, DetailResult, ErrorBody, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
+import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
-import { folderPath, rootKey, Services } from './services';
+import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
+import { Jobs } from './jobs';
+import { linkedOrigin, logText, matchesOrigin, streams } from './records';
 
 const t = vscode.l10n.t;
 
@@ -24,19 +27,45 @@ export interface CompareKey {
   connection?: number;
 }
 
+interface OpenOptions {
+  cwd?: string;
+  uri?: vscode.Uri;
+  plan?: string;
+  replace?: RunEntry;
+  from?: Extract<Node, { type: 'output' }>;
+  completion?: { sha256: string; exitCode: number | null };
+}
+
 /** What the commands need; exported for the integration tests. */
 export interface Api {
   registry: RunRegistry;
+  runs: RunsProvider;
   services: Services;
   comparison: ComparisonProvider;
   formal: ItemsProvider;
   coverage: ItemsProvider;
-  open(uri: vscode.Uri, cwd?: string): Promise<RunEntry | undefined>;
+  design: ItemsProvider;
+  regression: ItemsProvider;
+  open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
+  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder): Promise<void>;
   compareKeys(keys: CompareKey[]): Promise<void>;
 }
 
 function relative(root: string, file: string): string {
   return path.relative(root, file).split(path.sep).join('/');
+}
+
+/** Execution records are relative to the folder that owns runs/<id>, even if runs is a nested root. */
+function resultFolder(uri: vscode.Uri): vscode.WorkspaceFolder | undefined {
+  const record = /\/runs\/[0-9a-f]{32}(?:\/(?:request|completion)\.json)?\/?$/.exec(uri.path);
+  if (record) {
+    const owner = uri.with({ path: uri.path.slice(0, record.index) || '/' });
+    const folder = vscode.workspace.workspaceFolders?.find((f) => rootKey(f) === owner.toString());
+    if (folder) {
+      return folder;
+    }
+  }
+  return vscode.workspace.getWorkspaceFolder(uri);
 }
 
 function errorBody(error: unknown): ErrorBody {
@@ -53,10 +82,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   const watchers = new Map<string, vscode.Disposable[]>();
 
   const services = new Services(context.asAbsolutePath(path.join('service', 'main.py')), log, (key, connection, reason) => {
+    const note = reason.body.field === 'kirimasim.maxFileMegabytes' ? reason.message
+      : t('Connection lost ({0}). Reopen to read again; nothing is rerun.', reason.code);
     for (const entry of registry.forConnection(key, connection)) {
       if (entry.state !== 'quarantined') {
         releasePages(entry);
-        registry.update(entry, { state: 'disconnected', note: t('Connection lost ({0}). Reopen to read again; nothing is rerun.', reason.code) });
+        registry.update(entry, { state: 'disconnected', note });
       }
     }
     for (const entry of registry.forConnection(key, connection)) {
@@ -70,24 +101,27 @@ export function activate(context: vscode.ExtensionContext): Api {
   const runs = new RunsProvider(registry);
   const formal = new ItemsProvider('kirimasim.formal', ['formal'], registry, services, pageSize);
   const coverage = new ItemsProvider('kirimasim.coverage', ['coverage', 'unr'], registry, services, pageSize);
+  const design = new ItemsProvider('kirimasim.design', ['design'], registry, services, pageSize);
+  const regression = new ItemsProvider('kirimasim.regression', ['regression'], registry, services, pageSize);
+  const providers = [formal, coverage, design, regression];
   const details = new DetailsProvider(registry, services, invalidate);
 
   function releasePages(entry: RunEntry): void {
-    formal.release(entry);
-    coverage.release(entry);
+    providers.forEach((provider) => provider.release(entry));
   }
 
   registry.onChange(() => {
     runs.refresh();
-    formal.refresh();
-    coverage.refresh();
+    providers.forEach((provider) => provider.refresh());
   });
 
   const formalView = vscode.window.createTreeView('kirimasim.formal', { treeDataProvider: formal, showCollapseAll: true });
   const coverageView = vscode.window.createTreeView('kirimasim.coverage', { treeDataProvider: coverage, showCollapseAll: true });
+  const designView = vscode.window.createTreeView('kirimasim.design', { treeDataProvider: design, showCollapseAll: true });
+  const regressionView = vscode.window.createTreeView(regression.viewId, { treeDataProvider: regression, showCollapseAll: true });
   const comparisonView = vscode.window.createTreeView('kirimasim.comparison', { treeDataProvider: comparison });
   context.subscriptions.push(
-    log, services, runs, formal, coverage, comparison, details, formalView, coverageView, comparisonView,
+    log, services, runs, ...providers, comparison, details, formalView, coverageView, designView, regressionView, comparisonView,
     vscode.window.registerTreeDataProvider('kirimasim.runs', runs),
     vscode.workspace.registerTextDocumentContentProvider(DETAIL_SCHEME, details),
   );
@@ -135,12 +169,15 @@ export function activate(context: vscode.ExtensionContext): Api {
       const literal = !/[[\]{}*?!]/.test(base);
       const dir = vscode.Uri.joinPath(folder.uri, path.posix.dirname(rel));
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(dir, literal ? base : '*'));
-      const mine = (uri: vscode.Uri) => literal || uri.fsPath === target.fsPath;
-      const reason = (what: string) => t('{0} was {1} after it was opened.', rel, what);
+      const mine = (uri: vscode.Uri) => literal || sameFile(uri, target);
+      // Events can arrive late after reconnecting. Their delivery time cannot date a change.
       list.push(watcher,
-        watcher.onDidChange((uri) => mine(uri) && invalidate(entry, reason(t('changed')))),
-        watcher.onDidDelete((uri) => mine(uri) && invalidate(entry, reason(t('deleted')))),
-        watcher.onDidCreate((uri) => mine(uri) && invalidate(entry, reason(t('replaced')))));
+        watcher.onDidChange((uri) => mine(uri) && invalidate(entry,
+          t('VS Code reported a change to {0}. Use Reopen Results to check it.', rel))),
+        watcher.onDidDelete((uri) => mine(uri) && invalidate(entry,
+          t('VS Code reported that {0} was deleted. Use Reopen Results to check it.', rel))),
+        watcher.onDidCreate((uri) => mine(uri) && invalidate(entry,
+          t('VS Code reported that {0} was created. Use Reopen Results to check it.', rel))));
     }
     watchers.set(entry.key, list);
   }
@@ -167,10 +204,11 @@ export function activate(context: vscode.ExtensionContext): Api {
     });
   }
 
-  async function openRun(folder: vscode.WorkspaceFolder, rel: string, cwd: string | undefined, uri: vscode.Uri | undefined,
-    replace?: RunEntry): Promise<RunEntry | undefined> {
+  async function openRun(folder: vscode.WorkspaceFolder, rel: string, options: OpenOptions): Promise<RunEntry | undefined> {
+    const { cwd, uri, replace, plan = replace?.plan, from, completion } = options;
     const key = rootKey(folder);
     const previous = replace?.opened;
+    const origin = completion ?? replace?.origin;
     let client;
     try {
       client = await services.get(folder);
@@ -180,22 +218,67 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     let opened: OpenResult;
     try {
-      const params: { [k: string]: string } = { path: rel };
+      const params: Record<string, Json> = { path: rel };
+      if (origin) {
+        params.expectedSha256 = origin.sha256;
+        if ('recordHashes' in origin) {
+          params.expectedRecordHashes = origin.recordHashes;
+        }
+      }
+      if (from) {
+        if (client.connection !== from.connection || !validOutput(from)) {
+          return undefined;
+        }
+        params.fromExecution = from.runId;
+      }
       if (cwd) {
         params.cwd = cwd;
+      }
+      if (plan !== undefined) {
+        params.plan = plan;
       }
       opened = await client.request<OpenResult>('results.open', params);
     } catch (error) {
       const body = errorBody(error);
-      if (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) {
+      if (!vscode.workspace.workspaceFolders?.some((f) => rootKey(f) === key)
+          || (replace && (registry.get(replace.key) !== replace || replace.opened !== previous))) {
+        return undefined;
+      }
+      const serviceFailure = ([CLIENT_CODES.unavailable, CLIENT_CODES.disconnected, CLIENT_CODES.timeout] as string[]).includes(body.code);
+      if (completion && (body.code === 'STALE_REFERENCE' || body.code === 'REFUSED')) {
+        void warn(t('The result at {0} changed before opening. Check the run record.', rel));
+        return;
+      }
+      if (from) {
+        if (validOutput(from)) {
+          const opened = from.entry.opened;
+          if (opened && body.code === 'STALE_REFERENCE' && (body.field === 'inputs' || body.field === 'args')) {
+            // The result disagrees with the request. Keep the independently checked logs available.
+            registry.update(from.entry, { opened: { ...opened, artifact: undefined, inputMismatch: true } });
+          } else if (!serviceFailure) {
+            invalidate(from.entry, t('The recorded result could not be verified. Reopen the run to check again.'));
+          }
+          reportError(rel, undefined, error);
+        }
         return undefined;
       }
       if (replace) {
-        // A failed reload keeps the earlier result and its invalidation (RUN-05).
-        registry.update(replace, { note: t('Reopening failed: {0}: {1}', body.code, body.message) });
-      } else if (!([CLIENT_CODES.unavailable, CLIENT_CODES.disconnected, CLIENT_CODES.timeout] as string[]).includes(body.code)) {
+        const note = t('Reopening failed: {0}: {1}', body.code, body.message);
+        // The reader can reject the original inputs before a watcher reports a change.
+        // A different working directory or a failed connection cannot establish that.
+        const inputError = ['INVALID_INPUT', 'INCOMPLETE', 'INTEGRITY_ERROR', 'REFUSED', 'STALE_REFERENCE',
+          'UNSUPPORTED_SCHEMA'].includes(body.code) || (body.code === CLIENT_CODES.limitExceeded && !!body.path);
+        if (replace.state === 'open' && replace.cwd === cwd && inputError) {
+          invalidate(replace, note);
+        } else {
+          registry.update(replace, {
+            note, error: replace.state === 'quarantined' && !serviceFailure ? body : replace.error,
+          });
+        }
+      } else if (!serviceFailure) {
         // Only a file found faulty is quarantined; a lost or slow service says nothing about it.
-        registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, state: 'quarantined', error: body });
+        registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan,
+          state: 'quarantined', origin, error: body });
       }
       reportError(rel, uri, error);
       return undefined;
@@ -204,10 +287,18 @@ export function activate(context: vscode.ExtensionContext): Api {
       // The folder was removed or its service replaced while reading (ENV-08): show nothing of it.
       return undefined;
     }
-    if (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) {
-      // Closed or replaced by another reload while reading.
+    const expected = from ? linkedOrigin(from.entry.opened, opened) : origin;
+    const mismatch = expected ? !matchesOrigin(expected, rel, opened) : !!from;
+    if (mismatch || (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) || (from && !validOutput(from))) {
+      // Never register a discarded response, even temporarily.
       await client.request('results.close', { runId: opened.runId }).catch(() => undefined);
+      if (mismatch) {
+        void warn(t('The result at {0} changed before opening. Check the run record.', rel));
+      }
       return undefined;
+    }
+    if (origin && 'exitCode' in origin) {
+      opened.observedExitCode = origin.exitCode;
     }
     let entry: RunEntry;
     if (replace) {
@@ -225,13 +316,15 @@ export function activate(context: vscode.ExtensionContext): Api {
       details.refreshRun(entry.key);
     } else {
       entry = registry.add({
-        key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, state: 'open',
-        connection: client.connection, runId: opened.runId, opened,
+        key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan, state: 'open',
+        connection: client.connection, runId: opened.runId, opened, origin: expected,
       });
     }
     watch(entry, folder);
     log.info(`opened ${opened.kind} run ${opened.runId} (${opened.total} items)`);
-    const view = viewOf(opened.kind) === 'formal' ? 'kirimasim.formal' : 'kirimasim.coverage';
+    const view = opened.kind === 'execution' || (opened.kind === 'simulation' && opened.firstError) ? 'kirimasim.runs'
+      : opened.kind === 'regression' ? regression.viewId : opened.kind === 'design' ? design.viewId
+      : opened.kind === 'formal' ? formal.viewId : coverage.viewId;
     void vscode.commands.executeCommand(`${view}.focus`);
     if (!cwd && opened.warnings.some((w) => w.code === 'BASE_UNKNOWN')) {
       void askWorkingDirectory(folder, entry);
@@ -268,21 +361,25 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (registry.get(entry.key) !== entry || entry.opened !== opened || entry.state !== 'open' || !trusted()) {
       return;
     }
-    await openRun(folder, entry.path, relative(root, dir.fsPath) || '.', undefined, entry);
+    await openRun(folder, entry.path, { cwd: relative(root, dir.fsPath) || '.', replace: entry });
   }
 
-  async function open(uri: vscode.Uri, cwd?: string): Promise<RunEntry | undefined> {
+  async function open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined> {
     if (!trusted(uri)) {
       return undefined;
     }
-    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    const folder = resultFolder(uri);
     const root = folder ? folderPath(folder) : undefined;
     if (!folder || !root) {
       void warn(
         t('{0} is not inside a workspace folder of files on this host. Only results inside an open folder are read.', uri.fsPath || uri.toString()));
       return undefined;
     }
-    return openRun(folder, relative(root, uri.fsPath) || '.', cwd, uri);
+    if (plan && vscode.workspace.getWorkspaceFolder(plan)?.uri.toString() !== rootKey(folder)) {
+      void warn(t('Select a report and a plan in the same workspace folder.'));
+      return undefined;
+    }
+    return openRun(folder, relative(root, uri.fsPath) || '.', { cwd, uri, plan: plan && relative(root, plan.fsPath) });
   }
 
   async function itemsOf(entry: RunEntry): Promise<ListResult['items']> {
@@ -312,10 +409,16 @@ export function activate(context: vscode.ExtensionContext): Api {
     return out;
   }
 
+  function comparable(entry: RunEntry): boolean {
+    return entry.state === 'open' && !!entry.opened && ['formal', 'simulation', 'coverage', 'unr'].includes(entry.opened.kind)
+      && entry.opened.viewCounts?.coverage !== 0;
+  }
+
   async function compareKeys(keys: CompareKey[]): Promise<void> {
     const members: Member[] = [];
+    const labels = new Map<string, number>();
     const seen: Array<{ entry: RunEntry; runId: string | undefined; connection: number | undefined }> = [];
-    const usable = (entry: RunEntry | undefined, key: CompareKey): entry is RunEntry => !!entry?.opened && entry.state === 'open'
+    const usable = (entry: RunEntry | undefined, key: CompareKey): entry is RunEntry => !!entry?.opened && comparable(entry)
       && (key.runId === undefined || key.runId === entry.runId)
       && (key.connection === undefined || key.connection === entry.connection);
     for (const key of keys) {
@@ -335,15 +438,26 @@ export function activate(context: vscode.ExtensionContext): Api {
         }
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', entry.path));
       }
-      members.push({ key: `${key.runKey}/${key.itemId}`, runKey: key.runKey, runKind: entry.opened!.kind, runLabel: runLabel(entry), run: entry.opened!, detail });
+      if (detail.category === 'bins' || detail.category === 'code') {
+        throw ServiceError.of('INVALID_INPUT', t('Only cover statements can be compared with verification results.'));
+      }
+      const label = logText(runLabel(entry));
+      labels.set(label, (labels.get(label) ?? 0) + 1);
+      members.push({ key: `${key.runKey}/${key.itemId}`, runKey: key.runKey, runKind: entry.opened!.kind,
+        runLabel: label, run: entry.opened!, detail });
     }
     // A run closed, reopened or changed while the details were read invalidates the whole comparison.
-    for (const s of seen) {
+    for (const [index, s] of seen.entries()) {
       if (registry.get(s.entry.key) !== s.entry || s.entry.state !== 'open' || s.entry.runId !== s.runId || s.entry.connection !== s.connection) {
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', s.entry.path));
       }
       if (details.dirtySources(s.entry).length) {
         throw ServiceError.of('STALE_REFERENCE', t('{0} has unsaved edits. Save or revert them before comparing.', s.entry.path));
+      }
+      // Keep the picker's path and viewing ID when short names would be ambiguous.
+      const member = members[index];
+      if (labels.get(member.runLabel) !== 1) {
+        member.runLabel = `${logText(s.entry.path)} (${s.runId})`;
       }
     }
     comparison.set(compare(members, t));
@@ -351,9 +465,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   const dirty = new Set(vscode.workspace.textDocuments.filter((d) => d.isDirty).map((d) => d.uri.toString()));
-  function dirtyChanged(doc: vscode.TextDocument, isDirty = doc.isDirty): void {
+  function editorChanged(doc: vscode.TextDocument, event: 'change' | 'save' | 'close'): void {
     const key = doc.uri.toString();
-    if (doc.uri.scheme === DETAIL_SCHEME || dirty.has(key) === isDirty) {
+    const isDirty = event !== 'close' && doc.isDirty;
+    // A save can follow the clean-buffer event. A watcher on the original path
+    // may never see a write through another hard link.
+    if (doc.uri.scheme === DETAIL_SCHEME || (event !== 'save' && dirty.has(key) === isDirty)) {
       return;
     }
     if (isDirty) {
@@ -361,24 +478,54 @@ export function activate(context: vscode.ExtensionContext): Api {
     } else {
       dirty.delete(key);
     }
-    const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
-    const root = folder && folderPath(folder);
-    if (!folder || !root) {
-      return;
+    if (isDirty || event === 'save') {
+      details.expireAttemptLogs(doc.uri);
     }
-    const rel = relative(root, doc.uri.fsPath);
-    for (const entry of registry.forRoot(rootKey(folder))) {
-      if (sourcesOf(entry).includes(rel)) {
-        if (isDirty && comparison.involves(entry.key)) {
-          comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
+    // An input inside a nested workspace folder can be watched by its parent's run too.
+    let folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+    while (folder && folderPath(folder)) {
+      const match = matchEditor(doc.uri, folder);
+      const base = folder.uri;
+      for (const entry of registry.forRoot(rootKey(folder))) {
+        const rel = sourcesOf(entry).find((source) => match(vscode.Uri.joinPath(base, source)));
+        if (rel && event === 'save') {
+          invalidate(entry, t('VS Code reported a change to {0}. Use Reopen Results to check it.', rel));
+        } else if (rel) {
+          if (isDirty && comparison.involves(entry.key)) {
+            comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
+          }
+          details.refreshRun(entry.key);
         }
-        details.refreshRun(entry.key);
       }
+      const parent = vscode.Uri.joinPath(base, '..');
+      folder = parent.path === base.path ? undefined : vscode.workspace.getWorkspaceFolder(parent);
     }
   }
 
   const register = (id: string, fn: (...args: never[]) => unknown) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, fn as (...args: unknown[]) => unknown));
+
+  async function openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null,
+    owner: vscode.WorkspaceFolder): Promise<void> {
+    // The completion digest and relative output path belong to the runner's original root.
+    const folder = vscode.workspace.workspaceFolders?.find((f) => rootKey(f) === rootKey(owner));
+    const root = folder && folderPath(folder);
+    if (!trusted(uri) || !folder || !root) {
+      return;
+    }
+    const rel = relative(root, uri.fsPath);
+    if (!rel.startsWith('runs/') || vscode.Uri.joinPath(folder.uri, rel).toString() !== uri.toString()) {
+      return;
+    }
+    await openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode } });
+  }
+  const jobs = new Jobs(services, openCompleted);
+  context.subscriptions.push(jobs);
+  register('kirimasim.runSimulation', () => trusted() && jobs.launch('simulation'));
+  register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
+  register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
+  register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
+  register('kirimasim.cancelRun', () => trusted() && jobs.cancel());
 
   register('kirimasim.openResults', async (uri?: vscode.Uri) => {
     if (!trusted(uri instanceof vscode.Uri ? uri : undefined)) {
@@ -393,12 +540,30 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       const picked = await vscode.window.showOpenDialog({
         canSelectFiles: true, canSelectFolders: true, canSelectMany: false, defaultUri: folders[0].uri,
-        openLabel: t('Open Results'), title: t('A result file, or the run directory of UNR scan'),
+        openLabel: t('Open Results'), title: t('A saved result, execution record, UNR scan or regression directory'),
       });
       target = picked?.[0];
     }
     if (target) {
       await open(target);
+    }
+  });
+
+  register('kirimasim.openFormalWithPlan', async (report?: vscode.Uri) => {
+    if (!trusted()) {
+      return;
+    }
+    const pick = async (title: string, defaultUri?: vscode.Uri) => (await vscode.window.showOpenDialog({
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false, title, defaultUri,
+      filters: { JSON: ['json'] },
+    }))?.[0];
+    const target = report instanceof vscode.Uri ? report : await pick(t('Select the formal report'));
+    if (!target) {
+      return;
+    }
+    const plan = await pick(t('Select the formal plan'), vscode.Uri.joinPath(target, '..'));
+    if (plan) {
+      await open(target, undefined, plan);
     }
   });
 
@@ -427,19 +592,14 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
 
   register('kirimasim.reopenResults', async (node?: Node) => {
-    if (node?.type !== 'run' || !trusted()) {
+    if (node?.type !== 'run' || !trusted() || registry.get(node.entry.key) !== node.entry) {
       return;
     }
     const folder = folderOf(node.entry);
     if (!folder) {
       return;
     }
-    if (node.entry.state === 'quarantined') {
-      registry.remove(node.entry);
-      await openRun(folder, node.entry.path, node.entry.cwd, undefined);
-      return;
-    }
-    await openRun(folder, node.entry.path, node.entry.cwd, undefined, node.entry);
+    await openRun(folder, node.entry.path, { cwd: node.entry.cwd, replace: node.entry });
   });
 
   register('kirimasim.openAsText', async (node?: Node) => {
@@ -458,7 +618,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   });
 
-  register('kirimasim.showDetails', async (node?: Node) => {
+  async function showItem(node: Node | undefined, logPreview: boolean): Promise<void> {
     if (node?.type !== 'item' || !trusted()) {
       return;
     }
@@ -467,35 +627,94 @@ export function activate(context: vscode.ExtensionContext): Api {
       void warn(t('This run was closed or opened again. Open the item again from the view.'));
       return;
     }
-    const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
-    const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`);
+    const d = describeItem(node.kind, node.item, node.entry.opened);
+    const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`, logPreview);
+    if (logPreview) {
+      if (node.entry.opened?.kind === 'regression' && typeof node.item.logPath === 'string') {
+        await details.showAttemptLog(node.entry, uri, node.item.logPath);
+      }
+      return;
+    }
     if (vscode.workspace.textDocuments.some((doc) => doc.uri.toString() === uri.toString())) {
       details.refresh(uri);
     }
     const doc = await vscode.workspace.openTextDocument(uri);
     await vscode.window.showTextDocument(doc, { preview: true });
+  }
+
+  register('kirimasim.showDetails', (node?: Node) => showItem(node, false));
+  function validOutput(node: Extract<Node, { type: 'output' }>): boolean {
+    const { entry } = node;
+    return registry.get(entry.key) === entry && entry.state === 'open' && entry.opened?.kind === 'execution'
+      && entry.runId === node.runId && entry.connection === node.connection && !details.dirtySources(entry).length;
+  }
+
+  register('kirimasim.openRunOutput', async (node?: Node) => {
+    if (node?.type !== 'output' || !trusted()) {
+      return;
+    }
+    const { entry } = node;
+    if (!validOutput(node) || !entry.opened) {
+      void warn(t('The run record or log changed. Reopen the run before reading its output.'));
+      return;
+    }
+    if (node.streamId) {
+      const stream = streams(entry.opened).find((s) => s.itemId === node.streamId);
+      if (stream) {
+        const uri = detailUri(entry, stream.itemId, `${runLabel(entry)} ${stream.name}`, true);
+        const doc = await vscode.workspace.openTextDocument(uri);
+        if (validOutput(node)) {
+          await vscode.window.showTextDocument(doc, { preview: true });
+        }
+      }
+      return;
+    }
+    const folder = folderOf(entry);
+    const artifact = entry.opened.artifact;
+    if (folder && isObject(artifact) && typeof artifact.path === 'string') {
+      await openRun(folder, artifact.path, { from: node });
+    }
+  });
+
+  register('kirimasim.openRegressionLog', async (node?: Node) => {
+    if (node?.type === 'item' && node.kind === 'regression' && node.item.hasLog) {
+      await showItem(node, true);
+    }
   });
 
   register('kirimasim.loadMore', async (node?: Node) => {
     if (node?.type === 'more') {
-      await (node.view === 'kirimasim.formal' ? formal : coverage).loadMore(node.entry, node.group);
+      const provider = providers.find((p) => p.viewId === node.view);
+      await provider?.loadMore(node);
     }
   });
 
   register('kirimasim.goToSource', async (node?: Node) => {
+    if (!trusted()) {
+      return;
+    }
+    if (node?.type === 'firstError' || (node?.type === 'item' && node.kind === 'design' && node.item.definitionSource)) {
+      const reason = await details.showSource(node);
+      if (reason) {
+        void warn(reason);
+      }
+      return;
+    }
     if (node?.type !== 'item') {
       return;
     }
     const item = node.item;
     let message: string;
-    if (node.kind === 'formal') {
+    if (node.kind === 'design') {
+      message = t('No checked inspection input matches this definition. See the reported location in Details.');
+    } else if (node.kind === 'formal') {
       message = t('The report gives no file or position for {0}. No RTL is opened by guessing (MAP-01).', String(item.id));
     } else {
       const source = Array.isArray(item.source) ? item.source
         : (item.source as { coverage?: unknown } | undefined)?.coverage;
       message = Array.isArray(source)
-        ? t('{0} is at file number {1}, line {2}, column {3} of the source table of the run that wrote it. The result has no source table, so no file is opened (MAP-01).',
-          String(item.name), String(source[0]), String(source[1]), String(source[2]))
+        ? t('{0} · {1}. The result has no source table, so no file is opened (MAP-01).',
+          String(item.name), coveragePosition(source, t))
         : t('{0} has no position in the result.', String(item.name ?? item.id));
     }
     void inform(message);
@@ -518,13 +737,30 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) {
       return;
     }
-    const kinds = ['cover-property', 'cover-sequence'];
+    const kinds = ['cover-property', 'cover-sequence', 'coverpoint-bin', 'cross-bin', 'coverpoint-default-bin', 'line', 'branch'];
     const pick = await vscode.window.showQuickPick([{ label: t('All kinds'), value: '' }, ...kinds.map((s) => ({ label: s, value: s }))],
       { title: t('Show Points of the Kind') });
-    if (pick) {
-      coverage.setFilter(pick.value ? { kind: pick.value } : {});
-      coverageView.description = pick.value ? t('kind = {0}', pick.value) : undefined;
+    if (!pick) {
+      return;
     }
+    const input = await vscode.window.showInputBox({
+      title: t('Filter by instance'),
+      prompt: t('Enter an instance path such as tb.dut or a bin instance ID such as [0,1,0,1,0]. Leave blank for all instances.'),
+      value: coverage.filter.instance ?? '',
+    });
+    if (input === undefined) {
+      return;
+    }
+    const instance = input.trim();
+    const filter: Record<string, string> = {};
+    if (pick.value) {
+      filter.kind = pick.value;
+    }
+    if (instance) {
+      filter.instance = instance;
+    }
+    coverage.setFilter(filter);
+    coverageView.description = [pick.value && t('kind = {0}', pick.value), instance].filter(Boolean).join(' · ') || undefined;
   });
 
   register('kirimasim.compareResults', async () => {
@@ -532,7 +768,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     const counts = new Map<string, number>();
-    for (const e of registry.open().filter((e) => e.state === 'open')) {
+    for (const e of registry.open().filter(comparable)) {
       counts.set(e.rootKey, (counts.get(e.rootKey) ?? 0) + 1);
     }
     const roots = [...counts].filter(([, n]) => n >= 2).map(([key]) => key);
@@ -550,7 +786,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       root = pick.key;
     }
     const choices: Array<vscode.QuickPickItem & { key?: CompareKey }> = [];
-    for (const entry of registry.open(root).filter((e) => e.state === 'open')) {
+    for (const entry of registry.open(root).filter(comparable)) {
       const opened = entry.opened;
       const items = await itemsOf(entry).catch((error) => {
         void warn(errorBody(error).message);
@@ -559,10 +795,10 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (!items.length || entry.opened !== opened) {
         continue;
       }
-      choices.push({ label: `${entry.path} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
+      choices.push({ label: `${logText(entry.path)} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
       const kind = entry.opened?.kind === 'formal' ? 'formal' : entry.opened?.kind === 'unr' ? 'unr' : 'coverage';
       for (const item of items) {
-        const d = describeItem(kind, item, entry.opened?.depth);
+        const d = describeItem(kind, item, entry.opened);
         choices.push({ label: d.label, description: d.description,
           key: { runKey: entry.key, itemId: item.itemId, runId: entry.runId, connection: entry.connection } });
       }
@@ -595,6 +831,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       for (const folder of event.removed) {
         // ENV-08: release only the removed root: its service, watchers, runs and comparison.
         const key = rootKey(folder);
+        jobs.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);
@@ -603,27 +840,38 @@ export function activate(context: vscode.ExtensionContext): Api {
             comparison.set(undefined, t('The comparison was cleared because its workspace folder was removed.'));
           }
           registry.remove(entry);
+          details.refreshRun(entry.key);
         }
       }
     }),
     // RUN-05: an input that gains or loses unsaved edits changes what its details may show.
-    vscode.workspace.onDidChangeTextDocument((event) => dirtyChanged(event.document)),
-    vscode.workspace.onDidSaveTextDocument((doc) => dirtyChanged(doc)),
-    vscode.workspace.onDidCloseTextDocument((doc) => dirtyChanged(doc, false)),
+    vscode.workspace.onDidChangeTextDocument((event) => editorChanged(event.document, 'change')),
+    vscode.workspace.onDidSaveTextDocument((doc) => editorChanged(doc, 'save')),
+    vscode.workspace.onDidCloseTextDocument((doc) => {
+      if (doc.uri.scheme === DETAIL_SCHEME) {
+        details.closePreview(doc.uri);
+      } else {
+        editorChanged(doc, 'close');
+      }
+    }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       // Granting trust starts nothing; the views only show their trusted state.
       runs.refresh();
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('kirimasim.maxFileMegabytes')) {
+        for (const folder of vscode.workspace.workspaceFolders ?? []) {
+          services.checkFileLimit(folder);
+        }
+      }
       if (event.affectsConfiguration('kirimasim.pageSize')) {
-        formal.reset();
-        coverage.reset();
+        providers.forEach((provider) => provider.reset());
       }
     }),
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, services, comparison, formal, coverage, open, compareKeys };
+  return { registry, runs, services, comparison, formal, coverage, design, regression, open, openCompleted, compareKeys };
 }
 
 export function deactivate(): void {

@@ -12,9 +12,9 @@
 [![Target platforms: Linux, macOS and WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.md#1-purpose-and-design-decisions)
 [![License: Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and its V0 implementation in progress. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
+kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and the V0 and V1 features under development. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
 
-The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. It only reads result files; it neither rewrites them nor applies exclusions. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
+The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. Saved results are read-only. Each confirmed CLI invocation writes to a fresh directory. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
 
 The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) answers common questions.
 
@@ -24,12 +24,12 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS. WSL2 and Remote SSH have yet to be tested. See the [development handoff](HANDOFF.md#progress) for test coverage.
+**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS and Ubuntu. The Remote SSH multi-root check passed from macOS to Ubuntu. WSL2 is still untested. See the [development handoff](HANDOFF.md#progress) for test coverage.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | Not started |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
 | V2 | Waveform integration with Surfer through P13 of the main project | Not started |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -98,7 +98,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-The integration suite passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7, Node.js 26.13 and VS Code 1.150. CI runs the checks outside VS Code.
+On 2026-12-17 the integration suite passed on macOS 27.2.1 (arm64, VS Code 1.151.0) and Ubuntu 24.04 (arm64, VS Code 1.90.0 under Xvfb). CI runs the checks outside VS Code. See [test results and remaining work](HANDOFF.md#progress) for the exact environments, the performance measurements and the optional V1 check.
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
@@ -125,13 +125,14 @@ V0 only reads files. Open a result with **Kirimasim: Open Results…**, and the 
 | Command | What it does |
 | --- | --- |
 | Open Results… | Reads a formal `report.json`, a simulation result of `kirimasim --result`, a coverage file, or the run directory of `kirimasim-unr scan` or its `manifest.json`, and adds it to Runs |
+| Open Formal Report with Plan… | Choose [report.json](docs/example/report.json) and then [formal-plan.json](docs/example/formal-plan.json) in the same workspace folder. Runs and details show missing and extra targets and assumptions beside the original verdict |
 | Compare Results… | Lays out the same point of two or more runs in one workspace folder, with the grounds of the mapping (UI-09) |
 | Clear Comparison | Clears the comparison. The runs stay |
 | Close Results | Releases the chosen runs in the service. It deletes no file, and clears the comparison only if it involves them |
 | Reopen Results | Reads a changed, disconnected or quarantined run again under a new `runId` |
 | Show Details | Opens the details of an item as read-only text, with the `trace` as a table of samples |
 | Go to Source | Opens the source only when the position can be determined. V0 inputs carry no source table, so it explains why it cannot |
-| Filter… | Shows only the Formal items with a status, or the points of a kind in Coverage / UNR. The count shown is given with the total |
+| Filter… | Filter Formal by status. In Coverage / UNR choose a kind, then enter the exact instance path (e.g. `tb.dut`). Leave it blank for all instances. The view shows the displayed, matching and total counts |
 | Open as Text | Opens the original file, or reveals the run directory |
 | Show Log | Shows the Kirimasim log. It records codes and events, not parameters or raw error text |
 
@@ -144,11 +145,168 @@ Show Details, Go to Source, Reopen Results, Open as Text and the filter of Cover
 | `kirimasim.pageSize` | 100 | Items read per page, from 1 to 500 |
 | `kirimasim.maxFileMegabytes` | 64 | The largest result file read, from 1 to 4096 MiB. A larger file gets `LIMIT_EXCEEDED` |
 
+Changing `kirimasim.maxFileMegabytes` disconnects readers using the previous limit and clears comparisons involving their results. Choose **Reopen Results** in **Runs** to read a file with the new limit. A running tool keeps its original limit. If `design.json` was already truncated, run **Inspect Design…** again to produce a complete file.
+
 Comparing the simulation result, the UNR scan and the formal report of the bundled example gives the view below. The simulation and the scan share a row, because the UNR manifest records the SHA-256 of both input files. The formal report carries no hash of the design, so each of its pairs stays apart as provenance unverified, with the missing grounds listed and no counts merged.
 
 ![The Comparison view and the details of the scan point state_10. Under "Same row: the grounds are complete", tb.dut.cp_10 joins the simulation result, 4 attempts and 0 successes, with the scan point state_10, MISS with reachability NOT_RUN. Its grounds are the same kind, full name and position at line 12, column 3, and the SHA-256 of the result and coverage files matching the UNR manifest. Under "Provenance unverified: counts are not merged", the simulation and the scan are each paired with cp_10 of report.json, COVERED at sample 2. The missing grounds of each pair are a hash of the DUT in the formal report, a record of which instance the formal top fsm is, the initial values and assumptions of both sides, and how formal samples relate to simulation time. No pair is a mismatch. The editor shows the details of state_10 with its counters, positions, origin and provenance hashes.](docs/images/v0-comparison.png)
 
 What moves an opened run between open, changed, disconnected and quarantined is shown in [section 5 of the specification](docs/spec.md#5-running-and-storing).
+
+## Running kirimasim (V1)
+
+Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. Tested with kirimasim 0.6.2. Opening saved files requires no CLI.
+
+1. Choose **Kirimasim: Inspect Design…** for the static hierarchy or **Kirimasim: Run Simulation…** for four-state simulation. Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. Choose their order and enter a simple top module name. Try [design.sv](test/fixtures/design.sv) with top `demo`.
+2. Simulation collects coverage. The optional line and branch coverage and VCD preset produces arguments that [U0 scan rejects](docs/interfaces.md#3-proposed-cli-invocations).
+3. Check the host, working directory, executable, top, sources, arguments, time limit and new output location. Unsaved targets offer **Save and Review Again** or **Run from Disk**. Dismiss the dialog to cancel. Changed files or a changed executable invalidate the preview.
+4. Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
+
+A choice about unsaved edits applies only to the documents you reviewed. If an editor is replaced during confirmation, review the new preview. The extension checks whether different spellings, such as `straße.sv` and `strasse.sv`, refer to the same file on the workspace host. If both documents have unsaved edits to that file, you can **Run from Disk** or dismiss the dialog and reconcile the edits yourself. Neither document is saved by the extension.
+
+If you edited an input through a different hard link, the preview shows both names. This includes links in a project subdirectory that you also opened as a workspace folder. Saving the other name can leave the selected file unchanged, so the extension offers **Run from Disk** or dismissal. To use your edits, review and save them in the editor, check the selected file and start a new preview. Editing a hard link to a source or attempt log also expires its preview. After reverting the edits, choose **Go to Source** or **Preview Attempt Log** again.
+
+When you save through a hard link in VS Code, **Runs** marks the affected run as changed if both names still refer to the same input. Use **Reopen Results** to read it again. If saving replaced only the other name, the original input remains unchanged.
+
+Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
+
+If **Failed to start** reports that an input or executable changed before launch, check the files and start a new preview. The tool did not run. **View Run Record** shows the failed start without logs or a process exit code. A new confirmation uses a separate run directory.
+
+If **Failed to start** reports that the output location changed or is in use, leave the existing files in place. Start a new run and check the new directory in the preview. The runner creates tool logs only after launch. If log capture cannot start, **Runs** warns you and leaves files with those names unopened. If writing stops partway through a log, you can still read the bytes that match the recorded hash. If the extension cannot save `completion.json`, it skips automatic opening and omits **View Run Record** from the notification.
+
+A finished run can open its result even on a nonzero exit. Before a result enters **Runs**, the reader checks the original path, file type and SHA-256 from completion. The simulator's arguments must also match the preview in order. If the inputs disagree, check the run record and logs. Closing a result never stops another job.
+
+If **Runs** warns that inputs changed or could not be checked at completion, you can still read the result and exit code. Even a replacement with identical contents can disable source navigation. Once the files are stable, start a new inspection or simulation to get verified locations. Reopening the old record preserves its original warning.
+
+Even with exit code 0 and `finish`, check the simulation row in **Runs** or **Coverage / UNR** for errors, warnings, assertion failures and timing violations. Expand **Runs** for the separate report and diagnostic counts. Assertion failures are already included in `$error`. An unknown failure count stays unknown.
+
+When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
+
+Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
+
+If **First error** or **Go to Source** reports that the source exceeds `kirimasim.maxFileMegabytes`, check the size and the selected file. Restore the original input if it changed. Once it fits the limit, choose **Reopen Results** and navigate again. The saved coordinates remain available while the preview and its diagnostic are hidden.
+
+## Reviewing a run (V1)
+
+Choose **View Run Record** in the notification, or use **Open Results…** on `runs/<id>/`, its `request.json` or its `completion.json`. Expand the entry in **Runs**. To distinguish results with the same filename, the tree also shows the first 12 characters of the run directory name. The tooltip gives the full path relative to the workspace folder. Check the sources, process state, stop reason and recorded exit code. A result link opens the saved design, simulation, formal report or UNR scan after checking its path and SHA-256. Opening a record never starts or stops a tool.
+
+If `runs/` is also a workspace folder, keep the original project folder open. Results opened at completion and their saved execution records stay with the project that launched the tool. For example, with `a/` and `a/runs/` open, choose `a/runs/<id>/` to review a run from `a/`. Opening an individual report directly uses the nearest workspace folder. With Remote SSH, set the executable path on the remote host and check the host and working directory in the preview.
+
+For a [U0 scan](#scanning-a-unr-plan-v1), **Runs** lists the recorded plan, simulation result, coverage file and formal source. Select **Open manifest.json** to check the manifest against the recorded inputs. This works even if the original inputs have moved. If the inputs disagree, the link disappears and the saved logs remain available.
+
+The result opened at completion shows the observed process exit code. Opening it from a saved record shows the recorded code instead. **Exit code mismatch** means that this code differs from the simulation result, the scan manifest or the code expected for a formal verdict. Check the logs and diagnostics. The original verdict remains visible.
+
+Use **Reopen Results** on a result to check the same output again, even after reconnecting. For an automatically opened result, the extension checks the original path and SHA-256 before showing the observed exit code again. For a result opened from a run record, it also checks the original `request.json` and `completion.json`. If a file check fails, **Runs** keeps the earlier summary and explains the failure. An inconsistent execution record disables its output links and hides its pinned logs until you restore the records and reopen them. To inspect a different version, open it separately with **Open Results…**.
+
+If you restore a result file, a delayed change notification can still disable **First error** and clear its diagnostic. Once the file is stable, select the result again under its run record in **Runs** to recheck it.
+
+**Cancelled before launch** means the tool never started. A cancelled preview creates no directory. If the runner already reserved the directory, it keeps the request and completion records. There is no process exit code, result or tool log. For a running tool, both manual and automatic stops remain provisional until the runner confirms that the process group has ended. **Stop reason** shows **Time limit reached** if the timer triggered the stop, even if you also clicked Cancel.
+
+**End unconfirmed** can mean that the runner could not confirm that the whole process group ended or that the reader has no completion record. If a live status contradicts an earlier update or reports completion without an exit code, the extension also shows **End unconfirmed** and skips automatic opening. Use **View Run Record** to check the saved outcome. Even with exit code 0, a child might still have been running. **Last recorded** shows when the runner stopped monitoring. The log preview warns that output may be incomplete, even when every saved byte matches its hash. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
+
+Remote SSH can reconnect while the remote runner continues to work. VS Code may deliver file notifications late. If **Runs** shows a change, wait for reconnection, then choose **Reopen Results** on the record. This checks the saved state and logs without sending another start or stop request.
+
+Select a log to read it in a read-only editor. Each selection checks the file again, even if a tab is pinned. After a timeout, select the log again. If the reader reports a change, choose **Reopen Results** on the record. **Runs** explains which log is unavailable or differs from its recorded SHA-256. Other verified output remains available after reopening.
+
+If a log is a hard link to a record or a result file in the same run, **Runs** names both files and hides the log. When `stdout.log` and `stderr.log` point to one file, you can open each stream whose own recorded hash matches. Restore the original files separately and choose **Reopen Results**.
+
+The log header flags truncated output and missing log hashes. The viewer masks common credential assignments. Other sensitive text may remain, and the files on disk retain the original bytes. Keep both the files and displayed text private.
+
+## Running formal verification (V1)
+
+Choose **Kirimasim: Run Formal Verification…** in a trusted workspace. Select a single self-contained DUT, enter the top and depth (2–256 samples, numbered from zero) and pick one checker. Repeat for the other method to keep separate outputs and evidence. Each execution needs confirmation. In the host's user settings, specify trusted absolute paths or leave the settings empty to search absolute directories on `PATH`.
+
+| Checker | Setting | Executables | Evidence |
+|---|---|---|---|
+| Native | `kirimasim.formalNativePath` | `kirimasim-formal-native` | Signal values in the report's `trace` |
+| InFormal | `kirimasim.formalPath` | `kirimasim-formal` and its sibling `informal` | A VCD under the checker's `work/` directory |
+
+Try [gate.sv](test/fixtures/unr/gate.sv), top `gate`, depth 3. Both covers are reachable with a free input. These witnesses leave the measured simulation counts unchanged. The checker creates `runs/<id>/native/` or `runs/<id>/informal/`. Keep the entire directory private. It may contain a copy of the DUT.
+
+A matched `report.json` opens even when the checker exits with a counterexample or an undecided verdict. Check the process exit code, overall verdict and each property separately. With no report, inspect the run's `stderr.log`. A target list can be compared separately with **Open Formal Report with Plan…**.
+
+When you [review a saved run](#reviewing-a-run-v1), **Runs** checks the recorded arguments before offering the report. Before reading any VCDs, it compares the report's backend, top and depth with the request. If the request and report disagree, the result link disappears. You can still read the logs. The [four test cases](docs/acceptance.md#checking-v1-formal-runs) include an undecided result with a usable witness.
+
+## Scanning a UNR plan (V1)
+
+**Kirimasim: Scan UNR Plan (U0)…** accepts a saved `kirimasim-unr.plan/1` in a trusted workspace. Set `kirimasim.unrPath` on the extension host to the absolute path of a trusted `kirimasim-unr`. An empty setting searches absolute directories on `PATH`. The extension follows the [U0 input contract](docs/interfaces.md#3-proposed-cli-invocations) even if a newer scanner supports other options.
+
+To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` under a disposable workspace root and open that root in VS Code.
+
+1. Run a simulation with `gate.sv` then `tb.sv`, top `tb`, and the first measurement preset. Use a separate run for waveforms or code coverage.
+2. In the copy of `plan.json`, replace `example` in both output paths with the simulation's new directory name under `runs/`. Save the plan and select it in **Scan UNR Plan (U0)…**.
+3. Check the executable, source order, plan, simulation result and coverage file. Unsaved results and coverage can only be used as stored on disk. The confirmation covers the inputs named by the saved plan.
+4. The scanner creates `runs/<id>/scan/`. The example gives a HIT for `cp_disabled` and a MISS for `cp_enabled`. Both have verdict `NOT_RUN`. A scan classifies observations and makes no reachability decision.
+
+If `runs/` is also open as a workspace folder, keep the plan and all sources in the original project. Use `result.json` and `coverage.json` from the same `runs/<id>/` directory. The preview lists unsaved edits to either file even when its editor belongs to the nested folder.
+
+A changed input invalidates confirmation. If the manifest describes different inputs, the extension warns and skips automatic opening. The source hashes record the files at scan time. They cannot establish the RTL contents at simulation time.
+
+## Viewing a saved design (V1)
+
+Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). In **Design**, expand `demo` and select `\child.0`. Its details show the declared ranges of the ports, the interface binding and the parameters. For example, `single` is a one-bit vector, `scalar` is a scalar and `MASK` retains all four bits of `10xz`. Select `h` to see the empty port at index 1.
+
+**Design** shows the total number of instances and how many roots are loaded. Each parent shows its own count of loaded direct children. With the default page size, expand `top`, `left` and `right` in an inspection of [hierarchy.sv](test/fixtures/hierarchy.sv). Choose **Load more** under `left`. Its count advances to 101 / 101 while `right` stays at 100 / 101. Collapsing a parent retains the loaded page.
+
+The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` with kirimasim 0.6.2. Opening saved JSON starts no CLI. The file contains no source fingerprints, so the reported definition location is text only. A static design is excluded from verification comparisons.
+
+For a concatenated port, **Port parts** shows how many entries follow. Read the indented entries in declaration order. For example, inspect [ports.sv](test/fixtures/ports.sv) with top `ports_demo` and open `u`. The eight-bit port `concat` contains `a[3:1]` and `b[7:3]`. The port `picked` contains two selections from `c`.
+
+Select `ports_demo` itself to compare `NEG` and `POS`. Both have the bits `1101`. The reported decimal values are `-3` and `13`. If the decimal value conflicts with the bits, **Runs** quarantines the design and identifies `value.dec`. For a decimal too long to check, **Design** shows both original strings with a warning.
+
+Select an instance as usual even if it has thousands of ports. The extension retrieves large details in blocks and displays them together after verification. If the design changes during transfer, choose **Reopen Results**, then select the instance again. The size limit for `design.json` still applies.
+
+If **Runs** says **Design output unverified**, the extension could not confirm that `design.json` still contained the exact output from `inspect`. The exit code and available logs stay visible. Choose **Inspect Design…** again to get a new result with source navigation. If the warning says `design.json` was truncated, check `kirimasim.maxFileMegabytes` before retrying.
+
+When opening an inspection through **Runs**, the extension checks the recorded command and the selected top. A different top or an extra root hides the result link. You can still read `stderr.log` and open `design.json` directly to inspect the hierarchy. A partial export can also be opened directly.
+
+To open the definition, run **Inspect Design…** on [design.sv](test/fixtures/design.sv) with top `demo`. In **Design**, right-click `\child.0` and choose **Go to Source**. A read-only tab opens at line 5 of the inspected input. The same action works after reopening the generated `runs/<id>/design.json` with both execution records in place.
+
+The extension checks the exact input path and SHA-256. A changed input or unsaved edit invalidates the preview. After reverting an edit, choose **Go to Source** again. After a disk change, restore the original bytes and reopen the design, or inspect the revised design again. Definitions in unrecorded includes and older results without these checks remain text only.
+
+## Viewing coverage (V1)
+
+Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
+
+Each group shows how many rows you have loaded, how many match and how many it contains. Once each group has loaded its first page, the run also shows the combined counts. With the branch filter, 2 of the 13 code rows match. Across both groups, 2 of 17 rows match. For an escaped instance such as `demo.\child.0`, keep the backslash and the dots. The final space is optional.
+
+**Runs** summarizes each file even when you filter **Coverage / UNR**. In this example one regular bin meets its threshold and one falls short. A default bin and an unmeasured item appear separately. **Line points** counts each statement position, including all three on line 24. Nine points ran, one had a count of zero and one was unmeasured. **Branch arms** counts each direction separately. If you run [coverage.sv](test/fixtures/coverage.sv) with top `coverage_demo` and leave code instrumentation off, **Runs** shows **No code section in this file**.
+
+If **Coverage / UNR** shows **Unreadable coverage file**, check **Runs** for the file and reason. A missing bin or branch arm can hide a missed target, even when its hit count was zero. The reader excludes the affected file and keeps the simulation summary and other readable files. Restore the original output and choose **Reopen Results**.
+
+The reader supports `functional-1` bins and the lines and branches in `code-1` and `code-2`. If a saved file includes `toggle`, **Runs** indicates that toggle coverage is omitted. The extension’s simulation presets still select only lines and branches when code coverage is enabled.
+
+If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses only cover statements from coverage files. Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
+
+For example, **Partial measurements (time_limit)** means the simulator reached its time limit, even with exit code 0. Check the marker beside each count in **Coverage / UNR** and in **Compare Results…** before interpreting a zero. In **Comparison**, results with the same short name show the path relative to the workspace folder and the viewing ID.
+
+For a simulation launched here, **Runs** expects `coverage.json` beside `result.json` in the same `runs/<id>/` directory. If a reference points elsewhere or uses a symbolic link, check the expected path in **Runs**. The run summary stays visible. Restore the original pair and choose **Reopen Results**.
+
+When you open a simulation result, **Runs** shows whether each coverage file matches the SHA-256 recorded by the simulator. A mismatch or an invalid digest hides the affected counts and blocks U0 scan. Restore the original bytes, including line endings, then choose **Reopen Results** in **Runs**. Older results without `files.coverage_sha256` remain readable and the association is marked unverified.
+
+When a saved simulation lists several coverage files, **Coverage / UNR** shows the reference index before each measurement and the recorded path after its counts. For example, `[2]` identifies the third entry in `files.coverage`. Look up the same index in **Runs**. The number stays the same if an earlier file is missing or you filter the list. In **Compare Results…**, type part of the path to find cover statements from that file.
+
+If a result lists the same coverage file more than once, **Runs** points to the first reference, such as `files.coverage[0]`. A hard link or a different spelling of the same file adds no measurements. Separate copies count independently, even when their hashes match.
+
+## Viewing a saved regression (V1)
+
+Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.
+
+If **Runs** reports **Diagnostic reruns without original results**, check `results.jsonl` for an earlier test attempt with the same item, test and seed. A passing diagnostic rerun cannot tell you how the original attempt ended. The warning stays with the rerun in **Regression**, its details and its log preview. Restore the original files and choose **Reopen Results**.
+
+For a saved replay, **Runs** shows how many selected combinations of item, test and seed have results. A diagnostic rerun counts as another attempt for the same selection. Builds do not advance this count. If you see **Missing replay results** after completion, check that both files came from the same run. **Runs** lists the lines excluded because they fell outside the selection.
+
+If you see **Partially loaded**, expand **Runs** to find the affected lines in `results.jsonl`. If two lines identify the same attempt, both are excluded from the counts even when one has an invalid result field. A rejected line can also name another attempt's log directory. In that case you can still see the other attempt's verdict, but its log preview is unavailable.
+
+Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.
+
+**Preview Attempt Log** shows up to the first 96 KiB of the selected attempt's `output.log` in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The regression record has no log hash, so the extension cannot confirm that the file still contains the original output. The example omits logs.
+
+Two attempts can share a directory even when their paths differ in case or Unicode spelling. If the host resolves both names to one directory, **Regression** keeps both verdicts and withholds the ambiguous log.
+
+If **Preview Attempt Log** reports a shared file, check whether `output.log` is a hard link to another attempt’s log, `regression.json` or `results.jsonl`. The verdicts stay visible. Restore each attempt’s original log as a separate file and preview it again.
+
+Editing or replacing a log expires its previews. If the reader detects a change during a read, it also withholds the new preview. Other attempts stay available. Once the file is stable and you have saved or reverted any edits, choose **Preview Attempt Log** again. If either regression input changes, reopen the regression. Common credential assignments are masked for display. Other private information may remain. Recorded commands are for display only.
 
 ## Documents
 

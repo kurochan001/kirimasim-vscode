@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import itertools
 import secrets
-from dataclasses import dataclass
+from array import array
+from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import INVALID_INPUT, STALE_REFERENCE, ReaderError
@@ -17,23 +18,73 @@ from .model import Item, Opened
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
-FILTER_KEYS = ("kind", "status")
+FILTER_KEYS = ("kind", "status", "instance")
+Filter = tuple[tuple[str, str], ...]
+
+
+def _instance(name: str) -> str | None:
+    """Exact parent path. Dots in an escaped SV identifier belong to the identifier."""
+    if "\\" not in name:
+        return name.rpartition(".")[0] or None
+    last = -1
+    escaped = False
+    for i, char in enumerate(name):
+        if escaped:
+            escaped = not char.isspace()
+        elif char == "\\" and i == last + 1:
+            escaped = True
+        elif char == ".":
+            last = i
+    return name[:last] if last > 0 else None
+
+
+def _matches(row: dict[str, Any], filt: Filter) -> bool:
+    for key, value in filt:
+        if key == "instance":
+            # Accept the published path verbatim as well as the UI spelling
+            # without the final space that terminates an escaped identifier.
+            actual = row["instance"] if "instance" in row else _instance(row["name"])
+            if actual is not None and actual != value:
+                actual = actual.rstrip()
+        else:
+            actual = row.get(key)
+        if actual != value:
+            return False
+    return True
 
 
 @dataclass
 class Run:
     run_id: str
     opened: Opened
-    item_ids: dict[str, tuple[str, int]]
-    """itemId -> (view, index)"""
-    ids_by_view: dict[str, list[str]]
+    # Cache at most the current selection of each view. Cursors remain independent.
+    selections: dict[str, tuple[Filter, array]] = field(default_factory=dict)
+
+    def indices(self, view: str, filt: Filter) -> range | array:
+        items = self.opened.views[view]
+        if not filt:
+            return range(len(items))
+        cached = self.selections.get(view)
+        if cached is None or cached[0] != filt:
+            indices = array("Q", (i for i, item in enumerate(items) if _matches(item.row, filt)))
+            self.selections[view] = (filt, indices)
+            return indices
+        return cached[1]
+
+    def first_id(self, view: str) -> int:
+        number = 1
+        for key, items in self.opened.views.items():
+            if key == view:
+                return number
+            number += len(items)
+        raise KeyError(view)
 
 
 @dataclass(frozen=True)
 class Cursor:
     run_id: str
     view: str
-    filter: tuple[tuple[str, str], ...]
+    filter: Filter
     order: str
     offset: int
 
@@ -46,17 +97,7 @@ class Store:
 
     def add(self, opened: Opened) -> Run:
         run_id = f"r{next(self._run_ids)}"
-        item_ids: dict[str, tuple[str, int]] = {}
-        ids_by_view: dict[str, list[str]] = {}
-        counter = itertools.count(1)
-        for view, items in opened.views.items():
-            ids = []
-            for index in range(len(items)):
-                item_id = f"p{next(counter)}"
-                item_ids[item_id] = (view, index)
-                ids.append(item_id)
-            ids_by_view[view] = ids
-        run = Run(run_id, opened, item_ids, ids_by_view)
+        run = Run(run_id, opened)
         self.runs[run_id] = run
         return run
 
@@ -85,10 +126,12 @@ class Store:
         if not isinstance(raw_filter, dict):
             raise ReaderError(INVALID_INPUT, "filter must be an object", field="filter")
         for key, value in raw_filter.items():
-            if key not in FILTER_KEYS:
-                raise ReaderError(INVALID_INPUT, f"filter.{key} is not supported (kind, status)", field=f"filter.{key}")
-            if not isinstance(value, str):
-                raise ReaderError(INVALID_INPUT, f"filter.{key} must be a string", field=f"filter.{key}")
+            if key == "parent" and view == "design" and len(raw_filter) == 1 and isinstance(value, str):
+                continue
+            if key not in FILTER_KEYS or (key == "instance" and view not in ("coverage", "unr", "bins", "code")):
+                raise ReaderError(INVALID_INPUT, f"filter.{key} is not supported for {view}", field=f"filter.{key}")
+            if not isinstance(value, str) or (key == "instance" and not value.strip()):
+                raise ReaderError(INVALID_INPUT, f"invalid filter.{key}", field=f"filter.{key}")
         filt = tuple(sorted(raw_filter.items()))
         limit = params.get("limit", DEFAULT_LIMIT)
         if type(limit) is not int or not 1 <= limit <= MAX_LIMIT:
@@ -107,9 +150,13 @@ class Store:
             offset = cursor.offset
 
         items: list[Item] = run.opened.views[view]
-        ids = run.ids_by_view[view]
-        matched = [(item_id, item) for item_id, item in zip(ids, items)
-                   if all(item.row.get(k) == v for k, v in filt)]
+        if "parent" in raw_filter:
+            parent = raw_filter["parent"]
+            path = self.item(run, parent).row["name"] if parent else ""
+            matched = run.opened.children.get(path, [])
+        else:
+            matched = run.indices(view, filt)
+        first_id = run.first_id(view)
         chunk = matched[offset: offset + limit]
         nxt = None
         if offset + limit < len(matched):
@@ -121,13 +168,18 @@ class Store:
             "runId": run.run_id,
             "total": len(items),
             "matched": len(matched),
-            "items": [{"itemId": item_id, **item.row} for item_id, item in chunk],
+            "items": [{"itemId": f"p{first_id + i}", **items[i].row} for i in chunk],
             "next": nxt,
         }
 
     def item(self, run: Run, item_id: Any) -> Item:
-        if not isinstance(item_id, str) or item_id not in run.item_ids:
-            raise ReaderError(STALE_REFERENCE, f"item {item_id!r} is not in run {run.run_id}", field="itemId",
-                              retryable=True)
-        view, index = run.item_ids[item_id]
-        return run.opened.views[view][index]
+        # Derive the ordinal on demand instead of storing an ID string and map entry per row.
+        if (isinstance(item_id, str) and 2 <= len(item_id) <= 20 and item_id.startswith("p")
+                and item_id[1] != "0" and item_id.isascii() and item_id[1:].isdigit()):
+            index = int(item_id[1:]) - 1
+            for items in run.opened.views.values():
+                if index < len(items):
+                    return items[index]
+                index -= len(items)
+        raise ReaderError(STALE_REFERENCE, f"item {item_id!r} is not in run {run.run_id}", field="itemId",
+                          retryable=True)

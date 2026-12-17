@@ -16,11 +16,11 @@ Not as a release (as of 2026-12-14). V0 is being implemented, and it can be trie
 
 ### What will it be able to do?
 
-V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. The V0 inputs lack a source table, so **Go to Source** explains why it cannot open the RTL. Running and stopping, hierarchy, regression results, waveforms in Surfer and schematics come from V1 on. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
+V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. The V0 inputs lack a source table, so **Go to Source** explains why it cannot open the RTL. The V1 preview adds [saved inspect output](example/design.json), [bin and code coverage](example/coverage.json) and [regression results](example/regression). You can also [inspect a design, simulate it and stop a run](../README.md#running-kirimasim-v1), [run bounded formal verification](../README.md#running-formal-verification-v1) or [scan a UNR plan](../README.md#scanning-a-unr-plan-v1). Surfer and schematics are planned. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
 
 ### Does it replace the CLIs of kirimasim and the checkers?
 
-No. Simulation, verification, replay and regression verdicts are the responsibility of each CLI, and the CLIs can still be used on their own. The extension is an entry point that reads and lays out their results. V0 starts no checker. When V1 adds running, command strings left in reports are still never re-executed; the settings are checked and the arguments assembled again.
+No. Simulation, verification, replay and regression verdicts are the responsibility of each CLI, and the CLIs can still be used on their own. The extension is an entry point that reads and lays out their results. V0 starts no checker. V1 checks the settings, builds an argument array and asks for confirmation. It never executes command strings from reports.
 
 ### How does it differ from P14 (integrated debugging) of the main project?
 
@@ -82,6 +82,14 @@ Because the original file recorded it as unknown, or the value is missing. For e
 
 Because there are no grounds for the position. The first element of `source=[file,line,column]` is not a file name but a number in the publisher's source table; without the source table or a mapping table, the file cannot be determined. The extension also never jumps from a label-only formal result to another instance with the same name. When it cannot navigate, it shows the information needed and the original coordinates.
 
+In **Design**, use **Go to Source** on the result of [Inspect Design](../README.md#viewing-a-saved-design-v1). Keep `request.json`, `completion.json` and `design.json` together in their original run directory. The preview requires the selected source at its original path with the same bytes. A matching basename in another directory is insufficient. If a preview expires, revert unsaved changes and try the command again. If the files on disk changed, reopen the restored design or run a new inspection.
+
+In **Runs**, expand a simulation result. **First error** can open the file when the result names an exact input that the extension checked before and after the run. If only the coordinates appear, check that the original `result.json` is beside both execution records. An include file that was never selected has no input hash. A macro can still point at its invocation in a checked source.
+
+### Why does the column look different in VS Code?
+
+Kirimasim counts UTF-8 bytes from one. VS Code's API counts UTF-16 code units from zero. A Japanese character such as `日` takes three UTF-8 bytes and one UTF-16 unit. The emoji `😀` takes four bytes and two units. A zero line or column in coverage means the coordinate is unknown. Comparing two such points leaves their correspondence unverified even if both show zero.
+
 ## Input files
 
 ### Which file should I open?
@@ -98,6 +106,10 @@ Because there are no grounds for the position. The first element of `source=[fil
 ### Every file is called `report.json`. How are they told apart?
 
 By the `schema` field inside: `kirimasim-formal/1` for formal and `kirimasim-unr.report/1` for UNR. An unknown version, a missing required field, a duplicate key or broken JSON quarantines only that input, and the file name, the field at fault and the reason are shown. Other results already shown stay.
+
+### Why are coverage counts missing from a completed simulation?
+
+Check the coverage entry in **Runs**. `COVERAGE_HASH_MISMATCH` means that the bytes on disk differ from the simulator's record. Even a line ending change matters. `COVERAGE_HASH_INVALID` means the digest or the list of digests is malformed. Restore the original result and coverage files together, then choose **Reopen Results**. If the originals are unavailable, run the simulation again in a fresh directory. Editing or removing the recorded digest loses the evidence needed to check the association.
 
 ### The UNR output is shown as "incomplete"
 
@@ -121,16 +133,20 @@ V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. See the [test
 
 | Environment | Status on 2026-12-14 |
 |---|---|
-| macOS, desktop VS Code 1.150 | `check.sh` and the suite inside VS Code pass, on arm64 with Python 3.12 and 3.14 |
-| Linux | `check.sh` passes in CI on Ubuntu 24.04. The suite inside VS Code has not been run |
+| macOS, desktop VS Code 1.151.0 | `check.sh` and the suite inside VS Code pass, on arm64 with Python 3.12 and 3.14 |
+| Linux | `check.sh` and the suite in VS Code 1.90.0 passed on Ubuntu 24.04 arm64 with Xvfb |
 | WSL2 opened from Windows 11 | A target, not tried yet |
-| Remote SSH | A target, not tried yet |
-| VS Code 1.90, the declared lower bound | Not tried yet |
+| Remote SSH | T21 passed from macOS to Ubuntu 24.04 with VS Code 1.151.0 |
+| VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
 | Browser only, virtual workspaces | Out of scope. A virtual folder is never read |
 
 ### On WSL or an SSH host, where does the extension run?
 
 The extension is designed to run on the workspace host. Install Python there. V0 starts the reader on demand and runs no checker. The extension does not automatically copy remote waveform files to the display host.
+
+### How do I check a run after losing the connection?
+
+Reconnect to the same workspace and [open the run record](../README.md#reviewing-a-run-v1). If only `request.json` exists, the process may still be running or may have ended without writing its status. **Reopen Results** checks again. The reader ignores saved PIDs and command lines. A recorded exit code describes the earlier process. Check the report for the verification verdict.
 
 ### What happens if I open a folder I do not trust?
 

@@ -1,7 +1,9 @@
 // One reader service per trusted workspace folder, started only when needed (ENV-02, ENV-03).
 
+import { lstatSync, realpathSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
+import type { RunRequest } from './execution';
 import { CLIENT_CODES, logCode, ServiceError } from './protocol';
 
 export const MAX_FRAME_BYTES = 1024 * 1024;
@@ -19,6 +21,69 @@ export function rootKey(folder: vscode.WorkspaceFolder): string {
   return folder.uri.toString();
 }
 
+function fileLimit(config: vscode.WorkspaceConfiguration): number {
+  return Math.max(1, config.get<number>('maxFileMegabytes') ?? 64) * 1024 * 1024;
+}
+
+// This only filters candidates for the file system check. Uppercasing after
+// lowercasing catches both forms of sharp S and the two lowercase sigmas.
+function candidatePath(path: string): string {
+  return path.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD');
+}
+
+/** Match editor paths on the workspace host. Spelling alone cannot establish an alias. */
+export function sameFile(a: vscode.Uri, b: vscode.Uri): boolean {
+  if (a.scheme !== b.scheme || a.authority !== b.authority) {
+    return false;
+  }
+  if (a.fsPath === b.fsPath) {
+    return true;
+  }
+  // Only probe metadata for case or Unicode variants. They can be distinct files on Linux.
+  if (!vscode.workspace.isTrusted || candidatePath(a.fsPath) !== candidatePath(b.fsPath)) {
+    return false;
+  }
+  try {
+    return lstatSync(a.fsPath).isFile() && lstatSync(b.fsPath).isFile()
+      && realpathSync.native(a.fsPath) === realpathSync.native(b.fsPath);
+  } catch {
+    return false;
+  }
+}
+
+/** A different hard link to a file can be replaced independently when saving. */
+function linkId(uri: vscode.Uri): string | null {
+  try {
+    const info = lstatSync(uri.fsPath, { bigint: true });
+    return info.isFile() && info.nlink > 1n && info.ino !== 0n ? `${info.dev}:${info.ino}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** For one synchronous check only. Recreate after a dialog, a save or any other await. */
+export function matchEditor(editor: vscode.Uri, folder: vscode.WorkspaceFolder):
+    (target: vscode.Uri) => 'path' | 'hardLink' | undefined {
+  // A project's runs/ directory can itself be open as a nested workspace folder.
+  const base = folderPath(folder) && folder.uri.scheme === editor.scheme && folder.uri.authority === editor.authority
+    ? folder.uri.path.replace(/\/?$/, '/') : undefined;
+  let id: string | null | undefined;
+  return (target) => {
+    if (sameFile(editor, target)) {
+      return 'path';
+    }
+    if (!base || !vscode.workspace.isTrusted || editor.scheme !== target.scheme || editor.authority !== target.authority
+        || !editor.path.startsWith(base) || !target.path.startsWith(base)) {
+      return;
+    }
+    // Most editors have only one name. In that case avoid probing every input of a large run.
+    if (id === undefined) {
+      id = linkId(editor);
+    }
+    return id && id === linkId(target) ? 'hardLink' : undefined;
+  };
+}
+
 export class Services implements vscode.Disposable {
   private readonly clients = new Map<string, ServiceClient>();
 
@@ -28,8 +93,7 @@ export class Services implements vscode.Disposable {
     private readonly onClosed: (rootKey: string, connection: number, reason: ServiceError) => void,
   ) {}
 
-  /** The running service of `folder`, started on demand. Never starts in an untrusted workspace. */
-  async get(folder: vscode.WorkspaceFolder): Promise<ServiceClient> {
+  private make(folder: vscode.WorkspaceFolder, runner?: string): ServiceClient {
     if (!vscode.workspace.isTrusted) {
       throw ServiceError.of(CLIENT_CODES.unavailable, vscode.l10n.t('The workspace is not trusted.'));
     }
@@ -38,23 +102,48 @@ export class Services implements vscode.Disposable {
       throw ServiceError.of(CLIENT_CODES.unavailable,
         vscode.l10n.t('{0} is not a folder of files on this host.', folder.name));
     }
-    const key = rootKey(folder);
-    const existing = this.clients.get(key);
-    if (existing && !existing.closed) {
-      await existing.start();
-      return existing;
-    }
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const python = config.get<string>('pythonPath')?.trim() || 'python3';
-    const client = new ServiceClient({
-      python,
+    return new ServiceClient({
+      python, runner,
       script: this.script,
       root,
       maxFrameBytes: MAX_FRAME_BYTES,
-      maxFileBytes: Math.max(1, config.get<number>('maxFileMegabytes') ?? 64) * 1024 * 1024,
+      maxFileBytes: fileLimit(config),
       timeoutMs: Math.max(1, config.get<number>('requestTimeoutSeconds') ?? 30) * 1000,
       log: (line) => this.log.info(line),
     });
+  }
+
+  /** The caller owns this connection. It cannot serve results or control another job. */
+  runner(folder: vscode.WorkspaceFolder, request: RunRequest): ServiceClient {
+    const setting = request.kind === 'scan' ? 'unrPath'
+      : request.kind === 'formal' ? (request.backend === 'native' ? 'formalNativePath' : 'formalPath')
+      : 'executablePath';
+    const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>(setting) ?? '';
+    return this.make(folder, binary);
+  }
+
+  /** The reader gets its file limit at startup. Dedicated runners keep their own settings. */
+  checkFileLimit(folder: vscode.WorkspaceFolder): void {
+    const reader = this.current(rootKey(folder));
+    if (reader && reader.maxFileBytes !== fileLimit(vscode.workspace.getConfiguration('kirimasim', folder.uri))) {
+      reader.dispose(ServiceError.of(CLIENT_CODES.disconnected,
+        vscode.l10n.t('The file size limit changed. Reopen the results to use the new limit.'),
+        { field: 'kirimasim.maxFileMegabytes', retryable: true }));
+    }
+  }
+
+  /** The running service of a folder, started on demand. */
+  async get(folder: vscode.WorkspaceFolder): Promise<ServiceClient> {
+    this.checkFileLimit(folder);
+    const key = rootKey(folder);
+    const existing = this.clients.get(key);
+    if (existing && !existing.closed && vscode.workspace.isTrusted) {
+      await existing.start();
+      return existing;
+    }
+    const client = this.make(folder);
     this.clients.set(key, client);
     client.onClose((reason) => {
       this.log.warn(`[service ${client.connection}] closed: ${logCode(reason.code)}`);

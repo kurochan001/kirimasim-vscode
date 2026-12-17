@@ -63,7 +63,7 @@ def expected_exit(classes: set[str]) -> int:
     return 0
 
 
-def read(directory: str, root: Root, max_depth: int) -> Opened:
+def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | None = None) -> Opened:
     """Open a scan run directory, given as a real path inside the root."""
     dir_rel = root.rel(directory)
 
@@ -72,10 +72,11 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
 
     # 1. The completion record.
     aliases: dict[str, str] = {}
-    manifest_real = root.resolve("manifest.json", base=directory, aliases=aliases)
-    if os.path.dirname(manifest_real) != directory:
-        raise _bad(rel("manifest.json"), "path", "manifest.json is not directly in the run directory")
-    manifest_file = root.read(manifest_real, missing=INCOMPLETE)
+    if manifest_file is None:
+        manifest_real = root.resolve("manifest.json", base=directory, aliases=aliases)
+        if os.path.dirname(manifest_real) != directory:
+            raise _bad(rel("manifest.json"), "path", "manifest.json is not directly in the run directory")
+        manifest_file = root.read(manifest_real, missing=INCOMPLETE)
     try:
         manifest = check.obj(strictjson.loads(manifest_file.data, max_depth=max_depth), "")
     except ReaderError as exc:
@@ -322,6 +323,7 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
     tool = manifest.get("tool") if isinstance(manifest.get("tool"), dict) else {}
     summary = {
         "mode": "scan",
+        "result": {"path": manifest_file.rel, "sha256": manifest_file.sha256},
         "exitCode": manifest_exit,
         "observedExitCode": None,
         "selected": selected,
@@ -334,5 +336,5 @@ def read(directory: str, root: Root, max_depth: int) -> Opened:
                        for k in ("seed", "options", "plusargs", "end_reason", "design") if k in sim},
         "files": [manifest_file.rel, points_rel, report_rel, review_rel],
     }
-    sources = [Source(manifest_file.rel, manifest_file.sha256)] + [Source(f.rel, f.sha256) for f in files.values()]
+    sources = [Source.from_file(manifest_file)] + [Source.from_file(f) for f in files.values()]
     return Opened(kind="unr", summary=summary, views={"unr": items}, warnings=warnings, sources=sources, aliases=aliases)

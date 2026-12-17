@@ -1,0 +1,210 @@
+import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { noteLines, runFields } from '../src/format';
+import { DetailResult, OpenResult } from '../src/protocol';
+import { linkedOrigin, logText, matchesOrigin, processState, Stream, streams, streamText, utf16Column, verifiedBytes } from '../src/records';
+import { plain } from '../src/text';
+
+const data = Buffer.from('記録\n');
+const stream: Stream = {
+  itemId: 'p1', name: 'stderr.log', size: data.length, sha256: createHash('sha256').update(data).digest('hex'),
+  verified: true, truncated: false,
+};
+
+function block(offset: number): DetailResult {
+  const end = offset === 0 ? 1 : data.length;
+  return { runId: 'r1', itemId: 'p1', origin: 'stderr.log',
+    log: { offset, sha256: stream.sha256, size: data.length, base64: data.subarray(offset, end).toString('base64'),
+      next: end < data.length ? end : null } };
+}
+
+test('T12 and T32 reload checks the original path, hashes and source of the exit code', () => {
+  const result = { path: 'runs/' + 'c'.repeat(32) + '/result.json', sha256: stream.sha256 };
+  const live: OpenResult = { runId: 'r1', kind: 'simulation', total: 0, warnings: [], observedExitCode: null, result };
+  const record = { ...live, kind: 'execution', artifact: result, recordedExitCode: 2 };
+  const recordHashes = { 'request.json': 'a'.repeat(64), 'completion.json': 'b'.repeat(64) };
+  const saved = { ...live, recordHashes, recordedExitCode: 2 };
+  const origin = linkedOrigin(record, saved);
+  assert.ok(origin);
+  assert.ok(matchesOrigin(origin, result.path, saved));
+  assert.equal(linkedOrigin(record, live), undefined);
+  for (const change of [{ recordedExitCode: 0 }, { observedExitCode: 2 }, { recordHashes: undefined },
+    { recordHashes: { ...recordHashes, 'request.json': 'e'.repeat(64) } }, { recordHashes: { 'request.json': recordHashes['request.json'] } },
+    { result: { ...result, path: 'another.json' } }, { result: { ...result, sha256: 'f'.repeat(64) } }]) {
+    assert.ok(!matchesOrigin(origin, result.path, { ...saved, ...change }));
+  }
+  const observed = { sha256: result.sha256, exitCode: 2 };
+  assert.ok(matchesOrigin(observed, result.path, live));
+  assert.ok(!matchesOrigin(observed, result.path, saved));
+});
+
+test('UI-08 join split UTF-8 and verify every log block before displaying any text', async () => {
+  const seen: number[] = [];
+  const result = await streamText({ ...stream, verified: false, truncated: true }, 'r1', async (offset) => {
+    seen.push(offset);
+    return block(offset);
+  }, () => true, plain);
+  assert.deepEqual(seen, [0, 1]);
+  assert.match(result, /no hash for this log/);
+  assert.match(result, /truncated/);
+  assert.match(result, /記録/);
+});
+
+test('T37 a matching log hash does not confirm the end of a run', async () => {
+  const read = async (offset: number) => block(offset);
+  const preview = await streamText(stream, 'r1', read, () => true, plain, true);
+  assert.match(preview, /unconfirmed.*log may be incomplete/);
+  assert.doesNotMatch(preview, /no hash|truncated/);
+  assert.match(preview, /記録/);
+  const legacy = await streamText({ ...stream, verified: false, truncated: true }, 'r1', read, () => true, plain, true);
+  assert.match(legacy, /unconfirmed/);
+  assert.match(legacy, /no hash/);
+  assert.match(legacy, /truncated/);
+  assert.doesNotMatch(await streamText(stream, 'r1', read, () => true, plain), /unconfirmed/);
+});
+
+test('UI-08 no mixed log on a stale response, gap, altered bytes or disposal', async () => {
+  for (const change of [{ offset: 0 }, { size: 99 }, { sha256: 'bad' }, { next: 1 }, { base64: 'YWJjZGVm' }]) {
+    const text = await streamText(stream, 'r1', async (offset) => {
+      const response = block(offset);
+      if (offset) {
+        Object.assign(response.log as object, change);
+      }
+      return response;
+    }, () => true, plain);
+    assert.match(text, /Reopen the run/);
+    assert.doesNotMatch(text, /記録|abcdef/);
+  }
+  assert.match(await streamText(stream, 'r2', async (offset) => block(offset), () => true, plain), /Reopen/);
+  assert.match(await streamText(stream, 'r1', async () => assert.fail('read after close'), () => false, plain), /Reopen/);
+});
+
+test('UI-04 source blocks must agree on the checked path, line, size and content', async () => {
+  const target = { itemId: 'p1', path: '設計.sv', line: '2', sha256: stream.sha256 };
+  const read = async (offset: number, change?: object) => {
+    const { log, ...detail } = block(offset);
+    return { ...detail, definitionSource: { ...log as object, path: target.path, line: target.line, ...change } };
+  };
+  assert.deepEqual(await verifiedBytes(target, 'r1', read, () => true), data);
+  for (const change of [{ path: 'elsewhere.sv' }, { line: '1' }, { size: 2 }, { offset: 0 }, { sha256: 'other' }]) {
+    const value = await verifiedBytes(target, 'r1', (offset) => read(offset, offset ? change : undefined), () => true);
+    assert.equal(value, undefined);
+  }
+  assert.equal(await verifiedBytes(target, 'r1', async (offset) => block(offset), () => true), undefined);
+  let active = true;
+  assert.equal(await verifiedBytes(target, 'r1', async (offset) => {
+    active = false;
+    return read(offset);
+  }, () => active), undefined);
+});
+
+test('T18: one-based UTF-8 byte columns become UTF-16 offsets only at character boundaries', () => {
+  const line = '\t/*日本😀*/ `FAIL; $display("again");';
+  assert.equal(utf16Column(line, '1'), 0);
+  assert.equal(utf16Column(line, '2'), 1);
+  assert.equal(utf16Column(line, '17'), line.indexOf('`FAIL'));
+  assert.equal(utf16Column(line, '24'), line.indexOf('$display'));
+  assert.equal(utf16Column(line, String(Buffer.byteLength(line) + 1)), line.length);
+  assert.equal(utf16Column(line, '20', true), 10);
+  assert.equal(utf16Column(line, '3', true), undefined);
+  for (const column of [undefined, '0', '-1', '5', '11', '13', '999', '1e1', '18446744073709551615']) {
+    assert.equal(utf16Column(line, column), undefined, column);
+  }
+});
+
+test('T18: a first error preview cannot switch columns or use definition blocks', async () => {
+  const target = { itemId: 'firstError', path: 'pos.sv', line: '4', column: '17', sha256: stream.sha256 };
+  const read = async (offset: number) => ({
+    runId: 'r1', itemId: target.itemId, origin: 'first_error',
+    firstErrorSource: { ...target, ...block(offset).log as object },
+  });
+  assert.deepEqual(await verifiedBytes(target, 'r1', read, () => true), data);
+  assert.equal(await verifiedBytes({ ...target, column: '24' }, 'r1', read, () => true), undefined);
+  assert.equal(await verifiedBytes(target, 'r1', async (offset) => {
+    const { firstErrorSource, ...detail } = await read(offset);
+    return { ...detail, definitionSource: firstErrorSource };
+  }, () => true), undefined);
+});
+
+test('ENV-09 conceal common credentials and prevent command links in text logs', () => {
+  const text = logText(['--token=fake1', 'API_KEY = fake2', 'password fake3', 'Authorization: Bearer fake4',
+    '{"client_secret":"fake5"}', '[example](COMMAND:doSomething)', 'key timing', '測定値 = 7'].join('\n'));
+  assert.doesNotMatch(text, /fake|command:|\]\(/i);
+  assert.match(text, /key timing\n測定値 = 7/);
+});
+
+test('IO-01 live and historical exit codes are compared separately with results', () => {
+  const fields = (kind: string, opened: Record<string, unknown>) =>
+    Object.fromEntries(runFields({ kind, path: 'run', rootName: 'a', opened }, plain));
+  const sim = fields('simulation', { exitCode: 0, observedExitCode: 2 });
+  assert.equal(sim['Exit code in the file'], '0');
+  assert.equal(sim['Exit code of the process'], '2');
+  assert.equal(sim['Recorded exit code'], undefined);
+  assert.match(sim.Warning, /disagrees with the result file/);
+  const scan = fields('unr', { exitCode: 4, recordedExitCode: 0, observedExitCode: null });
+  assert.equal(scan['Exit code in the manifest'], '4');
+  assert.equal(scan['Exit code of the process'], 'not obtained');
+  assert.equal(scan['Recorded exit code'], '0');
+  assert.match(scan.Warning, /disagrees with the result file/);
+  const formal = fields('formal', { status: 'COVERED', recordedExitCode: 4 });
+  assert.equal(formal['Overall verdict'], 'COVERED');
+  assert.equal(formal['Exit code expected by the specification'], '0');
+  assert.match(formal.Warning, /formal verdict/);
+  assert.match(fields('execution', { operation: 'simulation', exitMismatch: true }).Warning, /result file/);
+  assert.equal(fields('simulation', { exitCode: 1, observedExitCode: null }).Warning, undefined);
+  assert.equal(fields('unr', { exitCode: 4, recordedExitCode: 4 }).Warning, undefined);
+  assert.equal(fields('formal', { status: 'INCONCLUSIVE', observedExitCode: 4 }).Warning, undefined);
+  assert.equal(fields('design', { observedExitCode: 0 })['Exit code of the process'], '0');
+});
+
+test('T38 scan records display only the input names with sensitive values masked', () => {
+  const opened = { operation: 'scan', sourcePaths: ['dut.sv', 'tb.sv'], scanInputs: {
+    plan: 'plans/日本語.json', result: 'runs/example/result.json', coverage: 'old/token=private.json', dut: 'dut.sv',
+  } };
+  const fields = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened }, plain));
+  assert.equal(fields['UNR plan'], 'plans/日本語.json');
+  assert.equal(fields['Simulation result'], 'runs/example/result.json');
+  assert.equal(fields['Coverage file'], 'old/token=***');
+  assert.equal(fields['Formal source'], 'dut.sv');
+  assert.equal(fields.Sources, 'dut.sv, tb.sv');
+});
+
+test('UI-08 distinguish a changed log from an unavailable one in Runs', () => {
+  const warnings = noteLines({ warnings: [
+    { code: 'LOG_CHANGED', message: 'stdout.log' },
+    { code: 'LOG_UNAVAILABLE', message: 'stderr.log (INCOMPLETE)' },
+    { code: 'LOG_CAPTURE_FAILED', message: 'log capture could not start' },
+    { code: 'LOG_SHARED', message: 'stdout.log', sharedWith: 'stderr.log' },
+  ] }, plain);
+  assert.match(warnings[0], /SHA-256 of stdout\.log differs from the completion record/);
+  assert.match(warnings[1], /Could not read stderr\.log \(INCOMPLETE\)/);
+  assert.match(warnings[2], /Log capture could not start/);
+  assert.match(warnings[3], /Cannot show stdout\.log because it shares a file with stderr\.log/);
+});
+
+test('UI-01 recorded status is separate from a live exit or a verdict', () => {
+  const opened: OpenResult = { runId: 'r5', kind: 'execution', total: 1, observedExitCode: null, warnings: [],
+    executionId: 'ab', state: 'endUnconfirmed', completionMissing: true, operation: 'formal', top: 'dut',
+    streams: [stream, { ...stream, name: '../other' }, { ...stream, size: 8 * 1024 * 1024 + 1 }] };
+  const fields = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened }, plain));
+  assert.equal(fields['Process state'], 'End unconfirmed');
+  assert.equal(fields.Ended, undefined);
+  assert.equal(fields['Last recorded'], '-');
+  assert.match(fields['Completion record'], /Reopen/);
+  assert.equal(fields['Overall verdict'], undefined);
+  const inspect = { ...opened, operation: 'inspect', sourcesVerified: false };
+  const warnings = runFields({ kind: 'execution', path: 'runs/b', rootName: 'a', opened: inspect }, plain);
+  assert.match(Object.fromEntries(warnings).Warning, /Go to Source is unavailable/);
+  assert.deepEqual(streams(opened), [stream]);
+  assert.equal(processState('stopping', plain), 'Stop requested');
+  assert.equal(processState('cancelled', plain), 'Cancelled');
+  const cancelled = { ...opened, state: 'cancelled', cancelledBeforeLaunch: true, completionMissing: false };
+  const rows = runFields({ kind: 'execution', path: 'runs/c', rootName: 'a', opened: cancelled }, plain);
+  assert.equal(Object.fromEntries(rows)['Process state'], 'Cancelled before launch');
+  assert.equal(Object.fromEntries(rows).Ended, '-');
+  const conflict = { ...opened, state: 'failedToStart', outputConflict: true, completionMissing: false, streams: [] };
+  const failed = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/d', rootName: 'a', opened: conflict }, plain));
+  assert.equal(failed['Process state'], 'Failed to start');
+  assert.match(failed.Warning, /output location changed or is already in use/);
+});

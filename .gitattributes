@@ -1,2 +1,4 @@
-# Preserve the raw SHA-256 digests in the UNR fixture on every checkout.
+# Preserve the raw SHA-256 digests of the bundled inputs on every checkout.
 docs/example/**/*.json text eol=lf
+docs/example/**/*.jsonl text eol=lf
+test/fixtures/*.sv text eol=lf

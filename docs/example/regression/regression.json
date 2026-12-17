@@ -1,0 +1,21 @@
+{
+  "schema": "kirimasim-regress.regression/1",
+  "tool": "example",
+  "plan": {
+    "digest": "ce06f525b2c6a4ebd8a658c6d7e8a1a52eda7d82b3bb9f18388947ffb9a9437e"
+  },
+  "selection": {
+    "items": [
+      "counter"
+    ],
+    "tests": [],
+    "tags": [],
+    "priority": null,
+    "not_selected": 2,
+    "random_seeds": false
+  },
+  "master_seed": null,
+  "finished": true,
+  "interrupted": false,
+  "cleanup_error": false
+}

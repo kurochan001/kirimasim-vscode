@@ -23,6 +23,8 @@ export interface ClientOptions {
   root: string;
   maxFrameBytes: number;
   maxFileBytes?: number;
+  /** Defined only for a dedicated execution connection. Empty selects the tool for this run kind from PATH. */
+  runner?: string;
   timeoutMs: number;
   log?: (line: string) => void;
   spawn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess;
@@ -62,6 +64,10 @@ export class ServiceClient {
     return this.closeReason;
   }
 
+  get maxFileBytes(): number | undefined {
+    return this.options.maxFileBytes;
+  }
+
   start(): Promise<HelloResult> {
     if (!this.starting) {
       this.starting = this.launch();
@@ -75,6 +81,9 @@ export class ServiceClient {
     const args = ['-I', '-B', o.script, '--root', o.root, '--max-frame-bytes', String(o.maxFrameBytes)];
     if (o.maxFileBytes !== undefined) {
       args.push('--max-file-bytes', String(o.maxFileBytes));
+    }
+    if (o.runner !== undefined) {
+      args.push(`--runner=${o.runner}`);
     }
     const spawn = o.spawn ?? nodeSpawn;
     let child: ChildProcess;
@@ -245,7 +254,12 @@ export class ServiceClient {
     this.pending.clear();
     this.expiredOpens.clear();
     if (this.child && this.child.exitCode === null && !this.child.killed) {
-      this.child.kill();
+      if (this.options.runner === undefined) {
+        this.child.kill();
+      } else {
+        // The execution service owns the group. EOF lets it shut down and retain partial logs.
+        this.child.stdin?.end();
+      }
     }
     for (const listener of this.closeListeners) {
       listener(reason);
@@ -257,7 +271,7 @@ export class ServiceClient {
     return this.pending.size;
   }
 
-  dispose(): void {
-    this.fail(ServiceError.of(CLIENT_CODES.disconnected, 'the reader service was stopped', { retryable: true }));
+  dispose(reason?: ServiceError): void {
+    this.fail(reason ?? ServiceError.of(CLIENT_CODES.disconnected, 'the reader service was stopped', { retryable: true }));
   }
 }

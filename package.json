@@ -33,7 +33,11 @@
       "supported": "limited",
       "description": "%untrusted.description%",
       "restrictedConfigurations": [
-        "kirimasim.pythonPath"
+        "kirimasim.pythonPath",
+        "kirimasim.executablePath",
+        "kirimasim.unrPath",
+        "kirimasim.formalNativePath",
+        "kirimasim.formalPath"
       ]
     },
     "virtualWorkspaces": {
@@ -66,6 +70,16 @@
           "name": "%view.coverage%"
         },
         {
+          "id": "kirimasim.design",
+          "name": "%view.design%",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "kirimasim.regression",
+          "name": "%view.regression%",
+          "visibility": "collapsed"
+        },
+        {
           "id": "kirimasim.comparison",
           "name": "%view.comparison%"
         }
@@ -89,10 +103,46 @@
     ],
     "commands": [
       {
+        "command": "kirimasim.runSimulation",
+        "title": "%command.runSimulation%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.inspectDesign",
+        "title": "%command.inspectDesign%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.runFormal",
+        "title": "%command.runFormal%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.scanUnr",
+        "title": "%command.scanUnr%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.cancelRun",
+        "title": "%command.cancelRun%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "kirimasim.openResults",
         "title": "%command.openResults%",
         "category": "Kirimasim",
         "icon": "$(folder-opened)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.openFormalWithPlan",
+        "title": "%command.openFormalWithPlan%",
+        "category": "Kirimasim",
         "enablement": "isWorkspaceTrusted"
       },
       {
@@ -155,6 +205,19 @@
         "icon": "$(file-code)"
       },
       {
+        "command": "kirimasim.openRunOutput",
+        "title": "%command.openRunOutput%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.openRegressionLog",
+        "title": "%command.openRegressionLog%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(output)"
+      },
+      {
         "command": "kirimasim.showLog",
         "title": "%command.showLog%",
         "category": "Kirimasim"
@@ -162,6 +225,14 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "kirimasim.openRunOutput",
+          "when": "false"
+        },
+        {
+          "command": "kirimasim.openRegressionLog",
+          "when": "false"
+        },
         {
           "command": "kirimasim.showDetails",
           "when": "false"
@@ -232,15 +303,25 @@
           "group": "inline@1"
         },
         {
+          "command": "kirimasim.openRegressionLog",
+          "when": "view == kirimasim.regression && viewItem == item.regressionLog",
+          "group": "inline@2"
+        },
+        {
           "command": "kirimasim.goToSource",
-          "when": "viewItem =~ /^item/",
+          "when": "(view != kirimasim.regression && viewItem =~ /^item/) || (view == kirimasim.runs && viewItem == firstError)",
           "group": "navigation@2"
         }
       ],
       "explorer/context": [
         {
+          "command": "kirimasim.openFormalWithPlan",
+          "when": "isWorkspaceTrusted && resourceExtname == .json",
+          "group": "navigation@91"
+        },
+        {
           "command": "kirimasim.openResults",
-          "when": "isWorkspaceTrusted && (explorerResourceIsFolder || resourceExtname == .json)",
+          "when": "isWorkspaceTrusted && (explorerResourceIsFolder || resourceExtname == .json || resourceFilename == results.jsonl)",
           "group": "navigation@90"
         }
       ]
@@ -253,6 +334,37 @@
           "default": "",
           "scope": "machine-overridable",
           "markdownDescription": "%config.pythonPath%"
+        },
+        "kirimasim.executablePath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.executablePath%"
+        },
+        "kirimasim.unrPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.unrPath%"
+        },
+        "kirimasim.formalNativePath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.formalNativePath%"
+        },
+        "kirimasim.formalPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.formalPath%"
+        },
+        "kirimasim.runTimeoutSeconds": {
+          "type": "integer",
+          "default": 600,
+          "minimum": 1,
+          "maximum": 86400,
+          "markdownDescription": "%config.runTimeoutSeconds%"
         },
         "kirimasim.requestTimeoutSeconds": {
           "type": "number",

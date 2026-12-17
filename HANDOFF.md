@@ -2,9 +2,26 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-2026-12-14 · For Claude Code
+2026-12-17 · For Claude Code
 
 Start by reading the [specification](docs/spec.md), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md). Draft specification 0.2 comes with fixed simulation, formal and UNR data and a [Python check](tests/test_examples.py). The reader service and the extension are being implemented; see [Progress](#progress).
+
+## V1 handoff for 2026-12-17
+
+**Start here.** The tested code is `9f2d0e7` on `development/v1-design-and-runs`, based on `6221d99`. The branch is local. No VSIX or Marketplace release was made. The original 13 example files are unchanged. Five new files cover the formal plan, design, coverage and regression.
+
+[Build from source](README.md#building-and-testing) with `npm ci`, then run `./check.sh` and `npm run test:vscode`. In a trusted disposable workspace, [inspect](README.md#running-kirimasim-v1) a copy of [design.sv](test/fixtures/design.sv) with top `demo`. Expect four instances. Reopen the new `runs/<id>/` in **Runs** and follow its checked result link. Saved regression results can be viewed without launching a regression.
+
+| Final check on macOS arm64 | Result |
+|---|---|
+| Fresh archive of `9f2d0e7`, offline npm install from the lockfile, Python 3.12.14, Node.js 26.13.1, VS Code 1.151.0 | 250 Python tests, 81 TypeScript tests and Japanese translations for 419 messages and 42 package keys passed. VS Code passed 63 checks in a trusted workspace and one in Restricted Mode. All 18 example files retained their hashes |
+| [Simulation and inspection](scripts/check-v1.py) with `--check-stop --check-toggle --check-timing`, kirimasim 0.6.2 (`00e538d1f030`) | Verified manual and timed stops with both log hashes, the 4,096-port design, mixed line and branch data with toggle enabled and two timing violations at exit 0 |
+| [Formal checks](scripts/check-formal.py) with Native and InFormal at depth 3 | Each checker returned COVERED, FAILED, INCONCLUSIVE and INCONSISTENT with exits 0, 1, 4 and 2. All eight reports reopened. The macOS Native 0.1.0 binary for this run had SHA-256 `b09f3bd22d9abfc800cdfd3ee80213d6f0ced3dafe897527cc5551c8a3b3d5a6` |
+| [U0 scan](scripts/check-unr.py) with kirimasim-unr `ac8f5778` | Rejected instrumented input and modified coverage before launch. The plain simulation yielded one HIT, one MISS and two NOT_RUN verdicts |
+
+**Next verification.** [T21 on Windows 11 with WSL2](#v0-completion-and-remaining-work) remains open. Use two roots with matching paths, verify the remote file identities, remove one root and check that the other still works. The same 64 desktop checks passed separately on [Ubuntu 24.04.5 with VS Code 1.90.0](#simulation-issues-at-exit-zero-t07-t26-and-run-03). Earlier [Remote SSH checks](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37) used loopback. General RTL navigation still needs a source table. Only verified locations support navigation. See [#279](https://github.com/kurochan001/kirimasim/issues/279) for coordinates and [#280](https://github.com/kurochan001/kirimasim/issues/280) for coverage hashes.
+
+The original plan and the evidence for each development step follow.
 
 ## First work
 
@@ -31,7 +48,7 @@ The eight tests to automate first in step 2:
 
 ## Progress
 
-2026-12-14. Steps 1 to 4 of the first work are implemented, and step 5 is partly done. V0 is available from source. There is no VSIX or Marketplace release.
+2026-12-17. Steps 1 to 4 of the first work are implemented, and step 5 is partly done. V0 is available from source. There is no VSIX or Marketplace release.
 
 - [`service/`](service) is the reader service on the Python 3.12 standard library. It implements `hello`, `results.open`, `results.list`, `results.detail` and `results.close` for the reports of both formal checkers, simulation results with the `directives` of their coverage, and UNR U0 run directories. It reproduces the [exchange example](docs/interfaces.md#v0-exchange-example) exactly.
 - [`src/`](src) is the Workspace Extension: the Runs, Formal, Coverage / UNR and Comparison views; details as read-only text, with `trace` as a table of samples; the UI-09 comparison with its grounds; Restricted Mode, which starts neither Python nor a tool; messages in English and Japanese.
@@ -41,15 +58,22 @@ The eight tests to automate first in step 2:
 
 | Choice | Reason |
 |---|---|
-| VS Code `^1.90.0` | The code compiles against `@types/vscode` 1.90, and every API it uses is older: workspace trust (1.57), `vscode.l10n` (1.73), tree views, text document content providers and file system watchers. Only VS Code 1.150 has been tried, so the lower bound itself is unconfirmed |
+| VS Code `^1.90.0` | The code compiles against `@types/vscode` 1.90, and every API it uses is older: workspace trust (1.57), `vscode.l10n` (1.73), tree views, text document content providers and file system watchers. The lower bound was tested on Ubuntu 24.04 |
 | Python 3.12 or later | The specification names Python 3.12, and kirimasim-unr, which wrote the UNR data, runs on it. The service uses only the standard library. `service/main.py` refuses an older Python with exit code 3 and a one-line message, which the extension shows as `UNAVAILABLE`. Tried with 3.12.14 and 3.14.7 |
 | No runtime npm package | Only the development packages listed in the [README](README.md#license) are used. `@vscode/test-electron` is not taken in: `npm run test:vscode` starts the installed VS Code |
 | One service per root | The service starts at the first open in a workspace folder, with that folder as `--root`, and every reference is resolved inside it (ENV-06). Removing the folder stops only its service |
 | Limits | 1 MiB a line, 64 MiB a file, a JSON depth of 64 and 500 items a page. The file limit follows the setting `kirimasim.maxFileMegabytes`. The [table of limits](docs/interfaces.md#handling-failures) gives the setting or service option behind each |
 
-After `npm ci`, `./check.sh` runs 62 Python tests, 27 TypeScript tests and the translation check. It passed on macOS 27.2 (arm64) with Python 3.12.14 and 3.14.7 and Node.js 26.13, and on Linux x86-64 with Python 3.12.16 and Node.js 24.24.0.
+On 2026-12-17, the working tree based on `6221d99` passed `./check.sh` (68 Python tests, 28 TypeScript tests and the translation check) and `npm run test:vscode` (trusted and Restricted Mode). The integration suite uses a disposable profile in English with Default High Contrast.
 
-Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts) in a trusted workspace and in Restricted Mode. The suite passed in VS Code 1.150 on macOS 27.2 (arm64), three times with Python 3.14.7 and once with 3.12.14. These runs include the checks for unsaved comparisons, old selections after reconnecting and comparisons across roots.
+| Host | Python | Node.js | Desktop VS Code |
+|---|---|---|---|
+| macOS 27.2.1 arm64 | 3.12.14, 3.14.7 | 26.13.1 | 1.151.0 |
+| Ubuntu 24.04 arm64, Xvfb | 3.12.3 | 24.12.0 | 1.90.0 |
+
+For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary Restricted Mode window, select Trust within 90 seconds. Granting trust alone leaves the service stopped. The first explicit open starts it. This interactive check passed on Ubuntu.
+
+T28 now checks the optional [formal plan](docs/example/formal-plan.json). The extension records missing and extra targets and assumptions separately from the checker verdict. An edited plan invalidates evidence. UI-03 supports an exact instance path with the kind filter, including escaped identifiers and pagination.
 
 | V0 test | Status | Where |
 |---|---|---|
@@ -64,21 +88,516 @@ Run `npm run test:vscode` to check [the integration suite](test/vscode/suite.ts)
 | T22 | Automated | The VS Code suite in Restricted Mode |
 | T23 | Automated | `test_reader_ipc` (references and a command URI), `client.test` (Python missing or too old), `compare.test` (a label shaped like a command link stays text in notifications) |
 | T31 | Automated | `compare.test`, the VS Code suite |
-| T09 | Partly | A position with only a file number opens no file (the VS Code suite). V0 inputs carry no source table, so the joins and changed RTL of T09 cannot arise yet |
-| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V0 opens no RTL, so there is no decoration to invalidate yet |
-| T35 | Partly | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). Granting trust is handled in the code but not tested, as a test cannot grant it |
-| T18 | Not applicable yet | No V0 input carries a source table, so the extension never opens RTL; it shows the original position and the reason (MAP-01) |
-| T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). WSL and SSH have not been tried |
-| T24 | Partly | Counts after filtering, and states as text (the VS Code suite). Keyboard use and high contrast are to be checked by hand |
+| T09 | Partly | File numbers alone never open RTL. [V1 definition tests](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) check identical basenames and changed RTL. Coverage still lacks a source table |
+| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V1 also revokes definition and error previews and removes the affected diagnostic. Value decorations remain unimplemented |
+| T35 | Automated and interactive | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). See the trust test above |
+| T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. V1 reaches the UTF-16 offset for a checked first error. Coverage without a source table keeps the original coordinates |
+| T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below passed. WSL2 is outstanding |
+| T24 | Automated and keyboard check | The suite checks high contrast, filtered counts and accessible labels. Under Xvfb, keyboard input selected cover-property and `tb.dut`, then opened `cp_11` with End and Enter in Formal. Its details showed `NOT_REACHED` |
 
-Unconfirmed:
+| Test input | SHA-256 |
+|---|---|
+| `docs/example/report.json` | `765db751a11a225473d4b6dbc4911e1c4c354d6f858153581a21205e314f51ec` |
+| `docs/example/formal-plan.json` | `77620d1feed96ac13d27141a8592c374078b6368ce7a19473b3c4c36b0c64ace` |
+| `test/fixtures/design.sv` | `4713a3a0d32c0d1641c8eb899a1f493147bce1bf8c8e9871ce2551b3ebf00918` |
 
-- WSL2 and Remote SSH have not been tried. The extension accepts a `vscode-remote` folder only when `vscode.env.remoteName` is set, on the assumption that the extension host then runs on the remote side.
-- On Linux, `check.sh` passes in [CI](.github/workflows/ci.yml) (Ubuntu 24.04), but the suite inside VS Code has been run only on macOS. The lower bound VS Code 1.90 has not been tried.
-- UI-03 asks for a filter by instance as well. The protocol's `filter` has only `kind` and `status`, so V0 filters by kind; the example has a single instance.
+### V0 completion and remaining work
+
+The local examples satisfy the viewing criteria in [section 7](docs/spec.md#7-implementation-order-and-completion-criteria). The portions of T09, T18 and T32 that require an RTL source table remain outside the current input formats. Keep V0 in progress pending T21 on WSL2. From Windows 11, open two remote roots containing the same paths, verify the remote service and file identities, and confirm that removing one root leaves the other usable.
+
+T21 passed with Remote SSH 0.128.0 in VS Code 1.151.0 on macOS connected to Ubuntu 24.04.5 arm64. The Linux workspace extension host reported `remoteName=ssh-remote` and `file` URIs. Both machines had `a/report.json` and `b/report.json` under the same absolute directory. The Mac copies used the original `fsm` top. Only the Linux copies had their top changed to `remote_a` and `remote_b`. Both remote tops were read using separate services. A comparison across roots was refused. Removing b released its service and a still returned `cp_10`.
+
+- No Windows 11 host was available for the WSL2 test.
+- The [CI workflow](.github/workflows/ci.yml) runs the checks outside VS Code. The desktop runs above were local.
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
-- A file near the 64 MiB limit takes seconds and can take more than 1 GB of memory to parse, and the service answers one request at a time, so other requests wait meanwhile.
+- The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
+
+### Performance and the V1 CLI check
+
+Run `python3 -B scripts/benchmark-reader.py` in a fresh process. On macOS 27.2.1 arm64, Python 3.14.7, the script generates 580,000 directives (64,737,878 bytes). Medians of three alternating runs against `6221d99` and the working tree:
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Open | 6.485 s | 5.230 s |
+| First ten unfiltered pages of 500, reader only | 2,796.13 ms | 1.50 ms |
+| Peak process RSS | 1,431.1 MiB | 939.9 MiB |
+
+The benchmark excludes IPC encoding and VS Code rendering. Item IDs come from the original order. Each view caches only its last filtered index. The initial read still parses the whole document.
+
+Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted executable. This opt-in developer check uses [synthetic RTL](test/fixtures/design.sv) in a temporary directory. It calls `inspect` and checks the paths, declared bounds, port positions and parameter overrides of T13 and T40. It then runs a separate simulation and reopens its result and coverage. It passed on macOS with kirimasim 0.6.2 (`4d6d229a5d5d`). The check also opens the CLI's JSON through the service.
+
+### V1 progress
+
+The first V1 feature is the Design view for saved `kirimasim.introspect/1` output. Open [design.json](docs/example/design.json) with Open Results. The service pages through each instance's direct children in declaration order. Selecting an instance shows its ports, parameters and definition location. The snapshot cannot establish source identity, so there is no source navigation or live value display.
+
+T13 and T40 passed on macOS with Python 3.12.14, Node.js 26.13.1 and VS Code 1.151.0 in the working tree based on `c15ca4c`. The complete check passed 72 Python and 30 TypeScript tests and both desktop modes. The saved example's SHA-256 is `d36e31efa219d73a4fcb445a3f40cb3be29d659b654e1ab8cef6534bb806ed98`. It was pretty-printed from kirimasim 0.6.2 with the command in the README. The reader tests cover partial exports and invalid data. The desktop suite checks the escaped instance, bounds, null port, X/Z and override origin.
+
+T14 passed in the working tree based on `38cc5b1` with the same macOS tools. The checks passed 77 Python and 32 TypeScript tests, translations and both desktop modes. To reproduce [coverage.json](docs/example/coverage.json) (SHA-256 `093bdebab01bed72727c414f2982a0bc3a777cbae3982a0948fee4e79c205533`), copy [coverage.sv](test/fixtures/coverage.sv) to a fresh temporary directory and run `kirimasim --state=4 --top=coverage_demo --result=result.json --coverage=coverage.json --code-coverage=line,branch coverage.sv` there with kirimasim 0.6.2 (`f49ffb9c1485`). The desktop suite verifies bin thresholds and both branch arms. The reader tests also cover unsigned 64-bit counts, an interrupted run and the case with only default bins. At that revision the reader skipped all code definitions after `code-1`.
+
+T15 and T36 cover the new Regression view and the [synthetic pair](docs/example/regression). Tests on macOS based on `b617e30` passed with 86 Python tests, 34 TypeScript tests, translations and both desktop modes. The summary treats completion, scope and partial loading separately. The reader drops all occurrences of a repeated identity. It exposes a bounded preview of an attempt's log on request. The example contains no logs.
+
+| Input | SHA-256 |
+|---|---|
+| `docs/example/regression/regression.json` | `6454a01a82f1eddea0f2360429f966d0f9b7b5f80a734086c79f8eaff4bb976b` |
+| `docs/example/regression/results.jsonl` | `7380cd14e3940ec56948635eb918f3355a1e5f0473c2e6af160584d3a98c937f` |
+
+The reader was also checked against kirimasim-regress 0.1.0.dev0 (`d0baa336`) with Python 3.14.7 and openpyxl 3.1.5 in a temporary copy of that project. Run its `test_the_junit_check_at_one_and_four_places` with `KIRIMASIM_REGRESS_JUNIT_ARTIFACTS` set to a fresh directory. Open `out-1` and `out-4`. Each had a pass for seed 1, a failure for seed 2 and a separate passing diagnostic attempt for seed 2. Both failed-attempt log previews showed the expected seed. This check adds no dependency to the extension.
+
+During one repeat of the macOS suite, the disposable VS Code process stayed alive after its extension host exited successfully. Both modes passed again in fresh profiles. The runner now terminates its own disposable process at the 180-second timeout and reports an error. A successful test report still requires a clean exit. A simulated exit code 77 and a shortened timeout with an unresponsive test process both failed as intended.
+
+The [V1 commands](README.md#running-kirimasim-v1) now run simulation and static inspection and stop an owned job (T12, T37). [Execution](service/kirimasim_reader/execution.py) is available only on a separate, single-run connection. Keep the default reader independent. [Jobs](src/jobs.ts) handles the dialog and progress. The client polls for state changes and never retries after disconnect.
+
+On 2026-12-17 the working tree based on `853d4d3` passed 96 Python and 39 TypeScript tests with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14, including direct calls to the new commands in Restricted Mode. The opt-in check with kirimasim 0.6.2 (`f49ffb9c1485`) reopened both outputs, found four instances and checked simulation arguments and code coverage. Input SHA-256 for `design.sv` was `4713a3a0d32c0d1641c8eb899a1f493147bce1bf8c8e9871ce2551b3ebf00918`.
+
+[Tests for T12 and T37](docs/acceptance.md#reproducing-t12-and-t37) cover the decision logic, actual POSIX child termination, a simulated PID reuse, the independent client connections and loss of contact. The desktop checks below also cover the dialog flow on Ubuntu. Version metadata comes from a recognized result when present. A run without a readable result still records the executable hash.
+
+[Scan UNR Plan (U0)](README.md#scanning-a-unr-plan-v1) implements T38. The [preflight](service/kirimasim_reader/scan.py) follows the pinned U0 contract. It reports incompatible options before invoking the tool and matches the scan manifest against the confirmed inputs before opening. The scanner owns its new `scan/` child. Newer plan extensions and `analyze` are outside this command.
+
+On 2026-12-17, in the working tree based on `8916453`, 104 Python tests, 40 TypeScript tests and translations passed with both Python versions above. VS Code 1.151.0 passed both modes on macOS. The trusted desktop test uses real dirty documents, scripted dialog choices and a synthetic scanner. The Ubuntu check below also exercises the actual confirmation dialog.
+
+The [T38 CLI check](docs/acceptance.md#reproducing-t38) passed with Python 3.12.14, kirimasim 0.6.2 (`f49ffb9c1485`) and temporary copies of kirimasim-unr 0.1.0.dev0 at `ac8f5778` and `56fec6f`. Both rejected the instrumented input at extension preflight. The plain run produced one HIT, one MISS, two NOT_RUN verdicts and no candidates. The original results stayed unchanged.
+
+| T38 input under `test/fixtures/unr` | SHA-256 before substituting the new run directory |
+|---|---|
+| `gate.sv` | `a877bf7fed012f3817448af138f805ad3b118c5fb903c840b5d6abcccec8de98` |
+| `tb.sv` | `544c280cc1ceaea3bc4c0795e6765d233ca1dd19efe13e223d805ea954a693e3` |
+| `plan.json` | `401d9afa86f1bf6bd638d6ce4e7c01326db033fc7d9c2c7420aea2443e183fe4` |
+
+[Run Formal Verification](README.md#running-formal-verification-v1) supports Native and InFormal as separate confirmed runs. The runner checks the fork's companion binary too. It withholds a report with a mismatched top, depth or backend, and reports a disagreement between the verdict and the process exit code separately. Formal `results.open` now includes the report path and hash. Both IPC-01 examples and the replay test cover that field.
+
+The working tree based on `3606e98` passed 108 Python tests and 40 TypeScript tests with Python 3.12.14 and 3.14.7 on the same Mac. The desktop suite passed both modes using scripted responses and temporary executables. The [two-checker test](docs/acceptance.md#checking-v1-formal-runs) also passed with the local Mac binaries below, independently of the desktop test. Native reported 0.1.0, slang 12.2.0+0 and Z3 5.3.3.0. The fork checkout was `2e6dd92`. The hashes identify the tested binaries. The four-argument reports did not identify their builds.
+
+| File | SHA-256 |
+|---|---|
+| `kirimasim-formal-native` | `abac994f6cb07c6ac79cfd79159f3c7b49dfbff2af45649e8d748ddcf214f03c` |
+| `kirimasim-formal` | `fcc299877a6a6a2ccc2a5f60393c8cd73386c9c950d918d3014f712bcbe5fab7` |
+| `informal` | `8fc3ad55b4453ce3df1a5e4a211684457290269f72d103e7f5d549d587996a2d` |
+| Temporary failing variant of `gate.sv` | `1c31fd022d0409ae029a32fbee3ead36e7553c9f0c92155ad01064dcca571e35` |
+
+Both methods agreed at depth 3. The original T38 DUT produced COVERED and exit 0. With the added assertion both returned FAILED and exit 1, retaining both cover witnesses and the counterexample. Native traces and InFormal VCD references reopened successfully. Replay and proof beyond the bound were not tested.
+
+The [run record viewer](README.md#reviewing-a-run-v1) covers UI-01, UI-08 and the post-disconnect part of T37 and ENV-05. [Record reading](service/kirimasim_reader/records.py) uses only the reader connection. A manual reopen checks the completion again. The recorded exit code stays separate from any observation during a live run. Log blocks are checked before display. Masking is best effort and the original files remain private.
+
+On 2026-12-17 the working tree based on `4f17501` passed 121 Python and 44 TypeScript tests on macOS arm64 with Python 3.12.14 and 3.14.7 and Node.js 26.13.1. Both VS Code 1.151.0 modes passed with Python 3.12.14. The desktop suite read both logs, rejected stale actions after reconnecting, retried after a simulated timeout and withheld a replaced log. The process tests exercised a real stdio disconnect and checked that reading the saved cancellation sent no signal.
+
+The three opt-in checks reopened saved outputs through their records with kirimasim 0.6.2 (`00e538d1f030`), kirimasim-unr 0.1.0.dev0 (`ac8f5778`) and the same three formal executables listed above. Both formal methods retained the expected witnesses and counterexamples.
+
+### V1 desktop checks on two hosts
+
+On 2026-12-17, the working tree based on `5d88957` passed `./check.sh` (121 Python and 44 TypeScript tests plus translations) and `npm run test:vscode` in trusted and Restricted Mode on both hosts below.
+
+| Host | Python | Node.js | VS Code |
+|---|---|---|---|
+| macOS 27.2.1 arm64 | 3.12.14 | 26.13.1 | 1.151.0 |
+| Ubuntu 24.04.5 arm64, disposable container with Xvfb | 3.12.3 | 24.11.1 | 1.90.0 |
+
+The [T12 and T37 desktop tests](docs/acceptance.md#reproducing-t12-and-t37) use scripted dialog choices with real editors and process groups. The tests check source hashes across a save, different tree labels for repeated inspections, reordered sources, two simulations with the same top and access to a cancelled run's partial output.
+
+In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs with test executables. Cancelling the preview created no output. **Run from Disk** left the editor dirty. **Save and Review Again** required a second confirmation and kept the previous output hashes intact. Both designs showed four instances. Filtering **Cancel Run…** by the second output path stopped only that simulation. Its partial log opened, and the first finished with the selected file order. Formal rejected depth 1 and opened separate Native and InFormal reports at depth 3. U0 opened the manifest and left both input files unchanged.
+
+These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression, simulator, U0 scanner and formal checker results are recorded below. The V1 Remote SSH checks below cover inspection, simulation, cancellation, both formal checkers and U0. Windows 11 with WSL2 remains untested. Keep opening saved files independent of tool execution.
+
+### Checking coverage against the simulator (T14 and T38)
+
+On 2026-12-17 the working tree based on `2331b1d` passed `./check.sh` (125 Python tests, 45 TypeScript tests and translations) on macOS 27.2.1 arm64 with Python 3.12.14 and 3.14.7 and Node.js 26.13.1. Both desktop modes passed with Python 3.12.14 and VS Code 1.151.0.
+
+With a local kirimasim 0.6.2 build at `00e538d1f030` ([#280](https://github.com/kurochan001/kirimasim/issues/280)), [check-v1.py](scripts/check-v1.py) verified the recorded digest and rejected a measurement with one extra newline while retaining the run summary. [check-unr.py](scripts/check-unr.py) blocked the changed file before launch. With the original bytes restored, kirimasim-unr 0.1.0.dev0 (`ac8f5778`) produced one HIT, one MISS and two NOT_RUN verdicts. The reader also accepts older results without digests and labels the association unverified.
+
+### Coverage positions (T14, T18 and T31)
+
+On 2026-12-17 the working tree based on `b5650c1` passed the same macOS checks (126 Python tests, 46 TypeScript tests, translations and both VS Code modes). With kirimasim `00e538d1f030`, [check-v1.py](scripts/check-v1.py) confirmed the first error at the macro invocation and two code points at UTF-8 byte columns 17 and 24 on the same line. Under [#279](https://github.com/kurochan001/kirimasim/issues/279), file number zero is valid and a zero line or column means unknown. The desktop suite confirms that two missing columns leave the comparison unverified.
+
+### Go to Source in Design (UI-04, T09, T13 and T32)
+
+On 2026-12-17 the working tree based on `1d86364` passed `./check.sh` (132 Python tests, 47 TypeScript tests and translations) with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14. The Python suite also passed in a temporary directory on Ubuntu 24.04.4 arm64 with Python 3.12.3.
+
+For a separate desktop check with kirimasim 0.6.2 (`00e538d1f030`), split [design.sv](test/fixtures/design.sv) immediately before `module demo;`. Use the same basename in two directories, append a UTF-8 comment longer than 1 MiB to the first file, select the files in order and inspect `demo`. In a disposable profile with scripted choices, opening the design through its execution record reached `demo` on line 1 of the second input and `leaf` on line 5 of the first. The read-only previews matched all 290 and 1,120,458 bytes respectively. Replacing the first file with a symlink to a copy outside the workspace revoked the preview and blocked navigation.
+
+The [reader](service/kirimasim_reader/design.py) uses only exact paths from checked inspection records. Older or standalone designs remain readable without navigation. The preview checks the selected file again on demand. It cannot supply a source table for coverage points.
+
+### First error in Runs (IO-02, UI-06, T18 and T32)
+
+On 2026-12-17 the working tree based on `cfed128` passed `./check.sh` (136 Python tests, 49 TypeScript tests and translations) with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14. The Python suite also passed on Ubuntu 24.04.4 arm64 with Python 3.12.3. The [CLI check](scripts/check-v1.py), both formal methods and U0 scan passed on the Mac.
+
+With kirimasim 0.6.2 (`00e538d1f030`) and a disposable VS Code profile, open each simulation through its execution record. The [macro invocation and elaboration error](docs/acceptance.md#source-coordinates-t14-t18-and-t31), a `$fatal` and a CRLF example all reached UTF-16 offset 10 from byte column 17. A first line starting with a UTF-8 BOM reached offset 34 from column 42. Only `error` and `fatal` with a checked position and message appeared in Problems. The desktop suite verifies that closing one run or changing its input leaves unrelated diagnostics intact. Unselected includes and coverage file numbers still have no checked mapping.
+
+### Checking completed outputs (IO-01, T12, T37 and T38)
+
+On 2026-12-17 the working tree based on `5592727` passed `./check.sh` (144 Python tests, 50 TypeScript tests and translations) with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14. The Python suite also passed on Ubuntu 24.04.4 arm64 with Python 3.12.3. The Mac CLI checks covered opening results at completion and from saved records for inspection, simulation, both formal methods and U0 scan.
+
+The [desktop tests](docs/acceptance.md#reproducing-t12-and-t37) distinguish the observed process exit from the saved exit and the result's own code. In a separate VS Code check with kirimasim 0.6.2 (`00e538d1f030`), substituting valid JSON after completion left no new Runs entry. Restoring the original bytes triggered a delayed change notification that disabled the old source action. Selecting the result again from the run record restored the macro preview and its diagnostic. All five first-error cases above passed after reopening.
+
+### Regression log previews (T15, T36, RUN-05 and ENV-09)
+
+On 2026-12-17 the working tree based on `5e46e0c` passed `./check.sh` (148 Python tests, 51 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The Python 3.14.7 check also passed on macOS. One Mac desktop process took about 79 seconds to exit after the trusted extension host finished. It and the repeat in a fresh profile both exited successfully within the 180-second limit.
+
+In addition to the [log preview tests](docs/acceptance.md#regression-attempts-t15-and-t36), repeat the kirimasim-regress JUnit procedure above at `d0baa336` with openpyxl 3.1.5, using Python 3.14.7 on macOS and 3.12.3 on Ubuntu. In each VS Code host open both outputs and select the three attempt logs in each. The seed 1 pass, seed 2 failure and seed 2 diagnostic pass each showed the correct path, JSONL line, unverified provenance and original log text. All input hashes stayed unchanged. Generated files include run-specific metadata. The SHA-256 values below identify this check.
+
+| Host and output | `regression.json` | `results.jsonl` |
+|---|---|---|
+| macOS · `out-1` | `ceea5d98ad97b921cb1aa24c56a10ddc47611a0ae8880991060663f3c463f5d3` | `e5953e094decd03d7bcc3d83177cc893a284c8021b5fc05f1b0fb0d1ed08ede4` |
+| macOS · `out-4` | `0931c649b08f5946f9599b67bb9b024c4c2f8866e1cb2bc174e097953272f114` | `283df3a302ebb525d3b48143761a4bc4892f2e47828c1b85475cc070d8e07151` |
+| Ubuntu · `out-1` | `b310933787f9db8384c189d72eb85d16dc6482812ab2a0446c717397ff78245b` | `3166cd94335111fa8c92b4058ab220f9ae1204bdffb1f25a7dadf036bf0dc934` |
+| Ubuntu · `out-4` | `73d8f078cb22df524e59cfc0d3f637142c15bab83b9ab375f3d66c2d78021474` | `db7a036d0d57411686697d3719fcc2aa08822b75b3154ba6b42b953c7bbfbbbe` |
+
+### Unsaved inputs during confirmation (T37, T38 and RUN-05)
+
+On 2026-12-17 the working tree based on `766fd5a` passed `./check.sh` (148 Python tests, 54 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. See the [T37 procedure](docs/acceptance.md#reproducing-t12-and-t37).
+
+The Mac reproduced two different dirty documents at the same path and version 2. Before the fix, confirming a save for the first wrote the second to disk. The replacement now stays dirty, the saved file stays intact and a new preview asks again. Confirmation checks the document object, name, version and save permission. Unsaved text and document versions stay in the editor.
+
+For case and Unicode spelling variants, [sameFile](src/services.ts) checks regular files and their native real paths on the workspace host. Ubuntu kept distinct files with identical contents separate. The Mac identified both spellings of the same file, including two separately edited documents for the composed and decomposed names. The latter offered only **Run from Disk** or dismissal. The same check protects raw U0 inputs and invalidates previews after edits.
+
+In a disposable Mac VS Code profile, inspect `module demo; endmodule` followed by LF with kirimasim 0.6.2 (`00e538d1f030`). Edit `Case.sv` and select `case.sv`, then repeat with both spellings of `é.sv`. With an unsaved `// unsaved` line prepended, **Run from Disk** recorded SHA-256 `81498e92eff938991d8aac106e6a7000fd8b46e4ef134d2c690791d3a071e47f`. **Save and Review Again** followed by **Run** recorded `87c6b462572df42d7cafcd9c05fab077fb15c3010e4eb0402f202c3ad9a5fb38`. All four runs kept the selected spelling, exited with 0 and reopened with one instance.
+
+### Reopening a saved U0 scan (T38 and IO-04)
+
+On 2026-12-17 the working tree based on `f3f4386` passed `./check.sh` (152 Python tests, 55 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. The [T38 tests](docs/acceptance.md#reproducing-t38) cover a manifest that matches the completion hash but disagrees with the request. The reader rejects the link before reading the scan outputs and keeps the logs accessible.
+
+The [CLI check](scripts/check-unr.py) passed on macOS with kirimasim 0.6.2 (`00e538d1f030`) and kirimasim-unr `ac8f5778` and `522121b`. For Ubuntu, the Mac simulator ran [the sample](test/fixtures/unr) with `--state=4 --top=tb --result=runs/example/result.json --coverage=runs/example/coverage.json ./test/fixtures/unr/gate.sv ./test/fixtures/unr/tb.sv`. A second run under `runs/other/` added `--code-coverage=line,branch` and `--wave=runs/other/waves.vcd`. Copy the inputs and both outputs with their relative paths intact. Use a separate plan pointing at the second run.
+
+In a temporary Ubuntu VS Code profile with scripted dialog choices, the second plan stopped before confirmation. The first ran kirimasim-unr 0.1.0.dev0 (`ac8f5778` and `522121b`) on Linux. Both returned exit 0, one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Reopening through Runs preserved the manifest hash and showed the recorded exit. The source, plan, result and coverage hashes stayed unchanged. The Mac simulation data for the plain run had SHA-256 `5d0b7c77bd8ee0a1843ad653b7f24261755f645869cbfa76f80d1b4d6cdd19fd` for `result.json` and `7ae0bf526016452b1d8e8df9f09ffa8864cc3a68592bed44903358b047631417` for `coverage.json`.
+
+### Cancellation before launch and after disconnect (T37 and RUN-03)
+
+On 2026-12-17 the working tree based on `cd041bf` passed `./check.sh` (156 Python tests, 57 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. [T37](docs/acceptance.md#reproducing-t12-and-t37) reproduced a launch after a stop or disconnect during the request write. Both cases now skip launch. A stop after a natural exit preserved the result and exit code 7 of the test tool.
+
+On the Mac, [check-v1.py](scripts/check-v1.py) with `--check-stop` passed with Python 3.12.14 and 3.14.7 and kirimasim 0.6.2 (`00e538d1f030`). In a disposable VS Code profile, scripted choices ran the same `hold.sv` (SHA-256 `14e81d1d8638b617f56fa3f0b1e7b94b1e7ce6ac2fe79028cd0a14845ce02846`). Wait for the startup diagnostic on stderr. Select the job twice for cancellation, first with the connection intact, then on a new run with the runner connection closed immediately after `stopping`. Each run sent one stop request. Both saved records showed cancellation, exit −15 and two verified logs. The disconnected client had no final process status. The desktop suite also checks this flow with the test executable on Ubuntu.
+
+### Coverage summaries and Linux simulation (T14, T37 and T38)
+
+On 2026-12-17 the working tree based on `94cfad9` passed `./check.sh` (157 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS. [Runs](README.md#viewing-coverage-v1) counts functional rows, line points and branch arms by status in each file. The [T14 checks](docs/acceptance.md#bin-and-code-coverage-t14) distinguish missing code instrumentation from a selected kind with no sites, zero executions and unmeasured items.
+
+The Ubuntu check used kirimasim 0.6.2 built from a local archive of `00e538d1f0302aa57aabc996401124dbfff8221a` with pinned dependencies including slang `6a300f10`. The archive omitted Git metadata, so `--version` reported `commit unknown`. The executable SHA-256 was `1eebad43f931bdcf355a28826e01d66f2527d01ce729cd60cca32213f8e910ab`. This was a test build with Clang 18.1.3, libc++ 18, lld 18, Ninja and CMake Release flags `-O0 -DNDEBUG`. We disabled `KIRIMASIM_WITH_Z3`, `KIRIMASIM_WITH_DPI` and `SLANG_USE_MIMALLOC`. Optimized builds and those options remain untested here.
+
+[check-v1.py](scripts/check-v1.py) with `--check-stop` and [check-unr.py](scripts/check-unr.py) with kirimasim-unr 0.1.0.dev0 (`ac8f5778`) passed on both hosts. They checked hierarchy, the definition of `leaf`, byte column 17 in both diagnostics, coverage replacement and cancellation. In a disposable Ubuntu VS Code profile, repeating the [stop test](docs/acceptance.md#reproducing-t12-and-t37) with the real simulator sent one stop per run. Both the connected and disconnected cases recorded exit −15 and two verified logs.
+
+Scripted dialog choices in VS Code on each host inspected [design.sv](test/fixtures/design.sv) and ran both [coverage.sv](test/fixtures/coverage.sv) and the [T38 sources](test/fixtures/unr) with each preset. For each T38 run, we updated both paths in a copy of [plan.json](test/fixtures/unr/plan.json) and tried U0. The reopened design showed four instances and the definition on line 5. Both `coverage.sv` runs matched their coverage hashes. Only the instrumented run showed line and branch counts. U0 rejected the instrumented simulation before confirmation. The plain scan reopened with one HIT, one MISS, two NOT_RUN verdicts and no candidates. The reopened outputs retained the live hashes and recorded exit 0.
+
+### Reopening formal reports on macOS and Linux (T02, IO-03 and RUN-02)
+
+On 2026-12-17 the working tree based on `23b02eb` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS. The reader now verifies the four arguments in the saved request before offering the report. It checks backend, top and depth before following any VCD reference.
+
+The [four cases](docs/acceptance.md#checking-v1-formal-runs) passed on both hosts with [check-formal.py](scripts/check-formal.py) and in separate VS Code profiles with scripted dialog choices and the real tools. Each host produced eight distinct runs per check. Opening the reports through the records preserved all hashes and exit codes (0, 1, 4 and 2). With exit 4, `cp_enabled` retained a witness in both tools. Changing only the requested depth and corresponding argument in a temporary InFormal run and updating the request hash removed the result link on opening and kept both logs. The tests did not replay traces or check beyond depth 3.
+
+For Ubuntu arm64 we built Native 0.1.0 at `c52e401d8386` with slang 12.2.0+0 (`1340a98f4ff8`), Z3 5.3.3.0, Clang 18.1.3, libc++ 18 and `-O0 -DNDEBUG`. The fork at `2e6dd928f2a9` used Rust 1.100.0, locked dependencies and standalone CaDiCaL 3.0.1 (`c6073042`). Its Release profile had optimization and LTO off, with 16 codegen units. Bitwuzla was disabled. These binaries were built for the integration tests.
+
+| Ubuntu executable | SHA-256 |
+|---|---|
+| `kirimasim-formal-native` | `257454d1de8801cda4b363549699cd4fdebb4e7f8636b43a2162d30ba3626b6b` |
+| `kirimasim-formal` | `1b749ded7af7e6ec4681a8d8ddb54a5cf2eb34ebc470ffdb742f8394d99816c5` |
+| `informal` | `0ac7e54e902b075bc08de4a65904020137a0749de6cda9a144c54dff78c3d95a` |
+
+The macOS fork and its companion matched the earlier hashes. The macOS Native executable reported the same versions as Ubuntu and had SHA-256 `8192842355d0e3664be91b2d24793cb2bfaafe9386043396bcc3bdc10c947c86` for this check.
+
+### V1 runs over Remote SSH (T12, T21, T35 and T37)
+
+On 2026-12-17 the working tree based on `e0052db` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. With `a/runs` open as a nested workspace folder, the previous code sent completed results from `a` to the nested reader. It lost the `runs/` prefix and quarantined valid output. The [desktop regression test](test/vscode/suite.ts) checks the originating connection, the three record entry points, unsaved edits and the separate handling of a directly selected report.
+
+The [multi-root procedure](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) passed with VS Code 1.151.0 and Remote SSH 0.128.0 on macOS 27.2.1 arm64 connected to a disposable Ubuntu 24.04.5 arm64 container over loopback SSH. The remote extension host reported `ssh-remote` with `file` URIs. It used Python 3.12.3 and the same [Linux simulator build](#coverage-summaries-and-linux-simulation-t14-t37-and-t38). Dialog choices were scripted. The Mac copies of `design.sv` stayed unchanged and the Mac had no run output.
+
+In each project, the saved design reopened with four instances and the verified `leaf` definition on line 5. Instrumented simulation showed nine executed line points. Selecting files across roots was refused. An unsaved edit in `b` only affected its own confirmation. Stopping `b` left `a` running at the next poll. Stopping `a` separately gave two cancellations with exit −15 and two verified logs each. Removing `b` released its reader and kept the original connection for `a`. The next check covers remote formal verification and U0.
+
+### Formal verification and U0 over Remote SSH (T02, T21 and T38)
+
+On 2026-12-17 the working tree based on `3ac1acf` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+We repeated the [Remote SSH setup](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37) with `a/runs` open. Before the fix the reader verified the plain simulation and its coverage, but VS Code refused the scan before confirmation. After the fix, [T38](docs/acceptance.md#reproducing-t38) passed with the same Linux simulator and kirimasim-unr `ac8f5778`. Both unsaved files appeared in the preview. Running from disk preserved all five input hashes and both edits. The instrumented run was refused. The plain scan reopened with one HIT, one MISS, two NOT_RUN verdicts and zero candidates.
+
+The [four formal cases](docs/acceptance.md#checking-v1-formal-runs) passed with both checkers at depth 3. All eight reports reopened in `a` with matching hashes and exit codes. The mismatched depth test withheld the report and kept both logs. The Linux checker builds matched the versions above. The rebuilt `informal` companion had SHA-256 `ab4fe06a870fad6f3f6795759c5db5b9ecb0b72b8150fd95a953f71d9339a66b`. Dialog choices were scripted. No output appeared on the client.
+
+### SSH reconnection after a stop request (T37 and ENV-05)
+
+On 2026-12-17 the working tree based on `faaf765` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7.
+
+Using the same [Remote SSH setup](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37), we interrupted the disposable SSH session immediately after `stopping` in two runs of the [stop example](scripts/check-v1.py). In both, the remote extension host stayed connected to its runner and confirmed cancellation with exit −15. Each had one start, one stop request, one new directory and two verified logs. Reopening the record after reconnection showed the recorded exit code and the partial log.
+
+During the first reconnection, a late creation event for `request.json` invalidated a newly opened record. The previous message claimed the file had been replaced after opening. The extension now reports the event and offers instructions for rechecking the result. On the second connection, rewriting the same bytes after reconnection triggered the check. [T37](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) also covers loss of the runner connection separately. The SSH test used loopback and did not simulate a prolonged network outage.
+
+A repeated desktop check timed out while waiting for a log to be hidden. Two consecutive cancellations can leave identical text in different editors. The test now checks the preview URI and handles a notification that prevents the new editor from opening. Five consecutive trusted runs passed on macOS and three on Ubuntu.
+
+### Checking the top of a full inspection (T13, UI-04 and RUN-02)
+
+On 2026-12-17 the working tree based on `57eac7a` passed `./check.sh` (162 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+An inspection could previously link a different hierarchy even with a valid completion hash. The runner and reader now check the requested top, and the reader reconstructs the ordered command before offering a result link. The [reader tests](tests/test_records.py) retain direct access to partial exports. The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS and Ubuntu with kirimasim 0.6.2 at `00e538d1f030` and the [Linux build settings](#coverage-summaries-and-linux-simulation-t14-t37-and-t38) above.
+
+In disposable VS Code profiles with scripted dialog choices and the real simulator on both hosts, we selected `top$1`, `other` and `top$1` in sequence from the same source. The three records reopened with five, one and five instances, respectively. The input and result hashes matched, including for the escaped array elements. The [top and depth mismatch checks](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) withheld both links and kept the logs readable. The hierarchy alone cannot identify the RTL used to produce it.
+
+### Checking the coverage output path (T14)
+
+On 2026-12-17 the working tree based on `1c9b546` passed `./check.sh` (164 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS. [check-v1.py](scripts/check-v1.py) with `--check-stop` passed with the same two simulator builds as above.
+
+Previously a matching digest could associate another run's measurements with a V1 result. On each host we ran [coverage.sv](test/fixtures/coverage.sv) with both presets. Each run had four bins. Only the instrumented run had 13 code rows. We exchanged the references and their hashes in the temporary results and updated both completion hashes as in [T14](docs/acceptance.md#bin-and-code-coverage-t14). Opening automatically, directly and through history retained `finish` and withheld all redirected measurements. The reader checks the output location and contents. These checks cannot authenticate a replacement of the entire run.
+
+### Keeping exit codes on reload (T08, T12, T21 and T32)
+
+On 2026-12-17 the working tree based on `5167a62` passed `./check.sh` (166 Python tests, 59 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS. The [desktop suite](test/vscode/suite.ts) reproduced a lost exit mismatch on reload and a quarantined scan accepting a different manifest. The [reload checks](docs/acceptance.md#reproducing-t12-and-t37) now cover both cases.
+
+In a disposable macOS VS Code workspace containing the project and its `runs/` folder, scripted choices ran kirimasim 0.6.2 (`00e538d1f030`). We inspected [design.sv](test/fixtures/design.sv), simulated [coverage.sv](test/fixtures/coverage.sv) with instrumentation and ran the CRLF error case from [check-v1.py](scripts/check-v1.py). We opened each result through its record too, closed the record views and disconnected the reader twice. All six results reopened after each disconnect. The two views of each result kept their separate observed and recorded exits (0, 0 and 2 across the three runs). The definition at line 5, four bins, 13 code rows and byte column 17 remained available.
+
+Appending one newline separately to each of `request.json`, `completion.json` and `result.json` blocked the linked reload. The automatically opened coverage result required only the original result bytes. Each restoration recovered all counts. No additional run directory appeared. This test restarted the reader within the same extension session. After a full window restart, reopen the saved record to review its recorded exit.
+
+### Shared regression log directories (T15 and T36)
+
+On 2026-12-17 the working tree based on `cdd25f2` passed `./check.sh` (168 Python tests, 59 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+In the [regression tests](docs/acceptance.md#regression-attempts-t15-and-t36), two spellings of the same directory previously showed the diagnostic retry's log for the original failure too. Both the case and Unicode variants shared a directory on the tested Mac volume. Both log actions were withheld for the case pair in VS Code. The [reader tests](tests/test_reader_regression.py) also refused both pairs when the directories appeared after opening. On the Ubuntu volume the directories were distinct and each attempt retained its own text. The host file system determines which outcome to expect.
+
+### Preserving the reason for a stop (RUN-03 and T37)
+
+On 2026-12-17 the working tree based on `83b8fa8` passed `./check.sh` (169 Python tests, 61 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Before the fix, a manual stop during the timeout signal changed the saved reason to `requested`. The [T37 test](docs/acceptance.md#reproducing-t12-and-t37) now verifies that the runner publishes `stopping` with `timeout` before TERM. The test tool ignored TERM and exited on KILL with code −9. A natural exit can still take precedence.
+
+The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS with kirimasim 0.6.2 (`00e538d1f030`). In a disposable VS Code profile with scripted choices, the same simulator ran `hold` three times with a one-second limit. We let the first and last runs time out and stopped the middle one manually. Selecting Cancel again during each stop left the counts of `runs.cancel` at zero, one and zero. Each record reopened with the correct reason, exit −15, two verified logs and no result link.
+
+### Unsaved inputs with different Unicode spellings (RUN-01 and T37)
+
+On 2026-12-17 the working tree based on `320516b` passed `./check.sh` (169 Python tests, 61 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Before the fix, selecting `strasse.sv` missed unsaved edits in `straße.sv` on the tested Mac volume. Five of the [six pairs](docs/acceptance.md#reproducing-t12-and-t37) shared a file there. The dotless and dotted i filenames remained distinct. On Ubuntu all six pairs were distinct. [The extension](src/services.ts) checks the regular files and resolved paths before treating two spellings as the same input.
+
+With kirimasim 0.6.2 (`00e538d1f030`) in a disposable macOS profile, scripted choices inspected a copy of [design.sv](test/fixtures/design.sv) through `strasse.sv` twice. **Run from Disk** kept the dirty editor and used the original hash. **Save and Review Again** produced a new preview, and the second inspection recorded the edited hash. Both returned four instances.
+
+### Rechecking execution logs (UI-08 and T32)
+
+On 2026-12-17 the working tree based on `b889add` passed `./check.sh` (170 Python tests, 62 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+The [reader tests](tests/test_records.py) reproduced a change to an earlier block that the last read missed. The [desktop suite](test/vscode/suite.ts) also showed cached text after a simulated timeout. Each log selection now waits for a fresh read. A failed file check hides pinned output even before a watcher event. The [acceptance procedure](docs/acceptance.md#reproducing-t12-and-t37) covers both cases.
+
+In a temporary macOS VS Code profile with scripted choices, kirimasim 0.6.2 (`00e538d1f030`) wrote 1,425,022 bytes to `stdout.log`. We pinned the log, selected it again and changed its first byte just before requesting offset 1,048,576. The reader returned `STALE_REFERENCE`. Reopening the record kept the result and `stderr.log` available. Restoring the original bytes and reopening recovered the full log without another simulation.
+
+### Changes during an attempt log preview (T15 and T36)
+
+On 2026-12-17 the working tree based on `162f6d1` passed `./check.sh` (171 Python tests, 62 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Previously, a same-size edit or replacement during a read returned the old text. The [reader tests](tests/test_reader_regression.py) now cover five changes during a single bounded read. The reader rechecks the path and file metadata before returning text. In the [desktop test](docs/acceptance.md#regression-attempts-t15-and-t36), the reader reported a change before any file event. Only the affected attempt's earlier previews expired. The diagnostic rerun and both verdicts remained available. The publisher provides no log digest, so provenance remains unverified.
+
+### Repeated coverage references (T14)
+
+On 2026-12-17 the working tree based on `06bf4f0` passed `./check.sh` (173 Python tests, 62 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+A hard link previously doubled all rows. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) keeps independent copies separate on both hosts. In a disposable macOS profile, we ran [coverage.sv](test/fixtures/coverage.sv) with kirimasim 0.6.2 (`00e538d1f030`) and edited a copy of the result. A hard link and a second Unicode spelling added no rows. With only those names and the original, changing the first digest hid all counts. Restoring it and reopening recovered four bins and 13 code rows without another simulation.
+
+### Independent coverage definitions (T14)
+
+On 2026-12-17 the working tree based on `c1d61a9` passed `./check.sh` (174 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+An unknown functional definition used to hide all code rows. The [reader](service/kirimasim_reader/simulation.py) now checks each section separately. On macOS we changed the definitions in a temporary copy of kirimasim 0.6.2 (`00e538d1f030`) output as in [T14](docs/acceptance.md#bin-and-code-coverage-t14). A stale digest withheld all counts. With matching digests the four combinations gave 13 code rows only, four functional rows only, neither, then both. The unsupported names were synthetic.
+
+### File changes during source and log previews (T13, T18 and T32)
+
+On 2026-12-17 the working tree based on `2d955d6` passed `./check.sh` (176 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+The [reader tests](tests/test_records.py) replaced a source or execution log while its descriptor was open. The old descriptor could still supply the original bytes and pass the digest check. The reader now verifies the path again before returning a block. In a temporary macOS profile with kirimasim 0.6.2 (`00e538d1f030`), the [source limit test](docs/acceptance.md#source-coordinates-t14-t18-and-t31) removed the diagnostic and kept byte column 17 in Runs. Restoring the input and reopening returned the diagnostic at UTF-16 offset 10 with a single simulation overall.
+
+### Failed reloads before a file notification (T32 and UI-08)
+
+On 2026-12-17 the working tree based on `0b4dd28` passed `./check.sh` (176 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Previously a directly opened execution record stayed open after a failed integrity check until the watcher fired. In the [reload test](docs/acceptance.md#reproducing-t12-and-t37) on macOS, we appended a newline to a temporary `request.json` from kirimasim 0.6.2 (`00e538d1f030`). The reader returned `INTEGRITY_ERROR` on `requestSha256` while the entry was still open. The extension hid the pinned log and disabled all three output actions. Restoring the original request and reopening recovered both logs and the result with no new process.
+
+### Keeping a regression plan and its attempts together (T15 and T36)
+
+On 2026-12-17 the working tree based on `61a70b1` passed `./check.sh` (180 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+A link in place of `results.jsonl` previously displayed seed 1234 from another run alongside the log for seed 23. [T15 and T36](docs/acceptance.md#regression-attempts-t15-and-t36) now cover links in place of either file. In a disposable macOS profile we used the JUnit test outputs from kirimasim-regress (`d0baa336ffc5`, one and four parallel jobs). All six selections of the altered copies gave `REFUSED`. After each restore we waited for the file event and reopened. The seed 1 pass, seed 2 failure and diagnostic pass each showed their own log. Both original outputs retained their hashes.
+
+On the same day, the working tree based on `c8b1375` passed the same checks with 184 Python tests. In a temporary macOS profile we used a test wrapper to swap copies of the two JUnit outputs between the plan and row reads. VS Code quarantined the selection with `STALE_REFERENCE` and showed no attempts. Reopening recovered all three attempts and their logs. Editing either input during a log read returned `changed` without log text and invalidated both pinned previews. A malformed last line still allowed a partial reload. The original outputs retained their hashes.
+
+### Filtering coverage by an escaped instance (T14 and T24)
+
+On 2026-12-17 the working tree based on `f44e936` passed `./check.sh` (185 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`). A path copied from inspect previously matched no rows when it ended with the space terminating an escaped name. In disposable macOS profiles we checked the accessible labels in English and Japanese using the high contrast theme. Each of two sibling paths selected one cover statement and six code rows out of 19 in both the simulation result and the standalone file. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) also checks the separate group and run counts across pages.
+
+The working tree based on `95ca8ba` also passed both desktop suites and `./check.sh`. For T33 we set the page size to three in a temporary Japanese profile. After switching between those paths and reopening the file, stale **Load more** actions left four of seven matches visible. Two simultaneous invocations of the current action loaded the remaining three rows once. The automated desktop test also counts requests.
+
+### Output conflicts after directory creation (T12)
+
+On 2026-12-17 the working tree based on `3a6d512` passed `./check.sh` (191 Python tests, 64 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS.
+
+The [T12 tests](docs/acceptance.md#reproducing-t12-and-t37) cover files that appear after reservation and changes to the directory or request. Previously the test simulator could overwrite an intervening result. With kirimasim 0.6.2 (`00e538d1f030`) configured on macOS, inserting a coverage file prevented launch. A fresh run exited with code 0 and two verified logs, leaving the first file intact. The [CLI check](scripts/check-v1.py) with `--check-stop` also passed.
+
+In a temporary Japanese VS Code profile a test wrapper occupied `stderr.log` or `completion.json` before launch. Both files kept their original contents. The saved log conflict showed a warning and no output actions. Only the subsequent successful run opened a result. These checks do not lock the output directory against changes while the tool runs.
+
+### Viewing a large design instance (T13 and T40)
+
+On 2026-12-17 the working tree based on `038b8d7` passed `./check.sh` (195 Python tests, 66 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop test](docs/acceptance.md#saved-hierarchy-t13-and-t40) replaces a design between blocks. It confirms that a partial port list never appears.
+
+The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS with kirimasim 0.6.2 (`00e538d1f030`). In a temporary Japanese VS Code profile with a 1 MiB file limit, the 4,096-port inspection produced a 1,029,219-byte design. Its normalized detail exceeded the 1 MiB frame limit. Both the live and reopened results showed every port after three blocks, and **Go to Source** opened line 1. With a synthetic 16 MiB parameter, the 33 block requests read the full file twice. The ordinary request before block transfer has its own input check.
+
+### Regression conflicts involving a rejected line (T15 and T36)
+
+On 2026-12-17 the working tree based on `8ef42a6` passed `./check.sh` (201 Python tests, 67 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. Previously a malformed failure with the same identity as a pass left the pass in the counts. [T15 and T36](docs/acceptance.md#regression-attempts-t15-and-t36) now cover the two line orders, the 50-warning limit and recovery after reopening corrected data.
+
+On each host we ran the kirimasim-regress JUnit test (`d0baa336ffc5`, openpyxl 3.1.5) with one and four workers. In temporary copies we added a conflicting record for seed 1 with `first_error=null` and an invalid row sharing the first log directory of seed 2. VS Code in Japanese on macOS and English on Ubuntu identified the duplicate lines and both invalid fields. Seed 2 kept the failure and the diagnostic pass. Only the rerun offered a log. We verified that the original outputs kept their hashes.
+
+### Unsaved edits through hard links (T37 and T38)
+
+On 2026-12-17 the working tree based on `d7055fb` passed `./check.sh` (201 Python tests, 68 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. [T37](docs/acceptance.md#reproducing-t12-and-t37) previously missed an edited hard link even when the selected file became linked during confirmation. [T38](docs/acceptance.md#reproducing-t38) now includes a measurement under a nested `runs/` workspace folder with its edited link in the parent project. The desktop suite also verifies that editing another name for a source or an attempt log expires the affected preview.
+
+In a temporary Japanese VS Code profile on macOS, both names of a copy of [design.sv](test/fixtures/design.sv) had unsaved edits. **Run from Disk** with kirimasim 0.6.2 (`00e538d1f030`) left both editors dirty, recorded the original input hash and opened four instances. After reverting both edits we could open the checked definition again. The [CLI check](scripts/check-v1.py) with `--check-stop` passed too. The link check uses file system metadata at review time and does not lock either name.
+
+### Identifying measurements from multiple coverage files (T14 and T24)
+
+On 2026-12-17 the working tree based on `c49cf5c` passed `./check.sh` (201 Python tests, 69 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. Before the fix, identical points in separate files had the same visible and accessible labels. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) now checks the original reference index, the recorded path and the workspace-relative origin after filtering.
+
+On macOS, a Japanese VS Code profile showed 8 bins and 26 code points from two copies of the output of [coverage.sv](test/fixtures/coverage.sv) with kirimasim 0.6.2 (`00e538d1f030`). We used a temporary result with a missing file between the two references. The [CLI check](scripts/check-v1.py) with `--check-stop` passed. In a separate test with synthetic cover statements, Ubuntu's high contrast comparison picker narrowed six choices to two when we typed `example/b/coverage.json`. Selecting `tb.dut.cp_10` retained `files.coverage[2]` in the comparison on both hosts.
+
+### Verifying the captured inspection (T13, T32 and T40)
+
+On 2026-12-17 the working tree based on `bf79002` passed `./check.sh` (204 Python tests, 70 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop suite](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) changes a complete design before the tool exits. The runner tests include a valid JSON document missing only its final newline at the capture limit.
+
+On macOS we ran kirimasim 0.6.2 (`00e538d1f030`) on a temporary copy of [design.sv](test/fixtures/design.sv) and removed one of four instances from the JSON between capture and collection. The original runner accepted the edited hierarchy and verified the inputs. With the fix, a Japanese VS Code profile showed exit code 0, a warning and a verified log. Direct opening showed three instances without navigation. A fresh inspection restored four instances and opened the definition of `demo` on line 16. The edited copy remained unchanged. The [CLI check](scripts/check-v1.py) with `--check-stop` passed.
+
+### Applying a changed file limit (T13, T32 and T37)
+
+On 2026-12-17 the working tree based on `d161938` passed `./check.sh` (204 Python tests, 70 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop suite](test/vscode/suite.ts) lowers the limit while viewing a design, raises it while a simulation runs and reopens only the selected result. The simulation finishes normally. The inspection log check now waits for the matching editor and reopens the record if a late file event invalidates the first action.
+
+In a temporary Japanese profile we used kirimasim 0.6.2 (`00e538d1f030`) on a generated design with 4,300 ports. At 1 MiB the capture was truncated. After raising the limit to 2 MiB, a new inspection wrote 1,080,627 bytes. Previously the existing reader returned `LIMIT_EXCEEDED` even on explicit reopen. The new reader opened the complete design automatically. The original record stayed disconnected until an explicit reopen.
+
+### Logs when the process group may still be running (T37 and UI-08)
+
+On 2026-12-17 the working tree based on `9690de1` passed `./check.sh` (205 Python tests, 71 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop suite](docs/acceptance.md#reproducing-t12-and-t37) checks which log remains available after a change. After an Ubuntu run read the previous editor in the formal depth test, we made the test wait for the run, viewing ID and log item in the editor URI.
+
+In a temporary macOS profile, a wrapper around kirimasim 0.6.2 (`00e538d1f030`) exited with code 0 while a child held both pipes open past a shortened wait. A same-size edit to the 185-byte log previously went undetected on reopen. The Japanese UI showed **End unconfirmed**, the last observation time and a warning in the verified preview. On startup a file notification could be missed. Selecting the log again immediately revoked the old text. Reopening reported `LOG_CHANGED`, and restoring the bytes recovered the log without a result link. The [CLI check](scripts/check-v1.py) with `--check-stop` passed.
+
+### Log ownership at launch (T12, T37 and UI-08)
+
+On 2026-12-17 the working tree based on `19856e3` passed `./check.sh` (209 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [tests](docs/acceptance.md#reproducing-t12-and-t37) cover a launch failure, a collision after launch and an interrupted write. Previously a later file and an intervening file both opened as unverified logs.
+
+In a temporary Japanese macOS profile, a missing interpreter produced **Failed to start**. With kirimasim 0.6.2 (`00e538d1f030`), occupying `stderr.log` just before capture produced **End unconfirmed** and `LOG_CAPTURE_FAILED`. Neither record offered or watched unrelated files. In a separate inspection we limited a write to seven bytes. The reader verified those bytes and withheld a replacement of the same length. The [CLI check](scripts/check-v1.py) with `--check-stop` passed. With the group check forced to fail after disconnect, both manual and timed stops kept the original reason, exit code −15 and both verified logs. See the [protocol](docs/interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) for older records without hashes.
+
+### Run inputs changing during a log or source preview (T13, T18, T32 and T37)
+
+On 2026-12-17 the working tree based on `ded0555` passed `./check.sh` (212 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [record tests](docs/acceptance.md#reproducing-t12-and-t37) previously returned preview bytes even when the completion arrived or a related input was replaced during the read.
+
+In a disposable Japanese profile on macOS we opened a saved inspection from kirimasim 0.6.2. A test wrapper replaced `completion.json` with an identical copy during the 185-byte log read. The service identified the changed path and withheld the block. The pinned preview expired. Reopening restored access without another inspection.
+
+### Changes while opening a result (T12, T13, T14, T32 and T37)
+
+On 2026-12-17 the working tree based on `2ec4c59` passed `./check.sh` (217 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [opening tests](docs/acceptance.md#reproducing-t12-and-t37) cover replacements before the reader assigns a viewing ID.
+
+The macOS CLI check with kirimasim 0.6.2 passed, including both stop cases. In a disposable Japanese profile we replaced `completion.json` with an identical copy while reading a linked `design.json`. The saved entry remained, the link expired and no result appeared. Reopening the record and following the link again showed four instances, recorded exit 0 and no observed exit code.
+
+### Evidence in item details (T02, T15 and T32)
+
+On 2026-12-17 the working tree based on `cb926a9` passed `./check.sh` (219 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. An unsaved edit to the [regression rows](docs/acceptance.md#regression-attempts-t15-and-t36) hid the attempt directory until revert. The known issue remained visible.
+
+In a disposable macOS profile, replacing the report during the detail check kept `cp_10` at COVERED and hid the trace until reopen. The [four formal cases](docs/acceptance.md#checking-v1-formal-runs) passed with both checkers using the macOS binaries recorded above for `23b02eb`. The kirimasim 0.6.2 CLI check passed, including the 4,096-port instance and both stop cases.
+
+### Input changes before launch (T12, T37 and T38)
+
+On 2026-12-17 the working tree based on `2ceee55` passed `./check.sh` (223 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [launch tests](docs/acceptance.md#reproducing-t12-and-t37) previously reached process creation in all eight cases. The runner now checks the versions of the inputs and tools again after writing the request.
+
+In a disposable Japanese profile on macOS, a test wrapper appended a newline to the selected RTL during request creation. The failed inspection kept only its request and completion. **Runs** explained the input change. A fresh confirmation launched the tool once and returned four instances. The CLI checks passed with kirimasim 0.6.2 (`00e538d1f030`), kirimasim-unr (`ac8f5778`) and the two macOS checkers used for `23b02eb`.
+
+### Saving a regression through a hard link (T15 and T32)
+
+On 2026-12-17 the working tree based on `cb7e3e2` passed `./check.sh` (223 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). Before the fix, the [save test](docs/acceptance.md#regression-attempts-t15-and-t36) timed out on Ubuntu with the run still open. Both hosts now invalidate the run on the save event even when the clean-buffer event arrives first. Saving an independent copy left the run open. Explicitly reopening the changed file restored all five attempts. On macOS the Japanese **Runs** label showed **回帰テスト · 完了 · 変更あり** after saving. Reopening cleared **変更あり**.
+
+### Checking the selected sources at completion (T13 and T18)
+
+On 2026-12-17 the working tree based on `1e3cd16` passed `./check.sh` (224 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. Previously both [replacement cases](tests/test_execution.py) incorrectly set `sourcesVerified=true`.
+
+On macOS with kirimasim 0.6.2 (`00e538d1f030`), we replaced the first input with identical bytes while hashing a second source at completion. Reopening retained the four instances and exit 0 for inspection, and the first error and exit 2 for simulation. Neither result offered source navigation. Both stable runs did. The CLI check also passed with both stop cases.
+
+### Missing functional coverage rows (T14 and T38)
+
+On 2026-12-17 the working tree based on `e0022c4` passed `./check.sh` (228 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) with kirimasim 0.6.2 (`00e538d1f030`) passed with both stop cases, as did the U0 check with kirimasim-unr (`ac8f5778`).
+
+Dropping zero-hit rows from a temporary copy previously reduced the number of bins below threshold from 13 to 0. The [coverage checks](docs/acceptance.md#bin-and-code-coverage-t14) now reject that copy. In a Japanese VS Code profile on macOS, the simulation with one broken file retained 4 functional rows and 13 code rows. Restoring the file and explicitly reopening cleared the warning and showed 8 and 26 rows.
+
+### Incomplete branch coverage (T14)
+
+On 2026-12-17 the working tree based on `bee4ae8` passed `./check.sh` (230 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and both stop cases.
+
+The reader previously accepted copies with every false arm or every default removed. In a Japanese macOS profile the [macro test](docs/acceptance.md#bin-and-code-coverage-t14) showed 3 executed arms, 4 with zero hits and 1 unmeasured loop. Removing the implicit default and updating the recorded SHA-256 left exit 0 visible with a warning and no counts from that file. The intact run kept all eight rows. In a separate reader check, we listed the false arms at 25,000 positions before all their true arms. The reader counted 50,000 rows and rejected a copy missing the last false arm.
+
+### Shared regression log files (T15 and T36)
+
+On 2026-12-17 the working tree based on `468e129` passed `./check.sh` (233 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. Before the fix, distinct directories could show the diagnostic rerun’s log under the failed attempt’s line number.
+
+In a Japanese VS Code profile on macOS we used temporary copies of the JUnit outputs from kirimasim-regress (`d0baa336ffc5`, openpyxl 3.1.5). For seed 2 we linked the first log to the rerun’s log in `out-1` and to `results.jsonl` in `out-4`. Both [preview checks](docs/acceptance.md#regression-attempts-t15-and-t36) identified the conflict. The seed 1 log stayed available. Restoring the original logs recovered both previews without reopening. All 28 original output files retained their hashes.
+
+### Matching replay selections to attempts (T15 and T36)
+
+On 2026-12-17 the working tree based on `9e553c7` passed `./check.sh` (235 Python tests, 74 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. On Ubuntu the [log test](docs/acceptance.md#regression-attempts-t15-and-t36) had sometimes read the previous tab during a file event. The test now sets up both links before VS Code starts and checks the selected attempt ID in the fresh preview.
+
+With kirimasim-regress `d0baa336ffc5` and openpyxl 3.1.5, run `test_saved_random_seeds_and_an_unseeded_error_replay_as_exact_pairs` in a temporary copy. In a Japanese macOS profile we opened its replay of two generated seeds and one unseeded test. Changing one seed in a copy previously left all three passes in the summary. It now shows 2 of 3 selections and the excluded line. Removing a row instead showed 2 of 3 without a rejected line. Restoring the original rows and reopening cleared both warnings.
+
+On an extra Ubuntu run, the T12 and T21 check failed once when opening `stderr.log` under a nested workspace folder. Both subsequent trusted runs passed and showed the correct preview. The cause is unconfirmed.
+
+### Late file notifications in a nested workspace (T12 and T21)
+
+On 2026-12-17 the working tree based on `a9ef0c5` passed `./check.sh` (235 Python tests, 74 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts).
+
+On Ubuntu, 12 isolated runs of the original check passed. Writing back identical request bytes between listing and invoking the log action reproduced the failure above. The record was marked changed and the editor had no matching log. We cannot tell which notification arrived in the original failure. The [nested workspace test](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) now checks that the old action stays invalid after reopening and waits for the correct new preview. It passed 20 consecutive iterations on Ubuntu. The extension still requires an explicit reload.
+
+### Contradictory runner replies (T12 and T37)
+
+On 2026-12-17 the working tree based on `c6fc7de` passed `./check.sh` (235 Python tests, 76 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and both stop cases.
+
+The client had accepted a finish without an exit code and a transition from stopping back to running. In a Japanese VS Code profile on macOS, we inspected [design.sv](test/fixtures/design.sv) four times. In three runs we changed just the final [reply](docs/acceptance.md#reproducing-t12-and-t37) by removing the exit code, substituting a different path or supplying an unknown state. Each showed an unconfirmed end and left the result unopened. The original reply opened one result automatically. All four saved records reopened with recorded exit 0 and four instances. There were four starts and no stop requests.
+
+### Concatenated ports and parameter overrides (T13 and T40)
+
+On 2026-12-17 the working tree based on `8c33766` passed `./check.sh` (236 Python tests, 76 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) now exercises [ports.sv](test/fixtures/ports.sv). It passed with kirimasim 0.6.2 (`00e538d1f030`) and both stop cases.
+
+In a Japanese macOS profile we [reopened the inspection](docs/acceptance.md#saved-hierarchy-t13-and-t40) with recorded exit 0. We saw two parts for each concatenation, both slices, the interface array binding and all three override sources. The reader previously accepted the eight-bit port with only three bits of parts left. It now quarantined the copy at `instances[4].ports[0].parts` and kept the original open and unchanged.
+
+### Hard links in saved logs (T12, T32, T37 and T38)
+
+On 2026-12-17 the working tree based on `9e411a3` passed `./check.sh` (243 Python tests, 76 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed both stop cases and [both formal checkers](scripts/check-formal.py) agreed on four verdicts.
+
+Without a completion record, the reader used to display a hard link to `request.json` as a log, including the command arguments. In Japanese VS Code on macOS we [tested a copy](docs/acceptance.md#reproducing-t12-and-t37) of an inspection from kirimasim 0.6.2 (`00e538d1f030`). Runs named both files and hid the log. Restoring the separate log and completion recovered verified standard error, recorded exit 0 and four instances. With [kirimasim-unr](docs/acceptance.md#reproducing-t38) at `ac8f5778` we repeated the conflict for the manifest and each of the three outputs. Standard output stayed available. After restoration both logs verified, all files matched the originals and the scan still showed one HIT and one MISS.
+
+### Decimal values of integral parameters (T13 and T40)
+
+On 2026-12-17 the working tree based on `a6e7bcb` passed `./check.sh` (246 Python tests, 77 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) including both stop cases and a 1,099,901-byte design detail.
+
+In Japanese VS Code on macOS, [ports_demo](docs/acceptance.md#saved-hierarchy-t13-and-t40) showed both `-3` and `13` for `1101`. Decreasing the unsigned maximum by one in a copy while keeping all 64 bits set caused `INTEGRITY_ERROR` at `instances[0].parameters[3].value.dec`. The original design stayed open and unchanged. A 4,301-digit value kept both strings and showed a warning. A separate check of all bit patterns at widths 1–8 and decimal values from −2ⁿ to 2ⁿ inclusive passed all 175,270 cases.
+
+### Partial measurements in comparisons (T07, T14 and UI-09)
+
+On 2026-12-17 the working tree based on `326adda` passed `./check.sh` (246 Python tests, 78 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) including both stop cases.
+
+In Japanese VS Code on macOS we compared the [two runs of cutoff.sv](docs/acceptance.md#bin-and-code-coverage-t14). Both had exit code 0 and appeared as `result.json` without any indication of the cut-off beside their counts. The view now distinguishes the relative paths and viewing IDs. Only the 4 ns run showed `time_limit` beside the cover statement, bins and line counts, in accessible text and in the comparison. The 8 ns run and the standalone file showed no such marker. The cover statement had zero successes in two attempts at 4 ns and one in four at 8 ns.
+
+### Lines and branches in code-2 files (T14)
+
+On 2026-12-17 the working tree based on `f01a191` passed `./check.sh` (248 Python tests, 79 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and `--check-stop --check-toggle`.
+
+Adding `toggle` to the [coverage.sv run](docs/acceptance.md#bin-and-code-coverage-t14) switched the file to `code-2` and used to hide 13 line and branch rows. We compared the raw line and branch records with the `code-1` output and opened all four `code-2` selections in Japanese VS Code on macOS. The mixed file showed 11 line points and two branch arms. Selecting either kind alongside `toggle` kept just that kind. With `toggle` alone, only the four functional rows remained. **Runs** explains the omission. V1 simulation presets and U0 scan inputs are unchanged.
+
+### Diagnostic reruns and interrupted regressions (T15 and T36)
+
+On 2026-12-17 the working tree based on `b612a6d` passed `./check.sh` (250 Python tests, 80 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS.
+
+With kirimasim-regress `d0baa336ffc5` and openpyxl 3.1.5, we ran the JUnit test with one and four workers and the interrupt test in a temporary copy. In Japanese VS Code on macOS the original seed 2 failure and diagnostic pass stayed separate. Removing the failure from a copy previously left **Finished** and two passes. After [removal or duplication](docs/acceptance.md#regression-attempts-t15-and-t36), the summary, row, accessible label, details and log preview identified the missing original. Both SIGINT and SIGTERM outputs showed **Unfinished** and **Interrupted**. Cleanup failures and contradictory flags used edited copies. A separate check of 768 row combinations covered duplicates, malformed rows, null and zero seeds, row order and the largest unsigned 64-bit attempt number.
+
+### Paging a design hierarchy (T13 and T24)
+
+On 2026-12-17 the working tree based on `a5b1101` passed `./check.sh` (250 Python tests, 80 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and `--check-stop --check-toggle`.
+
+In Japanese VS Code on macOS the [205-instance design](docs/acceptance.md#saved-hierarchy-t13-and-t40) used to say one instance was shown even after loading both branches. The view now identifies that count as one root. Loading the final direct child on the left kept the right branch at 100 / 101. With only leaves in a copy of the export, the root count advanced from 100 to 200 to 202.
+
+Two Ubuntu desktop checks each failed once when a file became stale during the test. The [test setup](test/vscode/run.ts) now prepares the T18/T31 pair before starting VS Code. T12/T37 replaces the hard link with a separate log in one rename. Each check then passed 20 isolated iterations. No file watcher behavior changed.
+
+### Unsaved edits in a nested workspace (T21, T37 and T38)
+
+On 2026-12-17 the working tree based on `ac0a9e4` passed `./check.sh` (250 Python tests, 80 TypeScript tests and translations) and 63 VS Code checks across both modes on each of the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with `--check-stop --check-toggle`.
+
+In a temporary Japanese VS Code profile on macOS, we edited a hard link in a nested workspace while reviewing the parent’s [inspection](docs/acceptance.md#reproducing-t12-and-t37). **Save and Review Again** used to save the selected source despite the new edit. The fresh preview now lists both names and leaves both edits unsaved. **Run from Disk** with kirimasim 0.6.2 (`00e538d1f030`) recorded the original digest and opened four instances. An independent copy in the nested folder and a hard link outside the project did not affect confirmation. The [scan test](docs/acceptance.md#reproducing-t38) also caught a missed edit to the DUT through a link under `runs/`.
+
+### Simulation issues at exit zero (T07, T26 and RUN-03)
+
+On 2026-12-17 the working tree based on `07df684` passed `./check.sh` (250 Python tests, 81 TypeScript tests and translations) and 64 VS Code checks across both modes on each of the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and `--check-timing --check-stop --check-toggle`.
+
+The simulation row previously showed only `finish` and the time for a warning without `first_error`. In Japanese VS Code on macOS we ran [timing.sv](test/fixtures/timing.sv) and five temporary designs with information, a warning, an error, a failed assertion or both a warning and a failed assertion. All six returned 0. In **Runs** and **Coverage / UNR**, the labels, tooltips and accessible names agreed on each automatic open and after reopening through the record. The timing case finished at 12 ns with two violations and no `$warning` or `$error`. The [unknown assertion count](docs/acceptance.md#bin-and-code-coverage-t14) used an edited copy.
 
 ## Boundaries and future work
 

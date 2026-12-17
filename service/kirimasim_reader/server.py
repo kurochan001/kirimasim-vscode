@@ -8,19 +8,22 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, formal, simulation, strictjson, unr
+from . import PROTOCOL, VERSION, design, formal, records, regression, scan, simulation, strictjson, unr
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
     LIMIT_EXCEEDED,
+    REFUSED,
+    STALE_REFERENCE,
     UNSUPPORTED_PROTOCOL,
     UNSUPPORTED_SCHEMA,
     ReaderError,
 )
-from .model import Opened
+from .model import Item, Opened
 from .paths import DEFAULT_MAX_FILE_BYTES, Root
 from .runs import Store
 
@@ -29,6 +32,8 @@ CAPABILITIES = ["results.open", "results.list", "results.detail", "results.close
 UNR_PARTS = {"kirimasim-unr.report/1", "kirimasim-unr.points/1", "kirimasim-unr.review/1"}
 KNOWN_FAMILIES = {
     "kirimasim-formal": formal.SCHEMA,
+    "kirimasim.introspect": design.SCHEMA,
+    "kirimasim-regress.regression": regression.SCHEMA,
     "kirimasim.result": simulation.SCHEMA,
     "kirimasim.coverage": simulation.COVERAGE_SCHEMA,
     "kirimasim-unr.manifest": unr.MANIFEST,
@@ -65,32 +70,135 @@ class Service:
         cwd = params.get("cwd")
         if cwd is not None and not isinstance(cwd, str):
             raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
+        record = None
+        expected = None
+        versions: dict[str, os.stat_result] = {}
+        if "expectedSha256" in params or "expectedRecordHashes" in params:
+            # Only fixed runner outputs can be bound to a completion.
+            expected = params.get("expectedSha256")
+            if ("fromExecution" in params or not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected)
+                    or not isinstance(path, str) or not (output := records.RESULT_LOCATION.fullmatch(path))):
+                raise ReaderError(INVALID_INPUT, "expected a run output and its SHA-256", field="expectedSha256")
+            if "expectedRecordHashes" in params:
+                # Derive the directory from the result. Viewing IDs are local to one connection.
+                hashes = params["expectedRecordHashes"]
+                if (not isinstance(hashes, dict) or hashes.keys() != {"request.json", "completion.json"}
+                        or not all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values())):
+                    raise ReaderError(INVALID_INPUT, "expected both record hashes", field="expectedRecordHashes")
+                record = records.read(self.root, output[1], include_logs=False)
+                if record.hashes != hashes or record.summary.get("artifact") != {"path": path, "sha256": expected}:
+                    raise ReaderError(STALE_REFERENCE, "the saved execution changed", field="expectedRecordHashes")
+                versions = {os.path.join(self.root.real, s.rel): s.info for s in record.sources}
+        if "fromExecution" in params:
+            record = self.store.get(params["fromExecution"]).opened
+            if not isinstance(record, records.ExecutionRecord) or not (artifact := record.summary.get("artifact")):
+                raise ReaderError(INVALID_INPUT, "no result linked to this execution", field="fromExecution")
+            if path != artifact["path"] or self._changed(record, versions=versions):
+                raise ReaderError(STALE_REFERENCE, "execution or recorded path changed", field="fromExecution")
+            expected = artifact["sha256"]
         aliases: dict[str, str] = {}
         real = self.root.resolve(path, field="path", aliases=aliases)
-        if self.root.is_dir(real):
-            opened = unr.read(real, self.root, self.max_json_depth)
+        rel = self.root.rel(real)
+        location = records.LOCATION.fullmatch(rel)
+        if aliases:
+            selected = os.path.normpath(path)
+            if location or records.LOCATION.fullmatch(selected):
+                raise ReaderError(REFUSED, "select a run directory without links", field="path")
+            # A directory alias selects a whole regression. A redirected member
+            # would silently switch runs before the pair reader saw the selection.
+            parent, name = os.path.split(selected)
+            if (name.casefold() in (regression.META, regression.LINES)
+                    and real != os.path.join(self.root.resolve(parent or "."), name)):
+                raise ReaderError(REFUSED, "select the original regression files together in one directory",
+                                  path=selected, field=name)
+        if expected:
+            if aliases or rel != path or self.root.is_dir(real):
+                raise ReaderError(REFUSED, "recorded result must be a file without links", field="path")
+            opened = self._open_file(real, cwd, expected, record)
+        elif location and rel != location[1]:
+            opened = records.read(self.root, location[1])
+        elif self.root.is_dir(real):
+            manifest = os.path.lexists(os.path.join(real, "manifest.json"))
+            if os.path.lexists(os.path.join(real, regression.META)) or (
+                    not manifest and os.path.lexists(os.path.join(real, regression.LINES))):
+                if manifest:
+                    raise ReaderError(INVALID_INPUT, "choose regression.json or manifest.json in this directory",
+                                      field="path")
+                opened = regression.read(real, self.root, self.max_json_depth)
+            elif location and not manifest:
+                opened = records.read(self.root, location[1])
+            else:
+                opened = unr.read(real, self.root, self.max_json_depth)
+        elif os.path.basename(real) == regression.LINES:
+            opened = regression.read(os.path.dirname(real), self.root, self.max_json_depth)
         else:
             opened = self._open_file(real, cwd)
+        if record and not records.matches(record, opened):
+            raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
+        if opened.kind == "design" and not aliases:
+            design.attach_inputs(self.root, opened)
+        elif opened.kind == "simulation" and not aliases and not opened.aliases:
+            simulation.attach_first_error(self.root, opened)
+        if "plan" in params:
+            if opened.kind != "formal":
+                raise ReaderError(INVALID_INPUT, "a plan requires a formal report", field="plan")
+            plan_path = self.root.resolve(params["plan"], field="plan", aliases=aliases)
+            plan = self.root.read(plan_path, field="plan")
+            try:
+                formal.check_plan(opened, strictjson.loads(plan.data, max_depth=self.max_json_depth), plan)
+            except ReaderError as exc:
+                raise exc.at(plan.rel)
         opened.aliases.update(aliases)
+        # Attaching source navigation can read the records again. Keep the first
+        # version checked in this request, even if the later copy has the same hash.
+        for source in opened.sources:
+            versions.setdefault(os.path.join(self.root.real, source.rel), source.info)
+        if changed := self._changed_paths(opened, versions):
+            raise ReaderError(STALE_REFERENCE, changed["reason"], path=changed["path"], retryable=True)
+        if record:
+            opened.summary["recordedExitCode"] = record.summary["recordedExitCode"]
+            opened.summary["recordHashes"] = record.hashes
+            opened.sources.extend(source for source in record.sources if source not in opened.sources)
         # Most runs already report their input files. A fork's VCDs and both
         # spellings of a linked input also need editor and file-system watches.
-        if opened.aliases or (opened.kind == "formal" and len(opened.sources) > 1):
-            opened.summary["watchedPaths"] = sorted({s.rel for s in opened.sources} | set(opened.aliases))
+        if record or opened.aliases or (opened.kind == "formal" and len(opened.sources) > 1):
+            watched = set(opened.summary.get("watchedPaths", ()))
+            opened.summary["watchedPaths"] = sorted(watched | {s.rel for s in opened.sources} | set(opened.aliases))
         run = self.store.add(opened)
         return {"runId": run.run_id, "kind": opened.kind, "total": opened.total, "warnings": opened.warnings,
                 **opened.summary}
 
-    def _open_file(self, real: str, cwd: str | None) -> Opened:
+    def _open_file(self, real: str, cwd: str | None, expected: str | None = None,
+                   record: records.ExecutionRecord | None = None) -> Opened:
         file = self.root.read(real, field="path")
+        if expected and file.sha256 != expected:
+            raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
         try:
             doc = strictjson.loads(file.data, max_depth=self.max_json_depth)
         except ReaderError as exc:
             raise exc.at(file.rel)
         schema = doc.get("schema") if isinstance(doc, dict) else None
+        if expected:
+            output_schema = {"design.json": design.SCHEMA, "result.json": simulation.SCHEMA,
+                             "report.json": formal.SCHEMA, "manifest.json": unr.MANIFEST}
+            if schema != output_schema.get(os.path.basename(real)):
+                raise ReaderError(STALE_REFERENCE, "unexpected result type for this output", field="schema")
         if not isinstance(schema, str):
             raise ReaderError(INVALID_INPUT, f"{file.rel} has no schema string; it is not a known result",
                               path=file.rel, field="schema")
+        if record:
+            operation = record.summary["operation"]
+            if operation == "inspect" and not design.matches_request(record.summary, doc):
+                raise ReaderError(STALE_REFERENCE, "the inspected hierarchy differs from the requested top", field="inputs")
+            if operation == "simulation" and doc.get("args") != records.expected_simulator_args(record.summary):
+                raise ReaderError(STALE_REFERENCE, "the simulation arguments differ from the request", field="args")
+            if operation == "formal" and not formal.matches_request(record.summary, doc):
+                raise ReaderError(STALE_REFERENCE, "the formal report differs from the request", field="inputs")
+            if operation == "scan" and (not record.scan_request or not scan.matches(record.scan_request, doc)):
+                raise ReaderError(STALE_REFERENCE, "the scan inputs differ from the request", field="inputs")
         try:
+            if schema == design.SCHEMA:
+                return design.read(doc, file)
             if schema == formal.SCHEMA:
                 return formal.read(doc, file, self.root, os.path.dirname(real))
             if schema == simulation.SCHEMA:
@@ -99,10 +207,14 @@ class Service:
                 return simulation.read_coverage_only(doc, file)
         except ReaderError as exc:
             raise exc.at(file.rel)
+        if schema == regression.SCHEMA:
+            if os.path.basename(real) != regression.META:
+                raise ReaderError(INVALID_INPUT, "select the run's regression.json", path=file.rel)
+            return regression.read(os.path.dirname(real), self.root, self.max_json_depth, metadata=(file, doc))
         if schema == unr.MANIFEST:
             if os.path.basename(real) != "manifest.json":
                 raise ReaderError(INVALID_INPUT, f"{file.rel} is not the run's manifest.json", path=file.rel)
-            return unr.read(os.path.dirname(real), self.root, self.max_json_depth)
+            return unr.read(os.path.dirname(real), self.root, self.max_json_depth, file)
         if schema in UNR_PARTS:
             raise ReaderError(INCOMPLETE, f"{file.rel} is part of a UNR run; open the run directory instead",
                               path=file.rel, field="schema")
@@ -119,18 +231,80 @@ class Service:
     def detail(self, params: dict[str, Any]) -> dict[str, Any]:
         run = self.store.get(params.get("runId"))
         item_id = params.get("itemId")
-        item = self.store.item(run, item_id)
         out: dict[str, Any] = {"runId": run.run_id, "itemId": item_id}
-        changed = self._changed(run.opened)
-        if changed is None:
-            out.update(item.detail)
+        if "designBlock" in params:
+            if (not isinstance(run.opened, design.Design) or params["designBlock"] is not True
+                    or params.keys() - {"runId", "itemId", "designBlock", "offset"}):
+                raise ReaderError(INVALID_INPUT, "expected a design detail block request", field="designBlock")
+            return self._design_block(run.opened, self.store.item(run, item_id), params)
+        opened = run.opened
+        first_error = opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True
+        item = None if first_error else self.store.item(run, item_id)
+        preview = first_error or params.get("definition") is True or params.get("log") is True
+        versions: dict[str, os.stat_result] = {}
+        changed = self._changed(opened, versions=versions)
+        # A later hash read can race with replacement of an earlier input.
+        # Previews make this check after reading the requested block below.
+        if not preview and not changed:
+            changed = self._changed_paths(opened, versions)
+        if changed:
+            if item is None:
+                out["origin"] = "first_error"
+            else:
+                out.update({k: v for k, v in item.detail.items() if k not in item.evidence})
+            return {**out, "changed": changed}
+        if item is None:
+            field = "firstErrorSource"
+            data = records.source_block(self.root, opened, opened.summary.get(field), params)
+        elif params.get("definition") is True:
+            field = "definitionSource"
+            target = item.row.get(field) if opened.kind == "design" else None
+            data = records.source_block(self.root, opened, target, params)
+        elif params.get("log") is True:
+            field = "log"
+            data = (records.block(self.root, item, params) if opened.kind == "execution"
+                    else regression.preview_log(self.root, opened, item, versions))
         else:
-            out.update({k: v for k, v in item.detail.items() if k not in item.evidence})
-            out["changed"] = changed
-        return out
+            return {**out, **item.detail}
+        # The preview itself can be unchanged while its request, result or completion is replaced.
+        out["origin"] = "first_error" if item is None else item.detail["origin"]
+        if changed := self._changed_paths(opened, versions):
+            return {**out, "changed": changed}
+        return {**out, field: data}
 
-    def _changed(self, opened: Opened) -> dict[str, Any] | None:
-        """Check the inputs again just before evidence is used (RUN-05)."""
+    def _design_block(self, opened: design.Design, item: Item, params: dict[str, Any]) -> dict[str, Any]:
+        out = {"runId": params["runId"], "itemId": params["itemId"], "origin": item.detail["origin"]}
+        payload = opened.encode_detail(item, params)
+        size = len(payload.data)
+        offset = records.block_offset(params, size)
+        end = offset + records.BLOCK
+        # Hash the inputs at both ends. In between, verify their file identities
+        # and timestamps without reading the entire design for every block.
+        changed = None
+        if offset == 0 or end >= size or not payload.versions:
+            changed = self._changed(opened, versions=payload.versions)
+        # A replacement during the hash check can leave the old descriptor readable.
+        changed = changed or self._changed_paths(opened, payload.versions)
+        if changed:
+            opened.encoded = None
+            return {**out, "changed": changed}
+        if end < size:
+            opened.encoded = payload
+        elif opened.encoded is payload:
+            opened.encoded = None
+        block = records.encode_block(opened.summary["result"]["path"], size, payload.digest, offset,
+                                     payload.data[offset:end])
+        return {**out, "designBlock": block}
+
+    def _changed_paths(self, opened: Opened, versions: dict[str, os.stat_result] | None = None) -> dict[str, str] | None:
+        """Check link targets and the file versions recorded for this read."""
+        if opened.kind == "execution" and opened.summary.get("completionMissing"):
+            rel = opened.summary["directory"] + "/completion.json"
+            try:
+                self.root.check_version(os.path.join(self.root.real, rel), None, field="completion.json")
+            except ReaderError as exc:
+                reason = "a completion record appeared" if exc.code == STALE_REFERENCE else exc.message
+                return {"path": rel, "reason": reason}
         for reference, target in opened.aliases.items():
             try:
                 current = self.root.rel(self.root.resolve(reference))
@@ -138,14 +312,31 @@ class Service:
                 return {"path": reference, "reason": exc.message}
             if current != target:
                 return {"path": reference, "reason": f"{reference} points to a different target"}
+        if versions:
+            for real, info in versions.items():
+                try:
+                    self.root.check_version(real, info, field=os.path.basename(real))
+                except ReaderError as exc:
+                    return {"path": self.root.rel(real), "reason": exc.message}
+        return None
+
+    def _changed(self, opened: Opened, *, versions: dict[str, os.stat_result]) -> dict[str, str] | None:
+        """Check the inputs again just before evidence is used (RUN-05)."""
+        if changed := self._changed_paths(opened):
+            return changed
         for source in opened.sources:
             try:
-                real = self.root.resolve(source.rel)
-                now = self.root.read(real)
+                if source.execution_record:
+                    now = self.root.read(os.path.join(self.root.real, source.rel), limit=records.RECORD_LIMIT)
+                elif opened.kind == "regression" or (opened.kind in ("design", "simulation") and not opened.aliases):
+                    now = self.root.read(os.path.join(self.root.real, source.rel))
+                else:
+                    now = self.root.read(self.root.resolve(source.rel))
             except ReaderError as exc:
                 return {"path": source.rel, "reason": exc.message}
             if now.rel != source.rel or now.sha256 != source.sha256:
                 return {"path": source.rel, "reason": f"{source.rel} changed after it was opened"}
+            versions[now.real] = now.info
         return None
 
     def close(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -253,6 +444,7 @@ class Service:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="kirimasim-reader", description=__doc__)
     parser.add_argument("--root", required=True, help="the workspace folder; every path is relative to it")
+    parser.add_argument("--runner", help="use an execution-only connection with this absolute CLI path or empty for PATH")
     parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
     parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
     parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
@@ -268,7 +460,19 @@ def main(argv: list[str]) -> int:
     sys.stdout = sys.stderr  # Anything printed by mistake must not reach the protocol channel.
     log(f"{VERSION} protocol {PROTOCOL} on Python {sys.version.split()[0]}")
     service = Service(root, max_frame_bytes=args.max_frame_bytes, max_json_depth=args.max_json_depth)
+    execution = None
+    if args.runner is not None:
+        from .execution import Execution
+        execution = Execution(root, args.runner)
+        service.methods = {
+            "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
+            "runs.preview": execution.preview, "runs.start": execution.start,
+            "runs.cancel": execution.cancel, "runs.status": execution.status,
+        }
     try:
         return service.serve(sys.stdin.buffer, stdout)
     except BrokenPipeError:
         return 0
+    finally:
+        if execution:
+            execution.close()

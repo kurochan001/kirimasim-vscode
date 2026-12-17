@@ -62,7 +62,7 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 
 ### Command contract
 
-The commands of V0 exist; the identifiers of later stages are proposals. They are invoked from the Command Palette and from the context menus of the relevant views. When a precondition is missing, the reason is shown.
+The extension implements the V0 and V1 commands. V2 and V3 identifiers are proposals. They are invoked from the Command Palette and from the context menus of the relevant views. When a precondition is missing, the reason is shown.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
@@ -78,19 +78,27 @@ The commands of V0 exist; the identifiers of later stages are proposals. They ar
 | `kirimasim.openWaveform` | V2 | Opens the selected evidence and signals. A trace that has not been converted is shown as a table; V0 shows it in the details of the item |
 | `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
 
-V0 adds helper commands: `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.
+V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.
 
 ## 5. Running and storing
 
 **RUN-01**　Before a V1 run, preview the workspace, the execution host, the resolved executable, the top, the source order, the options and the output location. If target files have unsaved changes, the user chooses between saving and retrying, and running with the version on disk. Nothing is saved without asking.
 
+The choice applies to the same open documents at their reviewed versions. Recheck them before starting and check each target again before saving it. Closing and reopening a document can reuse a version number. If two unsaved documents point to one input, offer only the disk version or cancellation. Results and measurements stay read-only.
+
+For a dirty document under a different hard link to an input, show both names and allow only the disk version or cancellation. On the workspace host, compare the device and inode of regular files with multiple links inside the project. Repeat this check after confirmation. An edit through such a link also invalidates the affected evidence under RUN-05.
+
 **RUN-02**　Each run gets a unique `runId` and a new output location. Where the checker's contract is that it creates the directory itself, only the parent is created. Argument arrays are used, and command strings left in reports are never executed again. The working directory at start, the version run, the time, input fingerprints and references to the results are recorded.
 
 **RUN-03**　Waiting, running, stop requested, finished, cancelled and failed to start are distinguished. The process state and the verification result are independent. Even with exit code 0, check for cut-offs, diagnostics and verdicts. On an interruption, confirm that the child processes have also ended, and keep the partial logs. A notification that arrives late never updates the view of a different run.
 
+If the runner accepts a stop or detects a disconnect while saving the request, it must skip tool launch. The saved cancellation identifies that no process started. Once a process has started, a cancellation requires confirmation that its group has ended.
+
 If a natural end is confirmed before the stop, the finished result takes precedence. Accepting a stop request alone does not complete the cancellation. When the end cannot be confirmed, for example after a disconnect, the run is marked "end unconfirmed", and after reconnecting nothing is stopped or rerun on the basis of a PID alone.
 
 ![A run starts Waiting and becomes Running when it starts, or Failed to start. From Running it becomes Finished when the end is confirmed, or Stop requested. From Stop requested it becomes Cancelled when the end is confirmed; if a natural end is confirmed first, Finished takes precedence. If the connection is lost while Running or Stop requested, the state is End unconfirmed: after reconnecting the completion record is checked again, and nothing is stopped or rerun on a PID alone. The process state is independent of the verification result: a run finished with exit code 0 still has its cut-offs, diagnostics and verdicts checked, and a late notification never updates another run.](diagrams/run-states.svg)
+
+In V1, open a [saved run record](../README.md#reviewing-a-run-v1) to check the completion after reconnecting. The reader keeps the viewing ID separate from the execution ID. The recorded exit code remains distinct from an exit observed by the current session. A missing completion never implies success or a running process. Displaying saved output sends no command to a runner.
 
 **RUN-04**　Data that differ in source version, assumptions, initial values or meaning are never merged automatically. A reference that has become stale is marked "changed", and one whose identity at run time cannot be proven is marked "provenance unverified". Checking a target again is an explicit operation. Raw results, coverage and review records are read-only.
 

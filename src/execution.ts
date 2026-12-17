@@ -1,0 +1,267 @@
+// RUN-01–03. A preview belongs to one service connection. Keep UI decisions
+// and process status separate from the verdict inside a result file.
+
+import { setTimeout as delay } from 'node:timers/promises';
+import { ServiceClient } from './client';
+import { CLIENT_CODES, ServiceError } from './protocol';
+
+export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal';
+export type Backend = 'native' | 'informal';
+export type RunRequest =
+  | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean }
+  | { kind: 'scan'; plan: string }
+  | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number };
+export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
+
+export interface Snapshot {
+  runId: string;
+  seq: number;
+  state: State;
+  started?: string;
+  exitCode?: number | null;
+  stopReason?: 'requested' | 'timeout' | null;
+  cancelledBeforeLaunch?: boolean;
+  truncated?: string[];
+  logSha256?: Record<string, string>;
+  result?: string;
+  resultSha256?: string;
+  designChanged?: boolean;
+  outputConflict?: boolean;
+  inputsChanged?: boolean;
+  recordError?: boolean;
+  sourcesVerified?: boolean;
+  version?: string;
+  inputMismatch?: boolean;
+  exitMismatch?: boolean;
+}
+
+export interface Preview extends Snapshot {
+  kind: Kind;
+  top: string;
+  executable: string;
+  backend?: Backend;
+  depth?: number;
+  companion?: string;
+  coverageVerified?: boolean;
+  cwd: string;
+  sources: Record<string, string>;
+  inputs?: Record<'plan' | 'result' | 'coverage', { path: string; sha256: string }>;
+  args: string[];
+  output: string;
+  result: string;
+  timeoutSeconds: number;
+}
+
+/** Include indirect scan inputs in the same trust and editor checks as selected sources. */
+export function inputPaths(plan: Preview): string[] {
+  return [...Object.keys(plan.sources), ...Object.values(plan.inputs ?? {}).map((file) => file.path)];
+}
+
+export interface Edit {
+  readonly name: string;
+  /** The editor's TextDocument object. A reopened file can reuse both path and version. */
+  readonly document: object;
+  readonly version: number;
+  /** Another directory entry for the input. Saving the editor could replace just that entry. */
+  readonly linkedAs?: string;
+  /** Raw measurements and edits under a different hard link are never saved. */
+  save?(): PromiseLike<boolean>;
+}
+
+export type Choice = 'save' | 'disk' | undefined;
+
+function sameEdit(current: Edit, reviewed: Edit): boolean {
+  return current.document === reviewed.document && current.version === reviewed.version
+    && current.name === reviewed.name && current.linkedAs === reviewed.linkedAs && !!current.save === !!reviewed.save;
+}
+
+/** Two editor buffers can refer to one input even when their paths differ. */
+export function overlappingEdits(edits: Edit[]): boolean {
+  return new Set(edits.map((edit) => edit.name)).size !== edits.length;
+}
+
+export function canSaveEdits(edits: Edit[]): boolean {
+  return edits.length > 0 && edits.every((edit) => edit.save && !edit.linkedAs) && !overlappingEdits(edits);
+}
+
+/** Only a decision about these precise edits permits saving or starting. */
+export async function review(
+  preview: () => Promise<Preview>,
+  edits: () => Edit[],
+  confirm: (plan: Preview, dirty: Edit[]) => Promise<Choice>,
+  current: () => boolean,
+): Promise<{ plan: Preview; stillCurrent: () => boolean } | undefined> {
+  while (current()) {
+    const plan = await preview();
+    if (!current()) {
+      return;
+    }
+    const dirty = edits();
+    const stillCurrent = () => {
+      if (!current()) {
+        return false;
+      }
+      const now = edits();
+      return now.length === dirty.length && now.every((file, i) => sameEdit(file, dirty[i]));
+    };
+    const choice = await confirm(plan, dirty);
+    if (!choice) {
+      return;
+    }
+    if (!stillCurrent()) {
+      continue;
+    }
+    if (choice === 'disk') {
+      return { plan, stillCurrent };
+    }
+    if (!canSaveEdits(dirty)) {
+      return;
+    }
+    for (const edit of dirty) {
+      if (!current()) {
+        return;
+      }
+      const targets = edits().filter((file) => file.name === edit.name);
+      if (targets.length !== 1 || !sameEdit(targets[0], edit)) {
+        break;
+      }
+      if (!edit.save || !await edit.save()) {
+        return;
+      }
+    }
+    // Saving may trigger formatting or change another target. Always preview again.
+  }
+  return undefined;
+}
+
+/** A partial or unverified capture cannot supply a design for automatic opening. */
+function consistentDesign(snapshot: Snapshot, kind: Kind): boolean {
+  if ((snapshot.designChanged !== undefined && typeof snapshot.designChanged !== 'boolean')
+      || (snapshot.truncated !== undefined && !Array.isArray(snapshot.truncated))) {
+    return false;
+  }
+  const truncated = snapshot.truncated?.includes('design.json');
+  if (!snapshot.designChanged && !truncated) {
+    return true;
+  }
+  return kind === 'inspect' && snapshot.result === undefined && snapshot.resultSha256 === undefined
+    && snapshot.sourcesVerified === undefined && snapshot.version === undefined
+    && snapshot.inputMismatch === undefined && snapshot.exitMismatch === undefined
+    && (!snapshot.designChanged || (!truncated && snapshot.state === 'finished' && Number.isInteger(snapshot.exitCode)));
+}
+
+/** Check the live outcome before displaying progress or handing a result to the reader. */
+function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previous?: Snapshot): boolean {
+  const { state, stopReason, exitCode, result, resultSha256 } = snapshot;
+  if (exitCode != null && (!Number.isInteger(exitCode) || exitCode < -(2 ** 31) || exitCode >= 2 ** 31)) {
+    return false;
+  }
+  if (result !== undefined || resultSha256 !== undefined) {
+    if (state !== 'finished' || snapshot.inputMismatch || result !== plan.result
+        || typeof resultSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(resultSha256)) {
+      return false;
+    }
+  }
+  if ((snapshot.inputsChanged !== undefined && typeof snapshot.inputsChanged !== 'boolean')
+    || (snapshot.inputsChanged && (state !== 'failedToStart' || snapshot.outputConflict))) {
+    return false;
+  }
+  const pending = previous?.stopReason;
+  if (pending && stopReason !== pending && (state === 'stopping' || stopReason != null)) {
+    return false;
+  }
+  if (state === 'failedToStart' || snapshot.outputConflict || snapshot.cancelledBeforeLaunch) {
+    if (ran || snapshot.version !== undefined
+      || snapshot.sourcesVerified !== undefined || snapshot.inputMismatch !== undefined || snapshot.exitMismatch !== undefined
+      || snapshot.truncated?.length || Object.keys(snapshot.logSha256 ?? {}).length) {
+      return false;
+    }
+    return snapshot.cancelledBeforeLaunch === true
+      ? !snapshot.outputConflict && state === 'cancelled' && stopReason === 'requested' && snapshot.exitCode === null
+      : state === 'failedToStart' && stopReason == null && snapshot.exitCode == null;
+  }
+  const known = stopReason === 'requested' || stopReason === 'timeout';
+  switch (state) {
+    case 'waiting':
+      return !ran && previous?.state !== 'stopping' && exitCode == null && stopReason == null;
+    case 'running':
+      return previous?.state !== 'stopping' && exitCode == null && stopReason == null;
+    case 'stopping':
+      return exitCode == null && (stopReason == null || known);
+    case 'finished':
+      // A natural exit can win a race with a stop request.
+      return exitCode != null && stopReason == null;
+    case 'cancelled':
+      return exitCode != null && known;
+    case 'endUnconfirmed':
+      // The group leader may already have exited.
+      return stopReason == null || known;
+    default:
+      return false;
+  }
+}
+
+/** Serial requests prevent a delayed poll from replacing a cancellation response. */
+export class Job {
+  private readonly stop = new AbortController();
+
+  constructor(readonly plan: Preview, private readonly client: Pick<ServiceClient, 'request'>) {}
+
+  cancel(): void {
+    this.stop.abort();
+  }
+
+  async run(report: (state: State, reason: Snapshot['stopReason']) => void): Promise<Snapshot> {
+    const ref = { runId: this.plan.runId };
+    const signal = this.stop.signal;
+    let stopping = signal.aborted;
+    let method = stopping ? 'runs.cancel' : 'runs.start';
+    let ran = false;
+    let previous: Snapshot | undefined;
+    for (;;) {
+      const last = previous?.seq ?? -1;
+      let next: Snapshot;
+      try {
+        next = await this.client.request<Snapshot>(method, ref);
+      } catch (error) {
+        if (method === 'runs.start' && error instanceof ServiceError &&
+            ['INVALID_INPUT', 'STALE_REFERENCE', 'REFUSED', 'UNAVAILABLE', CLIENT_CODES.limitExceeded].includes(error.code)) {
+          throw error; // Rejected before launch.
+        }
+        return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
+      }
+      if (!next || next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < 0 || next.seq < last
+          || (!previous && method === 'runs.cancel' && next.cancelledBeforeLaunch !== true)
+          || (next.seq === last && (next.state !== previous?.state || next.stopReason !== previous?.stopReason))
+          || !consistentDesign(next, this.plan.kind) || !consistentStatus(next, this.plan, ran, previous)) {
+        return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
+      }
+      ran ||= next.state === 'running';
+      if (next.state === 'stopping') {
+        // The runner can initiate a stop on its own when the time limit expires.
+        stopping = true;
+      }
+      if (next.seq !== last) {
+        report(next.state, next.stopReason);
+        previous = next;
+      }
+      if (!['waiting', 'running', 'stopping'].includes(next.state)) {
+        return next;
+      }
+      if (stopping) {
+        await delay(250);
+      } else if (!signal.aborted) {
+        // Wake a pending poll immediately. After the single stop request, poll normally.
+        try {
+          await delay(250, undefined, { signal });
+        } catch (error) {
+          if (!signal.aborted) {
+            throw error;
+          }
+        }
+      }
+      method = signal.aborted && !stopping ? 'runs.cancel' : 'runs.status';
+      stopping ||= signal.aborted;
+    }
+  }
+}

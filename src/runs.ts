@@ -1,6 +1,7 @@
 // The runs the user has opened, kept apart per workspace folder (ENV-02). No VS Code types.
 
 import { ErrorBody, OpenResult } from './protocol';
+import type { ResultOrigin } from './records';
 
 export type RunState = 'open' | 'changed' | 'disconnected' | 'quarantined';
 
@@ -10,7 +11,9 @@ export interface RunEntry {
   rootName: string;
   /** The input as given, relative to the root, with forward slashes. */
   path: string;
+  origin?: ResultOrigin;
   cwd?: string;
+  plan?: string;
   state: RunState;
   connection?: number;
   runId?: string;
@@ -22,6 +25,10 @@ export interface RunEntry {
 
 export function viewOf(kind: string): string | undefined {
   switch (kind) {
+    case 'regression':
+      return 'regression';
+    case 'design':
+      return 'design';
     case 'formal':
       return 'formal';
     case 'unr':

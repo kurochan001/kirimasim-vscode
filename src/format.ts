@@ -1,8 +1,10 @@
 // Text shown to people: summaries of runs, the trace table and the details of an item.
 // Values from result files are always shown as plain text (ENV-07, ENV-09).
 
-import { Issue, isObject } from './protocol';
+import { designLines } from './design';
+import { isObject } from './protocol';
 import { Translate } from './text';
+import { logText, processState } from './records';
 
 /** Exit codes the specification gives for each overall formal verdict (IO-03). */
 export const FORMAL_EXIT: { [status: string]: number } = {
@@ -57,11 +59,65 @@ export function traceTable(trace: unknown, t: Translate): string[] {
   return [line(header), widths.map((w) => '-'.repeat(w)).join('-+-'), ...body.map(line)];
 }
 
-export function issueLines(issues: unknown, t: Translate): string[] {
+/** A coverage file number is local to the producer's source table (MAP-01). */
+export function coveragePosition(source: unknown, t: Translate): string {
+  if (!Array.isArray(source)) {
+    return t('Coverage position unavailable');
+  }
+  const raw = str(source);
+  if (String(source[1]) === '0') {
+    return t('Coverage position {0} (line unavailable)', raw);
+  }
+  if (String(source[2]) === '0') {
+    return t('Coverage position {0} (line {1}, byte column unavailable)', raw, str(source[1]));
+  }
+  return t('Coverage position {0} (file number, one-based line, one-based UTF-8 byte column)', raw);
+}
+
+export function coverageAssociation(verified: boolean, t: Translate): string {
+  return verified ? t('The coverage file matches the SHA-256 in the simulation result.')
+    : t('The simulation result has no coverage hash. The association is unverified.');
+}
+
+function duplicateCoverage(first: string, t: Translate): string {
+  return t('Same file as {0}. Only the first reference is used.', first);
+}
+
+function regressionWarning(issue: Fields, t: Translate): string {
+  if (issue.code === 'REPLAY_MISMATCH') {
+    return t('Line {0} of results.jsonl was excluded because the item, test and seed did not match the replay selection.', str(issue.line));
+  }
+  if (issue.code === 'DUPLICATE_ATTEMPT' && typeof issue.firstLine === 'number') {
+    return t('Lines {0} and {1} of results.jsonl identify the same attempt. Both were excluded.', str(issue.firstLine), str(issue.line));
+  }
+  if (issue.code === 'UNSUPPORTED_SCHEMA') {
+    return t('Unsupported schema on line {0} of results.jsonl.', str(issue.line));
+  }
+  if (issue.code === 'LIMIT_EXCEEDED') {
+    return t('JSON nesting exceeds the limit on line {0} of results.jsonl.', str(issue.line));
+  }
+  return typeof issue.field === 'string' ? t('Invalid {0} on line {1} of results.jsonl.', issue.field, str(issue.line))
+    : str(issue.message);
+}
+
+export function issueLines(issues: unknown, t: Translate, kind?: unknown): string[] {
   if (!Array.isArray(issues)) {
     return [];
   }
-  return issues.filter(isObject).map((i) => t('- {0}: {1}', str((i as Issue).code), str((i as Issue).message)));
+  return issues.filter(isObject).map((i) => {
+    const message = kind === 'regression' && typeof i.line === 'number' ? regressionWarning(i, t)
+      : i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
+      : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
+      : i.code === 'COVERAGE_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
+      : i.code === 'COVERAGE_UNREADABLE' && typeof i.duplicateOf === 'string'
+        ? str(i.field) + ' · ' + duplicateCoverage(i.duplicateOf, t)
+      : i.code === 'LOG_CHANGED' ? t('The SHA-256 of {0} differs from the completion record.', str(i.message))
+      : i.code === 'LOG_SHARED' ? t('Cannot show {0} because it shares a file with {1}.', str(i.message), str(i.sharedWith))
+      : i.code === 'LOG_CAPTURE_FAILED' ? t('Log capture could not start. Check the output directory before running again.')
+      : i.code === 'LOG_UNAVAILABLE' ? t('Could not read {0}.', str(i.message))
+      : str(i.message);
+    return t('- {0}: {1}', str(i.code), message);
+  });
 }
 
 export interface RunView {
@@ -71,17 +127,337 @@ export interface RunView {
   opened: { [key: string]: unknown };
 }
 
-/** Field rows of a run, for the Runs view (UI-01) and the top of a details document. */
-export function runFields(run: RunView, t: Translate): Array<[string, string]> {
-  const o = run.opened;
+/** IO-01: a result, a saved completion and a live observation are distinct sources. */
+export function exitDisagrees(kind: string, o: RunView['opened']): boolean {
+  if (kind === 'execution') {
+    return o.exitMismatch === true;
+  }
+  const expected = kind === 'formal' && typeof o.status === 'string' && Object.hasOwn(FORMAL_EXIT, o.status)
+    ? FORMAL_EXIT[o.status] : kind === 'simulation' || kind === 'unr' ? o.exitCode : undefined;
+  return typeof expected === 'number' && [o.observedExitCode, o.recordedExitCode].some((code) =>
+    typeof code === 'number' && code !== expected);
+}
+
+export function outputConflictWarning(t: Translate): string {
+  return t('The output location changed or is already in use. Start a new run to use a fresh directory.');
+}
+
+export function inputsChangedWarning(t: Translate): string {
+  return t('An input or executable changed or could not be verified before launch. Review a new preview before starting again.');
+}
+
+export function designChangedWarning(t: Translate): string {
+  return t('Could not verify design.json against the inspection output. Run Inspect Design again.');
+}
+
+export function exitWarning(kind: unknown, t: Translate): string {
+  return kind === 'formal' ? t('The process exit code disagrees with the formal verdict. Check the report and logs.')
+    : t('The process exit code disagrees with the result file. Check the result and logs.');
+}
+
+function planFields(o: RunView['opened'], t: Translate): Array<[string, string]> {
+  const rows: Array<[string, string]> = [];
+  const plan = isObject(o.plan) ? o.plan : undefined;
+  if (plan) {
+    rows.push([t('Formal plan'), str(plan.path)],
+      [t('Targets and assumptions'), plan.matches === true ? t('match the plan') : t('plan mismatch')]);
+    for (const [key, label] of [['missing', t('Missing from the report')], ['extra', t('Extra in the report')]]) {
+      const items = plan[key];
+      if (Array.isArray(items)) {
+        for (const item of items.filter(isObject)) {
+          rows.push([label, `${item.kind} ${item.id}`]);
+        }
+      }
+    }
+  } else {
+    rows.push([t('Targets complete'), t('unconfirmed: no plan was given')]);
+  }
+  return rows;
+}
+
+type Fields = Record<string, unknown>;
+
+/** IO-02 counters are decimal strings. Assertion failures are already included in errors. */
+export function simulationAlerts(o: Fields, t: Translate): string[] {
+  const reports = isObject(o.reports) ? o.reports : undefined;
+  const diagnostics = isObject(o.diagnostics) ? o.diagnostics : undefined;
+  const positive = (value: unknown): value is string => typeof value === 'string' && /^[1-9]\d*$/.test(value);
+  const alerts: string[] = [];
+  if (isObject(o.firstError) || positive(reports?.error) || positive(reports?.fatal) || positive(diagnostics?.errors)) {
+    alerts.push(t('Error reported'));
+  }
+  const failures = reports?.assertion_failures;
+  if (failures === null || positive(failures)) {
+    alerts.push(t('Assertion failures {0}', failures ?? t('unknown')));
+  }
+  if (positive(reports?.warning) || positive(diagnostics?.warnings)) {
+    alerts.push(t('Warning reported'));
+  }
+  if (positive(reports?.timing_violations)) {
+    alerts.push(t('Timing violations {0}', reports.timing_violations));
+  }
+  return alerts;
+}
+
+export function missingReplayResults(o: Fields): boolean {
+  return o.finished === true && isObject(o.replay) && typeof o.replay.matched === 'number'
+    && typeof o.replay.attempts === 'number' && o.replay.matched < o.replay.attempts;
+}
+
+export function regressionState(o: Fields, t: Translate): string {
+  const states: string[] = [];
+  if ([o.finished, o.interrupted, o.cleanup_error].some((v) => typeof v !== 'boolean')) {
+    states.push(t('Completion unknown'));
+  } else if (o.finished && (o.interrupted || o.cleanup_error)) {
+    states.push(t('Conflicting completion flags (finished=true)'));
+  } else {
+    states.push(o.finished ? t('Finished') : t('Unfinished'));
+  }
+  if (o.interrupted === true) {
+    states.push(t('Interrupted'));
+  }
+  if (o.cleanup_error === true) {
+    states.push(t('Cleanup failed'));
+  }
+  if (missingReplayResults(o)) {
+    states.push(t('Missing replay results'));
+  }
+  if (o.rerunsWithoutOriginal) {
+    states.push(t('Diagnostic reruns without original results ({0})', str(o.rerunsWithoutOriginal)));
+  }
+  if (o.partial) {
+    states.push(o.rejected === 1 ? t('Partially loaded · 1 rejected line') : t('Partially loaded · {0} rejected lines', str(o.rejected)));
+  }
+  return states.join(' · ');
+}
+
+export function attemptLabel(row: Fields, t: Translate): string {
+  const name = row.kind === 'build' ? str(row.test) : `${str(row.item)} / ${str(row.test)}`;
+  const seed = row.seed === null ? t('unseeded') : t('seed {0}', str(row.seed));
+  return [name, seed, t('attempt {0}', str(row.attempt))].join(' · ');
+}
+
+export function attemptStatus(row: Fields, t: Translate): string {
+  const status = row.status === 'unknown' ? t('Unknown class {0}', str(row.class)) : str(row.status);
+  let description = row.wave ? t('{0} · diagnostic rerun', status) : status;
+  if (row.originalMissing) {
+    description += ' · ' + t('Original result not loaded');
+  }
+  return row.logUnavailable ? t('{0} · invalid or shared log directory', description) : description;
+}
+
+function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
   const rows: Array<[string, string]> = [
+    [t('Kind'), t('Regression')],
+    [t('Completion'), regressionState(o, t)],
+    [t('Attempts loaded'), str(o.total)],
+    [t('Plan digest'), str(o.planDigest)],
+  ];
+  if (o.waitingForResults) {
+    rows.push([t('Results'), t('No results file yet')]);
+  }
+  if (isObject(o.selection)) {
+    const s = o.selection;
+    rows.push([t('Tests not selected'), str(s.not_selected)]);
+    for (const key of ['items', 'tests', 'tags', 'priority', 'random_seeds']) {
+      if (s[key] != null && (!Array.isArray(s[key]) || s[key].length)) {
+        rows.push([`selection.${key}`, str(s[key])]);
+      }
+    }
+  }
+  if (o.masterSeed !== undefined) {
+    rows.push([t('Master seed'), str(o.masterSeed)]);
+  }
+  if (isObject(o.replay)) {
+    const source = logText(str(o.replay.source));
+    rows.push([t('Replay'), o.replay.attempts === 1 ? t('1 selected attempt from {0}', source)
+      : t('{0} selected attempts from {1}', str(o.replay.attempts), source)]);
+    if (typeof o.replay.matched === 'number') {
+      rows.push([t('Replay selections with results'), t('{0} of {1}', str(o.replay.matched), str(o.replay.attempts))]);
+    }
+  }
+  if (isObject(o.counts)) {
+    for (const [status, count] of Object.entries(o.counts)) {
+      rows.push([t('Attempts · {0}', status), str(count)]);
+    }
+  }
+  return rows;
+}
+
+/** Only a simulation result can establish whether its measurements were cut short. */
+export function partialMeasurements(opened: Fields | undefined, t: Translate): string | undefined {
+  if (!opened?.coveragePartial) {
+    return;
+  }
+  const reason = isObject(opened.end) && opened.end.reason;
+  return typeof reason === 'string' && reason
+    ? t('Partial measurements ({0})', reason) : t('Partial measurements');
+}
+
+interface CoverageFile {
+  index: number;
+  reference: string;
+}
+
+// The reader keeps the original reference order, including missing and duplicate files.
+// Index each opened list once so paging and the comparison picker need no per-row scan.
+const coverageFiles = new WeakMap<unknown[], Map<string, CoverageFile>>();
+
+export function coverageFile(opened: Fields | undefined, item: Fields): CoverageFile | undefined {
+  const files = opened?.coverage;
+  if (!Array.isArray(files) || files.length < 2) {
+    return;
+  }
+  const provenance = isObject(item.provenance) ? item.provenance.coverage : undefined;
+  const path = item.file ?? (isObject(provenance) ? provenance.path : undefined);
+  if (typeof path !== 'string') {
+    return;
+  }
+  let byPath = coverageFiles.get(files);
+  if (!byPath) {
+    byPath = new Map();
+    for (const [index, file] of files.entries()) {
+      if (isObject(file) && file.state === 'loaded' && typeof file.path === 'string') {
+        byPath.set(file.path, { index, reference: logText(str(file.reference)) });
+      }
+    }
+    coverageFiles.set(files, byPath);
+  }
+  return byPath.get(path);
+}
+
+/** A measurement carries its published identity even when it has no count. */
+export function measurementLabel(item: Record<string, unknown>, t: Translate): string {
+  if (item.category === 'bins') {
+    const point = `${str(item.group)} ${str(item.instance)} · ${str(item.name)} #${str(item.point)}`;
+    return item.bin === undefined ? point : `${point} · bin ${str(item.bin)}`;
+  }
+  const position = Array.isArray(item.source) ? item.source.join(':') : '-';
+  const arm = item.arm ? ` · ${str(item.arm)}` : '';
+  return `${str(item.kind)} ${item.instance || t('no instance')} · ${position} #${str(item.ordinal)}${arm}`;
+}
+
+export function measurementStatus(item: Record<string, unknown>, t: Translate): string {
+  if (item.status === 'unmeasured') {
+    return t('Unmeasured ({0})', str(item.reason));
+  }
+  if (item.category === 'code') {
+    return t('Count {0}', str(item.count));
+  }
+  if (item.status === 'default') {
+    return t('Hits {0} · default bin excluded from coverage', str(item.hits));
+  }
+  const result = item.status === 'covered' ? t('threshold met') : t('below threshold');
+  return t('Hits {0} · threshold {1} · {2}', str(item.hits), str(item.at_least), result);
+}
+
+type RunField = [label: string, value: string, action?: 'firstError'];
+
+function coverageName(file: Fields, index: number, files: unknown[]): string {
+  const reference = logText(str(file.reference));
+  return files.length > 1 ? `[${index}] ${reference}` : reference;
+}
+
+/** Counts of sites in each file. Keep missing instrumentation and unmeasured rows out of the zero count. */
+function measurementFields(files: unknown[], t: Translate): RunField[] {
+  const rows: RunField[] = [];
+  for (const [index, file] of files.entries()) {
+    if (!isObject(file) || file.state !== 'loaded') {
+      continue;
+    }
+    const suffix = files.length > 1 ? ' · ' + coverageName(file, index, files) : '';
+    const label = (name: string) => name + suffix;
+    const bins = file.binCounts;
+    if (typeof file.definitions === 'string' && file.definitions !== 'functional-1') {
+      rows.push([label(t('Functional coverage')), t('Unsupported functional definitions ({0})', logText(file.definitions))]);
+    } else if (isObject(bins)) {
+      rows.push([label(t('Functional bins')), t('Threshold met {0} · below threshold {1} · default {2} · unmeasured {3}',
+        str(bins.covered), str(bins.below), str(bins.default), str(bins.unmeasured))]);
+    }
+    if (isObject(file.codeCounts)) {
+      for (const kind of ['line', 'branch']) {
+        const counts = file.codeCounts[kind];
+        if (isObject(counts)) {
+          rows.push([label(kind === 'line' ? t('Line points') : t('Branch arms')),
+            t('Executed {0} · zero count {1} · unmeasured {2}', str(counts.executed), str(counts.zero), str(counts.unmeasured))]);
+        }
+      }
+      if (Array.isArray(file.codeKinds) && file.codeKinds.includes('toggle')) {
+        rows.push([label(t('Code coverage')), t('Toggle coverage is not shown ({0})', str(file.codeDefinitions))]);
+      }
+    } else if (file.codeDefinitions !== undefined && file.note) {
+      rows.push([label(t('Code coverage')), t('Unsupported code definitions ({0})', logText(str(file.codeDefinitions)))]);
+    } else if (file.definitions !== undefined && file.codeDefinitions === undefined) {
+      rows.push([label(t('Code coverage')), t('No code section in this file')]);
+    }
+  }
+  return rows;
+}
+
+/** Field rows of a run. Keep actions independent of the translated label. */
+export function runFields(run: RunView, t: Translate): RunField[] {
+  const o = run.opened;
+  const coverage: unknown[] = Array.isArray(o.coverage) ? o.coverage : [];
+  const rows: RunField[] = [
     [t('Workspace folder'), run.rootName],
     [t('Input'), run.path],
     [t('Run ID'), str(o.runId)],
   ];
   const observed = o.observedExitCode === null || o.observedExitCode === undefined
     ? t('not obtained') : str(o.observedExitCode);
-  if (run.kind === 'formal') {
+  if (run.kind === 'execution') {
+    rows.push(
+      [t('Execution ID'), str(o.executionId)],
+      [t('Operation'), [o.operation, o.backend].filter(Boolean).map(str).join(' · ')],
+      [t('Top'), str(o.top)],
+      [t('Process state'), processState(o.state, t, o.cancelledBeforeLaunch === true)],
+      [t('Started'), str(o.started)],
+      [o.state === 'endUnconfirmed' ? t('Last recorded') : t('Ended'), str(o.ended)],
+      [t('Recorded exit code'), str(o.recordedExitCode)],
+      [t('Tool version'), typeof o.version === 'string' ? o.version : t('not obtained')],
+      [t('Executable SHA-256'), str(o.executableSha256)],
+    );
+    if (o.stopReason) {
+      rows.push([t('Stop reason'), o.stopReason === 'timeout' ? t('Time limit reached') : t('Stop requested')]);
+    }
+    if (typeof o.depth === 'number') {
+      rows.push([t('Depth'), t('{0} samples (0 to {1})', o.depth, o.depth - 1)]);
+    }
+    if (isObject(o.scanInputs)) {
+      rows.push(
+        [t('UNR plan'), logText(str(o.scanInputs.plan))],
+        [t('Simulation result'), logText(str(o.scanInputs.result))],
+        [t('Coverage file'), logText(str(o.scanInputs.coverage))],
+        [t('Formal source'), logText(str(o.scanInputs.dut))],
+      );
+    }
+    if (Array.isArray(o.sourcePaths)) {
+      rows.push([t('Sources'), o.sourcePaths.map((s) => logText(str(s))).join(', ')]);
+    }
+    if (o.sourcesVerified === false) {
+      rows.push([t('Warning'), t('Inputs changed or could not be checked after the run. Go to Source is unavailable.')]);
+    }
+    if (o.outputConflict) {
+      rows.push([t('Warning'), outputConflictWarning(t)]);
+    }
+    if (o.inputsChanged) {
+      rows.push([t('Warning'), inputsChangedWarning(t)]);
+    }
+    if (o.designChanged) {
+      rows.push([t('Warning'), designChangedWarning(t)]);
+    }
+    if (o.completionMissing) {
+      rows.push([t('Completion record'), t('Missing. Reopen to check again. No process will be stopped or restarted.')]);
+    }
+    if (o.inputMismatch) {
+      rows.push([t('Warning'), t('The recorded result does not match the confirmed inputs.')]);
+    }
+    if (Array.isArray(o.truncated) && o.truncated.length) {
+      rows.push([t('Warning'), t('Truncated output in {0}', o.truncated.map(str).join(', '))]);
+    }
+  } else if (run.kind === 'regression') {
+    rows.push(...regressionFields(o, t));
+  } else if (run.kind === 'formal') {
     const status = str(o.status);
     rows.push(
       [t('Kind'), t('formal ({0})', str(o.backend))],
@@ -91,13 +467,23 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
       [t('Exit code expected by the specification'), Object.hasOwn(FORMAL_EXIT, status) ? String(FORMAL_EXIT[status]) : '-'],
       [t('Exit code of the process'), observed],
       [t('Assumptions'), Array.isArray(o.assumptions) && o.assumptions.length ? o.assumptions.map(str).join(', ') : t('none')],
-      [t('Targets complete'), t('unconfirmed: no plan was given')],
     );
+    rows.push(...planFields(o, t));
     if (o.firstIllegal !== undefined) {
       rows.push([t('First sample without a legal path'), str(o.firstIllegal)]);
     }
     if (o.assumptionDepthRaw !== undefined) {
       rows.push([t('assumption_depth_raw (as written)'), t('{0}; nothing is concluded from 0', str(o.assumptionDepthRaw))]);
+    }
+  } else if (run.kind === 'design') {
+    const tool = isObject(o.tool) ? o.tool : {};
+    rows.push(
+      [t('Kind'), t('Static design')],
+      [t('Instances'), str(o.total)],
+      [t('Tool'), [tool.name, tool.version, 'slang', tool.slang].map(str).join(' ')],
+    );
+    if (typeof o.observedExitCode === 'number') {
+      rows.push([t('Exit code of the process'), observed]);
     }
   } else if (run.kind === 'simulation') {
     const end = isObject(o.end) ? o.end : undefined;
@@ -125,18 +511,39 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
       rows.push([t('Diagnostics'), t('{0} errors, {1} warnings', str(o.diagnostics.errors), str(o.diagnostics.warnings))]);
     }
     if (isObject(o.firstError)) {
-      // IO-02: shown as written; the position is text, and no file is opened from it (MAP-01).
+      // Always retain the original coordinates, even when navigation is available.
       const fe = o.firstError;
-      const where = [fe.file, fe.line, fe.column].filter((v) => v !== undefined).map(str).join(':');
-      rows.push([t('First error'), [[fe.kind, fe.message].filter((v) => v !== undefined).map(str).join(': '), where].filter(Boolean).join(' · ')]);
+      const where = [fe.file,
+        fe.line !== undefined && str(fe.line) !== '0' ? t('line {0}', str(fe.line)) : undefined,
+        fe.column !== undefined && str(fe.column) !== '0' ? t('UTF-8 byte column {0}', str(fe.column)) : undefined,
+      ].filter((v) => v !== undefined).join(', ');
+      const description = [fe.kind, fe.message].filter((v) => v !== undefined).map((v) => logText(str(v))).join(': ');
+      rows.push([t('First error'), [description, where].filter(Boolean).join(' · '), 'firstError']);
     }
     const files = isObject(o.files) ? o.files : undefined;
     const waves = files && Array.isArray(files.waveforms) ? files.waveforms.map(str) : [];
     rows.push([t('Waveforms'), waves.length ? waves.join(', ') : t('none')]);
     const base = isObject(o.base) ? o.base : undefined;
     rows.push([t('Working directory of the run'), base ? t('{0} (from {1})', str(base.path), str(base.from)) : t('not known')]);
-    for (const c of Array.isArray(o.coverage) ? o.coverage.filter(isObject) : []) {
-      rows.push([t('Coverage {0}', str(c.reference)), c.state === 'loaded' ? t('read, SHA-256 {0}', str(c.sha256).slice(0, 12)) : str(c.reason)]);
+    for (const [index, c] of coverage.entries()) {
+      if (!isObject(c)) {
+        continue;
+      }
+      let status = str(c.reason);
+      if (c.state === 'loaded') {
+        const digest = str(c.sha256).slice(0, 12);
+        status = c.verified === true ? t('Matches the simulation result, SHA-256 {0}', digest)
+          : t('Association unverified, read SHA-256 {0}', digest);
+      } else if (c.state === 'mismatch') {
+        status = t('Counts withheld. Expected SHA-256 {0}, read {1}.', str(c.expectedSha256), str(c.sha256));
+      } else if (c.state === 'unexpected') {
+        status = t('Counts withheld. Expected {0} without symbolic links.', str(c.expectedPath));
+      } else if (c.state === 'invalid') {
+        status = t('Counts withheld. The recorded SHA-256 is invalid.');
+      } else if (c.state === 'unreadable' && typeof c.duplicateOf === 'string') {
+        status = duplicateCoverage(c.duplicateOf, t);
+      }
+      rows.push([t('Coverage {0}', coverageName(c, index, coverage)), status]);
     }
   } else if (run.kind === 'unr') {
     const sc = isObject(o.scanCounts) ? o.scanCounts : {};
@@ -153,25 +560,73 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
   } else if (run.kind === 'coverage') {
     rows.push([t('Kind'), t('coverage file')]);
   }
+  if (run.kind !== 'execution' && typeof o.recordedExitCode === 'number') {
+    rows.push([t('Recorded exit code'), str(o.recordedExitCode)]);
+  }
+  if (exitDisagrees(run.kind, o)) {
+    rows.push([t('Warning'), exitWarning(run.kind === 'execution' ? o.operation : run.kind, t)]);
+  }
+  if (run.kind === 'coverage' || run.kind === 'simulation') {
+    const partial = partialMeasurements(o, t);
+    if (partial) {
+      rows.push([t('Coverage'), partial]);
+    }
+    rows.push(...measurementFields(coverage, t));
+  }
   return rows;
 }
 
 export function noteLines(opened: { [key: string]: unknown }, t: Translate): string[] {
   const notes = [...(Array.isArray(opened.notes) ? opened.notes : []), ...(Array.isArray(opened.warnings) ? opened.warnings : [])];
-  return issueLines(notes, t);
+  return issueLines(notes, t, opened.kind);
 }
 
 /** The details document of one item. */
 export function detailDocument(run: RunView, detail: { [key: string]: unknown }, t: Translate, extra: string[] = []): string {
   const lines: string[] = [];
-  const title = str(detail.id ?? detail.name);
+  const measurement = detail.category === 'code' || detail.category === 'bins';
+  const title = run.kind === 'regression' ? attemptLabel(detail, t)
+    : measurement ? measurementLabel(detail, t) : str(detail.id ?? detail.name);
   lines.push(title, '='.repeat(Math.max(3, [...title].length)), '');
   if (isObject(detail.changed)) {
     lines.push(t('CHANGED: {0}', str(detail.changed.reason)),
       t('The evidence is withheld. Reopen the results to read the current files.'), '');
   }
   lines.push(...extra);
-  if (run.kind === 'formal') {
+  const partial = partialMeasurements(run.opened, t);
+  if (partial) {
+    lines.push(partial, '');
+  }
+  if (run.kind === 'regression') {
+    lines.push(regressionState(run.opened, t), t('Origin: {0} in {1}', str(detail.origin), run.path),
+      t('Kind: {0}', str(detail.kind)), t('Attempt result {0}', attemptStatus(detail, t)),
+      `class = ${str(detail.class)}    exit_code = ${str(detail.exit_code)}`,
+      `plan.digest = ${str(run.opened.planDigest)}`);
+    for (const key of ['reason', 'first_error', 'known_issue', 'directory']) {
+      if (detail[key]) {
+        lines.push(`${key} = ${logText(str(detail[key]))}`);
+      }
+    }
+    if (Array.isArray(detail.command) && detail.command.length) {
+      lines.push('', t('Recorded arguments (display only)'), shellWords(detail.command.map(logText)));
+    }
+  } else if (measurement) {
+    lines.push(t('Kind: {0}', str(detail.kind)), measurementStatus(detail, t));
+    if (detail.category === 'bins') {
+      lines.push(`bins = ${str(detail.bins)}    at_least = ${str(detail.at_least)}    weight = ${str(detail.weight)}`);
+    }
+    lines.push(coveragePosition(detail.source, t), t('Origin: {0}', str(detail.origin)));
+  } else if (run.kind === 'design') {
+    lines.push(t('Origin: {0} in {1}', str(detail.origin), run.path));
+    for (const line of designLines(detail, t)) {
+      lines.push(line);
+    }
+  } else if (run.kind === 'formal') {
+    if (run.opened.plan) {
+      for (const [name, value] of planFields(run.opened, t)) {
+        lines.push(`${name}: ${value}`);
+      }
+    }
     lines.push(t('Kind: {0}', str(detail.kind)), t('Verdict: {0}', str(detail.status)));
     if (detail.sample !== undefined) {
       lines.push(t('Sample: {0} (a formal sample number, not a time)', str(detail.sample)));
@@ -190,7 +645,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       t('Counters: {0}', !counters ? t('unknown') : detail.kind === 'cover-sequence'
         ? t('{0} attempts, {1} matches', str(counters.attempts), str(counters.matches))
         : t('{0} attempts, {1} successes, {2} vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous))),
-      t('Position in the plan: {0}; in the coverage: {1} (file number, line, column)', str(source.plan), str(source.coverage)),
+      t('Position in the plan: {0}', str(source.plan)), coveragePosition(source.coverage, t),
       t('Origin: {0}', str(detail.origin)),
     );
     if (detail.message) {
@@ -203,7 +658,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     } else {
       lines.push(t('{0} attempts, {1} successes, {2} vacuous', str(detail.attempts), str(detail.successes), str(detail.vacuous)));
     }
-    lines.push(t('Position: {0} (file number, line, column)', str(detail.source)), t('Origin: {0}', str(detail.origin)));
+    lines.push(coveragePosition(detail.source, t), t('Origin: {0}', str(detail.origin)));
   }
   const issues = issueLines(detail.issues, t);
   if (issues.length) {
@@ -215,6 +670,13 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   const p = isObject(detail.provenance) ? detail.provenance : undefined;
   if (p) {
     lines.push('', t('Provenance:'));
+    if (run.kind === 'simulation' && isObject(p.coverage)) {
+      const file = coverageFile(run.opened, detail);
+      if (file) {
+        lines.push(`files.coverage[${file.index}] · ${file.reference}`);
+      }
+      lines.push(coverageAssociation(p.coverage.verified === true, t));
+    }
     for (const [name, value] of Object.entries(p)) {
       lines.push(`- ${name}: ${typeof value === 'object' && value !== null ? JSON.stringify(value) : str(value)}`);
     }

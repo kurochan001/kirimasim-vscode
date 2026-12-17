@@ -3,7 +3,7 @@
 // Each run uses a new user data directory and two temporary copies of docs/example.
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -33,13 +33,74 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
+    if (mode === 'trusted') {
+      // Create both names before watching the regression, so only the save can trigger a change.
+      const pair = path.join(tmp, 'a', 'saved');
+      cpSync(path.join(tmp, 'a', 'docs/example/regression'), pair, { recursive: true });
+      linkSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'alternate.jsonl'));
+      cpSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'copy.jsonl'));
+      // A delayed creation event for the input pair would invalidate the run mid-preview.
+      const linked = path.join(tmp, 'a', 'linked-attempts');
+      cpSync(pair, linked, { recursive: true });
+      const first = path.join(linked, 'tests/wrap-23');
+      const retry = path.join(linked, 'tests/wrap-23-wave');
+      mkdirSync(first, { recursive: true });
+      mkdirSync(retry);
+      writeFileSync(path.join(retry, 'output.log'), 'rerun only');
+      linkSync(path.join(retry, 'output.log'), path.join(first, 'output.log'));
+      // Late creation events must not invalidate either input during the comparison.
+      const coverage = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/runs/example/idle.json'), 'utf8'));
+      coverage.directives[0].source = [0, 12, 0];
+      for (const name of ['idle-no-column.json', 'copy-no-column.json']) {
+        writeFileSync(path.join(tmp, 'a', name), JSON.stringify(coverage), { flag: 'wx' });
+      }
+      // Create the large designs before any workspace file watchers start.
+      const sample = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/design.json'), 'utf8'));
+      const make = (name: string, definition: string) => ({ ...sample.instances[0], path: name, definition, ports: [], parameters: [] });
+      const leaves = (side: string) => Array.from({ length: 101 }, (_, n) => make(side + '.g[' + n + '].\\u.x ', 'leaf'));
+      const left = leaves('top.left');
+      const right = leaves('top.right');
+      const instances = [make('top', 'top'), make('top.left', 'bank'), ...left, make('top.right', 'bank'), ...right];
+      writeFileSync(path.join(tmp, 'a', 'many.json'), JSON.stringify({ ...sample, instances }), { flag: 'wx' });
+      writeFileSync(path.join(tmp, 'a', 'subset.json'), JSON.stringify({ ...sample, instances: [...left, ...right] }), { flag: 'wx' });
+      const leaf = sample.instances[2];
+      const ports = Array.from({ length: 4096 }, (_, index) => ({ ...leaf.ports[0], index, name: 'pin' + index }));
+      ports[2048] = { index: 2048, kind: 'null' };
+      sample.instances = ['first', 'second'].map((name) => ({ ...leaf, path: name, ports }));
+      writeFileSync(path.join(tmp, 'a', 'wide.json'), JSON.stringify(sample), { flag: 'wx' });
+    }
+    for (const [name, text] of [
+      ['wrap-23', 'synthetic log\ntoken=private-value\n[label](command:kirimasim.cancelRun)\n'],
+      ['wrap-23-wave', 'rerun only\n'],
+    ]) {
+      const directory = path.join(tmp, 'a', 'docs/example/regression/tests', name);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(path.join(directory, 'output.log'), text);
+    }
+    const simulator = path.join(tmp, 'test simulator');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_kirimasim.py'), simulator);
+    chmodSync(simulator, 0o700);
+    const scanner = path.join(tmp, 'test scanner');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_scan.py'), scanner);
+    chmodSync(scanner, 0o700);
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'design.sv'), path.join(tmp, 'a', 'test', 'fixtures', 'design.sv'));
+    const native = path.join(tmp, 'kirimasim-formal-native');
+    const fork = path.join(tmp, 'kirimasim-formal');
+    for (const tool of [native, fork, path.join(tmp, 'informal')]) {
+      cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_formal.py'), tool);
+      chmodSync(tool, 0o700);
+    }
     const user = path.join(tmp, 'user');
     mkdirSync(path.join(user, 'User'), { recursive: true });
     const settings = mode === 'trusted'
       ? { 'security.workspace.trust.enabled': false }
       : { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never', 'security.workspace.trust.emptyWindow': false };
     writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
-      ...settings, 'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
+      ...settings, 'kirimasim.executablePath': simulator, 'kirimasim.unrPath': scanner,
+      'kirimasim.formalNativePath': native, 'kirimasim.formalPath': fork,
+      'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
+      'workbench.colorTheme': 'Default High Contrast', 'window.autoDetectHighContrast': false,
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',
     }));
     const report = path.join(tmp, 'report.txt');
@@ -49,15 +110,22 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       `--extensions-dir=${path.join(tmp, 'extensions')}`,
       `--extensionDevelopmentPath=${ROOT}`,
       `--extensionTestsPath=${path.join(ROOT, 'out', 'test', 'vscode', 'suite.js')}`,
-      '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry',
+      '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--locale=en',
       ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
     ], {
       env: { ...process.env, KIRIMASIM_TEST_MODE: mode, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
-      stdio: 'inherit', timeout: 180_000,
+      // A stalled Electron shutdown can ignore SIGTERM and keep spawnSync blocked after its timeout.
+      // This process belongs to the disposable profile. A timeout always fails the suite.
+      stdio: 'inherit', timeout: 180_000, killSignal: 'SIGKILL',
     });
     const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
     process.stdout.write(`--- ${mode} ---\n${text}\n`);
-    return result.status === 0 && text.includes('ALL PASSED');
+    if (result.error || result.status !== 0) {
+      const reason = result.error?.message ?? result.signal ?? `exit ${result.status}`;
+      console.error(`VS Code (${mode}) failed to exit cleanly: ${reason}`);
+      return false;
+    }
+    return text.includes('ALL PASSED');
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

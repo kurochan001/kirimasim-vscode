@@ -1,0 +1,9 @@
+{
+  "schema": "kirimasim-vscode.formal-plan/1",
+  "top": "fsm",
+  "assumptions": [],
+  "targets": [
+    {"id": "cp_10", "kind": "cover"},
+    {"id": "cp_11", "kind": "cover"}
+  ]
+}
