@@ -160,6 +160,21 @@ class FormalTests(ReaderCase):
         self.assertEqual(first["evidence"], "unverified")
         self.assertIn("does not exist", first["issues"][0]["message"])
 
+    def test_t32_replacement_during_detail_withholds_trace_or_vcd(self):
+        plan = "docs/example/formal-plan.json"
+        for report, key, path in (("docs/example/report.json", "trace", "docs/example/report.json"),
+                                  (self.fork("proof"), "vcd", "proof/work/fsm.cp_10.vcd")):
+            with self.subTest(key=key):
+                run = self.ok("results.open", path=report, plan=plan)["runId"]
+                target = self.root / path
+                with self.replace_during_read(self.root / plan, target, target.read_bytes()):
+                    detail = self.ok("results.detail", runId=run, itemId="p1")
+                self.assertEqual(detail["status"], "COVERED")
+                self.assertNotIn(key, detail)
+                self.assertEqual(detail["changed"]["path"], path)
+                fresh = self.ok("results.open", path=report, plan=plan)["runId"]
+                self.assertIn(key, self.ok("results.detail", runId=fresh, itemId="p1"))
+
     def test_run05_fork_vcd_checked_again(self):
         opened = self.ok("results.open", path=self.fork("run05"))
         self.assertCountEqual(opened["watchedPaths"], ["run05/report.json", "run05/work/fsm.cp_10.vcd"])

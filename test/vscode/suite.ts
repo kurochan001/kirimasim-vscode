@@ -599,6 +599,15 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const detail = await showDetails(rows[1]);
     assert.match(detail.getText(), /results.jsonl:3/);
     assert.match(detail.getText(), /known_issue = demo-1/);
+    const directory = 'directory = tests/wrap-23';
+    assert.ok(detail.getText().includes(directory));
+    const edited = await editDocument(file, vscode.ViewColumn.Beside);
+    await until('unsaved regression edit', () => detail.getText().includes('UNSAVED EDITS'));
+    assert.ok(!detail.getText().includes(directory));
+    assert.match(detail.getText(), /known_issue = demo-1/);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await until('restored attempt directory', () => !edited.isDirty && detail.getText().includes(directory));
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     const logPath = 'docs/example/regression/tests/wrap-23/output.log';
     const log = uri(logPath);
     const previewLog = async (index: number, expected: string) => {

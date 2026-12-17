@@ -21,6 +21,8 @@ The first two samples advance with `en=1`, and the upper and lower bits are neve
 
 ![The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.](diagrams/samples-and-time.svg)
 
+For T32 the [formal tests](../tests/test_reader_formal.py) replace a native report or the fork's VCD while `results.detail` checks the plan. The response must identify the replaced file in `changed.path` and keep `COVERED` without a trace or VCD reference. Reopen the stable files to recover the witness.
+
 ### Laying out the three kinds of saved results
 
 Open the repository as the workspace, and try the [UI-09 comparison steps](spec.md#ui-09-comparison-steps-in-v0) with the inputs below. The results still hold their original relative paths. If asked for the working directory of the simulation, choose `docs/example`.
@@ -100,6 +102,8 @@ In a fresh copy, append line 2 with `class` set to `"fail"` and `first_error` se
 Create two temporary copies with different plan digests and seeds. In the first copy replace `results.jsonl` with a symbolic link to the second copy's file. Open the directory and each member in turn. Expect `REFUSED` identifying the link and no attempts. Restore the original and repeat with `regression.json`. The [desktop test](../test/vscode/suite.ts) restores the original rows, waits for the file event and reopens the quarantined entry. Expect seed 23 again. The [reader tests](../tests/test_reader_regression.py) also check that redirecting a member after opening withholds the log.
 
 The reader tests replace the entire run after reading the plan, retarget a directory link and create or edit rows while opening an unfinished run. Expect `STALE_REFERENCE` with the affected path and no run ID. Reopen the stable files and verify the new plan and seed together. During a log read, edit either input or retarget the directory link. Expect `changed` with the affected path and no log.
+
+For T15 and T32, view the details of the known failure and edit `results.jsonl` without saving. Check that `known_issue = demo-1` remains and `directory = tests/wrap-23` disappears until you revert. The [reader test](../tests/test_reader_regression.py) replaces the plan while hashing the rows. Expect the same omission and `changed.path` pointing to the plan.
 
 Use `npm run test:vscode` to check two different `output.log` files for seed 23. The first preview masks a synthetic token and breaks a command link. Edit the first file without saving. Only its preview expires. Revert, preview again and replace that file on disk. The original text must disappear and the rerun must stay readable. Choose **Preview Attempt Log** again to see the new text. Changing `results.jsonl` invalidates both attempts.
 

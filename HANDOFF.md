@@ -466,6 +466,12 @@ On 2026-12-17 the working tree based on `2ec4c59` passed `./check.sh` (217 Pytho
 
 The macOS CLI check with kirimasim 0.6.2 passed, including both stop cases. In a disposable Japanese profile we replaced `completion.json` with an identical copy while reading a linked `design.json`. The saved entry remained, the link expired and no result appeared. Reopening the record and following the link again showed four instances, recorded exit 0 and no observed exit code.
 
+### Evidence in item details (T02, T15 and T32)
+
+On 2026-12-17 the working tree based on `cb926a9` passed `./check.sh` (219 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. An unsaved edit to the [regression rows](docs/acceptance.md#regression-attempts-t15-and-t36) hid the attempt directory until revert. The known issue remained visible.
+
+In a disposable macOS profile, replacing the report during the detail check kept `cp_10` at COVERED and hid the trace until reopen. The [four formal cases](docs/acceptance.md#checking-v1-formal-runs) passed with both checkers using the macOS binaries recorded above for `23b02eb`. The kirimasim 0.6.2 CLI check passed, including the 4,096-port instance and both stop cases.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

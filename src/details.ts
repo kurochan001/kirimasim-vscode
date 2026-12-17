@@ -355,7 +355,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       extra.push(t('UNSAVED EDITS: {0}. The evidence is withheld until the file is saved and the results are reopened.', dirty.join(', ')), '');
     }
     if (dirty.length || entry.state === 'changed' || detail.changed) {
-      const { trace: _trace, vcd: _vcd, ...rest } = detail;
+      const { trace: _trace, vcd: _vcd, directory: _directory, ...rest } = detail;
       shown = rest;
     }
     if (entry.state === 'changed' && !detail.changed) {

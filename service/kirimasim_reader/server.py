@@ -242,7 +242,12 @@ class Service:
         item = None if first_error else self.store.item(run, item_id)
         preview = first_error or params.get("definition") is True or params.get("log") is True
         versions: dict[str, os.stat_result] = {}
-        if changed := self._changed(opened, versions=versions if preview else None):
+        changed = self._changed(opened, versions=versions)
+        # A later hash read can race with replacement of an earlier input.
+        # Previews make this check after reading the requested block below.
+        if not preview and not changed:
+            changed = self._changed_paths(opened, versions)
+        if changed:
             if item is None:
                 out["origin"] = "first_error"
             else:
@@ -315,7 +320,7 @@ class Service:
                     return {"path": self.root.rel(real), "reason": exc.message}
         return None
 
-    def _changed(self, opened: Opened, *, versions: dict[str, os.stat_result] | None = None) -> dict[str, Any] | None:
+    def _changed(self, opened: Opened, *, versions: dict[str, os.stat_result]) -> dict[str, str] | None:
         """Check the inputs again just before evidence is used (RUN-05)."""
         if changed := self._changed_paths(opened):
             return changed
@@ -331,8 +336,7 @@ class Service:
                 return {"path": source.rel, "reason": exc.message}
             if now.rel != source.rel or now.sha256 != source.sha256:
                 return {"path": source.rel, "reason": f"{source.rel} changed after it was opened"}
-            if versions is not None:
-                versions[now.real] = now.info
+            versions[now.real] = now.info
         return None
 
     def close(self, params: dict[str, Any]) -> dict[str, Any]:

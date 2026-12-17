@@ -357,6 +357,16 @@ class RegressionTests(ReaderCase):
         self.assertNotIn("log", stale)
         self.assertNotIn("directory", stale)
 
+    def test_t15_t32_plan_replaced_during_detail_withholds_attempt_directory(self):
+        run = self.ok("results.open", path=self.path)["runId"]
+        with self.replace_during_read(self.lines, self.meta, self.meta.read_bytes()):
+            detail = self.ok("results.detail", runId=run, itemId="p3")
+        self.assertEqual(detail["known_issue"], "demo-1")
+        self.assertNotIn("directory", detail)
+        self.assertEqual(detail["changed"]["path"], self.path + "/regression.json")
+        fresh = self.ok("results.open", path=self.path)["runId"]
+        self.assertEqual(self.ok("results.detail", runId=fresh, itemId="p3")["directory"], self.rows[2]["directory"])
+
     def test_t15_pair_or_directory_alias_changes_during_log_read(self):
         alias = self.root / "current"
         alias.symlink_to(self.directory, target_is_directory=True)
