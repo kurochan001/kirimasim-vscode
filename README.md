@@ -180,6 +180,8 @@ For a [U0 scan](#scanning-a-unr-plan-v1), **Runs** lists the recorded plan, simu
 
 The result opened at completion shows the observed process exit code. Opening it from a saved record shows the recorded code instead. **Exit code mismatch** means that this code differs from the simulation result, the scan manifest or the code expected for a formal verdict. Check the logs and diagnostics. The original verdict remains visible.
 
+Use **Reopen Results** on a result to check the same output again, even after reconnecting. For an automatically opened result, the extension checks the original path and SHA-256 before showing the observed exit code again. For a result opened from a run record, it also checks the original `request.json` and `completion.json`. A failed check keeps the earlier view and explains the failure. To inspect a different version, open it separately with **Open Results…**.
+
 If you restore a result file, a delayed change notification can still disable **First error** and clear its diagnostic. Once the file is stable, select the result again under its run record in **Runs** to recheck it.
 
 **Cancelled before launch** means the tool never started. A cancelled preview creates no directory. If the runner already reserved the directory, it keeps the request and completion records. There is no process exit code, result or tool log. For a running tool, **Stop requested** stays provisional until the runner confirms that the process group has ended.

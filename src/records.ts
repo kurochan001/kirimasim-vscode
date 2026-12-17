@@ -4,6 +4,31 @@ import { createHash } from 'node:crypto';
 import { DetailResult, isObject, OpenResult } from './protocol';
 import { noLinks, Translate } from './text';
 
+/** A reload must verify the same result before it can show either kind of exit code. */
+export type ResultOrigin =
+  | { sha256: string; exitCode: number | null }
+  | { sha256: string; recordHashes: Record<string, string>; recordedExitCode: number };
+
+export function linkedOrigin(record: OpenResult | undefined, opened: OpenResult): ResultOrigin | undefined {
+  if (!isObject(record?.artifact) || typeof record.artifact.sha256 !== 'string'
+    || typeof record.recordedExitCode !== 'number' || !opened.recordHashes) {
+    return undefined;
+  }
+  return { sha256: record.artifact.sha256, recordHashes: opened.recordHashes, recordedExitCode: record.recordedExitCode };
+}
+
+export function matchesOrigin(origin: ResultOrigin, path: string, opened: OpenResult): boolean {
+  if (!isObject(opened.result) || opened.result.path !== path || opened.result.sha256 !== origin.sha256) {
+    return false;
+  }
+  if ('exitCode' in origin) {
+    return opened.recordedExitCode === undefined;
+  }
+  return opened.observedExitCode === null && opened.recordedExitCode === origin.recordedExitCode
+    && ['request.json', 'completion.json'].every((name) => /^[a-f0-9]{64}$/.test(origin.recordHashes[name])
+      && opened.recordHashes?.[name] === origin.recordHashes[name]);
+}
+
 export function processState(state: unknown, t: Translate, cancelledBeforeLaunch = false): string {
   switch (state) {
     case 'waiting': return t('Waiting');

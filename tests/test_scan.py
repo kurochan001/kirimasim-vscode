@@ -124,6 +124,9 @@ class ScanTests(ReaderCase):
             self.assertNotIn(preview["inputs"]["coverage"]["sha256"], json.dumps(record))
             opened = self.ok("results.open", path=end["result"], fromExecution=record["runId"])
             self.assertEqual(opened["recordedExitCode"], 0)
+            reloaded = self.ok("results.open", path=end["result"], expectedSha256=end["resultSha256"],
+                               expectedRecordHashes=opened["recordHashes"])
+            self.assertEqual(reloaded, opened | {"runId": reloaded["runId"]})
             prefix = os.path.join(self.service.root.real, preview["output"]) + "/"
             self.assertTrue(all(call.args[0].startswith(prefix) for call in read.call_args_list))
 

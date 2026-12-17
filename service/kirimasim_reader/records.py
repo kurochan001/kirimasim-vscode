@@ -21,7 +21,7 @@ LOG_LIMIT = 8 * 1024 * 1024
 RECORD_LIMIT = 2 * 1024 * 1024
 BLOCK = 512 * 1024  # Leave room for base64 and metadata in a 1 MiB frame.
 LOCATION = re.compile(r"(runs/[0-9a-f]{32})(?:/(?:request|completion)\.json)?")
-RESULT_LOCATION = re.compile(r"runs/[0-9a-f]{32}/(?:design|result|scan/manifest|(?:native|informal)/report)\.json")
+RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 
 
@@ -34,6 +34,10 @@ class LogItem(Item):
 class ExecutionRecord(Opened):
     # Keep the ordered input hashes in the reader, separate from display fields.
     scan_request: Record | None = None
+
+    @property
+    def hashes(self) -> dict[str, str]:
+        return {os.path.basename(s.rel): s.sha256 for s in self.sources if s.execution_record}
 
 
 def _record(file: FileBytes) -> Record:
@@ -250,7 +254,7 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
     return paths, records
 
 
-def read(root: Root, directory: str) -> ExecutionRecord:
+def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionRecord:
     """A missing completion is not evidence of either a live job or an ended one."""
     summary, request, completion, sources = _metadata(root, directory)
     scan_request = None
@@ -277,6 +281,9 @@ def read(root: Root, directory: str) -> ExecutionRecord:
     _require(set(hashes) <= set(streams), "logSha256")
     for name, digest in hashes.items():
         _hash(digest, "logSha256." + name)
+    if not include_logs:
+        # Rechecking a linked result needs the two records, never the log contents.
+        return ExecutionRecord("execution", summary, {}, sources=sources, scan_request=scan_request)
     items: list[Item] = []
     for name in streams:
         path = directory + "/" + name

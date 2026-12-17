@@ -20,6 +20,7 @@ export interface OpenResult {
   total: number;
   warnings: Issue[];
   observedExitCode: number | null;
+  recordHashes?: Record<string, string>;
   viewCounts?: Record<string, number>;
   coveragePartial?: boolean;
   [key: string]: unknown;

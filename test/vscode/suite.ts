@@ -852,6 +852,37 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T08 and T32 a quarantined U0 completion keeps its original manifest hash on reload', async () => {
+    const dir = 'runs/' + 'd'.repeat(32) + '/scan';
+    await vscode.workspace.fs.copy(uri('docs/example/scan'), uri(dir));
+    const manifest = uri(dir + '/manifest.json');
+    const points = uri(dir + '/points.json');
+    const original = await vscode.workspace.fs.readFile(manifest);
+    const data = await vscode.workspace.fs.readFile(points);
+    const digest = createHash('sha256').update(original).digest('hex');
+    await vscode.workspace.fs.writeFile(points, Buffer.from('{}'));
+    await api.openCompleted(manifest, digest, 0, folder);
+    const entry = api.registry.all().at(-1);
+    assert.ok(entry && entry.state === 'quarantined');
+    assert.equal(entry.error?.code, 'INTEGRITY_ERROR');
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    await vscode.workspace.fs.writeFile(points, data);
+    await vscode.workspace.fs.writeFile(manifest, Buffer.concat([original, Buffer.from('\n')]));
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.equal(api.registry.get(entry.key), entry);
+    assert.equal(entry.state, 'quarantined');
+    assert.equal(entry.error?.code, 'STALE_REFERENCE');
+    assert.match(entry.note ?? '', /STALE_REFERENCE/);
+    await vscode.workspace.fs.writeFile(manifest, original);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.equal(entry.state, 'open');
+    assert.equal(entry.opened?.kind, 'unr');
+    assert.equal(entry.opened?.observedExitCode, 0);
+    assert.equal(entry.error, undefined);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T37 inspect from disk or save and review again without overwriting a prior run', async () => {
     const name = '設計 $d; [0] #1.sv';
     const source = uri(name);
@@ -1247,6 +1278,29 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.commands.executeCommand('workbench.action.files.revert');
       await until('nested edit reverted', () => preview.getText().startsWith('stderr.log'));
       await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      // The same result is open both as an observed completion and through its execution record.
+      assert.ok(reopened);
+      const oldConnection = live.connection;
+      const observed = live.opened?.result;
+      await vscode.commands.executeCommand('kirimasim.closeResults', record);
+      api.services.release(live.rootKey);
+      const count = api.registry.all().length;
+      for (const entry of [reopened, live]) {
+        assert.equal(entry.state, 'disconnected');
+        const node = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+        assert.ok(node);
+        await vscode.commands.executeCommand('kirimasim.reopenResults', node);
+        assert.equal(entry.state, 'open');
+        assert.equal(entry.rootKey, folder.uri.toString());
+        assert.notEqual(entry.connection, oldConnection);
+        assert.deepEqual(entry.opened?.result, observed);
+      }
+      assert.equal(api.registry.all().length, count);
+      assert.equal(reopened.connection, live.connection);
+      assert.equal(reopened.opened?.recordedExitCode, 0);
+      assert.equal(reopened.opened?.observedExitCode, null);
+      assert.equal(live.opened?.observedExitCode, 0);
+      assert.equal(live.opened?.recordedExitCode, undefined);
       assert.equal(api.services.current(nested.toString()), undefined);
       const loose = vscode.Uri.joinPath(nested, 'report.json');
       await vscode.workspace.fs.copy(uri('docs/example/report.json'), loose);
@@ -1312,9 +1366,47 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(result);
     assert.match(String(api.runs.getTreeItem(result).description), /Exit code mismatch/);
     assert.ok(api.runs.getChildren(result).some((n) => n.type === 'field' && n.value.includes('disagrees')));
-    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(outputs[1], '..', 'completion.json'), Buffer.from('{}'));
+    assert.ok(live && reopened && saved);
+    const beforeReload = [live.runId, reopened.runId];
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', result);
+    assert.notEqual(live.runId, beforeReload[0]);
+    assert.notEqual(reopened.runId, beforeReload[1]);
+    assert.deepEqual([live.opened?.observedExitCode, live.opened?.recordedExitCode,
+      reopened.opened?.observedExitCode, reopened.opened?.recordedExitCode], [2, undefined, null, 2]);
+    for (const node of [run, result]) {
+      assert.match(String(api.runs.getTreeItem(node).description), /Exit code mismatch/);
+    }
+    const completion = vscode.Uri.joinPath(outputs[1], '..', 'completion.json');
+    const original = await vscode.workspace.fs.readFile(completion);
+    const modified = { ...JSON.parse(Buffer.from(original).toString()), exitCode: 0, exitMismatch: false };
+    await vscode.workspace.fs.writeFile(completion, Buffer.from(JSON.stringify(modified)));
     await until('only linked record and result changed', () => saved?.state === 'changed' && reopened?.state === 'changed');
     assert.equal(live?.state, 'open');
+    const old = reopened.runId;
+    await vscode.commands.executeCommand('kirimasim.reopenResults', result);
+    assert.equal(reopened.runId, old);
+    assert.equal(reopened.state, 'changed');
+    assert.equal(reopened.opened?.recordedExitCode, 2);
+    assert.match(reopened.note ?? '', /Reopening failed/);
+    await vscode.workspace.fs.writeFile(completion, original);
+    await vscode.commands.executeCommand('kirimasim.closeResults', record);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', result);
+    assert.notEqual(reopened.runId, old, 'a linked result can be rechecked after closing its record');
+    assert.equal(reopened.opened?.recordedExitCode, 2);
+    const liveId = live.runId;
+    const bytes = await vscode.workspace.fs.readFile(outputs[1]);
+    await vscode.workspace.fs.writeFile(outputs[1], Buffer.concat([bytes, Buffer.from('\n')]));
+    await until('live result changed', () => live.state === 'changed');
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.equal(live.runId, liveId);
+    assert.equal(live.state, 'changed');
+    assert.equal(live.opened?.observedExitCode, 2);
+    assert.match(live.note ?? '', /Reopening failed/);
+    const direct = await api.open(outputs[1]);
+    assert.equal(direct?.opened?.kind, 'simulation');
+    assert.equal(direct?.opened?.observedExitCode, null);
+    assert.equal(direct?.opened?.recordedExitCode, undefined);
   });
 
   await step('T13, UI-04 and T32: verify the inspected top and revoke stale definitions', async () => {

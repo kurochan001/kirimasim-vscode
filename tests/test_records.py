@@ -450,6 +450,51 @@ class RecordTests(ReaderCase):
         self.assertIn(self.rel + "/request.json", run["watchedPaths"])
         self.assertNotIn("recordedExitCode", self.ok("results.open", path=self.plan["result"]))
 
+    def test_t32_reload_checks_both_records_even_after_the_execution_view_closes(self):
+        self.inspection()
+        path = self.plan["result"]
+        record = self.open()
+        linked = self.ok("results.open", path=path, fromExecution=record["runId"])
+        hashes = {"request.json": sha(self.request), "completion.json": sha(self.completion)}
+        self.assertEqual(linked["recordHashes"], hashes)
+        self.assertNotIn("recordHashes", self.ok("results.open", path=path))
+        ref = dict(path=path, expectedSha256=sha(self.design), expectedRecordHashes=hashes)
+        self.ok("results.close", runId=record["runId"])
+        self.ok("results.close", runId=linked["runId"])
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            fresh = self.ok("results.open", **ref)
+            self.assertFalse(any(call.args[0].endswith((".log", ".sv")) for call in read.call_args_list))
+        self.assertEqual(fresh, linked | {"runId": fresh["runId"]})
+        self.assertNotEqual(fresh["runId"], linked["runId"])
+        write_json(self.completion, self.status | {"exitCode": 1})
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            self.fails("STALE_REFERENCE", "results.open", **ref)
+            self.assertFalse(any(call.args[0].endswith("design.json") for call in read.call_args_list))
+        write_json(self.completion, self.status)
+        self.assertEqual(self.ok("results.open", **ref)["recordedExitCode"], 0)
+        self.completion.unlink()
+        self.fails("STALE_REFERENCE", "results.open", **ref)
+
+    def test_t32_reload_refuses_partial_or_conflicting_bindings_and_links(self):
+        path = self.plan["result"]
+        digest = sha(self.design)
+        hashes = {"request.json": sha(self.request), "completion.json": sha(self.completion)}
+        ref = dict(path=path, expectedSha256=digest, expectedRecordHashes=hashes)
+        self.fails("INVALID_INPUT", "results.open", path=path, expectedRecordHashes=hashes)
+        self.fails("INVALID_INPUT", "results.open", **ref, fromExecution=self.open()["runId"])
+        for invalid in (None, {}, [], {"completion.json": sha(self.completion)},
+                        hashes | {"../request.json": digest}, hashes | {"request.json": 0}):
+            with self.subTest(invalid=invalid):
+                self.fails("INVALID_INPUT", "results.open", **(ref | {"expectedRecordHashes": invalid}))
+        self.fails("STALE_REFERENCE", "results.open", **(ref | {"expectedSha256": "f" * 64}))
+        self.fails("STALE_REFERENCE", "results.open", **(ref | {"path": self.rel + "/result.json"}))
+        self.fails("STALE_REFERENCE", "results.open",
+                   **(ref | {"expectedRecordHashes": hashes | {"request.json": "a" * 64}}))
+        copy = self.folder / "other.json"
+        self.completion.rename(copy)
+        self.completion.symlink_to(copy)
+        self.fails("REFUSED", "results.open", **ref)
+
     def test_linked_evidence_keeps_record_limits_and_denies_links(self):
         self.inspection()
         run = self.ok("results.open", path=self.plan["result"], fromExecution=self.open()["runId"])

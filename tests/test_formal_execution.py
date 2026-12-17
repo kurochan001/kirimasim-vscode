@@ -83,12 +83,18 @@ class FormalExecutionTests(ReaderCase):
         completion = folder / "completion.json"
         original = json.loads(report.read_bytes())
         end = json.loads(completion.read_bytes())
+        saved = self.ok("results.open", path=plan["output"])
+        linked = self.ok("results.open", path=plan["result"], fromExecution=saved["runId"])
+        ref = dict(path=plan["result"], expectedSha256=sha(report), expectedRecordHashes=linked["recordHashes"])
+        fresh = self.ok("results.open", **ref)
+        self.assertEqual(fresh, linked | {"runId": fresh["runId"]})
         for delta in ({"depth": 4}, {"top": "other"}, {"backend": "native"}, {"depth": 3.0}):
             with self.subTest(delta=delta):
                 write_json(report, original | delta)
                 write_json(completion, end | {"resultSha256": sha(report)})
                 record = self.ok("results.open", path=plan["output"])
                 with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                    self.fails("STALE_REFERENCE", "results.open", **ref)
                     error = self.fails("STALE_REFERENCE", "results.open", path=plan["result"],
                                        fromExecution=record["runId"])
                     self.assertFalse(any(call.args[0].endswith(".vcd") for call in read.call_args_list))

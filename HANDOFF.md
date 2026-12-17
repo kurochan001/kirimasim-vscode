@@ -314,6 +314,14 @@ On 2026-12-17 the working tree based on `1c9b546` passed `./check.sh` (164 Pytho
 
 Previously a matching digest could associate another run's measurements with a V1 result. On each host we ran [coverage.sv](test/fixtures/coverage.sv) with both presets. Each run had four bins. Only the instrumented run had 13 code rows. We exchanged the references and their hashes in the temporary results and updated both completion hashes as in [T14](docs/acceptance.md#bin-and-code-coverage-t14). Opening automatically, directly and through history retained `finish` and withheld all redirected measurements. The reader checks the output location and contents. These checks cannot authenticate a replacement of the entire run.
 
+### Keeping exit codes on reload (T08, T12, T21 and T32)
+
+On 2026-12-17 the working tree based on `5167a62` passed `./check.sh` (166 Python tests, 59 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS. The [desktop suite](test/vscode/suite.ts) reproduced a lost exit mismatch on reload and a quarantined scan accepting a different manifest. The [reload checks](docs/acceptance.md#reproducing-t12-and-t37) now cover both cases.
+
+In a disposable macOS VS Code workspace containing the project and its `runs/` folder, scripted choices ran kirimasim 0.6.2 (`00e538d1f030`). We inspected [design.sv](test/fixtures/design.sv), simulated [coverage.sv](test/fixtures/coverage.sv) with instrumentation and ran the CRLF error case from [check-v1.py](scripts/check-v1.py). We opened each result through its record too, closed the record views and disconnected the reader twice. All six results reopened after each disconnect. The two views of each result kept their separate observed and recorded exits (0, 0 and 2 across the three runs). The definition at line 5, four bins, 13 code rows and byte column 17 remained available.
+
+Appending one newline separately to each of `request.json`, `completion.json` and `result.json` blocked the linked reload. The automatically opened coverage result required only the original result bytes. Each restoration recovered all counts. No additional run directory appeared. This test restarted the reader within the same extension session. After a full window restart, reopen the saved record to review its recorded exit.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -11,7 +11,7 @@ import { folderPath, rootKey, sameFile, Services } from './services';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
-import { streams } from './records';
+import { linkedOrigin, matchesOrigin, streams } from './records';
 
 const t = vscode.l10n.t;
 
@@ -206,6 +206,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const { cwd, uri, replace, plan = replace?.plan, from, completion } = options;
     const key = rootKey(folder);
     const previous = replace?.opened;
+    const origin = completion ?? replace?.origin;
     let client;
     try {
       client = await services.get(folder);
@@ -215,9 +216,12 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     let opened: OpenResult;
     try {
-      const params: { [k: string]: string } = { path: rel };
-      if (completion) {
-        params.expectedSha256 = completion.sha256;
+      const params: Record<string, Json> = { path: rel };
+      if (origin) {
+        params.expectedSha256 = origin.sha256;
+        if ('recordHashes' in origin) {
+          params.expectedRecordHashes = origin.recordHashes;
+        }
       }
       if (from) {
         if (client.connection !== from.connection || !validOutput(from)) {
@@ -258,10 +262,17 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       if (replace) {
         // A failed reload keeps the earlier result and its invalidation (RUN-05).
-        registry.update(replace, { note: t('Reopening failed: {0}: {1}', body.code, body.message) });
+        if (origin && !serviceFailure) {
+          invalidate(replace, t('The recorded result could not be verified. Reopen the run to check again.'));
+        }
+        registry.update(replace, {
+          note: t('Reopening failed: {0}: {1}', body.code, body.message),
+          error: replace.state === 'quarantined' && !serviceFailure ? body : replace.error,
+        });
       } else if (!serviceFailure) {
         // Only a file found faulty is quarantined; a lost or slow service says nothing about it.
-        registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan, state: 'quarantined', error: body });
+        registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan,
+          state: 'quarantined', origin, error: body });
       }
       reportError(rel, uri, error);
       return undefined;
@@ -270,7 +281,8 @@ export function activate(context: vscode.ExtensionContext): Api {
       // The folder was removed or its service replaced while reading (ENV-08): show nothing of it.
       return undefined;
     }
-    const mismatch = completion && (!isObject(opened.result) || opened.result.sha256 !== completion.sha256 || opened.result.path !== rel);
+    const expected = from ? linkedOrigin(from.entry.opened, opened) : origin;
+    const mismatch = expected ? !matchesOrigin(expected, rel, opened) : !!from;
     if (mismatch || (replace && (registry.get(replace.key) !== replace || replace.opened !== previous)) || (from && !validOutput(from))) {
       // Never register a discarded response, even temporarily.
       await client.request('results.close', { runId: opened.runId }).catch(() => undefined);
@@ -279,8 +291,8 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       return undefined;
     }
-    if (completion) {
-      opened.observedExitCode = completion.exitCode;
+    if (origin && 'exitCode' in origin) {
+      opened.observedExitCode = origin.exitCode;
     }
     let entry: RunEntry;
     if (replace) {
@@ -299,7 +311,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     } else {
       entry = registry.add({
         key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan, state: 'open',
-        connection: client.connection, runId: opened.runId, opened,
+        connection: client.connection, runId: opened.runId, opened, origin: expected,
       });
     }
     watch(entry, folder);
@@ -557,16 +569,11 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
 
   register('kirimasim.reopenResults', async (node?: Node) => {
-    if (node?.type !== 'run' || !trusted()) {
+    if (node?.type !== 'run' || !trusted() || registry.get(node.entry.key) !== node.entry) {
       return;
     }
     const folder = folderOf(node.entry);
     if (!folder) {
-      return;
-    }
-    if (node.entry.state === 'quarantined') {
-      registry.remove(node.entry);
-      await openRun(folder, node.entry.path, { cwd: node.entry.cwd, plan: node.entry.plan });
       return;
     }
     await openRun(folder, node.entry.path, { cwd: node.entry.cwd, replace: node.entry });

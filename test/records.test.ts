@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { runFields } from '../src/format';
 import { DetailResult, OpenResult } from '../src/protocol';
-import { logText, processState, Stream, streams, streamText, utf16Column, verifiedBytes } from '../src/records';
+import { linkedOrigin, logText, matchesOrigin, processState, Stream, streams, streamText, utf16Column, verifiedBytes } from '../src/records';
 import { plain } from '../src/text';
 
 const data = Buffer.from('記録\n');
@@ -18,6 +18,26 @@ function block(offset: number): DetailResult {
     log: { offset, sha256: stream.sha256, size: data.length, base64: data.subarray(offset, end).toString('base64'),
       next: end < data.length ? end : null } };
 }
+
+test('T12 and T32 reload checks the original path, hashes and source of the exit code', () => {
+  const result = { path: 'runs/' + 'c'.repeat(32) + '/result.json', sha256: stream.sha256 };
+  const live: OpenResult = { runId: 'r1', kind: 'simulation', total: 0, warnings: [], observedExitCode: null, result };
+  const record = { ...live, kind: 'execution', artifact: result, recordedExitCode: 2 };
+  const recordHashes = { 'request.json': 'a'.repeat(64), 'completion.json': 'b'.repeat(64) };
+  const saved = { ...live, recordHashes, recordedExitCode: 2 };
+  const origin = linkedOrigin(record, saved);
+  assert.ok(origin);
+  assert.ok(matchesOrigin(origin, result.path, saved));
+  assert.equal(linkedOrigin(record, live), undefined);
+  for (const change of [{ recordedExitCode: 0 }, { observedExitCode: 2 }, { recordHashes: undefined },
+    { recordHashes: { ...recordHashes, 'request.json': 'e'.repeat(64) } }, { recordHashes: { 'request.json': recordHashes['request.json'] } },
+    { result: { ...result, path: 'another.json' } }, { result: { ...result, sha256: 'f'.repeat(64) } }]) {
+    assert.ok(!matchesOrigin(origin, result.path, { ...saved, ...change }));
+  }
+  const observed = { sha256: result.sha256, exitCode: 2 };
+  assert.ok(matchesOrigin(observed, result.path, live));
+  assert.ok(!matchesOrigin(observed, result.path, saved));
+});
 
 test('UI-08 join split UTF-8 and verify every log block before displaying any text', async () => {
   const seen: number[] = [];

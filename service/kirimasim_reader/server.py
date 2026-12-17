@@ -72,12 +72,21 @@ class Service:
             raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
         record = None
         expected = None
-        if "expectedSha256" in params:
-            # Only a fixed runner output can be opened automatically after completion.
-            expected = params["expectedSha256"]
+        if "expectedSha256" in params or "expectedRecordHashes" in params:
+            # Only fixed runner outputs can be bound to a completion.
+            expected = params.get("expectedSha256")
             if ("fromExecution" in params or not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected)
-                    or not isinstance(path, str) or not records.RESULT_LOCATION.fullmatch(path)):
+                    or not isinstance(path, str) or not (output := records.RESULT_LOCATION.fullmatch(path))):
                 raise ReaderError(INVALID_INPUT, "expected a run output and its SHA-256", field="expectedSha256")
+            if "expectedRecordHashes" in params:
+                # Derive the directory from the result. Viewing IDs are local to one connection.
+                hashes = params["expectedRecordHashes"]
+                if (not isinstance(hashes, dict) or hashes.keys() != {"request.json", "completion.json"}
+                        or not all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values())):
+                    raise ReaderError(INVALID_INPUT, "expected both record hashes", field="expectedRecordHashes")
+                record = records.read(self.root, output[1], include_logs=False)
+                if record.hashes != hashes or record.summary.get("artifact") != {"path": path, "sha256": expected}:
+                    raise ReaderError(STALE_REFERENCE, "the saved execution changed", field="expectedRecordHashes")
         if "fromExecution" in params:
             record = self.store.get(params["fromExecution"]).opened
             if not isinstance(record, records.ExecutionRecord) or not (artifact := record.summary.get("artifact")):
@@ -131,6 +140,7 @@ class Service:
         opened.aliases.update(aliases)
         if record:
             opened.summary["recordedExitCode"] = record.summary["recordedExitCode"]
+            opened.summary["recordHashes"] = record.hashes
             opened.sources.extend(source for source in record.sources if source not in opened.sources)
         # Most runs already report their input files. A fork's VCDs and both
         # spellings of a linked input also need editor and file-system watches.
