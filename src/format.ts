@@ -163,7 +163,8 @@ export function attemptLabel(row: Fields, t: Translate): string {
 
 export function attemptStatus(row: Fields, t: Translate): string {
   const status = row.status === 'unknown' ? t('Unknown class {0}', str(row.class)) : str(row.status);
-  return row.wave ? t('{0} · diagnostic rerun', status) : status;
+  const description = row.wave ? t('{0} · diagnostic rerun', status) : status;
+  return row.logUnavailable ? t('{0} · invalid or shared log directory', description) : description;
 }
 
 function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
@@ -416,11 +417,11 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       `plan.digest = ${str(run.opened.planDigest)}`);
     for (const key of ['reason', 'first_error', 'known_issue', 'directory']) {
       if (detail[key]) {
-        lines.push(`${key} = ${str(detail[key])}`);
+        lines.push(`${key} = ${logText(str(detail[key]))}`);
       }
     }
     if (Array.isArray(detail.command) && detail.command.length) {
-      lines.push('', t('Recorded arguments (display only)'), shellWords(detail.command));
+      lines.push('', t('Recorded arguments (display only)'), shellWords(detail.command.map(logText)));
     }
   } else if (measurement) {
     lines.push(t('Kind: {0}', str(detail.kind)), measurementStatus(detail, t));

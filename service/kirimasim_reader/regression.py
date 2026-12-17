@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import io
 import os
 import re
@@ -11,7 +12,7 @@ from typing import Any
 from . import check as c, strictjson
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
-from .paths import Root
+from .paths import Root, is_child_path
 
 SCHEMA = "kirimasim-regress.regression/1"
 RESULT = "kirimasim-regress.results/1"
@@ -99,6 +100,7 @@ def _attempt(raw: bytes, number: int, depth: int) -> Item:
 def _attempts(raw: bytes, depth: int, opened: Opened) -> None:
     # Reject every row of a repeated identity rather than arbitrarily picking a verdict.
     unique: dict[tuple, Item | int] = {}
+    directories: Counter[str] = Counter()
     rejected = 0
     for number, line in enumerate(io.BytesIO(raw), 1):
         try:
@@ -112,6 +114,8 @@ def _attempts(raw: bytes, depth: int, opened: Opened) -> None:
                 opened.warnings.append({"code": exc.code, "line": number, "field": field,
                                         "message": f"{LINES}:{number} — invalid {field}"})
             continue
+        if directory := item.detail["directory"]:
+            directories[directory] += 1
         key = tuple(item.row[k] for k in ("kind", "item", "test", "seed", "attempt"))
         previous = unique.get(key)
         if previous is None:
@@ -126,6 +130,17 @@ def _attempts(raw: bytes, depth: int, opened: Opened) -> None:
                 opened.warnings.append({"code": "DUPLICATE_ATTEMPT", "line": number, "firstLine": previous,
                                         "message": f"{LINES}:{number} — duplicate of line {previous}"})
     items = [item for item in unique.values() if isinstance(item, Item)]
+    for item in items:
+        directory = item.detail["directory"]
+        if not directory:
+            continue
+        # Attempt directories from the publisher are relative to this regression.
+        # A shared directory cannot identify which seed or retry wrote the log.
+        if directories[directory] != 1 or not is_child_path(directory):
+            item.row["hasLog"] = item.detail["hasLog"] = False
+            item.row["logUnavailable"] = item.detail["logUnavailable"] = True
+        else:
+            item.row["logPath"] = os.path.normpath(os.path.join(opened.summary["directory"], directory, "output.log"))
     opened.views["regression"] = items
     opened.summary.update(rejected=rejected, partial=bool(rejected),
                           counts=dict(Counter(item.row["status"] for item in items)))
@@ -161,14 +176,13 @@ def read(directory: str, root: Root, depth: int) -> Opened:
 
 def preview_log(root: Root, opened: Opened, item: Item) -> Record:
     """An explicit request can read only this attempt's output.log inside this run."""
-    relative = item.detail.get("directory")
-    if opened.kind != "regression" or not relative:
+    if opened.kind != "regression" or not item.detail.get("directory"):
         raise ReaderError(INVALID_INPUT, "no output directory recorded for this attempt", field="directory")
-    base = root.resolve(opened.summary["directory"])
-    folder = root.resolve(relative, base=base, field="directory")
-    log = root.resolve("output.log", base=folder, field="directory")
-    if not log.startswith(base.rstrip(os.sep) + os.sep) or os.path.basename(log) != "output.log":
-        raise ReaderError(REFUSED, "output.log must be inside this regression", field="directory")
-    data = root.read(log, field="output.log", missing=INCOMPLETE).data
-    return {"path": root.rel(log), "text": data[:LOG_PREVIEW_BYTES].decode("utf-8", errors="replace"),
-            "truncated": len(data) > LOG_PREVIEW_BYTES}
+    relative = item.row.get("logPath")
+    if not relative:
+        raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
+    # Open the original path component by component. Resolving a link first
+    # could silently substitute the log of a different attempt in this run.
+    data, truncated = root.read_prefix(os.path.join(root.real, relative), length=LOG_PREVIEW_BYTES, field="output.log")
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    return {"path": relative, "text": decoder.decode(data, final=not truncated), "truncated": truncated}

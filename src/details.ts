@@ -33,6 +33,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   // Supply checked bytes only to a preview created by Go to Source. A URI by
   // itself never authorizes another file read, even when a tab is restored.
   private readonly pendingSources = new Map<string, string>();
+  private readonly attempts = new Map<string, { uri: vscode.Uri; target: string; path: string }>();
+  private logWatcher?: vscode.FileSystemWatcher;
   private readonly problems = vscode.languages.createDiagnosticCollection('kirimasim');
   private readonly problemUris = new Map<string, vscode.Uri>();
 
@@ -53,9 +55,64 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   closePreview(uri: vscode.Uri): void {
+    if (this.attempts.delete(uri.toString()) && !this.attempts.size) {
+      this.logWatcher?.dispose();
+      this.logWatcher = undefined;
+    }
     const key = new URLSearchParams(uri.query).get('run');
     if (key && this.problemUris.get(key)?.toString() === uri.toString()) {
       this.clearProblem(key);
+    }
+  }
+
+  /** A changed attempt log expires only its previews, leaving the rest of the regression usable. */
+  expireAttemptLogs(file: vscode.Uri): void {
+    const target = file.toString();
+    for (const attempt of this.attempts.values()) {
+      if (attempt.target === target) {
+        this.closePreview(attempt.uri);
+        this.refresh(attempt.uri);
+      }
+    }
+  }
+
+  async showAttemptLog(entry: RunEntry, base: vscode.Uri, relative: string): Promise<void> {
+    const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
+    if (!folder) {
+      return;
+    }
+    const target = vscode.Uri.joinPath(folder.uri, relative);
+    const opened = entry.opened;
+    const current = () => vscode.workspace.isTrusted && entry.state === 'open'
+      && this.registry.get(entry.key) === entry && entry.opened === opened
+      && vscode.workspace.getWorkspaceFolder(target)?.uri.toString() === entry.rootKey
+      && !vscode.workspace.textDocuments.some((d) => d.isDirty && d.uri.toString() === target.toString());
+    if (!current() || this.dirtySources(entry).length) {
+      void vscode.window.showWarningMessage(t('Check the regression and log for changes or unsaved edits before previewing.'));
+      return;
+    }
+    // A new explicit request must not redisplay VS Code's cached text for an earlier log.
+    const uri = base.with({ query: base.query + '&preview=' + randomUUID() });
+    const key = uri.toString();
+    // One workspace watcher while previews exist, independent of the number of attempts.
+    if (!this.logWatcher) {
+      this.logWatcher = vscode.workspace.createFileSystemWatcher('**/output.log');
+      this.logWatcher.onDidChange(this.expireAttemptLogs, this);
+      this.logWatcher.onDidDelete(this.expireAttemptLogs, this);
+      this.logWatcher.onDidCreate(this.expireAttemptLogs, this);
+    }
+    this.attempts.set(key, { uri, target: target.toString(), path: relative });
+    try {
+      const doc = await vscode.workspace.openTextDocument(uri);
+      if (current() && !this.dirtySources(entry).length && this.attempts.has(key)) {
+        await vscode.window.showTextDocument(doc, { preview: true });
+      } else {
+        this.closePreview(uri);
+        this.refresh(uri);
+      }
+    } catch (error) {
+      this.closePreview(uri);
+      throw error;
     }
   }
 
@@ -81,6 +138,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     for (const doc of vscode.workspace.textDocuments) {
       if (doc.uri.scheme === DETAIL_SCHEME && new URLSearchParams(doc.uri.query).get('run') === runKey) {
         this.pendingSources.delete(doc.uri.toString());
+        this.closePreview(doc.uri);
         this.changed.fire(doc.uri);
       }
     }
@@ -208,11 +266,16 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       return this.services.current(entry.rootKey) !== client ? disconnected() : undefined;
     };
     const logPreview = q.get('log') === '1';
+    const attempt = this.attempts.get(uri.toString());
+    const expired = () => t('Attempt log preview expired. Check the file and choose Preview Attempt Log again.');
     const logBlocked = () => opened.kind === 'execution'
       ? t('The run record or log changed. Reopen the run before reading its output.')
       : t('The regression changed or has unsaved edits. Reopen it before reading the log.');
     if (logPreview && (entry.state !== 'open' || this.dirtySources(entry).length)) {
       return logBlocked();
+    }
+    if (logPreview && opened.kind !== 'execution' && (!attempt || opened.kind !== 'regression')) {
+      return expired();
     }
     let detail: DetailResult;
     try {
@@ -248,8 +311,15 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       if (dirty.length || detail.changed || entry.state !== 'open') {
         return logBlocked();
       }
-      const log = detail.log as { path: string; text: string; truncated: boolean };
-      return [log.path, ...(log.truncated ? [t('Only the first 96 KiB are shown.')] : []), '', log.text].join('\n');
+      const log = detail.log;
+      if (!attempt || this.attempts.get(uri.toString()) !== attempt || detail.itemId !== itemId
+          || detail.runId !== entry.runId || !isObject(log) || log.path !== attempt.path || typeof log.text !== 'string') {
+        return expired();
+      }
+      return [logText(attempt.path), t('Origin: {0}', detail.origin),
+        t('Log provenance unverified. This preview shows the current file on disk.'),
+        t('Common credential values are masked. Treat this output as private.'),
+        ...(log.truncated ? [t('Only the first 96 KiB are shown.')] : []), '', logText(log.text)].join('\n');
     }
     let shown: { [key: string]: unknown } = detail;
     if (dirty.length) {
@@ -267,6 +337,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   dispose(): void {
+    this.logWatcher?.dispose();
+    this.attempts.clear();
     this.problems.dispose();
     this.changed.dispose();
   }

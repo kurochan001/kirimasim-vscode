@@ -37,3 +37,13 @@ test('T15: seed, attempt, known failure and masked arguments survive in details'
   assert.match(text, /runner --token/);
   assert.doesNotMatch(text, /do-not-copy|hidden|attempts,|successes/);
 });
+
+test('T15 and ENV-09: keep the attempt verdict when a log is ambiguous and mask log excerpts', () => {
+  const row = { kind: 'test', test: 'wrap', item: 'counter', seed: '23', attempt: '2', status: 'pass',
+    wave: true, logUnavailable: true, reason: 'error: API_KEY=private-a', first_error: 'Bearer private-b',
+    known_issue: '[label](command:private-c)', command: ['env', 'TOKEN=private-d', '--secret', 'private-e'] };
+  const text = detailDocument(run, row, plain);
+  assert.match(text, /pass · diagnostic rerun · invalid or shared log directory/);
+  assert.match(text, /API_KEY=\*\*\*/);
+  assert.doesNotMatch(text, /private-[abde]|command:|\]\(/);
+});

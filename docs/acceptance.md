@@ -65,6 +65,10 @@ In **Runs**, select **First error** on a simulation of the macro example. Expect
 
 Open [the synthetic regression](example/regression). Expect one build and four test attempts, two tests outside the selected scope, a known failure of `wrap` with seed 23, a separate diagnostic pass with that seed, and a skipped `stall`. In a temporary copy, append a duplicate of line 3 and one truncated JSON row. Reopen and expect three accepted rows, three rejected rows and line numbers for the errors. Change `finished` to false and keep only the passing rows. The run remains unfinished.
 
+Use `npm run test:vscode` to check two different `output.log` files for seed 23. The first preview masks a synthetic token and breaks a command link. Edit the first file without saving. Only its preview expires. Revert, preview again and replace that file on disk. The original text must disappear and the rerun must stay readable. Choose **Preview Attempt Log** again to see the new text. Changing `results.jsonl` invalidates both attempts.
+
+The [reader tests](../tests/test_reader_regression.py) also put both attempts in the same recorded directory. Expect both verdicts and no log action. A link to another attempt's directory or log must fail. Place a three-byte UTF-8 character across the 96 KiB boundary and check that the preview stops before it. A file above the configured size limit must still be refused.
+
 ## 2. List of tests
 
 The stage of each test is given in the second column. V0 runs T01–T11, T18, T21–T24 and T26–T35. From V1 on, the tests of that stage and of all earlier stages are run again. Broken data are always made in a temporary copy, and the hashes of the original artifacts are confirmed to match before and after the test. When only a contradiction in content is tested for UNR, the hashes in the manifest of the temporary copy are also updated.

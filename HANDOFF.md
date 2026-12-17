@@ -179,7 +179,7 @@ The [T12 and T37 desktop tests](docs/acceptance.md#reproducing-t12-and-t37) use 
 
 In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs with test executables. Cancelling the preview created no output. **Run from Disk** left the editor dirty. **Save and Review Again** required a second confirmation and kept the previous output hashes intact. Both designs showed four instances. Filtering **Cancel Run…** by the second output path stopped only that simulation. Its partial log opened, and the first finished with the selected file order. Formal rejected depth 1 and opened separate Native and InFormal reports at depth 3. U0 opened the manifest and left both input files unchanged.
 
-These checks used local extension hosts. The real CLI checks above ran on macOS. V1 with real Linux tools, Remote SSH and Windows 11 with WSL2 remains unconfirmed. Keep opening saved files independent of tool execution.
+These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression output check is recorded below. V1 execution using the Linux simulator, formal checkers and UNR scanner, Remote SSH and Windows 11 with WSL2 remains unconfirmed. Keep opening saved files independent of tool execution.
 
 ### Checking coverage against the simulator (T14 and T38)
 
@@ -210,6 +210,19 @@ With kirimasim 0.6.2 (`00e538d1f030`) and a disposable VS Code profile, open eac
 On 2026-12-17 the working tree based on `5592727` passed `./check.sh` (144 Python tests, 50 TypeScript tests and translations) with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14. The Python suite also passed on Ubuntu 24.04.4 arm64 with Python 3.12.3. The Mac CLI checks covered opening results at completion and from saved records for inspection, simulation, both formal methods and U0 scan.
 
 The [desktop tests](docs/acceptance.md#reproducing-t12-and-t37) distinguish the observed process exit from the saved exit and the result's own code. In a separate VS Code check with kirimasim 0.6.2 (`00e538d1f030`), substituting valid JSON after completion left no new Runs entry. Restoring the original bytes triggered a delayed change notification that disabled the old source action. Selecting the result again from the run record restored the macro preview and its diagnostic. All five first-error cases above passed after reopening.
+
+### Regression log previews (T15, T36, RUN-05 and ENV-09)
+
+On 2026-12-17 the working tree based on `5e46e0c` passed `./check.sh` (148 Python tests, 51 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The Python 3.14.7 check also passed on macOS. One Mac desktop process took about 79 seconds to exit after the trusted extension host finished. It and the repeat in a fresh profile both exited successfully within the 180-second limit.
+
+In addition to the [log preview tests](docs/acceptance.md#regression-attempts-t15-and-t36), repeat the kirimasim-regress JUnit procedure above at `d0baa336` with openpyxl 3.1.5, using Python 3.14.7 on macOS and 3.12.3 on Ubuntu. In each VS Code host open both outputs and select the three attempt logs in each. The seed 1 pass, seed 2 failure and seed 2 diagnostic pass each showed the correct path, JSONL line, unverified provenance and original log text. All input hashes stayed unchanged. Generated files include run-specific metadata. The SHA-256 values below identify this check.
+
+| Host and output | `regression.json` | `results.jsonl` |
+|---|---|---|
+| macOS · `out-1` | `ceea5d98ad97b921cb1aa24c56a10ddc47611a0ae8880991060663f3c463f5d3` | `e5953e094decd03d7bcc3d83177cc893a284c8021b5fc05f1b0fb0d1ed08ede4` |
+| macOS · `out-4` | `0931c649b08f5946f9599b67bb9b024c4c2f8866e1cb2bc174e097953272f114` | `283df3a302ebb525d3b48143761a4bc4892f2e47828c1b85475cc070d8e07151` |
+| Ubuntu · `out-1` | `b310933787f9db8384c189d72eb85d16dc6482812ab2a0446c717397ff78245b` | `3166cd94335111fa8c92b4058ab220f9ae1204bdffb1f25a7dadf036bf0dc934` |
+| Ubuntu · `out-4` | `73d8f078cb22df524e59cfc0d3f637142c15bab83b9ab375f3d66c2d78021474` | `db7a036d0d57411686697d3719fcc2aa08822b75b3154ba6b42b953c7bbfbbbe` |
 
 ## Boundaries and future work
 

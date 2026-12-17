@@ -425,6 +425,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     if (isDirty) {
       dirty.add(key);
+      details.expireAttemptLogs(doc.uri);
     } else {
       dirty.delete(key);
     }
@@ -565,6 +566,12 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
     const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`, logPreview);
+    if (logPreview) {
+      if (node.entry.opened?.kind === 'regression' && typeof node.item.logPath === 'string') {
+        await details.showAttemptLog(node.entry, uri, node.item.logPath);
+      }
+      return;
+    }
     if (vscode.workspace.textDocuments.some((doc) => doc.uri.toString() === uri.toString())) {
       details.refresh(uri);
     }

@@ -25,6 +25,12 @@ def _inside(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
+def is_child_path(path: str) -> bool:
+    """Check a canonical relative name without visiting a file or following a link."""
+    return (not path.startswith("~") and not _SCHEME.match(path) and not any(ord(c) < 32 for c in path)
+            and all(part not in ("", ".", "..") for part in path.split("/")))
+
+
 @dataclass(frozen=True)
 class FileBytes:
     rel: str
@@ -136,6 +142,15 @@ class Root:
             if actual != size:
                 raise ReaderError(STALE_REFERENCE, "file size changed after opening", path=self.rel(real))
             return os.pread(fd, length, offset)
+
+    def read_prefix(self, real: str, *, length: int, field: str) -> tuple[bytes, bool]:
+        """Bound a preview read while applying the normal limit to the entire file."""
+        with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (fd, size):
+            count = min(size, length)
+            data = os.pread(fd, count, 0)
+            if len(data) != count or os.fstat(fd).st_size != size:
+                raise ReaderError(STALE_REFERENCE, "file size changed during preview", path=self.rel(real))
+            return data, size > count
 
     def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,
              limit: int | None = None) -> FileBytes:

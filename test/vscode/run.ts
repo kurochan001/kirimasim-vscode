@@ -33,6 +33,14 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
+    for (const [name, text] of [
+      ['wrap-23', 'synthetic log\ntoken=private-value\n[label](command:kirimasim.cancelRun)\n'],
+      ['wrap-23-wave', 'rerun only\n'],
+    ]) {
+      const directory = path.join(tmp, 'a', 'docs/example/regression/tests', name);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(path.join(directory, 'output.log'), text);
+    }
     const simulator = path.join(tmp, 'test simulator');
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_kirimasim.py'), simulator);
     chmodSync(simulator, 0o700);

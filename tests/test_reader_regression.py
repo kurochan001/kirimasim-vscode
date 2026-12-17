@@ -1,7 +1,9 @@
 """IO-06/T15/T36. Completion metadata, JSONL attempt identity and explicit log previews."""
 
 import json
+import os
 import unittest
+from unittest.mock import patch
 
 from support import ReaderCase, write_json
 
@@ -142,10 +144,90 @@ class RegressionTests(ReaderCase):
         self.assertNotIn("log", stale)
         self.assertNotIn("directory", stale)
 
+    def test_preview_reads_only_a_prefix_and_respects_utf8_and_the_file_limit(self):
+        directory = "runs/日本語 [1]/attempt-1"
+        self.put_rows(dict(self.rows[2], directory=directory))
+        run = self.ok("results.open", path=self.path)["runId"]
+        item, = self.all_items(run, "regression")
+        log = self.directory / directory / "output.log"
+        self.assertEqual(item["logPath"], log.relative_to(self.root).as_posix())
+        log.parent.mkdir(parents=True)
+        args = dict(runId=run, itemId=item["itemId"], log=True)
+        limit = 96 * 1024
+        prefix = "x" * (limit - 2)
+        log.write_bytes((prefix + "例\n").encode())
+        with patch("os.pread", wraps=os.pread) as read:
+            preview = self.ok("results.detail", **args)["log"]
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(read.call_args.args[1:], (limit, 0))
+        self.assertTrue(preview["truncated"])
+        self.assertEqual(preview["text"], prefix)
+        self.assertEqual(preview["path"], item["logPath"])
+        log.write_bytes(prefix.encode() + b"\xe4\xbe")
+        preview = self.ok("results.detail", **args)["log"]
+        self.assertFalse(preview["truncated"])
+        self.assertEqual(preview["text"], prefix + "\ufffd")
+        self.service.root.max_file_bytes = limit
+        log.write_bytes(b"x" * (limit + 1))
+        self.fails("LIMIT_EXCEEDED", "results.detail", **args)
+
+    def test_logs_do_not_follow_links_to_another_attempt(self):
+        first, retry = (self.directory / row["directory"] for row in self.rows[2:4])
+        retry.mkdir(parents=True)
+        (retry / "output.log").write_text("retry only")
+        run = self.ok("results.open", path=self.path)["runId"]
+        args = dict(runId=run, itemId="p3", log=True)
+        first.symlink_to(retry)
+        self.fails("REFUSED", "results.detail", **args)
+        first.unlink()
+        first.mkdir()
+        (first / "output.log").symlink_to(retry / "output.log")
+        self.fails("REFUSED", "results.detail", **args)
+        self.assertEqual(self.ok("results.detail", runId=run, itemId="p4", log=True)["log"]["text"], "retry only")
+
+    def test_log_size_changes_during_preview(self):
+        run = self.ok("results.open", path=self.path)["runId"]
+        log = self.directory / self.rows[2]["directory"] / "output.log"
+        log.parent.mkdir(parents=True)
+        log.write_bytes(b"")
+        args = dict(runId=run, itemId="p3", log=True)
+        self.assertEqual(self.ok("results.detail", **args)["log"]["text"], "")
+        log.write_bytes(b"before")
+        read = os.pread
+
+        def append(fd, length, offset):
+            data = read(fd, length, offset)
+            with log.open("ab") as stream:
+                stream.write(b" more")
+            return data
+
+        with patch("os.pread", side_effect=append):
+            self.fails("STALE_REFERENCE", "results.detail", **args)
+        self.assertEqual(self.ok("results.detail", **args)["log"]["text"], "before more")
+
+    def test_shared_log_directory_withholds_only_the_log(self):
+        first, retry = self.rows[2:4]
+        self.put_rows(first, dict(retry, directory=first["directory"]), self.rows[1])
+        opened = self.ok("results.open", path=self.path)
+        self.assertFalse(opened["partial"])
+        self.assertEqual(opened["counts"], {"pass": 2, "known failure": 1})
+        run = opened["runId"]
+        items = self.all_items(run, "regression")
+        for item in items[:2]:
+            self.assertFalse(item["hasLog"])
+            self.assertTrue(item["logUnavailable"])
+            self.assertNotIn("logPath", item)
+            self.fails("REFUSED", "results.detail", runId=run, itemId=item["itemId"], log=True)
+        self.assertTrue(items[2]["hasLog"])
+
     def test_external_reference_and_linked_rows(self):
-        for bad in ["../bad", "command:bad", "/etc", "https://invalid.example"]:
+        for bad in ["../bad", "command:bad", "/etc", "https://invalid.example", ".", "tests/../other",
+                    "relative//path", "attempt/\u0000", "line\nbreak", "~/other"]:
             self.put_rows(dict(self.rows[1], directory=bad))
             run = self.ok("results.open", path=self.path)["runId"]
+            item, = self.all_items(run, "regression")
+            self.assertFalse(item["hasLog"])
+            self.assertNotIn("logPath", item)
             self.fails("REFUSED", "results.detail", runId=run, itemId="p1", log=True)
         self.lines.unlink()
         self.lines.symlink_to(self.root.parent / "outside")

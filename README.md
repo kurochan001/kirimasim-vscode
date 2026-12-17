@@ -228,7 +228,9 @@ When you open a simulation result, **Runs** shows whether each coverage file mat
 
 Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.
 
-**Preview Attempt Log** reads up to the first 96 KiB of an attempt's `output.log` as text in a read-only tab. The file must be inside the run directory and within the file size limit. The synthetic example omits logs. The integration suite creates its own disposable log. Recorded commands are for display only.
+**Preview Attempt Log** shows up to the first 96 KiB of the selected attempt's `output.log` in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The regression record has no log hash, so the extension cannot confirm that the file still contains the original output. The example omits logs.
+
+If you edit or replace a log, only its previews expire. Finish or revert your edits and choose **Preview Attempt Log** again to see the file on disk. If either regression input changes, reopen the regression. Common credential assignments are masked for display. Other private information may remain. Recorded commands are for display only.
 
 ## Documents
 

@@ -154,7 +154,11 @@ Distinguish an unfinished run that has no lines yet from a run whose results are
 
 The [example](example/regression) opens with `kind=regression` and `view=regression`. Use `filter.kind` to select `build` or `test`. Rows retain their one-based JSONL line number. All occurrences of a duplicate identity are excluded. The summary counts all rejected rows and includes at most 50 warning records. `partial` describes loading, independently of the recorded completion flags and selection. With no completion record the pair is incomplete. With a valid record and missing flags, completion is unknown. Missing or empty results after `finished=true` give `INCOMPLETE`. While waiting for the first result, the extension watches both paths.
 
-For a log preview, `results.detail` takes `log=true` and the existing run and item IDs. The service rechecks the input pair and resolves only the selected attempt's `directory/output.log` within the regression. The reply contains a UTF-8 preview up to 96 KiB and a truncation flag. The normal file size limit still applies. No log path or command is accepted from the caller. Recorded environment variables are omitted from the response.
+For an attempt with a unique, canonical relative `directory`, `results.list` includes `hasLog=true` and the workspace-relative `logPath` of `directory/output.log`. This identifies a recorded location. The reader checks file availability only on request. If the directory is invalid or shared, the row keeps its verdict with `hasLog=false` and `logUnavailable=true`. A null directory simply has no log.
+
+For a log preview, `results.detail` takes `log=true` and the existing run and item IDs. The service rechecks the input pair and opens only the recorded log without following symbolic links. It checks the size of the whole file and reads at most 96 KiB. The reply contains `path`, UTF-8 `text` and `truncated`. A character cut by the preview limit is omitted. No log path or command is accepted from the caller. Recorded environment variables are omitted from the response.
+
+The extension checks the run, item and returned path before display. The preview identifies the JSONL line and labels provenance as unverified because the publisher supplies no log digest. A log preview is valid only for the explicit selection that opened it. Changes or unsaved edits to that log expire its previews. A change to either input of the regression invalidates all its previews.
 
 ## 3. Proposed CLI invocations
 
