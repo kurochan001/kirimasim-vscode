@@ -4,7 +4,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
-import { attemptLabel, attemptStatus, coverageFile, exitDisagrees, measurementLabel, measurementStatus, noteLines, regressionState, runFields } from './format';
+import { attemptLabel, attemptStatus, coverageFile, exitDisagrees, measurementLabel, measurementStatus, missingReplayResults, noteLines, regressionState, runFields } from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
 import { processState, streams } from './records';
@@ -596,7 +596,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
         : entry.state === 'changed' || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
-          || entry.opened?.inputsChanged || entry.opened?.designChanged || (entry.opened?.kind === 'regression' && entry.opened.partial)
+          || entry.opened?.inputsChanged || entry.opened?.designChanged
+          || (entry.opened?.kind === 'regression' && (entry.opened.partial || missingReplayResults(entry.opened)))
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)

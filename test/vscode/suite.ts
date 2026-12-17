@@ -566,13 +566,36 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T36 count replay selections separately from builds, retries and rejected rows', async () => {
+    const folder = uri('replay');
+    await vscode.workspace.fs.copy(uri('docs/example/regression'), folder);
+    const meta = vscode.Uri.joinPath(folder, 'regression.json');
+    const plan = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(meta)).toString());
+    plan.replay = { source: 'previous', plan_digest: plan.plan.digest, attempts: [
+      { item: 'counter', test: 'wrap', seed: 23 }, { item: 'counter', test: 'stall', seed: null },
+      { item: 'counter', test: 'wrap', seed: 42 },
+    ] };
+    await vscode.workspace.fs.writeFile(meta, Buffer.from(JSON.stringify(plan)));
+    const entry = await api.open(folder);
+    assert.ok(entry?.opened);
+    const [run] = await children(api.regression);
+    const summary = api.runs.getChildren(run);
+    assert.equal(entry.opened.total, 4);
+    assert.ok(summary.some((n) => n.type === 'field' && n.label === 'Replay selections with results' && n.value === '2 of 3'));
+    assert.ok(summary.some((n) => n.type === 'message' && n.label.includes('REPLAY_MISMATCH: Line 2')));
+    const item = api.regression.getTreeItem(run);
+    assert.match(String(item.description), /Finished · Missing replay results · Partially loaded/);
+    assert.equal((item.iconPath as vscode.ThemeIcon).id, 'warning');
+    const [, tests] = await children(api.regression, run);
+    const rows = await children(api.regression, tests);
+    assert.deepEqual(rows.map((n) => api.regression.getTreeItem(n).description),
+      ['known failure', 'pass · diagnostic rerun', 'skipped']);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T15 and T36 hard-linked attempt logs cannot substitute for one another', async () => {
     const folder = uri('linked-attempts');
-    await vscode.workspace.fs.copy(uri('docs/example/regression'), folder);
     const first = vscode.Uri.joinPath(folder, 'tests/wrap-23/output.log');
-    const second = vscode.Uri.joinPath(folder, 'tests/wrap-23-wave/output.log');
-    unlinkSync(first.fsPath);
-    linkSync(second.fsPath, first.fsPath);
     const entry = await api.open(folder);
     assert.ok(entry?.opened);
     const [run] = await children(api.regression);
@@ -582,10 +605,21 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       return attempts.length === 4 ? attempts : undefined;
     });
     const preview = async (index: number) => {
-      await vscode.commands.executeCommand('kirimasim.openRegressionLog', rows[index]);
-      const doc = vscode.window.activeTextEditor?.document;
-      assert.ok(doc && doc.uri.scheme === 'kirimasim-detail');
-      return doc.getText();
+      const node = rows[index];
+      assert.ok(node.type === 'item');
+      const previous = vscode.window.activeTextEditor?.document;
+      return until('fresh preview for ' + node.item.itemId, async () => {
+        assert.equal(entry.state, 'open', entry.note);
+        await vscode.commands.executeCommand('kirimasim.openRegressionLog', node);
+        const doc = vscode.window.activeTextEditor?.document;
+        // A late file event can expire the request before VS Code switches tabs.
+        if (!doc || doc === previous || doc.getText().includes('Attempt log preview expired')) {
+          return undefined;
+        }
+        assert.equal(doc.uri.scheme, 'kirimasim-detail');
+        assert.equal(new URLSearchParams(doc.uri.query).get('item'), node.item.itemId);
+        return doc.getText();
+      });
     };
     for (const index of [1, 2]) {
       const text = await preview(index);
@@ -596,7 +630,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(api.regression.getTreeItem(rows[2]).description, 'pass · diagnostic rerun');
     unlinkSync(first.fsPath);
     writeFileSync(first.fsPath, 'restored failure');
-    await until('restored attempt log', async () => (await preview(1)).includes('restored failure'));
+    assert.match(await preview(1), /restored failure/);
     assert.match(await preview(2), /rerun only/);
     assert.equal(entry.state, 'open');
     await vscode.commands.executeCommand('kirimasim.closeResults', run);

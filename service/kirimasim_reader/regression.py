@@ -24,6 +24,7 @@ MAX_WARNINGS = 50
 LOG_PREVIEW_BYTES = 96 * 1024
 Record = dict[str, Any]
 Identity = tuple[str, str, str, str | None, str]
+ReplayKey = tuple[str, str, str | None]
 
 
 @dataclass(slots=True)
@@ -41,7 +42,7 @@ def _digest(data: Record, key: str, field: str) -> str:
     return value
 
 
-def _metadata(doc: Record) -> Record:
+def _metadata(doc: Record) -> tuple[Record, set[ReplayKey]]:
     if c.text(doc, "schema") != SCHEMA:
         raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {SCHEMA}", field="schema")
     plan = c.obj(c.member(doc, "plan"), "plan")
@@ -58,6 +59,7 @@ def _metadata(doc: Record) -> Record:
         summary["tool"] = c.text(doc, "tool")
     if "master_seed" in doc and doc["master_seed"] is not None:
         summary["masterSeed"] = c.counter(doc, "master_seed")
+    selected: set[ReplayKey] = set()
     if "replay" in doc:
         replay = c.obj(doc["replay"], "replay")
         if _digest(replay, "plan_digest", "replay") != digest:
@@ -68,11 +70,13 @@ def _metadata(doc: Record) -> Record:
         for index, raw_attempt in enumerate(attempts):
             at = f"replay.attempts[{index}]"
             attempt = c.obj(raw_attempt, at)
-            c.text(attempt, "item", at)
-            c.text(attempt, "test", at)
-            c.counter(attempt, "seed", at, nullable=True)
+            key = (c.text(attempt, "item", at), c.text(attempt, "test", at),
+                   c.counter(attempt, "seed", at, nullable=True))
+            if key in selected:
+                raise c.inconsistent(at, "duplicate replay selection")
+            selected.add(key)
         summary["replay"] = {"source": c.text(replay, "source", "replay"), "attempts": len(attempts)}
-    return summary
+    return summary, selected
 
 
 def _identity(row: Record) -> Identity:
@@ -122,7 +126,7 @@ def _shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set
     return shared
 
 
-def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
+def _attempts(raw: bytes, depth: int, opened: Opened, root: Root, selected: set[ReplayKey]) -> None:
     # A line number reserves an identity with a bad or duplicate result.
     unique: dict[Identity, Attempt | int] = {}
     directories: Counter[str] = Counter()
@@ -148,6 +152,13 @@ def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
                                             "message": f"{LINES}:{number} — duplicate of line {first}"})
             # Validate duplicates too so that a bad field still has its own diagnostic.
             item = _attempt(row, key, number)
+            # A replay selects item, test and seed. Builds have no selection,
+            # and a diagnostic retry shares the original selection.
+            if selected and key[0] == "test" and key[1:4] not in selected:
+                if len(opened.warnings) < MAX_WARNINGS:
+                    opened.warnings.append({"code": "REPLAY_MISMATCH", "line": number,
+                                            "message": f"{LINES}:{number} — test outside the replay selection"})
+                continue
             if previous is None:
                 unique[key] = item
         except ReaderError as exc:
@@ -159,6 +170,9 @@ def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
                 opened.warnings.append({"code": exc.code, "line": number, "field": field,
                                         "message": f"{LINES}:{number} — invalid {field}"})
     items = [item for item in unique.values() if isinstance(item, Attempt)]
+    if selected:
+        matched = {key[1:4] for key, item in unique.items() if key[0] == "test" and isinstance(item, Attempt)}
+        opened.summary["replay"]["matched"] = len(matched)
     _log_paths(root, opened.summary["directory"], items, directories)
     opened.views["regression"] = items
     rejected = number - len(items)
@@ -207,7 +221,7 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
             doc = c.obj(strictjson.loads(meta.data, max_depth=depth), "")
         else:
             meta, doc = metadata
-        summary = _metadata(doc)
+        summary, selected = _metadata(doc)
     except ReaderError as exc:
         raise exc.at(root.rel(paths[META]))
     sources = [Source.from_file(meta)]
@@ -227,7 +241,7 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
         raw = results.data
     if not raw and summary["finished"] is True:
         raise ReaderError(INCOMPLETE, "finished regression has no result rows", path=root.rel(paths[LINES]))
-    _attempts(raw, depth, opened, root)
+    _attempts(raw, depth, opened, root, selected)
     # The first row can arrive during parsing. Only existing files appear in sources.
     if results is None:
         root.check_version(paths[LINES], None, field=LINES)

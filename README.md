@@ -278,6 +278,8 @@ If a result lists the same coverage file more than once, **Runs** points to the 
 
 Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.
 
+For a saved replay, **Runs** shows how many selected combinations of item, test and seed have results. A diagnostic rerun counts as another attempt for the same selection. Builds do not advance this count. If you see **Missing replay results** after completion, check that both files came from the same run. **Runs** lists the lines excluded because they fell outside the selection.
+
 If you see **Partially loaded**, expand **Runs** to find the affected lines in `results.jsonl`. If two lines identify the same attempt, both are excluded from the counts even when one has an invalid result field. A rejected line can also name another attempt's log directory. In that case you can still see the other attempt's verdict, but its log preview is unavailable.
 
 Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.

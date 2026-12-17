@@ -506,6 +506,14 @@ On 2026-12-17 the working tree based on `468e129` passed `./check.sh` (233 Pytho
 
 In a Japanese VS Code profile on macOS we used temporary copies of the JUnit outputs from kirimasim-regress (`d0baa336ffc5`, openpyxl 3.1.5). For seed 2 we linked the first log to the rerun’s log in `out-1` and to `results.jsonl` in `out-4`. Both [preview checks](docs/acceptance.md#regression-attempts-t15-and-t36) identified the conflict. The seed 1 log stayed available. Restoring the original logs recovered both previews without reopening. All 28 original output files retained their hashes.
 
+### Matching replay selections to attempts (T15 and T36)
+
+On 2026-12-17 the working tree based on `9e553c7` passed `./check.sh` (235 Python tests, 74 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. On Ubuntu the [log test](docs/acceptance.md#regression-attempts-t15-and-t36) had sometimes read the previous tab during a file event. The test now sets up both links before VS Code starts and checks the selected attempt ID in the fresh preview.
+
+With kirimasim-regress `d0baa336ffc5` and openpyxl 3.1.5, run `test_saved_random_seeds_and_an_unseeded_error_replay_as_exact_pairs` in a temporary copy. In a Japanese macOS profile we opened its replay of two generated seeds and one unseeded test. Changing one seed in a copy previously left all three passes in the summary. It now shows 2 of 3 selections and the excluded line. Removing a row instead showed 2 of 3 without a rejected line. Restoring the original rows and reopening cleared both warnings.
+
+On an extra Ubuntu run, the T12 and T21 check failed once when opening `stderr.log` under a nested workspace folder. Both subsequent trusted runs passed and showed the correct preview. The cause is unconfirmed.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

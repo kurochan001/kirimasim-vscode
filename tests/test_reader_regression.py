@@ -313,17 +313,57 @@ class RegressionTests(ReaderCase):
         self.record.update(replay=replay, environment={"TOKEN": "not copied"})
         write_json(self.meta, self.record)
         opened = self.ok("results.open", path=self.path)
-        self.assertEqual(opened["replay"], {"source": "previous", "attempts": 1})
+        self.assertEqual(opened["replay"], {"source": "previous", "attempts": 1, "matched": 1})
+        self.assertEqual(opened["counts"], {"pass": 2})  # The build and seed 17.
+        self.assertEqual([(w["code"], w["line"]) for w in opened["warnings"]],
+                         [("REPLAY_MISMATCH", i) for i in (3, 4, 5)])
         self.assertNotIn("not copied", json.dumps(opened))
         for code, changes in [
             ("INTEGRITY_ERROR", {"plan": {"digest": "malformed"}}),
             ("INTEGRITY_ERROR", {"replay": dict(replay, plan_digest="f" * 64)}),
+            ("INTEGRITY_ERROR", {"replay": dict(replay, attempts=replay["attempts"] * 2)}),
             ("INVALID_INPUT", {"finished": 1}),
             ("INVALID_INPUT", {"selection": dict(self.record["selection"], not_selected=True)}),
             ("UNSUPPORTED_SCHEMA", {"schema": "kirimasim-regress.regression/2"}),
         ]:
             write_json(self.meta, dict(self.record, **changes))
             self.fails(code, "results.open", path=self.path)
+
+    def test_t36_replay_selection_counts_seeds_once_and_preserves_retries(self):
+        selected = [dict(item="counter", test="wrap", seed=seed) for seed in (23, None, 0)]
+        replay = dict(plan_digest=self.record["plan"]["digest"], source="earlier", attempts=selected)
+        write_json(self.meta, dict(self.record, replay=replay))
+        build, _, failure, retry, skip = self.rows
+        unseeded = dict(skip, test="wrap")
+        self.put_rows(build, failure, retry, unseeded, dict(retry, item="other"), dict(failure, test="other"))
+        opened = self.ok("results.open", path=self.path)
+        self.assertTrue(opened["finished"] and opened["partial"])
+        self.assertEqual((opened["total"], opened["rejected"]), (4, 2))
+        self.assertEqual(opened["replay"]["matched"], 2)
+        rows = self.all_items(opened["runId"], "regression")
+        self.assertEqual([r["status"] for r in rows], ["pass", "known failure", "pass", "skipped"])
+        self.assertTrue(rows[1]["logUnavailable"] and rows[2]["logUnavailable"])
+        self.put_rows(build, failure, retry, unseeded, dict(unseeded, seed=0))
+        complete = self.ok("results.open", path=self.path)
+        self.assertEqual((complete["replay"]["matched"], complete["total"], complete["rejected"]), (3, 5, 0))
+
+    def test_t36_replay_progress_uses_only_accepted_results(self):
+        replay = dict(plan_digest=self.record["plan"]["digest"], source="earlier",
+                      attempts=[dict(item="counter", test="wrap", seed=17)])
+        write_json(self.meta, dict(self.record, replay=replay, finished=False))
+        self.lines.unlink()
+        pending = self.ok("results.open", path=self.path)
+        self.assertTrue(pending["waitingForResults"])
+        self.assertEqual(pending["replay"]["matched"], 0)
+        self.put_rows(self.rows[1], self.rows[1])
+        duplicate = self.ok("results.open", path=self.path)
+        self.assertEqual((duplicate["replay"]["matched"], duplicate["rejected"]), (0, 2))
+        write_json(self.meta, dict(self.record, replay=replay))
+        self.put_rows(self.rows[0])
+        only_build = self.ok("results.open", path=self.path)
+        self.assertEqual(only_build["replay"]["matched"], 0)
+        self.assertTrue(only_build["finished"])
+        self.assertFalse(only_build["partial"])
 
     def test_rows_alone_identify_the_missing_regression_record(self):
         self.meta.unlink()

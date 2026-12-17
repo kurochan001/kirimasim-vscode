@@ -25,18 +25,33 @@ test('T36: completion and selection remain independent of attempt counts', () =>
   assert.equal(Object.fromEntries(runFields({ ...run, opened: replay }, plain)).Replay, '2 selected attempts from previous');
 });
 
+test('T36: replay progress and missing results are distinct from completion and rejected rows', () => {
+  const replay = { attempts: 3, matched: 2, source: 'previous' };
+  const pending = { ...opened, replay };
+  assert.equal(regressionState(pending, plain), 'Unfinished');
+  const done = { ...pending, finished: true };
+  const summary = Object.fromEntries(runFields({ ...run, opened: done }, plain));
+  assert.equal(summary.Completion, 'Finished · Missing replay results');
+  assert.equal(summary['Replay selections with results'], '2 of 3');
+  assert.equal(regressionState({ ...done, replay: { ...replay, matched: 3 } }, plain), 'Finished');
+  const one = { ...done, replay: { source: 'previous', attempts: 1, matched: 1 } };
+  assert.equal(Object.fromEntries(runFields({ ...run, opened: one }, plain)).Replay, '1 selected attempt from previous');
+});
+
 test('T36: locate both excluded lines and any invalid fields without quoting the original values', () => {
   const warnings = [
     { code: 'DUPLICATE_ATTEMPT', firstLine: 2, line: 6 },
     { code: 'INVALID_INPUT', field: 'first_error', line: 6, message: 'private text' },
     { code: 'UNSUPPORTED_SCHEMA', field: 'schema', line: 7 },
     { code: 'LIMIT_EXCEEDED', field: 'JSON', line: 8 },
+    { code: 'REPLAY_MISMATCH', line: 9, message: 'private text' },
   ];
   assert.deepEqual(noteLines({ kind: 'regression', warnings }, plain), [
     '- DUPLICATE_ATTEMPT: Lines 2 and 6 of results.jsonl identify the same attempt. Both were excluded.',
     '- INVALID_INPUT: Invalid first_error on line 6 of results.jsonl.',
     '- UNSUPPORTED_SCHEMA: Unsupported schema on line 7 of results.jsonl.',
     '- LIMIT_EXCEEDED: JSON nesting exceeds the limit on line 8 of results.jsonl.',
+    '- REPLAY_MISMATCH: Line 9 of results.jsonl was excluded because the item, test and seed did not match the replay selection.',
   ]);
   assert.deepEqual(noteLines({ kind: 'simulation', warnings: [warnings[1]] }, plain), ['- INVALID_INPUT: private text']);
 });

@@ -84,6 +84,9 @@ function duplicateCoverage(first: string, t: Translate): string {
 }
 
 function regressionWarning(issue: Fields, t: Translate): string {
+  if (issue.code === 'REPLAY_MISMATCH') {
+    return t('Line {0} of results.jsonl was excluded because the item, test and seed did not match the replay selection.', str(issue.line));
+  }
   if (issue.code === 'DUPLICATE_ATTEMPT' && typeof issue.firstLine === 'number') {
     return t('Lines {0} and {1} of results.jsonl identify the same attempt. Both were excluded.', str(issue.firstLine), str(issue.line));
   }
@@ -173,6 +176,11 @@ function planFields(o: RunView['opened'], t: Translate): Array<[string, string]>
 
 type Fields = Record<string, unknown>;
 
+export function missingReplayResults(o: Fields): boolean {
+  return o.finished === true && isObject(o.replay) && typeof o.replay.matched === 'number'
+    && typeof o.replay.attempts === 'number' && o.replay.matched < o.replay.attempts;
+}
+
 export function regressionState(o: Fields, t: Translate): string {
   const states: string[] = [];
   if (o.interrupted === true) {
@@ -185,6 +193,9 @@ export function regressionState(o: Fields, t: Translate): string {
     states.push(t('Completion unknown'));
   } else if (!states.length) {
     states.push(o.finished ? t('Finished') : t('Unfinished'));
+  }
+  if (missingReplayResults(o)) {
+    states.push(t('Missing replay results'));
   }
   if (o.partial) {
     states.push(o.rejected === 1 ? t('Partially loaded · 1 rejected line') : t('Partially loaded · {0} rejected lines', str(o.rejected)));
@@ -227,7 +238,12 @@ function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
     rows.push([t('Master seed'), str(o.masterSeed)]);
   }
   if (isObject(o.replay)) {
-    rows.push([t('Replay'), t('{0} selected attempts from {1}', str(o.replay.attempts), str(o.replay.source))]);
+    const source = logText(str(o.replay.source));
+    rows.push([t('Replay'), o.replay.attempts === 1 ? t('1 selected attempt from {0}', source)
+      : t('{0} selected attempts from {1}', str(o.replay.attempts), source)]);
+    if (typeof o.replay.matched === 'number') {
+      rows.push([t('Replay selections with results'), t('{0} of {1}', str(o.replay.matched), str(o.replay.attempts))]);
+    }
   }
   if (isObject(o.counts)) {
     for (const [status, count] of Object.entries(o.counts)) {

@@ -39,6 +39,15 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(tmp, 'a', 'docs/example/regression'), pair, { recursive: true });
       linkSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'alternate.jsonl'));
       cpSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'copy.jsonl'));
+      // A delayed creation event for the input pair would invalidate the run mid-preview.
+      const linked = path.join(tmp, 'a', 'linked-attempts');
+      cpSync(pair, linked, { recursive: true });
+      const first = path.join(linked, 'tests/wrap-23');
+      const retry = path.join(linked, 'tests/wrap-23-wave');
+      mkdirSync(first, { recursive: true });
+      mkdirSync(retry);
+      writeFileSync(path.join(retry, 'output.log'), 'rerun only');
+      linkSync(path.join(retry, 'output.log'), path.join(first, 'output.log'));
       // Create the large design before any workspace file watchers start.
       const sample = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/design.json'), 'utf8'));
       const leaf = sample.instances[2];
