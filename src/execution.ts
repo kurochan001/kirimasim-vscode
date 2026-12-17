@@ -24,6 +24,7 @@ export interface Snapshot {
   truncated?: string[];
   result?: string;
   resultSha256?: string;
+  outputConflict?: boolean;
   recordError?: boolean;
   sourcesVerified?: boolean;
   inputMismatch?: boolean;
@@ -127,6 +128,10 @@ function consistentStop(snapshot: Snapshot, ran: boolean, pending: Snapshot['sto
   const { state, stopReason } = snapshot;
   if (pending && (state === 'stopping' || state === 'cancelled') && stopReason !== pending) {
     return false;
+  }
+  if (snapshot.outputConflict === true) {
+    return !ran && state === 'failedToStart' && stopReason == null && !snapshot.cancelledBeforeLaunch
+      && snapshot.exitCode == null && snapshot.result === undefined && snapshot.resultSha256 === undefined;
   }
   if (snapshot.cancelledBeforeLaunch === true) {
     return !ran && state === 'cancelled' && stopReason === 'requested'

@@ -183,4 +183,8 @@ test('UI-01 recorded status is separate from a live exit or a verdict', () => {
   const cancelled = { ...opened, state: 'cancelled', cancelledBeforeLaunch: true, completionMissing: false };
   const rows = runFields({ kind: 'execution', path: 'runs/c', rootName: 'a', opened: cancelled }, plain);
   assert.equal(Object.fromEntries(rows)['Process state'], 'Cancelled before launch');
+  const conflict = { ...opened, state: 'failedToStart', outputConflict: true, completionMissing: false, streams: [] };
+  const failed = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/d', rootName: 'a', opened: conflict }, plain));
+  assert.equal(failed['Process state'], 'Failed to start');
+  assert.match(failed.Warning, /output location changed or is already in use/);
 });

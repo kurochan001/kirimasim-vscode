@@ -118,6 +118,10 @@ export function exitDisagrees(kind: string, o: RunView['opened']): boolean {
     typeof code === 'number' && code !== expected);
 }
 
+export function outputConflictWarning(t: Translate): string {
+  return t('The output location changed or is already in use. Start a new run to use a fresh directory.');
+}
+
 export function exitWarning(kind: unknown, t: Translate): string {
   return kind === 'formal' ? t('The process exit code disagrees with the formal verdict. Check the report and logs.')
     : t('The process exit code disagrees with the result file. Check the result and logs.');
@@ -309,6 +313,9 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     }
     if (o.sourcesVerified === false) {
       rows.push([t('Warning'), t('Inputs changed or could not be checked after the run. Go to Source is unavailable.')]);
+    }
+    if (o.outputConflict) {
+      rows.push([t('Warning'), outputConflictWarning(t)]);
     }
     if (o.completionMissing) {
       rows.push([t('Completion record'), t('Missing. Reopen to check again. No process will be stopped or restarted.')]);

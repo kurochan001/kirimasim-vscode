@@ -566,7 +566,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
-        : entry.state === 'changed' || coverageWithheld(entry) || entry.opened?.inputMismatch
+        : entry.state === 'changed' || coverageWithheld(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)

@@ -164,6 +164,8 @@ A choice about unsaved edits applies only to the documents you reviewed. If an e
 
 Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
 
+If **Failed to start** reports that the output location changed or is in use, leave the existing files in place. Start a new run and check the new directory in the preview. A saved record of this conflict offers no logs or result. If the extension cannot save `completion.json`, it skips automatic opening and omits **View Run Record** from the notification.
+
 A finished run can open its result even on a nonzero exit. Before a result enters **Runs**, the reader checks the original path, file type and SHA-256 from completion. The simulator's arguments must also match the preview in order. If the inputs disagree, check the run record and logs. Closing a result never stops another job.
 
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.

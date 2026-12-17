@@ -427,6 +427,28 @@ class RecordTests(ReaderCase):
                 write_json(self.completion, status | update)
                 self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
 
+    def test_t12_output_conflict_never_reads_foreign_logs_or_claims_an_exit(self):
+        status = {"state": "failedToStart", "runId": self.job, "seq": 1, "outputConflict": True,
+                  "started": self.plan["started"], "ended": self.status["ended"], "requestSha256": sha(self.request)}
+        write_json(self.completion, status)
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            record = self.open()
+            self.assertTrue(record["outputConflict"])
+            self.assertIsNone(record["recordedExitCode"])
+            self.assertEqual(record["streams"], [])
+            self.assertNotIn("artifact", record)
+            self.assertFalse(any(c.args[0].endswith(".log") for c in read.call_args_list))
+        for update in ({"exitCode": 0}, {"state": "endUnconfirmed"}, {"stopReason": "requested"},
+                       {"truncated": ["design.json"]}, {"version": "1"}, {"exitMismatch": True},
+                       {"sourcesVerified": True}, {"inputMismatch": True},
+                       {"logSha256": {"stderr.log": sha(self.log)}},
+                       {"result": self.plan["result"], "resultSha256": sha(self.design)}):
+            with self.subTest(update=update):
+                write_json(self.completion, status | update)
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+        write_json(self.completion, status | {"outputConflict": 1})
+        self.fails("INVALID_INPUT", "results.open", path=self.rel)
+
     def test_mixed_ids_times_paths_hashes_and_impossible_states_fail_closed(self):
         for update in ({"runId": "1" * 32}, {"started": self.status["ended"]}, {"result": "docs/example/design.json"},
                        {"exitCode": None}, {"state": "running"}, {"state": "cancelled"}, {"seq": 0},

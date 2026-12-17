@@ -398,6 +398,14 @@ The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`
 
 The working tree based on `95ca8ba` also passed both desktop suites and `./check.sh`. For T33 we set the page size to three in a temporary Japanese profile. After switching between those paths and reopening the file, stale **Load more** actions left four of seven matches visible. Two simultaneous invocations of the current action loaded the remaining three rows once. The automated desktop test also counts requests.
 
+### Output conflicts after directory creation (T12)
+
+On 2026-12-17 the working tree based on `3a6d512` passed `./check.sh` (191 Python tests, 64 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS.
+
+The [T12 tests](docs/acceptance.md#reproducing-t12-and-t37) cover files that appear after reservation and changes to the directory or request. Previously the test simulator could overwrite an intervening result. With kirimasim 0.6.2 (`00e538d1f030`) configured on macOS, inserting a coverage file prevented launch. A fresh run exited with code 0 and two verified logs, leaving the first file intact. The [CLI check](scripts/check-v1.py) with `--check-stop` also passed.
+
+In a temporary Japanese VS Code profile a test wrapper occupied `stderr.log` or `completion.json` before launch. Both files kept their original contents. The saved log conflict showed a warning and no output actions. Only the subsequent successful run opened a result. These checks do not lock the output directory against changes while the tool runs.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

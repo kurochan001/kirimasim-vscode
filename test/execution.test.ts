@@ -136,6 +136,18 @@ function simulate(...responses: Array<Partial<Snapshot> | Error>) {
   return { job, calls };
 }
 
+test('T12 only a run that never launched can report an output conflict', async () => {
+  const conflict = { state: 'failedToStart', outputConflict: true } as const;
+  const { job } = simulate(conflict);
+  assert.equal((await job.run(() => undefined)).outputConflict, true);
+  for (const update of [{ exitCode: 0 }, { result: 'result.json' }, { cancelledBeforeLaunch: true }]) {
+    const invalid = simulate({ ...conflict, ...update });
+    assert.equal((await invalid.job.run(() => undefined)).state, 'endUnconfirmed');
+  }
+  const launched = simulate({ state: 'running' }, conflict);
+  assert.equal((await launched.job.run(() => launched.job.cancel())).state, 'endUnconfirmed');
+});
+
 test('T37 a stopped preview cannot launch and cancellation wakes the waiting job once', async () => {
   const stopped = { state: 'cancelled', cancelledBeforeLaunch: true, stopReason: 'requested', exitCode: null } as const;
   const preview = simulate(stopped);

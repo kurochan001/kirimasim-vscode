@@ -247,6 +247,7 @@
   "The kinds differ: {0} and {1}.": "種類が違います：{0} と {1}。",
   "The label {0} is not the last part of {1}.": "ラベル {0} は {1} の末尾と違います。",
   "The labels differ: {0} and {1}.": "ラベルが違います：{0} と {1}。",
+  "The output location changed or is already in use. Start a new run to use a fresh directory.": "出力先が変更されたか、すでに使用されています。もう一度実行すると、新しいディレクトリを使用します。",
   "The position of the point in the coverage file.": "カバレッジファイルでの測定点の位置。",
   "The process exit code disagrees with the formal verdict. Check the report and logs.": "プロセスの終了コードがフォーマル判定と一致しません。レポートとログを確認してください。",
   "The process exit code disagrees with the result file. Check the result and logs.": "プロセスの終了コードが結果ファイルの値と一致しません。結果とログを確認してください。",

@@ -112,6 +112,11 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
         _require(code is not None and (state == "cancelled") == (reason is not None), "exitCode/stopReason")
     elif state == "failedToStart":
         _require(code is None and reason is None, "exitCode/stopReason")
+    if "outputConflict" in doc and check.boolean(doc, "outputConflict"):
+        _require(state == "failedToStart" and not doc.get("truncated") and not doc.get("logSha256")
+                 and not {"version", "sourcesVerified", "inputMismatch", "exitMismatch"}.intersection(doc),
+                 "outputConflict")
+        summary["outputConflict"] = True
     summary.update(state=state, ended=_timestamp(doc, "ended"), recordedExitCode=code, stopReason=reason)
     if "version" in doc:
         summary["version"] = check.text(doc, "version", empty=True)[:128]
@@ -273,7 +278,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     warnings: list[Record] = []
     inspection = summary["operation"] == "inspect"
     streams = ("stderr.log",) if inspection else ("stdout.log", "stderr.log")
-    if summary.get("cancelledBeforeLaunch"):
+    if summary.get("cancelledBeforeLaunch") or summary.get("outputConflict"):
         streams = ()
     truncated = check.strings(completion, "truncated", optional=True) or []
     _require(set(truncated) <= set(streams) | ({"design.json"} if inspection else set()), "truncated")

@@ -160,6 +160,43 @@ def _new_file(folder: int, name: str):
     return os.fdopen(fd, "wb", buffering=0)
 
 
+def _owns_output(root: Root, folder: int, output: str, request: os.stat_result | None) -> bool:
+    """The CLI uses workspace paths while the worker writes through a reserved directory descriptor."""
+    if request is None:
+        return False
+    directory = os.path.join(root.real, output)
+    try:
+        reserved = os.fstat(folder)
+        if root.directory_identity(directory) != (reserved.st_dev, reserved.st_ino):
+            return False
+        root.check_version(os.path.join(directory, "request.json"), request, field="request.json")
+        return True
+    except (OSError, ReaderError):
+        return False
+
+
+def _outputs_available(folder: int, plan: Record) -> bool:
+    # Formal and U0 create their own child directory. Even a dangling link
+    # occupies a destination. Unrelated names in the directory do not matter.
+    result = plan["result"].removeprefix(plan["output"] + "/").partition("/")[0]
+    names = [result, "stderr.log", "completion.json"]
+    if plan["kind"] != "inspect":
+        names.append("stdout.log")
+    if plan["kind"] == "simulation":
+        names.append("coverage.json")
+        if any(arg.startswith("--wave=") for arg in plan["args"]):
+            names.append("waves.vcd")
+    for name in names:
+        try:
+            os.stat(name, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+        return False
+    return True
+
+
 def _group_gone(pid: int) -> bool:
     try:
         os.killpg(pid, 0)
@@ -320,15 +357,25 @@ class Execution:
         start = _now()
         result: Record = {"state": "failedToStart", "stopReason": None}
         request = strictjson.dumps({**plan, "started": start}).encode()
+        written = None
+        collected = None
         try:
-            with _new_file(folder, "request.json") as record:
-                if record.write(request) != len(request):
-                    raise OSError("partial run request write")
+            try:
+                with _new_file(folder, "request.json") as record:
+                    if record.write(request) != len(request):
+                        raise OSError("partial run request write")
+                    written = os.fstat(record.fileno())
+            except FileExistsError:
+                result["outputConflict"] = True
+                return
             # Serialize launch with cancel and EOF. After launch only the monitor
             # may confirm that the process group has ended.
             with self.lock:
                 if self.stop.is_set():
                     result.update(CANCELLED_BEFORE_LAUNCH)
+                    return
+                if not _outputs_available(folder, plan) or not _owns_output(self.root, folder, plan["output"], written):
+                    result["outputConflict"] = True
                     return
                 process = subprocess.Popen([plan["executable"], *plan["args"]], cwd=plan["cwd"], shell=False,
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -337,7 +384,13 @@ class Execution:
             result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"], plan["kind"] == "inspect",
                               self.root.max_file_bytes)
             if result["state"] == "finished" and "design.json" not in result["truncated"]:
-                self._artifact(plan, result)
+                if not _owns_output(self.root, folder, plan["output"], written):
+                    result["recordError"] = True
+                    return
+                # Keep the observed exit independent of anything learned from the result file.
+                candidate = result.copy()
+                self._artifact(plan, candidate)
+                collected = candidate
         except (OSError, ValueError, subprocess.SubprocessError):
             if process is not None:
                 result = {"state": "endUnconfirmed"}
@@ -348,14 +401,18 @@ class Execution:
                     except (OSError, subprocess.TimeoutExpired):
                         pass
         finally:
-            result.update(started=start, ended=_now(), requestSha256=hashlib.sha256(request).hexdigest())
             with self.lock:
-                self._update(**result)
+                if not _owns_output(self.root, folder, plan["output"], written):
+                    result["recordError"] = True
+                elif collected is not None:
+                    result = collected
+                self._update(**result, started=start, ended=_now(), requestSha256=hashlib.sha256(request).hexdigest())
                 try:
-                    with _new_file(folder, "completion.json") as record:
-                        payload = strictjson.dumps(self.snapshot).encode()
-                        if record.write(payload) != len(payload):
-                            raise OSError("partial completion record write")
+                    if not result.get("recordError"):
+                        with _new_file(folder, "completion.json") as record:
+                            payload = strictjson.dumps(self.snapshot).encode()
+                            if record.write(payload) != len(payload):
+                                raise OSError("partial completion record write")
                 except OSError:
                     self.snapshot["recordError"] = True
                 os.close(folder)

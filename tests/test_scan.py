@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from support import ReaderCase, ROOT, sha, write_json
+from kirimasim_reader import execution
 from kirimasim_reader.errors import ReaderError
 from kirimasim_reader.execution import Execution, TERMINAL
 
@@ -62,6 +63,32 @@ class ScanTests(ReaderCase):
                 return result
             time.sleep(0.025)
         self.fail("scan did not finish")
+
+    def test_t12_occupied_scan_directory_refuses_launch_and_preserves_the_manifest(self):
+        preview = self.preview()
+        ref = {"runId": preview["runId"]}
+        manifest = self.root / preview["result"]
+        create = execution._new_file
+
+        def occupy(fd, name):
+            if name == "request.json":
+                manifest.parent.mkdir()
+                manifest.write_bytes(b"keep")
+            return create(fd, name)
+
+        with patch.object(execution, "_new_file", side_effect=occupy), \
+                patch("subprocess.Popen", side_effect=OSError("unexpected launch")) as launch:
+            self.job.start(ref)
+            self.job.worker.join(5)
+            end = self.job.status(ref)
+        launch.assert_not_called()
+        self.assertEqual(end["state"], "failedToStart")
+        self.assertTrue(end["outputConflict"])
+        self.assertEqual(manifest.read_bytes(), b"keep")
+        saved = self.ok("results.open", path=preview["output"])
+        self.assertTrue(saved["outputConflict"])
+        self.assertEqual(saved["streams"], [])
+        self.assertNotIn("artifact", saved)
 
     def test_instrumented_options_reported_together_plain_only_scanned(self):
         saved = self.result_path.read_bytes()

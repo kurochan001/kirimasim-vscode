@@ -7,7 +7,7 @@ import { ServiceClient } from './client';
 import { Backend, Choice, Edit, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
-import { coverageAssociation, exitWarning } from './format';
+import { coverageAssociation, exitWarning, outputConflictWarning } from './format';
 import { folderPath, rootKey, sameFile, Services } from './services';
 import { noLinks } from './text';
 
@@ -232,7 +232,8 @@ export class Jobs implements vscode.Disposable {
       });
       if (result) {
         this.notify(folder, plan, result);
-        if (result.state === 'finished' && result.result === plan.result && result.resultSha256 && current() && !client.closed) {
+        if (result.state === 'finished' && result.result === plan.result && result.resultSha256
+            && !result.recordError && current() && !client.closed) {
           await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null, folder);
         }
       }
@@ -267,6 +268,9 @@ export class Jobs implements vscode.Disposable {
     if (result.stopReason === 'timeout') {
       parts.push(t('Time limit reached'));
     }
+    if (result.outputConflict) {
+      parts.push(outputConflictWarning(t));
+    }
     if (result.recordError) {
       parts.push(t('Could not write completion.json'));
     }
@@ -287,12 +291,16 @@ export class Jobs implements vscode.Disposable {
         scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
       };
       parts.push(mismatch[plan.kind]);
-    } else if (result.state === 'finished' && !result.result) {
+    } else if (result.state === 'finished' && !result.result && !result.recordError) {
       parts.push(t('No readable result. Check stderr.log.'));
     }
     const message = noLinks(parts.join(' · '));
+    if (result.recordError) {
+      void vscode.window.showWarningMessage(message);
+      return;
+    }
     const review = t('View Run Record');
-    const ok = result.state === 'finished' && result.exitCode === 0 && result.result && !result.recordError
+    const ok = result.state === 'finished' && result.exitCode === 0 && result.result
       && result.sourcesVerified !== false && !result.exitMismatch && !result.truncated?.length;
     const response = ok ? vscode.window.showInformationMessage(message, review)
       : vscode.window.showWarningMessage(message, review);

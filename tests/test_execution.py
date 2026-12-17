@@ -146,6 +146,134 @@ class ExecutionTests(ReaderCase):
             other.start(identity)
         self.assertFalse(target.exists())
 
+    def test_t12_occupied_output_after_reservation_never_launches(self):
+        create = execution._new_file
+        for occupied in ("result.json", "coverage.json", "waves.vcd", "stdout.log", "stderr.log",
+                         "completion.json", "request.json", "design.json", "native", "informal"):
+            with self.subTest(occupied=occupied):
+                settings = {"instrument": True}
+                if occupied == "design.json":
+                    settings = {"kind": "inspect"}
+                elif occupied in ("native", "informal"):
+                    settings = {"kind": "formal", "backend": occupied, "depth": 10, "sources": self.files[:1]}
+                    companion = self.binary.with_name("informal")
+                    companion.write_bytes(self.binary.read_bytes())
+                    companion.chmod(0o700)
+                job, ref, folder = self.prepare(**settings)
+                target = folder / occupied
+
+                def occupy(fd, name):
+                    if name == "request.json":
+                        if occupied in ("native", "informal"):
+                            target.mkdir()
+                        elif occupied == "waves.vcd":
+                            target.symlink_to(self.root / "missing")
+                        else:
+                            target.write_bytes(b"keep")
+                    return create(fd, name)
+
+                with patch.object(execution, "_new_file", side_effect=occupy), \
+                        patch("subprocess.Popen", side_effect=OSError("unexpected launch")) as launch:
+                    job.start(ref)
+                    end = self.done(job, ref)
+                launch.assert_not_called()
+                self.assertEqual(end["state"], "failedToStart")
+                self.assertTrue(end["outputConflict"])
+                self.assertIsNone(end.get("exitCode"))
+                self.assertNotIn("result", end)
+                if occupied in ("native", "informal"):
+                    self.assertEqual(list(target.iterdir()), [])
+                elif occupied == "waves.vcd":
+                    self.assertTrue(target.is_symlink())
+                    self.assertFalse((self.root / "missing").exists())
+                else:
+                    self.assertEqual(target.read_bytes(), b"keep")
+                if occupied in ("request.json", "completion.json"):
+                    self.assertTrue(end["recordError"])
+                    if occupied == "request.json":
+                        self.assertFalse((folder / "completion.json").exists())
+                else:
+                    saved = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+                    self.assertTrue(saved["outputConflict"])
+                    self.assertEqual(saved["streams"], [])
+                    self.assertNotIn("artifact", saved)
+
+    def test_t12_replaced_run_or_parent_does_not_receive_a_result_or_completion(self):
+        create = execution._new_file
+        for changed in ("run", "parent", "link", "request"):
+            with self.subTest(changed=changed):
+                job, ref, folder = self.prepare()
+                moved = self.root / ("moved-" + changed)
+
+                def replace(fd, name):
+                    record = create(fd, name)
+                    if name == "request.json":
+                        if changed == "request":
+                            (folder / name).rename(moved)
+                            (folder / name).write_bytes(b"keep")
+                        else:
+                            (folder.parent if changed == "parent" else folder).rename(moved)
+                            if changed == "link":
+                                folder.symlink_to(moved, target_is_directory=True)
+                            else:
+                                folder.mkdir(parents=True)
+                        (folder / "marker").write_bytes(b"keep")
+                    return record
+
+                with patch.object(execution, "_new_file", side_effect=replace), \
+                        patch("subprocess.Popen", side_effect=OSError("unexpected launch")) as launch:
+                    job.start(ref)
+                    end = self.done(job, ref)
+                launch.assert_not_called()
+                self.assertEqual(end["state"], "failedToStart")
+                self.assertTrue(end["outputConflict"])
+                self.assertTrue(end["recordError"])
+                self.assertFalse((folder / "completion.json").exists())
+                self.assertEqual((folder / "marker").read_bytes(), b"keep")
+                self.assertEqual(list(moved.rglob("completion.json")), [])
+
+    def test_t12_moved_output_after_launch_keeps_the_exit_but_not_a_replacement_result(self):
+        job, ref, folder = self.prepare()
+        moved = self.root / "moved"
+        monitor = execution._monitor
+
+        def replace(*args):
+            result = monitor(*args)
+            folder.rename(moved)
+            folder.mkdir()
+            for name in ("request.json", "result.json"):
+                (folder / name).write_bytes((moved / name).read_bytes())
+            return result
+
+        with patch.object(execution, "_monitor", side_effect=replace), patch.object(job, "_artifact") as artifact:
+            job.start(ref)
+            end = self.done(job, ref)
+        artifact.assert_not_called()
+        self.assertEqual((end["state"], end["exitCode"]), ("finished", 7))
+        self.assertTrue(end["recordError"])
+        self.assertNotIn("outputConflict", end)
+        self.assertNotIn("result", end)
+        self.assertFalse((folder / "completion.json").exists())
+        self.assertFalse((moved / "completion.json").exists())
+
+    def test_t12_changed_request_during_collection_discards_all_result_metadata(self):
+        job, ref, folder = self.prepare(top="wrong_exit")
+        collect = job._artifact
+
+        def replace(plan, result):
+            request = folder / "request.json"
+            request.rename(folder / "original")
+            request.write_bytes((folder / "original").read_bytes())
+            collect(plan, result)
+
+        with patch.object(job, "_artifact", replace):
+            job.start(ref)
+            end = self.done(job, ref)
+        self.assertEqual((end["state"], end["exitCode"]), ("finished", 7))
+        self.assertTrue(end["recordError"])
+        self.assertFalse({"version", "result", "resultSha256", "exitMismatch"}.intersection(end))
+        self.assertFalse((folder / "completion.json").exists())
+
     def test_simulation_arguments_nonzero_result_and_late_cancel(self):
         job, ref, folder = self.prepare(instrument=True)
         job.start(ref)
