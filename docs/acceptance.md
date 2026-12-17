@@ -55,6 +55,8 @@ Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `de
 
 [Reader tests](../tests/test_records.py) also cover a matching basename in another directory, a missing or altered record, a source or directory replaced by a link, and a change between blocks. The [CLI check](../scripts/check-v1.py) opens the result from its record and compares the definition bytes with the original input.
 
+For T13 and T18, the [execution tests](../tests/test_execution.py) replace the first source while the runner hashes the second at completion. Test both identical bytes and an edit. Expect `sourcesVerified=false` on the live and saved records. The result and original exit code must still be available. With stable inputs, check that the definition or first error can be opened.
+
 For T13, the CLI check also selects `top$1` from a file with multiple top candidates. Its four array elements have labels from `g[0].\u.x [0]` to `g[1].\u.x [1]`. Check those labels after reopening the record.
 
 For T13 and T32, the [desktop suite](../test/vscode/suite.ts) appends a newline to the captured `design.json` before the test tool exits. Expect exit code 0 and **Design output unverified** in **Runs**. The verified `stderr.log` must open. The design must stay closed and have no result link. The [runner tests](../tests/test_execution.py) also remove the file, replace it with a symbolic link or change the version without changing the top. A separate test checks the file size limit. If only the last newline is lost, the JSON still parses but the run must report truncation and withhold the design.

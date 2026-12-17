@@ -176,6 +176,8 @@ If **Failed to start** reports that the output location changed or is in use, le
 
 A finished run can open its result even on a nonzero exit. Before a result enters **Runs**, the reader checks the original path, file type and SHA-256 from completion. The simulator's arguments must also match the preview in order. If the inputs disagree, check the run record and logs. Closing a result never stops another job.
 
+If **Runs** warns that inputs changed or could not be checked at completion, you can still read the result and exit code. Even a replacement with identical contents can disable source navigation. Once the files are stable, start a new inspection or simulation to get verified locations. Reopening the old record preserves its original warning.
+
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.

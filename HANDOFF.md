@@ -482,6 +482,12 @@ In a disposable Japanese profile on macOS, a test wrapper appended a newline to 
 
 On 2026-12-17 the working tree based on `cb7e3e2` passed `./check.sh` (223 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). Before the fix, the [save test](docs/acceptance.md#regression-attempts-t15-and-t36) timed out on Ubuntu with the run still open. Both hosts now invalidate the run on the save event even when the clean-buffer event arrives first. Saving an independent copy left the run open. Explicitly reopening the changed file restored all five attempts. On macOS the Japanese **Runs** label showed **回帰テスト · 完了 · 変更あり** after saving. Reopening cleared **変更あり**.
 
+### Checking the selected sources at completion (T13 and T18)
+
+On 2026-12-17 the working tree based on `1e3cd16` passed `./check.sh` (224 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. Previously both [replacement cases](tests/test_execution.py) incorrectly set `sourcesVerified=true`.
+
+On macOS with kirimasim 0.6.2 (`00e538d1f030`), we replaced the first input with identical bytes while hashing a second source at completion. Reopening retained the four instances and exit 0 for inspection, and the first error and exit 2 for simulation. Neither result offered source navigation. Both stable runs did. The CLI check also passed with both stop cases.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -447,6 +447,31 @@ class ExecutionTests(ReaderCase):
             self.assertIs(result["sourcesVerified"], expected)
             self.assertIs(json.loads((folder / "completion.json").read_bytes())["sourcesVerified"], expected)
 
+    def test_t13_t18_source_replaced_while_checking_another_at_completion(self):
+        first, second = (self.root / name for name in self.files)
+        for kind, code in (("inspect", 0), ("simulation", 7)):
+            with self.subTest(kind=kind):
+                job, ref, folder = self.prepare(kind=kind, top="error")
+                collect = job._artifact
+                original = first.read_bytes()
+
+                def replace(plan, result, design_sha256):
+                    data = original if kind == "inspect" else original + b" "
+                    with self.replace_during_read(second, first, data):
+                        collect(plan, result, design_sha256)
+
+                with patch.object(job, "_artifact", side_effect=replace):
+                    job.start(ref)
+                    job.worker.join(5)
+                end = job.status(ref)
+                self.assertEqual((end["state"], end["exitCode"]), ("finished", code))
+                self.assertFalse(end["sourcesVerified"])
+                self.assertTrue((self.root / end["result"]).is_file())
+                saved = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+                self.assertFalse(saved["sourcesVerified"])
+                self.assertEqual(saved["recordedExitCode"], code)
+                self.assertEqual(saved["artifact"]["path"], end["result"])
+
     def test_uncertain_group_end_never_signals_a_reused_pid(self):
         with patch("kirimasim_reader.execution.END_WAIT", 0.10), \
                 patch("kirimasim_reader.execution._group_gone", return_value=False), \

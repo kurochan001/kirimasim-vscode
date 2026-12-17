@@ -47,13 +47,19 @@ class _LaunchInputs:
         self.files[real] = file.info
         return file
 
-    def current(self) -> bool:
+    def files_current(self) -> bool:
         try:
             for real, info in self.files.items():
                 self.root.check_version(real, info, field="inputs")
+            return True
+        except (OSError, ReaderError):
+            return False
+
+    def tools_current(self) -> bool:
+        try:
             return all(same_version(info, os.stat(path, follow_symlinks=False))
                        for path, info in self.tools.items())
-        except (OSError, ReaderError):
+        except OSError:
             return False
 
 
@@ -408,7 +414,7 @@ class Execution:
                 result["outputConflict"] = True
                 return
             # A long input list must not delay accepting a stop or disconnect.
-            current = not self.stop.is_set() and inputs.current()
+            current = not self.stop.is_set() and inputs.files_current() and inputs.tools_current()
             # Serialize launch with cancel and EOF. After launch only the monitor
             # may confirm that the process group has ended.
             with self.lock:
@@ -436,6 +442,10 @@ class Execution:
                 candidate = result.copy()
                 design_sha256 = capture.hashes["design.json"].hexdigest() if inspection else None
                 self._artifact(plan, candidate, design_sha256)
+                # The first source can be replaced while the last one is hashed.
+                # Keep the result and exit code, but withhold source navigation.
+                if candidate.get("sourcesVerified") and not inputs.files_current():
+                    candidate["sourcesVerified"] = False
                 collected = candidate
         except (OSError, ValueError, subprocess.SubprocessError):
             if process is not None:
