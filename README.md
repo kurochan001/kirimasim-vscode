@@ -158,7 +158,7 @@ Use a trusted workspace and a trusted kirimasim on the extension host. Set `kiri
 1. Choose **Kirimasim: Inspect Design…** for the static hierarchy or **Kirimasim: Run Simulation…** for four-state simulation. Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. Choose their order and enter a simple top module name. Try [design.sv](test/fixtures/design.sv) with top `demo`.
 2. Simulation collects coverage. The optional line and branch coverage and VCD preset produces arguments that [U0 scan rejects](docs/interfaces.md#3-proposed-cli-invocations).
 3. Check the host, working directory, executable, top, sources, arguments, time limit and new output location. Unsaved targets offer **Save and Review Again** or **Run from Disk**. Dismiss the dialog to cancel. Changed files or a changed executable invalidate the preview.
-4. Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). A stop request waits for the process group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
+4. Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
 
 A choice about unsaved edits applies only to the documents you reviewed. If an editor is replaced during confirmation, review the new preview. Two unsaved documents can refer to the same file under different spellings. In that case you can **Run from Disk** or dismiss the dialog and reconcile the edits yourself. Neither document is saved by the extension.
 
@@ -184,7 +184,7 @@ Use **Reopen Results** on a result to check the same output again, even after re
 
 If you restore a result file, a delayed change notification can still disable **First error** and clear its diagnostic. Once the file is stable, select the result again under its run record in **Runs** to recheck it.
 
-**Cancelled before launch** means the tool never started. A cancelled preview creates no directory. If the runner already reserved the directory, it keeps the request and completion records. There is no process exit code, result or tool log. For a running tool, **Stop requested** stays provisional until the runner confirms that the process group has ended.
+**Cancelled before launch** means the tool never started. A cancelled preview creates no directory. If the runner already reserved the directory, it keeps the request and completion records. There is no process exit code, result or tool log. For a running tool, both manual and automatic stops remain provisional until the runner confirms that the process group has ended. **Stop reason** shows **Time limit reached** if the timer triggered the stop, even if you also clicked Cancel.
 
 After a disconnect, **End unconfirmed** means the reader cannot confirm how the process ended. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
 

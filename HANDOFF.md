@@ -328,6 +328,14 @@ On 2026-12-17 the working tree based on `cdd25f2` passed `./check.sh` (168 Pytho
 
 In the [regression tests](docs/acceptance.md#regression-attempts-t15-and-t36), two spellings of the same directory previously showed the diagnostic retry's log for the original failure too. Both the case and Unicode variants shared a directory on the tested Mac volume. Both log actions were withheld for the case pair in VS Code. The [reader tests](tests/test_reader_regression.py) also refused both pairs when the directories appeared after opening. On the Ubuntu volume the directories were distinct and each attempt retained its own text. The host file system determines which outcome to expect.
 
+### Preserving the reason for a stop (RUN-03 and T37)
+
+On 2026-12-17 the working tree based on `83b8fa8` passed `./check.sh` (169 Python tests, 61 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Before the fix, a manual stop during the timeout signal changed the saved reason to `requested`. The [T37 test](docs/acceptance.md#reproducing-t12-and-t37) now verifies that the runner publishes `stopping` with `timeout` before TERM. The test tool ignored TERM and exited on KILL with code −9. A natural exit can still take precedence.
+
+The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS with kirimasim 0.6.2 (`00e538d1f030`). In a disposable VS Code profile with scripted choices, the same simulator ran `hold` three times with a one-second limit. We let the first and last runs time out and stopped the middle one manually. Selecting Cancel again during each stop left the counts of `runs.cancel` at zero, one and zero. Each record reopened with the correct reason, exit −15, two verified logs and no result link.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

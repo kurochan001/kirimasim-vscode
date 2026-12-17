@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -338,10 +339,10 @@ class ExecutionTests(ReaderCase):
         with self.assertRaises(ReaderError):
             second.cancel(ref)
         initial = first.cancel(ref)
-        self.assertEqual(initial["state"], "stopping")
+        self.assertEqual((initial["state"], initial["stopReason"]), ("stopping", "requested"))
         self.assertEqual(first.cancel(ref), initial)
         end = self.done(first, ref)
-        self.assertEqual(end["state"], "cancelled")
+        self.assertEqual((end["state"], end["stopReason"]), ("cancelled", "requested"))
         self.assertGreater(end["seq"], initial["seq"])
         self.assertEqual(first.cancel(ref), end)
         with self.assertRaises(ProcessLookupError):
@@ -357,7 +358,43 @@ class ExecutionTests(ReaderCase):
         self.assertEqual(self.ready(folder), "ready")
         end = self.done(job, ref)
         self.assertEqual((end["state"], end["stopReason"]), ("cancelled", "timeout"))
+        self.assertEqual(end["exitCode"], -signal.SIGKILL)
         self.assertEqual((folder / "stdout.log").read_text().strip(), "ready")
+
+    def test_late_cancel_cannot_change_the_timeout_while_sending_term(self):
+        job, ref, folder = self.prepare(top="ignore", timeoutSeconds=1)
+        sent = threading.Event()
+        release = threading.Event()
+        killpg = os.killpg
+        signals = []
+
+        def hold_term(pid, sig):
+            if sig:
+                signals.append(sig)
+            killpg(pid, sig)
+            if sig == signal.SIGTERM:
+                sent.set()
+                if not release.wait(5):
+                    raise OSError("test did not release SIGTERM")
+
+        with patch.object(os, "killpg", hold_term):
+            job.start(ref)
+            try:
+                self.assertTrue(sent.wait(5))
+                pending = job.status(ref)
+                repeated = job.cancel(ref)
+            finally:
+                release.set()
+            end = self.done(job, ref)
+        self.assertEqual((pending["state"], pending.get("stopReason")), ("stopping", "timeout"))
+        self.assertEqual(repeated, pending)
+        self.assertEqual(signals, [signal.SIGTERM, signal.SIGKILL])
+        self.assertEqual(end["seq"], pending["seq"] + 1)
+        self.assertEqual((end["state"], end["stopReason"], end["exitCode"]), ("cancelled", "timeout", -signal.SIGKILL))
+        saved = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+        self.assertEqual(saved["stopReason"], "timeout")
+        self.assertEqual([stream["verified"] for stream in saved["streams"]], [True, True])
+        self.assertNotIn("artifact", saved)
 
     def test_limit_does_not_block_writer_and_bad_binary_fails_to_start(self):
         with patch("kirimasim_reader.execution.LOG_LIMIT", 8192):

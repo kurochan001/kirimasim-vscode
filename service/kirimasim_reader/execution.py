@@ -13,6 +13,7 @@ import stat
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -169,7 +170,7 @@ def _group_gone(pid: int) -> bool:
     return False
 
 
-def _monitor(process: subprocess.Popen, folder: int, stop: threading.Event, timeout: int,
+def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
              inspect: bool, file_limit: int) -> Record:
     """The sole owner of poll/wait/signal. Never signal a group after reaping its leader."""
     deadline = time.monotonic() + timeout
@@ -204,15 +205,15 @@ def _monitor(process: subprocess.Popen, folder: int, stop: threading.Event, time
                             "logSha256": {name: digest.hexdigest() for name, digest in hashes.items()}}
                 if end_by is None:
                     end_by = now + END_WAIT
-            elif reason is None and (stop.is_set() or now >= deadline):
+            elif reason is None and (pending := stop_reason(now >= deadline)):
                 try:
                     os.killpg(process.pid, signal.SIGTERM)
                 except (ProcessLookupError, PermissionError):
                     if process.poll() is None:
                         raise
                     continue
-                reason = "requested" if stop.is_set() else "timeout"
-                kill_at = now + STOP_GRACE
+                reason = pending
+                kill_at = time.monotonic() + STOP_GRACE
             if end_by is not None and now >= end_by:
                 return {"state": "endUnconfirmed", "exitCode": process.returncode, "stopReason": reason,
                         "truncated": sorted(truncated)}
@@ -285,24 +286,39 @@ class Execution:
             if not self.worker and self.snapshot["state"] == "waiting":
                 # Invalidate just this preview. A new confirmation gets a new ID.
                 self._update(**CANCELLED_BEFORE_LAUNCH)
-            elif self.worker and self.snapshot["state"] not in TERMINAL and not self.stop.is_set():
-                self.stop.set()
-                self._update(state="stopping")
+            elif self.worker and self.snapshot["state"] not in TERMINAL:
+                self._stop_locked("requested")
             return dict(self.snapshot)
+
+    def _stop_locked(self, reason: str) -> str:
+        # The first request owns the reason, even while SIGTERM is being sent.
+        if not self.stop.is_set():
+            self.stop.set()
+            self._update(state="stopping", stopReason=reason)
+        return self.snapshot["stopReason"]
+
+    def _stop_reason(self, expired: bool) -> str | None:
+        if not expired and not self.stop.is_set():
+            return None
+        with self.lock:
+            return self._stop_locked("timeout" if expired else "requested")
 
     def _update(self, **fields: Any) -> None:
         self.snapshot.update(seq=self.snapshot["seq"] + 1, **fields)
 
     def close(self) -> None:
         with self.lock:
-            self.stop.set()
+            if self.worker and self.snapshot["state"] not in TERMINAL:
+                self._stop_locked("requested")
+            else:
+                self.stop.set()
         if self.worker:
             self.worker.join()
 
     def _run(self, plan: Record, folder: int) -> None:
         process = None
         start = _now()
-        result: Record = {"state": "failedToStart"}
+        result: Record = {"state": "failedToStart", "stopReason": None}
         request = strictjson.dumps({**plan, "started": start}).encode()
         try:
             with _new_file(folder, "request.json") as record:
@@ -318,7 +334,7 @@ class Execution:
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            start_new_session=True)
                 self._update(state="running")
-            result = _monitor(process, folder, self.stop, plan["timeoutSeconds"], plan["kind"] == "inspect",
+            result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"], plan["kind"] == "inspect",
                               self.root.max_file_bytes)
             if result["state"] == "finished" and "design.json" not in result["truncated"]:
                 self._artifact(plan, result)

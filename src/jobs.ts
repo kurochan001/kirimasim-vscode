@@ -221,7 +221,10 @@ export class Jobs implements vscode.Disposable {
         const job = session.job = new Job(plan, client);
         const subscription = token.onCancellationRequested(() => job.cancel());
         try {
-          return await job.run((state) => progress.report({ message: processState(state, t) }));
+          return await job.run((state, reason) => progress.report({
+            message: state === 'stopping' && reason === 'timeout'
+              ? t('Time limit reached. Waiting for the process group to stop.') : processState(state, t),
+          }));
         } finally {
           subscription.dispose();
           session.job = undefined;

@@ -176,6 +176,34 @@ test('T37 stopping is provisional, a natural finish can win and no request is re
   assert.equal(end.exitCode, 1);
 });
 
+test('T37 a timeout starts polling for the end even if the user also cancels', async () => {
+  const pending = { state: 'stopping', stopReason: 'timeout' } as const;
+  const { job, calls } = simulate(pending, { ...pending, seq: 1 },
+    { state: 'cancelled', stopReason: 'timeout', exitCode: -9 });
+  const progress: string[] = [];
+  const end = await job.run((state, reason) => {
+    progress.push(state + ' ' + reason);
+    job.cancel();
+  });
+  assert.deepEqual(progress, ['stopping timeout', 'cancelled timeout']);
+  assert.deepEqual(calls, ['runs.start', 'runs.status', 'runs.status']);
+  assert.equal(end.exitCode, -9);
+  assert.equal(end.stopReason, 'timeout');
+});
+
+test('T37 a stop reason cannot change but a natural exit can still win', async () => {
+  const pending = { state: 'stopping', stopReason: 'timeout' } as const;
+  for (const reply of [{ state: 'stopping', stopReason: 'requested' },
+    { state: 'cancelled', stopReason: 'requested', exitCode: -15 },
+    { state: 'finished', stopReason: 'timeout', exitCode: 2 }] as const) {
+    const { job, calls } = simulate(pending, reply);
+    assert.equal((await job.run(() => undefined)).state, 'endUnconfirmed');
+    assert.deepEqual(calls, ['runs.start', 'runs.status']);
+  }
+  const { job } = simulate(pending, { state: 'finished', stopReason: null, exitCode: 2 });
+  assert.equal((await job.run(() => undefined)).state, 'finished');
+});
+
 test('T37 lost connection or wrong identity cannot confirm a stop or trigger another start', async () => {
   for (const response of [new Error('disconnect'), { state: 'finished' as const, runId: 'other' },
     { state: 'cancelled' as const, seq: 1, stopReason: 'requested' as const, exitCode: -15 },

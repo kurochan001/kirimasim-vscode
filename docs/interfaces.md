@@ -211,7 +211,9 @@ The V1 U0 preflight checks the plan's file references relative to its directory 
 
 One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active.
 
-A stop interrupts the 250 ms polling interval. The client sends `runs.cancel` at most once and keeps polling a run in `stopping`. A changed state with the same `seq` or a contradictory cancellation yields `endUnconfirmed`.
+When an active run receives a stop request or reaches `timeoutSeconds`, it advances `seq` and publishes `stopping` before sending TERM. The first trigger sets `stopReason` to `requested` or `timeout`. Another stop or a disconnect leaves that reason and sequence number unchanged. If the runner observes a natural exit before it can signal the group, `finished` retains the exit code and clears the provisional reason.
+
+A manual stop interrupts the 250 ms polling interval. The client sends `runs.cancel` at most once. Once it sees `stopping`, it only polls `runs.status`, including after a timeout. A changed state with the same `seq`, a different reason for the cancellation or a contradictory exit yields `endUnconfirmed`.
 
 Cancelling a preview before `runs.start` invalidates its ID for starting and creates no directory. A new preview is still possible. If the runner has already reserved the directory, it writes the request and checks for a stop or disconnect before launching the tool. A cancellation before launch returns `state=cancelled`, `cancelledBeforeLaunch=true`, `stopReason=requested` and `exitCode=null`. When saved, `started` dates the request. The reader offers no logs or result for that record. Cancellation after launch requires a process exit code.
 

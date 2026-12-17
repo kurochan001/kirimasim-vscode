@@ -274,6 +274,7 @@
   "Threshold met {0} · below threshold {1} · default {2} · unmeasured {3}": "しきい値達成 {0} · 未達 {1} · デフォルト {2} · 未計測 {3}",
   "Time limit  {0} s": "制限時間  {0} 秒",
   "Time limit reached": "制限時間に達しました",
+  "Time limit reached. Waiting for the process group to stop.": "制限時間に達しました。プロセスグループの終了を待っています。",
   "Timing violations": "タイミング違反",
   "Tool": "ツール",
   "Tool version": "ツールの版",

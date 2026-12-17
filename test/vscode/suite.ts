@@ -1148,6 +1148,41 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T37 a simulation that times out reopens with its stop reason and both partial logs', async () => {
+    const request = { kind: 'simulation' as const, top: 'hold', sources: ['timeout.sv'], instrument: false };
+    await vscode.workspace.fs.writeFile(uri(request.sources[0]), Buffer.from('module hold; endmodule\n'));
+    const client = api.services.runner(folder, request);
+    try {
+      await client.start();
+      const plan = await client.request<Preview>('runs.preview', { ...request, timeoutSeconds: 1 });
+      const job = new Job(plan, client);
+      const end = await job.run((state, reason) => {
+        if (state === 'stopping') {
+          assert.equal(reason, 'timeout');
+          job.cancel();
+        }
+      });
+      assert.equal(end.state, 'cancelled');
+      assert.equal(end.stopReason, 'timeout');
+      assert.equal(typeof end.exitCode, 'number');
+      assert.equal(end.result, undefined);
+      const saved = await api.open(uri(plan.output));
+      assert.equal(saved?.opened?.recordedExitCode, end.exitCode);
+      assert.equal(saved?.opened?.observedExitCode, null);
+      const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
+      assert.ok(run);
+      const rows = api.runs.getChildren(run);
+      const fields = Object.fromEntries(rows.flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
+      assert.equal(fields['Process state'], 'Cancelled');
+      assert.equal(fields['Stop reason'], 'Time limit reached');
+      const outputs = rows.filter((n) => n.type === 'output');
+      assert.equal(outputs.length, 2);
+      assert.ok(outputs.every((n) => n.streamId));
+    } finally {
+      client.dispose();
+    }
+  });
+
   await step('T37 disconnect after requesting a stop and recover only the saved outcome', async () => {
     const request = { kind: 'simulation' as const, top: 'hold', sources: ['disconnect.sv'], instrument: false };
     await vscode.workspace.fs.writeFile(uri(request.sources[0]), Buffer.from('module hold; endmodule\n'));
