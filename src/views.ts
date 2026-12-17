@@ -20,7 +20,7 @@ export type Node =
   | { type: 'output'; label: string; entry: RunEntry; runId: string; connection: number; streamId?: string }
   | { type: 'group'; view: string; entry: RunEntry; group: string }
   | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem; runId: string; connection: number }
-  | { type: 'more'; view: string; entry: RunEntry; group: string }
+  | { type: 'more'; view: string; entry: RunEntry; group: string; generation: number }
   | { type: 'message'; label: string; icon: string }
   | { type: 'section'; section: 'rows' | 'unverified' | 'mismatches' | 'stale' }
   | { type: 'row'; row: Comparison['rows'][number] }
@@ -138,6 +138,7 @@ export function describeItem(kind: string, item: ListItem, depth?: unknown): { l
 }
 
 interface PageState {
+  generation: number;
   items: ListItem[];
   next: string | null;
   total: number;
@@ -283,7 +284,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     }
     const nodes: Node[] = state.items.map((item) => ({ type: 'item', view: this.viewId, entry, kind, item, runId, connection }));
     if (state.next) {
-      nodes.push({ type: 'more', view: this.viewId, entry, group });
+      nodes.push({ type: 'more', view: this.viewId, entry, group, generation: state.generation });
     }
     if (state.error) {
       nodes.push({ type: 'message', label: state.error, icon: 'error' });
@@ -320,12 +321,14 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         return undefined;
       }
       state = {
+        generation,
         items: [...(cursor && previous ? previous.items : []), ...page.items],
         next: page.next, total: page.total, matched: page.matched,
       };
     } catch (error) {
       const message = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
-      state = { items: previous && cursor ? previous.items : [], next: null, total: previous?.total ?? 0, matched: previous?.matched ?? 0, error: message };
+      state = { generation, items: previous && cursor ? previous.items : [], next: null,
+        total: previous?.total ?? 0, matched: previous?.matched ?? 0, error: message };
     }
     if (!this.gens.isCurrent(gk, generation) || this.pageKey(entry, group) !== key) {
       return undefined;
@@ -335,9 +338,12 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     return state;
   }
 
-  async loadMore(entry: RunEntry, group: string): Promise<void> {
-    const state = this.pages.get(this.pageKey(entry, group));
-    if (state?.next) {
+  async loadMore({ entry, group, generation }: Extract<Node, { type: 'more' }>): Promise<void> {
+    const key = this.pageKey(entry, group);
+    const state = this.pages.get(key);
+    // fetch advances the generation before sending. An old or repeated click
+    // cannot take a cursor from a newer page, filter or connection.
+    if (state?.next && this.gens.isCurrent(this.genKey(key), generation)) {
       await this.fetch(entry, group, state.next);
     }
   }
@@ -622,7 +628,10 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     }
     case 'more': {
       const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
-      const item = new vscode.TreeItem(t('Load more ({0} of {1} shown)', state?.items.length ?? 0, state?.matched ?? 0));
+      if (!state?.next || state.generation !== node.generation) {
+        return new vscode.TreeItem(t('Load more'));
+      }
+      const item = new vscode.TreeItem(t('Load more ({0} of {1} shown)', state.items.length, state.matched));
       item.iconPath = themed('ellipsis');
       item.command = { command: 'kirimasim.loadMore', title: t('Load more'), arguments: [node] };
       return item;

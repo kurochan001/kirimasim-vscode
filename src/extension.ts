@@ -666,7 +666,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.loadMore', async (node?: Node) => {
     if (node?.type === 'more') {
       const provider = providers.find((p) => p.viewId === node.view);
-      await provider?.loadMore(node.entry, node.group);
+      await provider?.loadMore(node);
     }
   });
 

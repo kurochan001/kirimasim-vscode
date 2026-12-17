@@ -661,7 +661,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
-  await step('T14 and T24 keep escaped instance counts across coverage pages', async () => {
+  await step('T14, T24 and T33 keep escaped instance counts across coverage pages', async () => {
     const file = uri('escaped-instances.json');
     const instance = 'demo.\\inst.with[0] ';
     const sibling = 'demo.\\inst.with[1] ';
@@ -701,6 +701,32 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const other = await until('sibling line', async () => (await children(view, code))[0]);
     assert.ok(other.type === 'item' && other.item.instance === sibling);
     assert.match(label(run), /2 shown of 2 matching, 104 in the run/);
+    // A queued action from the first selection must not advance the new page, even after A → B → A.
+    view.setFilter({ instance });
+    const current = await until('fresh code page', async () => (await children(view, code)).find((n) => n.type === 'more'));
+    const reader = api.services.current(entry.rootKey);
+    assert.ok(reader);
+    const request = reader.request;
+    let advances = 0;
+    try {
+      reader.request = new Proxy(request, {
+        apply(target, self, args) {
+          if (args[0] === 'results.list' && args[1].runId === entry.runId && args[1].cursor) {
+            advances++;
+          }
+          return Reflect.apply(target, self, args);
+        },
+      });
+      assert.equal(view.getTreeItem(more).command, undefined);
+      await vscode.commands.executeCommand('kirimasim.loadMore', more);
+      assert.equal(advances, 0, 'the stale action sends no request');
+      assert.match(label(code), /100 shown of 101 matching/);
+      await Promise.all([current, current].map((n) => vscode.commands.executeCommand('kirimasim.loadMore', n)));
+      assert.equal(advances, 1, 'only one request per displayed action');
+      assert.match(label(code), /101 shown of 101 matching/);
+    } finally {
+      reader.request = request;
+    }
     view.setFilter({});
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });

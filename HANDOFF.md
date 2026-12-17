@@ -396,6 +396,8 @@ On 2026-12-17 the working tree based on `f44e936` passed `./check.sh` (185 Pytho
 
 The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`). A path copied from inspect previously matched no rows when it ended with the space terminating an escaped name. In disposable macOS profiles we checked the accessible labels in English and Japanese using the high contrast theme. Each of two sibling paths selected one cover statement and six code rows out of 19 in both the simulation result and the standalone file. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) also checks the separate group and run counts across pages.
 
+The working tree based on `95ca8ba` also passed both desktop suites and `./check.sh`. For T33 we set the page size to three in a temporary Japanese profile. After switching between those paths and reopening the file, stale **Load more** actions left four of seven matches visible. Two simultaneous invocations of the current action loaded the remaining three rows once. The automated desktop test also counts requests.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.
