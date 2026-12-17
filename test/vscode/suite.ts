@@ -1813,6 +1813,54 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /Synthetic output only/);
   });
 
+  await step('T32 a failed direct record check revokes output even before a file event', async () => {
+    const formal = api.registry.all().find((e) => e.path.startsWith('runs/') && e.opened?.backend === 'native');
+    assert.ok(formal);
+    const directory = formal.path.split('/').slice(0, 2).join('/');
+    const entry = await api.open(uri(directory));
+    assert.ok(entry?.opened);
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const actions = () => api.runs.getChildren(run).filter((n) => n.type === 'output');
+    const log = actions().find((n) => n.label.includes('stdout.log'));
+    assert.ok(log);
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
+    const pinned = vscode.window.activeTextEditor?.document;
+    assert.ok(pinned && pinned.getText().includes('Synthetic output only'));
+    await vscode.commands.executeCommand('workbench.action.keepEditor');
+    const reader = api.services.current(entry.rootKey);
+    assert.ok(reader);
+    const request = reader.request;
+    const snapshot = entry.opened;
+    const reopen = () => vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    try {
+      for (const code of ['TIMEOUT', 'LIMIT_EXCEEDED']) {
+        reader.request = async () => { throw ServiceError.of(code, 'Synthetic IPC failure'); };
+        await reopen();
+        assert.equal(entry.state, 'open');
+        assert.equal(actions().length, 3);
+        assert.match(pinned.getText(), /Synthetic output only/);
+      }
+      reader.request = async () => {
+        throw ServiceError.of('INTEGRITY_ERROR', 'Inconsistent record', { field: 'requestSha256' });
+      };
+      await reopen();
+      assert.equal(entry.state, 'changed');
+      assert.equal(entry.opened, snapshot);
+      assert.equal(entry.opened.recordedExitCode, 0);
+      assert.match(entry.note ?? '', /Reopening failed.*INTEGRITY_ERROR/);
+      assert.equal(actions().length, 0);
+      await until('withhold pinned log after a failed reload', () => pinned.getText().includes('Reopen the run'));
+    } finally {
+      reader.request = request;
+    }
+    await reopen();
+    assert.equal(entry.state, 'open');
+    assert.notEqual(entry.runId, snapshot.runId);
+    assert.equal(actions().length, 3);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('UI-01 and UI-08 recover an execution record, read its logs and reopen a checked report', async () => {
     const formal = api.registry.all().find((e) => e.path.startsWith('runs/') && e.opened?.backend === 'native');
     assert.ok(formal);

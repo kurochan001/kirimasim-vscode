@@ -376,6 +376,12 @@ On 2026-12-17 the working tree based on `2d955d6` passed `./check.sh` (176 Pytho
 
 The [reader tests](tests/test_records.py) replaced a source or execution log while its descriptor was open. The old descriptor could still supply the original bytes and pass the digest check. The reader now verifies the path again before returning a block. In a temporary macOS profile with kirimasim 0.6.2 (`00e538d1f030`), the [source limit test](docs/acceptance.md#source-coordinates-t14-t18-and-t31) removed the diagnostic and kept byte column 17 in Runs. Restoring the input and reopening returned the diagnostic at UTF-16 offset 10 with a single simulation overall.
 
+### Failed reloads before a file notification (T32 and UI-08)
+
+On 2026-12-17 the working tree based on `0b4dd28` passed `./check.sh` (176 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Previously a directly opened execution record stayed open after a failed integrity check until the watcher fired. In the [reload test](docs/acceptance.md#reproducing-t12-and-t37) on macOS, we appended a newline to a temporary `request.json` from kirimasim 0.6.2 (`00e538d1f030`). The reader returned `INTEGRITY_ERROR` on `requestSha256` while the entry was still open. The extension hid the pinned log and disabled all three output actions. Restoring the original request and reopening recovered both logs and the result with no new process.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

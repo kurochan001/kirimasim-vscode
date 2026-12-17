@@ -261,14 +261,18 @@ export function activate(context: vscode.ExtensionContext): Api {
         return undefined;
       }
       if (replace) {
-        // A failed reload keeps the earlier result and its invalidation (RUN-05).
-        if (origin && !serviceFailure) {
-          invalidate(replace, t('The recorded result could not be verified. Reopen the run to check again.'));
+        const note = t('Reopening failed: {0}: {1}', body.code, body.message);
+        // The reader can reject the original inputs before a watcher reports a change.
+        // A different working directory or a failed connection cannot establish that.
+        const inputError = ['INVALID_INPUT', 'INCOMPLETE', 'INTEGRITY_ERROR', 'REFUSED', 'STALE_REFERENCE',
+          'UNSUPPORTED_SCHEMA'].includes(body.code) || (body.code === CLIENT_CODES.limitExceeded && !!body.path);
+        if (replace.state === 'open' && replace.cwd === cwd && inputError) {
+          invalidate(replace, note);
+        } else {
+          registry.update(replace, {
+            note, error: replace.state === 'quarantined' && !serviceFailure ? body : replace.error,
+          });
         }
-        registry.update(replace, {
-          note: t('Reopening failed: {0}: {1}', body.code, body.message),
-          error: replace.state === 'quarantined' && !serviceFailure ? body : replace.error,
-        });
       } else if (!serviceFailure) {
         // Only a file found faulty is quarantined; a lost or slow service says nothing about it.
         registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan,
