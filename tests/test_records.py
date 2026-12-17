@@ -156,6 +156,84 @@ class RecordTests(ReaderCase):
         self.completion.unlink()
         check_unbound()
 
+    def simulation_error(self, **location):
+        path = "RTL 日本語 [0]/pos.sv"
+        rtl = self.root / path
+        rtl.parent.mkdir(exist_ok=True)
+        rtl.write_bytes('module demo;\r\n\t/*日本😀*/ @@@;\r\nendmodule\r\n'.encode())
+        result = self.rel + "/result.json"
+        args = ["--state=4", "--top=demo", "--result=" + result, "--coverage=" + self.rel + "/coverage.json", "./" + path]
+        self.plan.update(kind="simulation", cwd=str(self.root.resolve()), sources={path: sha(rtl)}, args=args, result=result)
+        write_json(self.request, self.plan)
+        self.doc = {"schema": "kirimasim.result/1", "tool": {"name": "kirimasim", "version": "0.6.2"},
+                    "stage": "elaboration", "args": args, "exit_code": 2, "seed": 0, "timing": {},
+                    "files": {"coverage": [], "waveforms": []},
+                    "first_error": {"kind": "input", "file": path, "line": 2, "column": 17, **location}}
+        write_json(self.root / result, self.doc)
+        self.status.update(result=result, resultSha256=sha(self.root / result), exitCode=2,
+                           requestSha256=sha(self.request), sourcesVerified=True)
+        write_json(self.completion, self.status)
+        return rtl
+
+    def test_t18_first_error_in_a_nonzero_run_is_not_a_measurement_or_an_implicit_read(self):
+        rtl = self.simulation_error()
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            run = self.ok("results.open", path=self.plan["result"], fromExecution=self.open()["runId"])
+            self.assertEqual(run["total"], 0)
+            target = run["firstErrorSource"]
+            self.assertEqual(target, {"path": "RTL 日本語 [0]/pos.sv", "line": "2", "column": "17", "sha256": sha(rtl)})
+            self.assertIn(target["path"], run["watchedPaths"])
+            self.assertIn(self.rel + "/completion.json", run["watchedPaths"])
+            ref = {"runId": run["runId"], "itemId": "firstError"}
+            self.fails("STALE_REFERENCE", "results.detail", **ref)
+            self.assertFalse(any(call.args[0].endswith(".sv") for call in read.call_args_list))
+        detail = self.ok("results.detail", **ref, source=True, path="other.sv", column="24")
+        block = detail["firstErrorSource"]
+        self.assertEqual((detail["origin"], block["column"]), ("first_error", "17"))
+        self.assertEqual(base64.b64decode(block["base64"]), rtl.read_bytes())
+        self.request.write_bytes(self.request.read_bytes() + b" ")
+        stale = self.ok("results.detail", **ref, source=True)
+        self.assertIn("changed", stale)
+        self.assertNotIn("firstErrorSource", stale)
+
+    def test_t18_first_error_needs_a_checked_exact_path_and_positive_line(self):
+        for location in ({"file": "pos.sv"}, {"file": "../pos.sv"}, {"file": "diag.svh"}, {"line": 0}):
+            self.simulation_error(**location)
+            run = self.ok("results.open", path=self.plan["result"])
+            self.assertIn("firstError", run)
+            self.assertNotIn("firstErrorSource", run)
+            self.fails("UNRESOLVED_SOURCE", "results.detail", runId=run["runId"], itemId="firstError", source=True)
+        self.simulation_error(column=0)
+        result = self.plan["result"]
+        run = self.ok("results.open", path=result)
+        self.assertNotIn("column", run["firstErrorSource"])
+        self.assertNotIn("firstErrorSource", self.ok("results.open", path=result, cwd="docs"))
+        for change in ({"exitCode": 0}, {"sourcesVerified": False}, {"requestSha256": "0" * 64}, {"version": "other"}):
+            write_json(self.completion, self.status | change)
+            self.assertNotIn("firstErrorSource", self.ok("results.open", path=result))
+        for args in (self.plan["args"][:-1], self.plan["args"] + ["+extra"]):
+            write_json(self.request, self.plan)
+            write_json(self.root / result, self.doc | {"args": args})
+            write_json(self.completion, self.status | {"resultSha256": sha(self.root / result)})
+            self.assertNotIn("firstErrorSource", self.ok("results.open", path=result))
+            write_json(self.request, self.plan | {"args": args})
+            write_json(self.completion, self.status | {"resultSha256": sha(self.root / result),
+                                                       "requestSha256": sha(self.request)})
+            self.assertNotIn("firstErrorSource", self.ok("results.open", path=result))
+
+    def test_t32_simulation_source_change_or_link_blocks_navigation(self):
+        rtl = self.simulation_error()
+        run = self.ok("results.open", path=self.plan["result"])
+        ref = {"runId": run["runId"], "itemId": "firstError", "source": True}
+        original = rtl.read_bytes()
+        rtl.write_bytes(original + b" ")
+        self.fails("STALE_REFERENCE", "results.detail", **ref)
+        copy = self.root / "copy.sv"
+        copy.write_bytes(original)
+        rtl.unlink()
+        rtl.symlink_to(copy)
+        self.fails("REFUSED", "results.detail", **ref)
+
     def test_no_completion_means_unconfirmed_and_late_record_requires_reload(self):
         self.completion.unlink()
         with patch("os.killpg") as stop:

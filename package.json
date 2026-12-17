@@ -309,7 +309,7 @@
         },
         {
           "command": "kirimasim.goToSource",
-          "when": "view != kirimasim.regression && viewItem =~ /^item/",
+          "when": "(view != kirimasim.regression && viewItem =~ /^item/) || (view == kirimasim.runs && viewItem == firstError)",
           "group": "navigation@2"
         }
       ],

@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from . import check, strictjson
-from .errors import INCOMPLETE, INVALID_INPUT, STALE_REFERENCE, ReaderError
+from .errors import INCOMPLETE, INVALID_INPUT, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
 
@@ -104,7 +104,7 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     for key in ("inputMismatch", "exitMismatch"):
         if key in doc:
             summary[key] = check.boolean(doc, key)
-    if summary["operation"] == "inspect" and "sourcesVerified" in doc:
+    if summary["operation"] in ("inspect", "simulation") and "sourcesVerified" in doc:
         summary["sourcesVerified"] = check.boolean(doc, "sourcesVerified")
     if "result" in doc or "resultSha256" in doc:
         _require(state == "finished" and not summary.get("inputMismatch") and doc.get("result") == expected, "result")
@@ -141,22 +141,50 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
     return summary, doc, completion, sources
 
 
-def inspect_inputs(root: Root, artifact: Record, top: str) -> tuple[dict[str, str], list[Source]]:
-    """Check the fixed location and both record hashes before trusting an inspect input list."""
+def simulator_args(kind: str, top: str, sources: dict[str, str], output: str, instrument: bool) -> tuple[list[str], str]:
+    """The two fixed command shapes shared by the preview and record checks."""
+    files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
+    if kind == "inspect":
+        args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json"]
+        result = output + "/design.json"
+    else:
+        result = output + "/result.json"
+        args = ["--state=4", "--top=" + top, "--result=" + result, "--coverage=" + output + "/coverage.json"]
+        if instrument:
+            args += ["--code-coverage=line,branch", "--wave=" + output + "/waves.vcd"]
+        args += files
+    return args, result
+
+
+def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple[dict[str, str], list[Source]]:
+    """Only bind sources of an exact V1 inspection or simulation in its original location."""
+    result = opened.summary
+    artifact = result["result"]
     directory, _, filename = artifact["path"].rpartition("/")
-    if filename != "design.json" or not re.fullmatch(r"runs/[0-9a-f]{32}", directory):
+    inspection = opened.kind == "design"
+    kind = "inspect" if inspection else "simulation"
+    if filename != ("design.json" if inspection else "result.json") or not re.fullmatch(r"runs/[0-9a-f]{32}", directory):
         return {}, []
     try:
         summary, doc, completion, records = _metadata(root, directory)
     except ReaderError:
         return {}, []
     paths = doc["sources"]
-    if (summary["operation"] != "inspect" or summary.get("artifact") != artifact or summary["top"] != top
-            or summary["recordedExitCode"] != 0 or doc.get("cwd") != root.real
+    if (summary["operation"] != kind or summary.get("artifact") != artifact or doc.get("cwd") != root.real
             or "requestSha256" not in completion or summary.get("sourcesVerified") is not True
-            or any(not p.lower().endswith((".sv", ".v")) for p in paths)
-            or doc.get("args") != ["inspect", "--top=" + top, *("./" + p for p in paths),
-                                   "--depth=all", "--format=json"]):
+            or any(not p.lower().endswith((".sv", ".v")) for p in paths)):
+        return {}, []
+    if inspection:
+        if summary["top"] != top or summary["recordedExitCode"] != 0:
+            return {}, []
+    elif (result["tool"].get("name") != "kirimasim" or not summary.get("version")
+          or summary["version"] != result["tool"].get("version")
+          or summary["recordedExitCode"] != result["exitCode"] or result["args"] != doc.get("args")
+          or not result["base"] or result["base"]["path"] != "."):
+        return {}, []
+    instrument = not inspection and "--code-coverage=line,branch" in result["args"]
+    args, _ = simulator_args(kind, summary["top"], paths, directory, instrument)
+    if doc.get("args") != args:
         return {}, []
     return paths, records
 
@@ -200,6 +228,29 @@ def read(root: Root, directory: str) -> Opened:
 def block_hashes(raw: bytes) -> tuple[bytes, ...]:
     data = memoryview(raw)
     return tuple(hashlib.sha256(data[i:i + BLOCK]).digest() for i in range(0, max(1, len(data)), BLOCK))
+
+
+def source_block(root: Root, opened: Opened, target: Record | None, params: Record) -> Record:
+    """Read RTL only on demand, using the bound target and never a caller-supplied path."""
+    if not target:
+        raise ReaderError(UNRESOLVED_SOURCE, "no recorded source for this location")
+    path = target["path"]
+    offset = check.integer(params, "offset") if "offset" in params else 0
+    size, hashes = opened.source_blocks.get(path, (0, ()))
+    if offset and (offset < 0 or offset % BLOCK or offset >= size):
+        raise ReaderError(INVALID_INPUT, "invalid source block offset", field="offset")
+    if offset == 0 or offset + BLOCK >= size:
+        # Recheck the whole file at the end too, in case an earlier block changed.
+        source = root.read(os.path.join(root.real, path))
+        if source.sha256 != target["sha256"]:
+            raise ReaderError(STALE_REFERENCE, "the source differs from the recorded input", path=path)
+        size = len(source.data)
+        if offset == 0 and size > BLOCK:
+            opened.source_blocks[path] = size, block_hashes(source.data) if size > 2 * BLOCK else ()
+        block = encode_block(path, size, source.sha256, offset, source.data[offset:offset + BLOCK])
+    else:
+        block = verified_block(root, path, size, target["sha256"], hashes, params)
+    return {**target, **block}
 
 
 def block(root: Root, item: Item, params: Record) -> Record:

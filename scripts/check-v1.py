@@ -100,31 +100,24 @@ def check(binary: Path, root: Path) -> None:
     (root / "pos.sv").write_text(
         '`include "diag.svh"\nmodule top;\n  initial begin\n'
         '\t/*日本😀*/ `FAIL; $display("again");\n    $finish;\n  end\nendmodule\n', encoding="utf-8")
-    run("--state=4", "--top=top", "--result=run/pos.json", "--coverage=run/pos-coverage.json",
-        "--code-coverage=line,branch", "./pos.sv")
-    position = reader.open({"path": "run/pos.json"})
-    first = position["firstError"]
-    require((first["file"], first["line"], first["column"]) == ("pos.sv", 4, 17), "wrong macro position")
-    code = reader.list({"runId": position["runId"], "view": "code"})
-    require([p["source"] for p in code["items"] if p["source"][1] == 4] == [[0, 4, 17], [0, 4, 24]],
-            "wrong UTF-8 byte columns in code coverage")
-    print("T14, T18: macro invocation and following statement at byte columns 17 and 24")
+    (root / "bad.sv").write_bytes('module top;\r\n  initial begin\r\n\t/*日本😀*/ @@@;\r\n  end\r\nendmodule\r\n'.encode())
 
-    for kind in ("inspect", "simulation"):
+    for kind, top, filename, expected_exit in (("inspect", "demo", SOURCE, 0), ("simulation", "demo", SOURCE, 0),
+                                               ("simulation", "top", "pos.sv", 0), ("simulation", "top", "bad.sv", 2)):
         job = Execution(reader.root, str(binary))
         try:
-            preview = job.preview({"kind": kind, "top": "demo", "sources": [SOURCE],
-                                   "instrument": kind == "simulation", "timeoutSeconds": 30})
+            preview = job.preview({"kind": kind, "top": top, "sources": [filename],
+                                   "instrument": kind == "simulation" and expected_exit == 0, "timeoutSeconds": 30})
             require(not (root / preview["output"]).exists(), "preview had side effects")
             ref = {"runId": preview["runId"]}
             state = job.start(ref)
             while state["state"] not in TERMINAL:
                 time.sleep(0.05)
                 state = job.status(ref)
-            require(state["state"] == "finished" and state["exitCode"] == 0, f"{kind} process failed")
+            require(state["state"] == "finished" and state["exitCode"] == expected_exit, f"unexpected exit for {filename}")
             require(state.get("version"), f"missing {kind} tool version")
             record = reader.open({"path": preview["output"]})
-            require(record["state"] == "finished" and record["recordedExitCode"] == 0, "missing completion")
+            require(record["state"] == "finished" and record["recordedExitCode"] == expected_exit, "missing completion")
             require([s["name"] for s in record["streams"]] == (
                 ["stderr.log"] if kind == "inspect" else ["stdout.log", "stderr.log"]), "missing captured logs")
             require(all(s["verified"] for s in record["streams"]), "log hash mismatch")
@@ -140,6 +133,19 @@ def check(binary: Path, root: Path) -> None:
                 require(base64.b64decode(response["definitionSource"]["base64"]) == source.read_bytes(),
                         "definition preview differs from the inspected RTL")
                 print("UI-04: verified the definition of leaf on line 5")
+            elif filename != SOURCE:
+                line = 4 if filename == "pos.sv" else 3
+                first = reopened["firstError"]
+                require((first["file"], first["line"], first["column"]) == (filename, line, 17), "wrong position")
+                response = reader.detail({"runId": reopened["runId"], "itemId": "firstError", "source": True})
+                block = response["firstErrorSource"]
+                require((block["path"], block["line"], block["column"]) == (filename, str(line), "17")
+                        and base64.b64decode(block["base64"]) == (root / filename).read_bytes(), "wrong source preview")
+                if filename == "pos.sv":
+                    code = reader.list({"runId": reopened["runId"], "view": "code"})
+                    require([p["source"] for p in code["items"] if p["source"][1] == 4] == [[0, 4, 17], [0, 4, 24]],
+                            "wrong UTF-8 byte columns in code coverage")
+                print(f"T18: verified {filename} at line {line}, byte column 17 (exit {expected_exit})")
             else:
                 require(reopened["end"]["reason"] == "finish" and reopened["viewCounts"]["code"], "missing coverage")
                 require(reopened["args"] == preview["args"], "argv differs from the preview")

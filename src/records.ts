@@ -40,16 +40,30 @@ export function logText(text: string): string {
     '$1=***').replace(/command:/gi, (prefix) => prefix.slice(0, -1) + '\u200b:'));
 }
 
-export interface DefinitionSource {
+interface SourceTarget {
   itemId: string;
   path: string;
   line: string;
+  column?: string;
   sha256: string;
+}
+
+/** MAP-02: a byte position inside a UTF-8 character cannot designate a VS Code column. */
+export function utf16Column(line: string, column: string | undefined, firstLineBom = false): number | undefined {
+  if (!column || !/^[1-9][0-9]*$/.test(column) || !Number.isSafeInteger(Number(column))) {
+    return undefined;
+  }
+  const offset = Number(column) - 1 - (firstLineBom ? 3 : 0);
+  const bytes = Buffer.from(line, 'utf8');
+  if (offset < 0 || offset > bytes.length || (offset < bytes.length && (bytes[offset] & 0xc0) === 0x80)) {
+    return undefined;
+  }
+  return bytes.toString('utf8', 0, offset).length;
 }
 
 /** Verify the entire file before decoding any text. Never join blocks across runs or items. */
 export async function verifiedBytes(
-  target: Stream | DefinitionSource,
+  target: Stream | SourceTarget,
   runId: string,
   read: (offset: number) => Promise<DetailResult>,
   current: () => boolean,
@@ -62,11 +76,12 @@ export async function verifiedBytes(
       return undefined;
     }
     const detail = await read(offset);
-    const block = 'path' in target ? detail.definitionSource : detail.log;
+    const block = !('path' in target) ? detail.log
+      : target.itemId === 'firstError' ? detail.firstErrorSource : detail.definitionSource;
     if (!current() || detail.changed || detail.runId !== runId || detail.itemId !== target.itemId || !isObject(block)
       || block.sha256 !== target.sha256 || block.offset !== offset || typeof block.base64 !== 'string'
       || typeof block.size !== 'number' || !Number.isSafeInteger(block.size) || block.size < 0
-      || ('path' in target && (block.path !== target.path || block.line !== target.line))) {
+      || ('path' in target && (block.path !== target.path || block.line !== target.line || block.column !== target.column))) {
       return undefined;
     }
     size ??= block.size;

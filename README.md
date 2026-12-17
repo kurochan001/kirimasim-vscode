@@ -164,6 +164,10 @@ Each execution creates `runs/<id>/` in the workspace folder. Keep its request, c
 
 A finished run opens its recognized result even on a nonzero exit. Check the verdict and diagnostics separately. Closing a result never stops another job.
 
+When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
+
+Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
+
 ## Reviewing a run (V1)
 
 Choose **View Run Record** in the notification, or use **Open Results…** on `runs/<id>/`, its `request.json` or its `completion.json`. Expand the entry in **Runs**. To distinguish results with the same filename, the tree also shows the first 12 characters of the run directory name. The tooltip gives the full path relative to the workspace folder. Check the sources, process state, stop reason and recorded exit code. A result link opens the saved design, simulation, formal report or UNR scan after checking its path and SHA-256. Opening a record never starts or stops a tool.

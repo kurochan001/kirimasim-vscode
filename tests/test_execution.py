@@ -40,7 +40,12 @@ elif args[0] == "inspect":
                       "instances": []}))
 else:
     path = next(a.split("=", 1)[1] for a in args if a.startswith("--result="))
-    Path(path).write_text(json.dumps({"schema":"kirimasim.result/1","tool":{"version":"0.6.2"},"args":args}))
+    doc = {"schema":"kirimasim.result/1","tool":{"version":"0.6.2"},"args":args}
+    if top in ("error", "rewrite"):
+        doc["first_error"] = {"file":args[-1][2:], "line":1}
+        if top == "rewrite":
+            Path(args[-2]).write_text("changed during simulation")
+    Path(path).write_text(json.dumps(doc))
     sys.exit(7)
 '''
 
@@ -150,7 +155,17 @@ class ExecutionTests(ReaderCase):
         self.assertEqual(args[-2:], ["./" + name for name in self.files])
         self.assertIn("--code-coverage=line,branch", args)
         self.assertEqual(result["version"], "0.6.2")
+        self.assertNotIn("sourcesVerified", result)
         self.assertNotIn("pid", result)
+
+    def test_t18_nonzero_simulation_with_a_position_rechecks_all_selected_sources(self):
+        for top, expected in (("error", True), ("rewrite", False)):
+            job, ref, folder = self.prepare(top=top)
+            job.start(ref)
+            result = self.done(job, ref)
+            self.assertEqual(result["exitCode"], 7)
+            self.assertIs(result["sourcesVerified"], expected)
+            self.assertIs(json.loads((folder / "completion.json").read_bytes())["sourcesVerified"], expected)
 
     def test_uncertain_group_end_never_signals_a_reused_pid(self):
         with patch("kirimasim_reader.execution.END_WAIT", 0.10), \

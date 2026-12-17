@@ -16,6 +16,7 @@ const t = vscode.l10n.t;
 export type Node =
   | { type: 'run'; view: string; entry: RunEntry }
   | { type: 'field'; label: string; value: string; icon?: string }
+  | { type: 'firstError'; label: string; value: string; entry: RunEntry; runId: string; connection: number }
   | { type: 'output'; label: string; entry: RunEntry; runId: string; connection: number; streamId?: string }
   | { type: 'group'; view: string; entry: RunEntry; group: string }
   | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem; runId: string; connection: number }
@@ -373,7 +374,14 @@ export class RunsProvider implements vscode.TreeDataProvider<Node> {
           out.push({ type: 'output', ...ref, streamId: stream.itemId, label: t('Open {0} ({1} bytes)', stream.name, stream.size) });
         }
       }
-      out.push(...runFields(view, t).map(([label, value]): Node => ({ type: 'field', label, value })));
+      for (const [label, value, action] of runFields(view, t)) {
+        if (action === 'firstError' && o.kind === 'simulation' && isObject(o.firstErrorSource)
+            && entry.state === 'open' && entry.runId && entry.connection !== undefined) {
+          out.push({ type: action, label, value, entry, runId: entry.runId, connection: entry.connection });
+        } else {
+          out.push({ type: 'field', label, value });
+        }
+      }
       out.push(...noteLines(entry.opened, t).map((line): Node => ({ type: 'message', label: line.replace(/^- /, ''), icon: 'warning' })));
     }
     return out;
@@ -482,6 +490,9 @@ function runDescription(entry: RunEntry): string {
   } else if (o.kind === 'simulation') {
     const end = o.end as { reason?: string; time?: { text?: string } } | null;
     parts.push(t('simulation'), end ? `${str(end.reason)} ${str(end.time?.text)}` : str(o.stage));
+    if (isObject(o.firstError)) {
+      parts.push(t('Error reported'));
+    }
   } else if (o.kind === 'unr') {
     parts.push(t('UNR scan'), t('exit code {0}', str(o.exitCode)));
   } else {
@@ -532,11 +543,16 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.accessibilityInformation = { label: node.label };
       return item;
     }
+    case 'firstError':
     case 'field': {
       const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
       item.description = node.value;
       item.tooltip = `${node.label}: ${node.value}`;
-      if (node.icon) {
+      if (node.type === 'firstError') {
+        item.contextValue = 'firstError';
+        item.iconPath = themed('go-to-file');
+        item.command = { command: 'kirimasim.goToSource', title: node.label, arguments: [node] };
+      } else if (node.icon) {
         item.iconPath = themed(node.icon);
       }
       item.accessibilityInformation = { label: `${node.label}: ${node.value}` };

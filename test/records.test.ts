@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { runFields } from '../src/format';
 import { DetailResult, OpenResult } from '../src/protocol';
-import { logText, processState, Stream, streams, streamText, verifiedBytes } from '../src/records';
+import { logText, processState, Stream, streams, streamText, utf16Column, verifiedBytes } from '../src/records';
 import { plain } from '../src/text';
 
 const data = Buffer.from('記録\n');
@@ -64,6 +64,34 @@ test('UI-04 source blocks must agree on the checked path, line, size and content
     active = false;
     return read(offset);
   }, () => active), undefined);
+});
+
+test('T18: one-based UTF-8 byte columns become UTF-16 offsets only at character boundaries', () => {
+  const line = '\t/*日本😀*/ `FAIL; $display("again");';
+  assert.equal(utf16Column(line, '1'), 0);
+  assert.equal(utf16Column(line, '2'), 1);
+  assert.equal(utf16Column(line, '17'), line.indexOf('`FAIL'));
+  assert.equal(utf16Column(line, '24'), line.indexOf('$display'));
+  assert.equal(utf16Column(line, String(Buffer.byteLength(line) + 1)), line.length);
+  assert.equal(utf16Column(line, '20', true), 10);
+  assert.equal(utf16Column(line, '3', true), undefined);
+  for (const column of [undefined, '0', '-1', '5', '11', '13', '999', '1e1', '18446744073709551615']) {
+    assert.equal(utf16Column(line, column), undefined, column);
+  }
+});
+
+test('T18: a first error preview cannot switch columns or use definition blocks', async () => {
+  const target = { itemId: 'firstError', path: 'pos.sv', line: '4', column: '17', sha256: stream.sha256 };
+  const read = async (offset: number) => ({
+    runId: 'r1', itemId: target.itemId, origin: 'first_error',
+    firstErrorSource: { ...target, ...block(offset).log as object },
+  });
+  assert.deepEqual(await verifiedBytes(target, 'r1', read, () => true), data);
+  assert.equal(await verifiedBytes({ ...target, column: '24' }, 'r1', read, () => true), undefined);
+  assert.equal(await verifiedBytes(target, 'r1', async (offset) => {
+    const { firstErrorSource, ...detail } = await read(offset);
+    return { ...detail, definitionSource: firstErrorSource };
+  }, () => true), undefined);
 });
 
 test('ENV-09 conceal common credentials and prevent command links in text logs', () => {

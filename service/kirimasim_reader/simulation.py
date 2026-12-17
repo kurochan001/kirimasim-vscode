@@ -11,7 +11,7 @@ import os
 import re
 from typing import Any
 
-from . import check, measurements, strictjson
+from . import check, measurements, records, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
@@ -286,6 +286,23 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
     _summarize(views, summary)
     return Opened(kind="simulation", summary=summary, views=views, warnings=warnings,
                   sources=sources, aliases=aliases)
+
+
+def attach_first_error(root: Root, opened: Opened) -> None:
+    """MAP-02: only the exact selected input named at the diagnostic site qualifies."""
+    error = opened.summary.get("firstError")
+    if not error or not error.get("file") or not error.get("line"):
+        return
+    inputs, metadata = records.verified_inputs(root, opened)
+    path = error["file"]
+    if path not in inputs:
+        return
+    target = {"path": path, "line": str(error["line"]), "sha256": inputs[path]}
+    if error.get("column"):
+        target["column"] = str(error["column"])
+    opened.summary["firstErrorSource"] = target
+    opened.sources.extend(metadata)
+    opened.summary["watchedPaths"] = sorted({path} | {s.rel for s in opened.sources})
 
 
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:

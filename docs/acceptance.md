@@ -57,7 +57,9 @@ Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted binary
 
 ### Source coordinates (T14, T18 and T31)
 
-The same CLI check defines a macro that deliberately calls `$error` in a temporary include file. Its invocation follows a tab and a comment containing Japanese text and an emoji. Expect the first error at `pos.sv` line 4, byte column 17 (UTF-16 offset 10). Code coverage must distinguish `[0,4,17]` from the next statement at `[0,4,24]`. The desktop suite compares two copies of a directive at `[0,12,0]`. Expect no shared row, an unverified column and the original triple in Details. File number 0 is valid. Neither test requires an RTL editor to open.
+The same CLI check defines a macro that deliberately calls `$error` in a temporary include file. Its invocation follows a tab and a comment containing Japanese text and an emoji. Expect the first error at `pos.sv` line 4, byte column 17 (UTF-16 offset 10). Code coverage must distinguish `[0,4,17]` from the next statement at `[0,4,24]`. The desktop suite compares two copies of a directive at `[0,12,0]`. Expect no shared row, an unverified column and the original triple in Details. File number 0 is valid. The CLI check also reopens both the macro result (exit 0) and an elaboration error in a CRLF source (exit 2) through their execution records. Verify the reported path, line, byte column and complete source bytes.
+
+In **Runs**, select **First error** on a simulation of the macro example. Expect the read-only cursor at zero-based line 3, character 10. A diagnostic appears on the preview. Open the result a second time, navigate again and close the second run. The first diagnostic must stay. Change the source on disk. The first preview expires, its diagnostic disappears, unrelated diagnostics remain and Runs still shows byte column 17. The desktop suite uses a synthetic CLI for these steps.
 
 ### Regression attempts (T15 and T36)
 

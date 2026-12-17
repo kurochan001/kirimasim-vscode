@@ -72,9 +72,9 @@ T28 now checks the optional [formal plan](docs/example/formal-plan.json). The ex
 | T23 | Automated | `test_reader_ipc` (references and a command URI), `client.test` (Python missing or too old), `compare.test` (a label shaped like a command link stays text in notifications) |
 | T31 | Automated | `compare.test`, the VS Code suite |
 | T09 | Partly | File numbers alone never open RTL. [V1 definition tests](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) check identical basenames and changed RTL. Coverage still lacks a source table |
-| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V1 also revokes a definition preview on changes. Editor decorations remain unimplemented |
+| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V1 also revokes definition and error previews and removes the affected diagnostic. Value decorations remain unimplemented |
 | T35 | Automated and interactive | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). See the trust test above |
-| T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. Without a source table the extension shows the original position and reason. Navigation in UTF-16 remains untested |
+| T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. V1 reaches the UTF-16 offset for a checked first error. Coverage without a source table keeps the original coordinates |
 | T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below passed. WSL2 is outstanding |
 | T24 | Automated and keyboard check | The suite checks high contrast, filtered counts and accessible labels. Under Xvfb, keyboard input selected cover-property and `tb.dut`, then opened `cp_11` with End and Enter in Formal. Its details showed `NOT_REACHED` |
 
@@ -198,6 +198,12 @@ On 2026-12-17 the working tree based on `1d86364` passed `./check.sh` (132 Pytho
 For a separate desktop check with kirimasim 0.6.2 (`00e538d1f030`), split [design.sv](test/fixtures/design.sv) immediately before `module demo;`. Use the same basename in two directories, append a UTF-8 comment longer than 1 MiB to the first file, select the files in order and inspect `demo`. In a disposable profile with scripted choices, opening the design through its execution record reached `demo` on line 1 of the second input and `leaf` on line 5 of the first. The read-only previews matched all 290 and 1,120,458 bytes respectively. Replacing the first file with a symlink to a copy outside the workspace revoked the preview and blocked navigation.
 
 The [reader](service/kirimasim_reader/design.py) uses only exact paths from checked inspection records. Older or standalone designs remain readable without navigation. The preview checks the selected file again on demand. It cannot supply a source table for coverage points.
+
+### First error in Runs (IO-02, UI-06, T18 and T32)
+
+On 2026-12-17 the working tree based on `cfed128` passed `./check.sh` (136 Python tests, 49 TypeScript tests and translations) with Python 3.12.14 and 3.14.7 and Node.js 26.13.1 on macOS 27.2.1 arm64. Both VS Code 1.151.0 modes passed with Python 3.12.14. The Python suite also passed on Ubuntu 24.04.4 arm64 with Python 3.12.3. The [CLI check](scripts/check-v1.py), both formal methods and U0 scan passed on the Mac.
+
+With kirimasim 0.6.2 (`00e538d1f030`) and a disposable VS Code profile, open each simulation through its execution record. The [macro invocation and elaboration error](docs/acceptance.md#source-coordinates-t14-t18-and-t31), a `$fatal` and a CRLF example all reached UTF-16 offset 10 from byte column 17. A first line starting with a UTF-8 BOM reached offset 34 from column 42. Only `error` and `fatal` with a checked position and message appeared in Problems. The desktop suite verifies that closing one run or changing its input leaves unrelated diagnostics intact. Unselected includes and coverage file numbers still have no checked mapping.
 
 ## Boundaries and future work
 

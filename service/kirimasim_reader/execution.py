@@ -19,7 +19,7 @@ from typing import Any
 from . import check, formal, scan, strictjson, unr
 from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import Root
-from .records import LOG_LIMIT, TERMINAL
+from .records import LOG_LIMIT, TERMINAL, simulator_args
 
 Record = dict[str, Any]
 STOP_GRACE = 0.5
@@ -124,16 +124,7 @@ def _simulator(root: Root, params: Record, kind: str, output: str) -> Record:
     if kind != "simulation" and instrument:
         raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
     sources = _sources(root, params)
-    files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
-    if kind == "inspect":
-        args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json"]
-        result = output + "/design.json"
-    else:
-        result = output + "/result.json"
-        args = ["--state=4", "--top=" + top, "--result=" + result, "--coverage=" + output + "/coverage.json"]
-        if instrument:
-            args += ["--code-coverage=line,branch", "--wave=" + output + "/waves.vcd"]
-        args += files
+    args, result = simulator_args(kind, top, sources, output, instrument)
     return {"top": top, "sources": sources, "args": args, "result": result}
 
 
@@ -356,7 +347,8 @@ class Execution:
         expected = {"inspect": "kirimasim.introspect/1", "simulation": "kirimasim.result/1",
                     "scan": unr.MANIFEST, "formal": formal.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
-            if plan["kind"] == "inspect" and result["exitCode"] == 0:
+            if ((plan["kind"] == "inspect" and result["exitCode"] == 0)
+                    or (plan["kind"] == "simulation" and isinstance(doc.get("first_error"), dict))):
                 # The preview was checked again just before starting. Record whether
                 # the same regular input files still match at completion.
                 try:

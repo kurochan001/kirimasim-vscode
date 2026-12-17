@@ -106,6 +106,8 @@ class Service:
             raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
         if opened.kind == "design" and not aliases:
             design.attach_inputs(self.root, opened)
+        elif opened.kind == "simulation" and not aliases and not opened.aliases:
+            simulation.attach_first_error(self.root, opened)
         if "plan" in params:
             if opened.kind != "formal":
                 raise ReaderError(INVALID_INPUT, "a plan requires a formal report", field="plan")
@@ -171,12 +173,21 @@ class Service:
     def detail(self, params: dict[str, Any]) -> dict[str, Any]:
         run = self.store.get(params.get("runId"))
         item_id = params.get("itemId")
-        item = self.store.item(run, item_id)
         out: dict[str, Any] = {"runId": run.run_id, "itemId": item_id}
+        if run.opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True:
+            out["origin"] = "first_error"
+            changed = self._changed(run.opened)
+            if changed is not None:
+                return {**out, "changed": changed}
+            target = run.opened.summary.get("firstErrorSource")
+            out["firstErrorSource"] = records.source_block(self.root, run.opened, target, params)
+            return out
+        item = self.store.item(run, item_id)
         changed = self._changed(run.opened)
         if changed is None:
             if params.get("definition") is True:
-                out["definitionSource"] = design.definition_block(self.root, item, params)
+                target = item.row.get("definitionSource") if run.opened.kind == "design" else None
+                out["definitionSource"] = records.source_block(self.root, run.opened, target, params)
                 out["origin"] = item.detail["origin"]
             elif params.get("log") is True:
                 if run.opened.kind == "execution":
@@ -213,7 +224,7 @@ class Service:
             try:
                 if opened.kind == "execution":
                     now = self.root.read(os.path.join(self.root.real, source.rel), limit=records.RECORD_LIMIT)
-                elif opened.kind == "design" and not opened.aliases:
+                elif opened.kind in ("design", "simulation") and not opened.aliases:
                     now = self.root.read(os.path.join(self.root.real, source.rel))
                 else:
                     now = self.root.read(self.root.resolve(source.rel))

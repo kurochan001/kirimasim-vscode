@@ -260,7 +260,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
     watch(entry, folder);
     log.info(`opened ${opened.kind} run ${opened.runId} (${opened.total} items)`);
-    const view = opened.kind === 'execution' ? 'kirimasim.runs'
+    const view = opened.kind === 'execution' || (opened.kind === 'simulation' && opened.firstError) ? 'kirimasim.runs'
       : opened.kind === 'regression' ? regression.viewId : opened.kind === 'design' ? design.viewId
       : opened.kind === 'formal' ? formal.viewId : coverage.viewId;
     void vscode.commands.executeCommand(`${view}.focus`);
@@ -604,22 +604,22 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
 
   register('kirimasim.goToSource', async (node?: Node) => {
+    if (!trusted()) {
+      return;
+    }
+    if (node?.type === 'firstError' || (node?.type === 'item' && node.kind === 'design' && node.item.definitionSource)) {
+      const reason = await details.showSource(node);
+      if (reason) {
+        void warn(reason);
+      }
+      return;
+    }
     if (node?.type !== 'item') {
       return;
     }
     const item = node.item;
     let message: string;
     if (node.kind === 'design') {
-      if (!trusted()) {
-        return;
-      }
-      if (item.definitionSource) {
-        const reason = await details.showDefinition(node);
-        if (reason) {
-          void warn(reason);
-        }
-        return;
-      }
       message = t('No checked inspection input matches this definition. See the reported location in Details.');
     } else if (node.kind === 'formal') {
       message = t('The report gives no file or position for {0}. No RTL is opened by guessing (MAP-01).', String(item.id));
@@ -761,7 +761,13 @@ export function activate(context: vscode.ExtensionContext): Api {
     // RUN-05: an input that gains or loses unsaved edits changes what its details may show.
     vscode.workspace.onDidChangeTextDocument((event) => dirtyChanged(event.document)),
     vscode.workspace.onDidSaveTextDocument((doc) => dirtyChanged(doc)),
-    vscode.workspace.onDidCloseTextDocument((doc) => dirtyChanged(doc, false)),
+    vscode.workspace.onDidCloseTextDocument((doc) => {
+      if (doc.uri.scheme === DETAIL_SCHEME) {
+        details.closePreview(doc.uri);
+      } else {
+        dirtyChanged(doc, false);
+      }
+    }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       // Granting trust starts nothing; the views only show their trusted state.
       runs.refresh();

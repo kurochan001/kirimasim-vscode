@@ -249,7 +249,7 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('Truncated output in {0}', result.truncated.join(', ')));
     }
     if (result.sourcesVerified === false) {
-      parts.push(t('Inputs changed or could not be checked after inspection. Go to Source is unavailable.'));
+      parts.push(t('Inputs changed or could not be checked after the run. Go to Source is unavailable.'));
     }
     if (result.exitMismatch) {
       parts.push(t('The process exit code disagrees with the formal verdict. Check the report and logs.'));

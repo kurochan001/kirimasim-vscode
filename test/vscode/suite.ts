@@ -879,6 +879,82 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.workspace.fs.writeFile(source, original);
   });
 
+  await step('T18 and T32: navigate to a checked UTF-16 position and revoke its diagnostic', async () => {
+    const source = uri('位置 [0].sv');
+    const text = ['`include "diag.svh"', 'module error_demo;', '  initial begin',
+      '\t/*日本😀*/ `FAIL; $display("again");', '  end', 'endmodule', ''].join('\r\n');
+    await vscode.workspace.fs.writeFile(source, Buffer.from(text));
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'error_demo',
+      showQuickPick: async (items) => items[1],
+      showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+    });
+    try {
+      await jobs.launch('simulation');
+    } finally {
+      jobs.dispose();
+    }
+    assert.equal(outputs.length, 1);
+    const entry = await api.open(outputs[0], '.');
+    assert.ok(entry?.opened);
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    assert.match(String(api.runs.getTreeItem(run).description), /Error reported/);
+    const first = api.runs.getChildren(run).find((n) => n.type === 'firstError');
+    assert.ok(first?.type === 'firstError');
+    assert.doesNotMatch(first.value, /private/);
+    assert.match(first.value, /位置 \[0\].sv, line 4, UTF-8 byte column 17/);
+    const command = api.runs.getTreeItem(first).command;
+    assert.ok(command?.command === 'kirimasim.goToSource');
+    const go = () => vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
+    await go();
+    const preview = vscode.window.activeTextEditor;
+    assert.ok(preview);
+    const checked = preview.document.uri;
+    assert.equal(checked.scheme, 'kirimasim-detail');
+    assert.equal(checked.path, '/位置 [0].sv');
+    assert.ok(preview.selection.start.isEqual(new vscode.Position(3, 10)));
+    assert.equal(preview.document.lineAt(3).text.slice(10, 15), '`FAIL');
+    const problem = await until('checked preview diagnostic', () =>
+      vscode.languages.getDiagnostics(checked).find((d) => d.source === 'kirimasim'));
+    assert.ok(problem.range.start.isEqual(preview.selection.start));
+    assert.equal(problem.severity, vscode.DiagnosticSeverity.Error);
+    assert.equal(problem.message, 'byte position token=***');
+    assert.ok(!vscode.languages.getDiagnostics(source).some((d) => d.source === 'kirimasim'));
+    // A second open of the same bytes has its own run, preview and diagnostic.
+    await vscode.window.showTextDocument(preview.document, { preview: false });
+    const second = await api.open(outputs[0]);
+    const secondRun = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === second);
+    assert.ok(secondRun);
+    const secondError = api.runs.getChildren(secondRun).find((n) => n.type === 'firstError');
+    assert.ok(secondError);
+    await vscode.commands.executeCommand('kirimasim.goToSource', secondError);
+    const another = vscode.window.activeTextEditor?.document.uri;
+    assert.ok(another && another.toString() !== checked.toString());
+    assert.equal(vscode.languages.getDiagnostics(another).length, 1);
+    await vscode.commands.executeCommand('kirimasim.closeResults', secondRun);
+    assert.equal(vscode.languages.getDiagnostics(another).length, 0);
+    assert.equal(vscode.languages.getDiagnostics(checked).length, 1);
+    await vscode.window.showTextDocument(preview.document, { preview: false });
+    const other = vscode.languages.createDiagnosticCollection('another-extension');
+    try {
+      other.set(checked, [new vscode.Diagnostic(problem.range, 'unrelated')]);
+      await vscode.workspace.fs.writeFile(source, Buffer.from('// changed\n' + text));
+      await until('first error preview revoked', () => entry.state === 'changed'
+        && preview.document.getText().includes('Source preview expired'));
+      assert.deepEqual(vscode.languages.getDiagnostics(checked).map((d) => d.message), ['unrelated']);
+      assert.ok(!api.runs.getChildren(run).some((n) => n.type === 'firstError'));
+      assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes('UTF-8 byte column 17')));
+      await go();
+      assert.equal(vscode.window.activeTextEditor?.document, preview.document);
+    } finally {
+      other.dispose();
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+  });
+
   await step('IO-03 both formal methods use separate outputs and preserve their own evidence', async () => {
     const outputs = new Set<string>();
     for (const backend of ['native', 'informal']) {
@@ -999,6 +1075,7 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.openRegressionLog');
     await vscode.commands.executeCommand('kirimasim.openRunOutput', { type: 'output' });
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'item', kind: 'design', item: { definitionSource: {} } });
+    await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'firstError' });
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);
     assert.equal(api.registry.all().length, 0);

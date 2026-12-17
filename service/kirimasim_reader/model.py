@@ -37,6 +37,9 @@ class Opened:
     children: dict[str, list[int]] = field(default_factory=dict)
     """Design only. Full parent path (or empty for roots) to file-order instance indices."""
 
+    source_blocks: dict[str, tuple[int, tuple[bytes, ...]]] = field(default_factory=dict)
+    """Sizes and block hashes of requested RTL previews, shared by items in this run."""
+
     @property
     def total(self) -> int:
         return sum(len(items) for items in self.views.values())

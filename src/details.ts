@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import { detailDocument } from './format';
 import { DetailResult, isObject, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
-import { streams, streamText, verifiedBytes } from './records';
+import { logText, streams, streamText, utf16Column, verifiedBytes } from './records';
 import type { Node } from './views';
 import { folderPath, Services } from './services';
 
@@ -33,6 +33,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   // Supply checked bytes only to a preview created by Go to Source. A URI by
   // itself never authorizes another file read, even when a tab is restored.
   private readonly pendingSources = new Map<string, string>();
+  private readonly problems = vscode.languages.createDiagnosticCollection('kirimasim');
+  private readonly problemUris = new Map<string, vscode.Uri>();
 
   constructor(private readonly registry: RunRegistry, private readonly services: Services,
     private readonly invalidate: (entry: RunEntry, reason: string) => void) {}
@@ -42,8 +44,40 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     this.changed.fire(uri);
   }
 
+  private clearProblem(runKey: string): void {
+    const uri = this.problemUris.get(runKey);
+    if (uri) {
+      this.problems.delete(uri);
+      this.problemUris.delete(runKey);
+    }
+  }
+
+  closePreview(uri: vscode.Uri): void {
+    const key = new URLSearchParams(uri.query).get('run');
+    if (key && this.problemUris.get(key)?.toString() === uri.toString()) {
+      this.clearProblem(key);
+    }
+  }
+
+  /** UI-06: only the checked preview receives a diagnostic, never the editable file. */
+  private showProblem(entry: RunEntry, uri: vscode.Uri, position: vscode.Position): void {
+    const error = entry.opened?.firstError;
+    if (!isObject(error) || (error.kind !== 'error' && error.kind !== 'fatal')
+        || typeof error.message !== 'string' || !error.message.trim()) {
+      return;
+    }
+    const problem = new vscode.Diagnostic(new vscode.Range(position, position),
+      logText(error.message), vscode.DiagnosticSeverity.Error);
+    problem.source = 'kirimasim';
+    problem.code = error.kind;
+    this.clearProblem(entry.key);
+    this.problemUris.set(entry.key, uri);
+    this.problems.set(uri, [problem]);
+  }
+
   /** Ask VS Code to read again every open details document of a run. */
   refreshRun(runKey: string): void {
+    this.clearProblem(runKey);
     for (const doc of vscode.workspace.textDocuments) {
       if (doc.uri.scheme === DETAIL_SCHEME && new URLSearchParams(doc.uri.query).get('run') === runKey) {
         this.pendingSources.delete(doc.uri.toString());
@@ -67,18 +101,21 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   /** Open the exact input bytes in a read-only editor without following a path from JSON. */
-  async showDefinition(node: Extract<Node, { type: 'item' }>): Promise<string | undefined> {
-    const { entry, runId, connection, item } = node;
+  async showSource(node: Extract<Node, { type: 'item' | 'firstError' }>): Promise<string | undefined> {
+    const { entry, runId, connection } = node;
     const client = this.services.current(entry.rootKey);
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
-    const target = item.definitionSource;
-    const blocked = t('The inspection or its inputs changed or have unsaved edits. Check the files and reopen the design.');
-    const unavailable = t('The recorded source or definition line could not be verified. See the reported location in Details.');
+    const firstError = node.type === 'firstError';
+    const itemId = firstError ? 'firstError' : node.item.itemId;
+    const target = firstError ? entry.opened?.firstErrorSource : node.item.definitionSource;
+    const blocked = t('The run or its inputs changed or have unsaved edits. Check the files and reopen the result.');
+    const unavailable = t('The recorded source or line could not be verified. Check the reported location.');
     if (!folder || !client || !isObject(target) || typeof target.path !== 'string' || typeof target.line !== 'string'
+        || (target.column !== undefined && typeof target.column !== 'string')
         || typeof target.sha256 !== 'string' || !sourcesOf(entry).includes(target.path)) {
       return unavailable;
     }
-    const source = { itemId: item.itemId, path: target.path, line: target.line, sha256: target.sha256 };
+    const source = { itemId, path: target.path, line: target.line, column: target.column, sha256: target.sha256 };
     const line = Number(source.line) - 1;
     if (!Number.isSafeInteger(line) || line < 0) {
       return unavailable;
@@ -86,15 +123,16 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const inRoot = (rel: string) =>
       vscode.workspace.getWorkspaceFolder(vscode.Uri.joinPath(folder.uri, rel))?.uri.toString() === entry.rootKey;
     const current = () => vscode.workspace.isTrusted && this.registry.get(entry.key) === entry && entry.state === 'open'
-      && entry.opened?.kind === 'design' && entry.runId === runId && entry.connection === connection
+      && entry.opened?.kind === (firstError ? 'simulation' : 'design') && entry.runId === runId && entry.connection === connection
       && client.connection === connection && this.services.current(entry.rootKey) === client
       && inRoot(source.path) && !this.dirtySources(entry).length;
     if (!current()) {
       return blocked;
     }
     try {
+      const action = firstError ? 'source' : 'definition';
       const bytes = await verifiedBytes(source, runId, async (offset) => {
-        const response = await client.request<DetailResult>('results.detail', { runId, itemId: item.itemId, definition: true, offset });
+        const response = await client.request<DetailResult>('results.detail', { runId, itemId, [action]: true, offset });
         if (current() && response.changed) {
           this.invalidate(entry, response.changed.reason);
         }
@@ -107,7 +145,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       if (text.includes('\0')) {
         return unavailable;
       }
-      const base = detailUri(entry, item.itemId, source.path);
+      const base = detailUri(entry, itemId, source.path);
       const uri = base.with({ path: '/' + source.path, query: base.query + '&source=' + randomUUID() });
       this.pendingSources.set(uri.toString(), text);
       try {
@@ -115,11 +153,23 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         if (!current() || !this.pendingSources.has(uri.toString())) {
           return blocked;
         }
-        if (line >= doc.lineCount || !doc.lineAt(line).text.trim()) {
+        if (line >= doc.lineCount || (!firstError && !doc.lineAt(line).text.trim())) {
           return unavailable;
         }
-        const start = new vscode.Position(line, 0);
+        // TextDecoder removes the initial BOM. The simulator counts those three bytes.
+        const bom = line === 0 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+        const column = utf16Column(doc.lineAt(line).text, source.column, bom);
+        const start = new vscode.Position(line, column ?? 0);
         await vscode.window.showTextDocument(doc, { preview: true, selection: new vscode.Range(start, start) });
+        if (!current() || doc.isClosed || !this.pendingSources.has(uri.toString())) {
+          return blocked;
+        }
+        if (firstError && column !== undefined) {
+          this.showProblem(entry, uri, start);
+        }
+        if (source.column && column === undefined) {
+          return t('The reported byte column could not be verified. Showing the start of the line.');
+        }
         return undefined;
       } finally {
         this.pendingSources.delete(uri.toString());
@@ -217,6 +267,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   dispose(): void {
+    this.problems.dispose();
     this.changed.dispose();
   }
 }

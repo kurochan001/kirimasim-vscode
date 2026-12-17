@@ -84,6 +84,8 @@ Because there are no grounds for the position. The first element of `source=[fil
 
 In **Design**, use **Go to Source** on the result of [Inspect Design](../README.md#viewing-a-saved-design-v1). Keep `request.json`, `completion.json` and `design.json` together in their original run directory. The preview requires the selected source at its original path with the same bytes. A matching basename in another directory is insufficient. If a preview expires, revert unsaved changes and try the command again. If the files on disk changed, reopen the restored design or run a new inspection.
 
+In **Runs**, expand a simulation result. **First error** can open the file when the result names an exact input that the extension checked before and after the run. If only the coordinates appear, check that the original `result.json` is beside both execution records. An include file that was never selected has no input hash. A macro can still point at its invocation in a checked source.
+
 ### Why does the column look different in VS Code?
 
 Kirimasim counts UTF-8 bytes from one. VS Code's API counts UTF-16 code units from zero. A Japanese character such as `日` takes three UTF-8 bytes and one UTF-16 unit. The emoji `😀` takes four bytes and two units. A zero line or column in coverage means the coordinate is unknown. Comparing two such points leaves their correspondence unverified even if both show zero.

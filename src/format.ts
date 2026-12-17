@@ -4,7 +4,7 @@
 import { designLines } from './design';
 import { isObject } from './protocol';
 import { Translate } from './text';
-import { processState } from './records';
+import { logText, processState } from './records';
 
 /** Exit codes the specification gives for each overall formal verdict (IO-03). */
 export const FORMAL_EXIT: { [status: string]: number } = {
@@ -208,10 +208,12 @@ export function measurementStatus(item: Record<string, unknown>, t: Translate): 
   return t('Hits {0} · threshold {1} · {2}', str(item.hits), str(item.at_least), result);
 }
 
-/** Field rows of a run, for the Runs view (UI-01) and the top of a details document. */
-export function runFields(run: RunView, t: Translate): Array<[string, string]> {
+type RunField = [label: string, value: string, action?: 'firstError'];
+
+/** Field rows of a run. Keep actions independent of the translated label. */
+export function runFields(run: RunView, t: Translate): RunField[] {
   const o = run.opened;
-  const rows: Array<[string, string]> = [
+  const rows: RunField[] = [
     [t('Workspace folder'), run.rootName],
     [t('Input'), run.path],
     [t('Run ID'), str(o.runId)],
@@ -240,7 +242,7 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
       rows.push([t('Sources'), o.sourcePaths.map(str).join(', ')]);
     }
     if (o.sourcesVerified === false) {
-      rows.push([t('Warning'), t('Inputs changed or could not be checked after inspection. Go to Source is unavailable.')]);
+      rows.push([t('Warning'), t('Inputs changed or could not be checked after the run. Go to Source is unavailable.')]);
     }
     if (o.completionMissing) {
       rows.push([t('Completion record'), t('Missing. Reopen to check again. No process will be stopped or restarted.')]);
@@ -307,13 +309,14 @@ export function runFields(run: RunView, t: Translate): Array<[string, string]> {
       rows.push([t('Diagnostics'), t('{0} errors, {1} warnings', str(o.diagnostics.errors), str(o.diagnostics.warnings))]);
     }
     if (isObject(o.firstError)) {
-      // IO-02: shown as written; the position is text, and no file is opened from it (MAP-01).
+      // Always retain the original coordinates, even when navigation is available.
       const fe = o.firstError;
       const where = [fe.file,
         fe.line !== undefined && str(fe.line) !== '0' ? t('line {0}', str(fe.line)) : undefined,
         fe.column !== undefined && str(fe.column) !== '0' ? t('UTF-8 byte column {0}', str(fe.column)) : undefined,
       ].filter((v) => v !== undefined).join(', ');
-      rows.push([t('First error'), [[fe.kind, fe.message].filter((v) => v !== undefined).map(str).join(': '), where].filter(Boolean).join(' · ')]);
+      const description = [fe.kind, fe.message].filter((v) => v !== undefined).map((v) => logText(str(v))).join(': ');
+      rows.push([t('First error'), [description, where].filter(Boolean).join(' · '), 'firstError']);
     }
     const files = isObject(o.files) ? o.files : undefined;
     const waves = files && Array.isArray(files.waveforms) ? files.waveforms.map(str) : [];
