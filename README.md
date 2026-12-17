@@ -180,6 +180,10 @@ If **Runs** warns that inputs changed or could not be checked at completion, you
 
 Even with exit code 0 and `finish`, check the simulation row in **Runs** or **Coverage / UNR** for errors, warnings, assertion failures and timing violations. Expand **Runs** for the separate report and diagnostic counts. Assertion failures are already included in `$error`. An unknown failure count stays unknown.
 
+Run [timing.sv](test/fixtures/timing.sv) with top `top`. At 4 ns and 10 ns, `data` changes just 1 ns before a rising clock edge. The highlighted `$setup` check requires 3 ns, so **Runs** shows two timing violations even though the simulation finished with exit code 0.
+
+![Runs shows two timing violations at the end of a 12 ns simulation. The editor highlights the setup check in timing.sv.](docs/images/v1-simulation.png)
+
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
@@ -208,6 +212,10 @@ Remote SSH can reconnect while the remote runner continues to work. VS Code may 
 
 Select a log to read it in a read-only editor. Each selection checks the file again, even if a tab is pinned. After a timeout, select the log again. If the reader reports a change, choose **Reopen Results** on the record. **Runs** explains which log is unavailable or differs from its recorded SHA-256. Other verified output remains available after reopening.
 
+In the [U0 scan example](#scanning-a-unr-plan-v1), select **Open stdout.log**. The scanner reports one HIT and one MISS in Japanese. **Coverage / UNR** identifies the two points.
+
+![Runs shows the completed scan and its read-only stdout.log preview. Coverage / UNR lists cp_enabled as MISS and cp_disabled as HIT.](docs/images/v1-run-log.png)
+
 If a log is a hard link to a record or a result file in the same run, **Runs** names both files and hides the log. When `stdout.log` and `stderr.log` point to one file, you can open each stream whose own recorded hash matches. Restore the original files separately and choose **Reopen Results**.
 
 The log header flags truncated output and missing log hashes. The viewer masks common credential assignments. Other sensitive text may remain, and the files on disk retain the original bytes. Keep both the files and displayed text private.
@@ -222,6 +230,10 @@ Choose **Kirimasim: Run Formal Verification…** in a trusted workspace. Select 
 | InFormal | `kirimasim.formalPath` | `kirimasim-formal` and its sibling `informal` | A VCD under the checker's `work/` directory |
 
 Try [gate.sv](test/fixtures/unr/gate.sv), top `gate`, depth 3. Both covers are reachable with a free input. These witnesses leave the measured simulation counts unchanged. The checker creates `runs/<id>/native/` or `runs/<id>/informal/`. Keep the entire directory private. It may contain a copy of the DUT.
+
+Select `cp_enabled` in **Formal**. The Native trace shows `enable = 1` at sample 0. The [U0 scan](#scanning-a-unr-plan-v1) of the simulation still shows a MISS for `tb.dut.cp_enabled`.
+
+![Formal shows both covers as COVERED. The trace for cp_enabled shows enable set to 1, while Coverage / UNR shows zero successes in four simulation attempts.](docs/images/v1-formal.png)
 
 A matched `report.json` opens even when the checker exits with a counterexample or an undecided verdict. Check the process exit code, overall verdict and each property separately. With no report, inspect the run's `stderr.log`. A target list can be compared separately with **Open Formal Report with Plan…**.
 
@@ -238,6 +250,8 @@ To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` un
 3. Check the executable, source order, plan, simulation result and coverage file. Unsaved results and coverage can only be used as stored on disk. The confirmation covers the inputs named by the saved plan.
 4. The scanner creates `runs/<id>/scan/`. The example gives a HIT for `cp_disabled` and a MISS for `cp_enabled`. Both have verdict `NOT_RUN`. A scan classifies observations and makes no reachability decision.
 
+![The U0 confirmation dialog lists gate.sv before tb.sv, the plan, both simulation files and the new output directory. It confirms that the coverage file matches the SHA-256 in the simulation result.](docs/images/v1-unr-preview.png)
+
 If `runs/` is also open as a workspace folder, keep the plan and all sources in the original project. Use `result.json` and `coverage.json` from the same `runs/<id>/` directory. The preview lists unsaved edits to either file even when its editor belongs to the nested folder.
 
 A changed input invalidates confirmation. If the manifest describes different inputs, the extension warns and skips automatic opening. The source hashes record the files at scan time. They cannot establish the RTL contents at simulation time.
@@ -245,6 +259,8 @@ A changed input invalidates confirmation. If the manifest describes different in
 ## Viewing a saved design (V1)
 
 Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). In **Design**, expand `demo` and select `\child.0`. Its details show the declared ranges of the ports, the interface binding and the parameters. For example, `single` is a one-bit vector, `scalar` is a scalar and `MASK` retains all four bits of `10xz`. Select `h` to see the empty port at index 1.
+
+![Design shows all three children of demo. The selected leaf instance has six ports and two parameters. Its details show the interface connection to demo.link, N set to 16 and MASK set to 10xz.](docs/images/v1-design.png)
 
 **Design** shows the total number of instances and how many roots are loaded. Each parent shows its own count of loaded direct children. With the default page size, expand `top`, `left` and `right` in an inspection of [hierarchy.sv](test/fixtures/hierarchy.sv). Choose **Load more** under `left`. Its count advances to 101 / 101 while `right` stays at 100 / 101. Collapsing a parent retains the loaded page.
 
@@ -267,6 +283,10 @@ The extension checks the exact input path and SHA-256. A changed input or unsave
 ## Viewing coverage (V1)
 
 Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
+
+To see the branch counts alongside the line counts, clear the filter and open [coverage.sv](test/fixtures/coverage.sv#L24-L25). The `else` on line 25 and the false branch on line 24 both have a count of zero.
+
+![Coverage / UNR shows four functional entries and thirteen code coverage entries. The highlighted if on line 24 took the true branch once and never ran the else on line 25.](docs/images/v1-coverage.png)
 
 Each group shows how many rows you have loaded, how many match and how many it contains. Once each group has loaded its first page, the run also shows the combined counts. With the branch filter, 2 of the 13 code rows match. Across both groups, 2 of 17 rows match. For an escaped instance such as `demo.\child.0`, keep the backslash and the dots. The final space is optional.
 
@@ -291,6 +311,8 @@ If a result lists the same coverage file more than once, **Runs** points to the 
 ## Viewing a saved regression (V1)
 
 Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.
+
+![Regression shows both attempts for wrap with seed 23. The first attempt reports a counter mismatch and exit code 1. The diagnostic rerun passed.](docs/images/v1-regression.png)
 
 If **Runs** reports **Diagnostic reruns without original results**, check `results.jsonl` for an earlier test attempt with the same item, test and seed. A passing diagnostic rerun cannot tell you how the original attempt ended. The warning stays with the rerun in **Regression**, its details and its log preview. Restore the original files and choose **Reopen Results**.
 
