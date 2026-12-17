@@ -277,11 +277,13 @@ export class Jobs implements vscode.Disposable {
       parts.push(exitWarning(plan.kind, t));
     }
     if (result.inputMismatch) {
-      parts.push(plan.kind === 'formal'
-        ? t('The report does not match the confirmed checker, top or depth. The result was left unopened.')
-        : plan.kind === 'simulation'
-          ? t('The simulation arguments differ from the preview. The result was left unopened.')
-          : t('The scan manifest does not match the confirmed inputs. The result was left unopened.'));
+      const mismatch: Record<Kind, string> = {
+        inspect: t('The design hierarchy does not match the confirmed top. The result was left unopened.'),
+        formal: t('The report does not match the confirmed checker, top or depth. The result was left unopened.'),
+        simulation: t('The simulation arguments differ from the preview. The result was left unopened.'),
+        scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
+      };
+      parts.push(mismatch[plan.kind]);
     } else if (result.state === 'finished' && !result.result) {
       parts.push(t('No readable result. Check stderr.log.'));
     }

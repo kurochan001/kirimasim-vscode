@@ -49,6 +49,10 @@ Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `de
 
 [Reader tests](../tests/test_records.py) also cover a matching basename in another directory, a missing or altered record, a source or directory replaced by a link, and a change between blocks. The [CLI check](../scripts/check-v1.py) opens the result from its record and compares the definition bytes with the original input.
 
+For T13, the CLI check also selects `top$1` from a file with multiple top candidates. Its four array elements have labels from `g[0].\u.x [0]` to `g[1].\u.x [1]`. Check those labels after reopening the record.
+
+In a disposable inspection of `demo`, change `top` and the corresponding argument in `request.json` to `other` and `--top=other`. Update `requestSha256` in `completion.json` and leave `design.json` untouched. Selecting the result must remove its link, keep the verified log accessible and add no design. Opening the JSON directly should still show four instances without source navigation. In another copy, change only `--depth=all` to `--depth=1` and update the request hash. Expect no result link when opening the record.
+
 ### Bin and code coverage (T14)
 
 Open [coverage.json](example/coverage.json) and expect four functional rows and 13 code rows. The line points on line 24 have columns 9, 31 and 45. The two branch arms there have ordinals 0 and 1, with counts 1 and 0 respectively. The continuous assignment has a reason and no count. The reader tests also check a copy with maximum counters, duplicate points, a partial run, and files without code coverage.

@@ -1286,7 +1286,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(live?.state, 'open');
   });
 
-  await step('UI-04 and T32: inspect, open the checked definition and revoke it on changes', async () => {
+  await step('T13, UI-04 and T32: verify the inspected top and revoke stale definitions', async () => {
     const source = uri('test/fixtures/design.sv');
     const original = await vscode.workspace.fs.readFile(source);
     const outputs: vscode.Uri[] = [];
@@ -1347,6 +1347,34 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(entry.state, 'changed');
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
     await vscode.workspace.fs.writeFile(source, original);
+
+    // A valid request hash and a valid design hash need not describe the same top.
+    const directory = vscode.Uri.joinPath(outputs[0], '..');
+    await changeRecordedRequest(directory, (request) => {
+      request.top = 'other';
+      request.args[1] = '--top=other';
+    });
+    const saved = await api.open(directory);
+    const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
+    assert.ok(record);
+    const actions = () => api.runs.getChildren(record).filter((n) => n.type === 'output');
+    const link = actions().find((n) => !n.streamId);
+    assert.ok(link);
+    const count = api.registry.all().length;
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
+    assert.equal(api.registry.all().length, count);
+    assert.equal(saved?.state, 'open');
+    assert.equal(saved?.opened?.inputMismatch, true);
+    assert.equal(actions().length, 1);
+    assert.match(actions()[0].label, /stderr\.log/);
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', actions()[0]);
+    assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /^stderr\.log/);
+    const standalone = await api.open(outputs[0]);
+    assert.equal(standalone?.opened?.total, 4);
+    const tree = (await children(api.design)).find((n) => n.type === 'run' && n.entry === standalone);
+    assert.ok(tree);
+    const [root] = await children(api.design, tree);
+    assert.ok(root.type === 'item' && !root.item.definitionSource);
   });
 
   await step('T18 and T32: navigate to a checked UTF-16 position and revoke its diagnostic', async () => {

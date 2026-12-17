@@ -226,6 +226,8 @@ Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). I
 
 The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` with kirimasim 0.6.2. Opening saved JSON starts no CLI. The file contains no source fingerprints, so the reported definition location is text only. A static design is excluded from verification comparisons.
 
+When opening an inspection through **Runs**, the extension checks the recorded command and the selected top. A different top or an extra root hides the result link. You can still read `stderr.log` and open `design.json` directly to inspect the hierarchy. A partial export can also be opened directly.
+
 To open the definition, run **Inspect Design…** on [design.sv](test/fixtures/design.sv) with top `demo`. In **Design**, right-click `\child.0` and choose **Go to Source**. A read-only tab opens at line 5 of the inspected input. The same action works after reopening the generated `runs/<id>/design.json` with both execution records in place.
 
 The extension checks the exact input path and SHA-256. A changed input or unsaved edit invalidates the preview. After reverting an edit, choose **Go to Source** again. After a disk change, restore the original bytes and reopen the design, or inspect the revised design again. Definitions in unrecorded includes and older results without these checks remain text only.

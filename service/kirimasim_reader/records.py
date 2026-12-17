@@ -163,10 +163,12 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
         _completion(completion, summary, request, doc["result"])
         sources.append(Source(file.rel, file.sha256, execution_record=True))
         if "artifact" in summary:
-            if summary["operation"] == "simulation":
+            if summary["operation"] in ("inspect", "simulation"):
                 args = doc.get("args")
-                summary["instrument"] = isinstance(args, list) and "--code-coverage=line,branch" in args
-                if args != simulation_arguments(summary):
+                if summary["operation"] == "simulation":
+                    summary["instrument"] = isinstance(args, list) and "--code-coverage=line,branch" in args
+                if (args != expected_simulator_args(summary)
+                        or any(not p.lower().endswith((".sv", ".v")) for p in doc["sources"])):
                     summary["inputMismatch"] = True
             elif summary["operation"] == "formal" and not _valid_formal_arguments(doc):
                 summary["inputMismatch"] = True
@@ -213,9 +215,10 @@ def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, ins
     return args, result
 
 
-def simulation_arguments(fields: Record) -> list[str]:
+def expected_simulator_args(fields: Record) -> list[str]:
     """Reconstruct the fixed argument list without returning request arguments to the editor."""
-    args, _ = simulator_args("simulation", fields["top"], fields["sourcePaths"], fields["directory"], fields["instrument"])
+    args, _ = simulator_args(fields["operation"], fields["top"], fields["sourcePaths"], fields["directory"],
+                             fields.get("instrument", False))
     return args
 
 
@@ -234,12 +237,10 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
         return {}, []
     paths = doc["sources"]
     if (summary["operation"] != kind or summary.get("artifact") != artifact or doc.get("cwd") != root.real
-            or "requestSha256" not in completion or summary.get("sourcesVerified") is not True
-            or any(not p.lower().endswith((".sv", ".v")) for p in paths)):
+            or "requestSha256" not in completion or summary.get("sourcesVerified") is not True):
         return {}, []
     if inspection:
-        args, _ = simulator_args(kind, summary["top"], paths, directory, False)
-        if summary["top"] != top or summary["recordedExitCode"] != 0 or doc.get("args") != args:
+        if summary["top"] != top or summary["recordedExitCode"] != 0:
             return {}, []
     elif (result["tool"].get("name") != "kirimasim" or not summary.get("version")
           or summary["version"] != result["tool"].get("version")

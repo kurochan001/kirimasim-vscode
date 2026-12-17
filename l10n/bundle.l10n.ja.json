@@ -233,6 +233,7 @@
   "The coverage file matches the SHA-256 in the simulation result.": "カバレッジファイルの SHA-256 がシミュレーション結果の記録と一致しました。",
   "The design fingerprint on both sides.": "両側の設計の識別値。",
   "The design fingerprints differ: {0} and {1}.": "設計の識別値が違います：{0} と {1}。",
+  "The design hierarchy does not match the confirmed top. The result was left unopened.": "設計階層が確認済みのトップと一致しないため、結果を開きませんでした。",
   "The details could not be read: {0}": "詳細を読めませんでした：{0}",
   "The evidence is withheld. Reopen the results to read the current files.": "証拠は表示しません。今のファイルを読むには結果を開き直してください。",
   "The extension cannot save edited results or coverage. Dismiss to review them in the editor.": "拡張機能は編集された結果やカバレッジを保存できません。閉じるとエディターで確認できます。",

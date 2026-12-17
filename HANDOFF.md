@@ -300,6 +300,14 @@ During the first reconnection, a late creation event for `request.json` invalida
 
 A repeated desktop check timed out while waiting for a log to be hidden. Two consecutive cancellations can leave identical text in different editors. The test now checks the preview URI and handles a notification that prevents the new editor from opening. Five consecutive trusted runs passed on macOS and three on Ubuntu.
 
+### Checking the top of a full inspection (T13, UI-04 and RUN-02)
+
+On 2026-12-17 the working tree based on `57eac7a` passed `./check.sh` (162 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+An inspection could previously link a different hierarchy even with a valid completion hash. The runner and reader now check the requested top, and the reader reconstructs the ordered command before offering a result link. The [reader tests](tests/test_records.py) retain direct access to partial exports. The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS and Ubuntu with kirimasim 0.6.2 at `00e538d1f030` and the [Linux build settings](#coverage-summaries-and-linux-simulation-t14-t37-and-t38) above.
+
+In disposable VS Code profiles with scripted dialog choices and the real simulator on both hosts, we selected `top$1`, `other` and `top$1` in sequence from the same source. The three records reopened with five, one and five instances, respectively. The input and result hashes matched, including for the escaped array elements. The [top and depth mismatch checks](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) withheld both links and kept the logs readable. The hierarchy alone cannot identify the RTL used to produce it.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

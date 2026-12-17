@@ -38,8 +38,9 @@ elif top == "large":
 elif args[0] == "inspect":
     if top == "rewrite":
         Path(args[2]).write_text("changed during inspection")
+    name = "another" if top == "wrong_top" else top
     print(json.dumps({"schema": "kirimasim.introspect/1", "tool": {"version":"0.6.2","name":"kirimasim","slang":"demo"},
-                      "instances": []}))
+                      "instances": [{"path": name, "definition": name, "kind": "module", "ports": [], "parameters": []}]}))
 else:
     path = next(a.split("=", 1)[1] for a in args if a.startswith("--result="))
     doc = {"schema":"kirimasim.result/1","tool":{"version":"0.6.2"},"args":args}
@@ -222,6 +223,24 @@ class ExecutionTests(ReaderCase):
         self.assertFalse(result["sourcesVerified"])
         self.assertFalse(json.loads((folder / "completion.json").read_bytes())["sourcesVerified"])
         self.assertEqual(self.ok("results.open", path=result["result"])["kind"], "design")
+
+    def test_t13_wrong_top_never_becomes_the_inspection_result(self):
+        job, ref, folder = self.prepare(kind="inspect", top="wrong_top")
+        job.start(ref)
+        result = self.done(job, ref)
+        self.assertEqual((result["state"], result["exitCode"]), ("finished", 0))
+        for status in (result, json.loads((folder / "completion.json").read_bytes())):
+            self.assertTrue(status.get("inputMismatch"))
+            self.assertNotIn("result", status)
+            self.assertNotIn("resultSha256", status)
+            self.assertNotIn("sourcesVerified", status)
+        path = folder.relative_to(self.root).as_posix()
+        record = self.ok("results.open", path=path)
+        self.assertTrue(record["inputMismatch"])
+        self.assertNotIn("artifact", record)
+        self.assertTrue(record["streams"][0]["verified"])
+        design = self.ok("results.open", path=path + "/design.json")
+        self.assertEqual(self.all_items(design["runId"], "design")[0]["name"], "another")
 
     def test_cancel_unused_preview_prevents_start_but_allows_fresh_confirmation(self):
         job, ref, folder = self.prepare()

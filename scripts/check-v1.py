@@ -158,9 +158,15 @@ def check(binary: Path, root: Path) -> None:
         '\t/*日本😀*/ `FAIL; $display("again");\n    $finish;\n  end\nendmodule\n', encoding="utf-8")
     (root / "bad.sv").write_bytes('module top;\r\n  initial begin\r\n\t/*日本😀*/ @@@;\r\n  end\r\nendmodule\r\n'.encode())
 
+    # Only the selected top should appear. Dots in the escaped array name are literal.
+    (root / "roots.sv").write_text(
+        "module branch; endmodule\nmodule other; endmodule\nmodule top$1;\n"
+        "  for (genvar k = 0; k < 2; k++) begin: g\n    branch \\u.x [0:1] ();\n  end\nendmodule\n",
+        encoding="utf-8")
     (root / "coverage.sv").write_bytes((ROOT / "test/fixtures/coverage.sv").read_bytes())
     for kind, top, filename, expected_exit, instrument in (
-        ("inspect", "demo", SOURCE, 0, False), ("simulation", "demo", SOURCE, 0, True),
+        ("inspect", "demo", SOURCE, 0, False), ("inspect", "top$1", "roots.sv", 0, False),
+        ("simulation", "demo", SOURCE, 0, True),
         ("simulation", "top", "pos.sv", 0, True), ("simulation", "top", "bad.sv", 2, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, True),
@@ -187,7 +193,16 @@ def check(binary: Path, root: Path) -> None:
             require(live["result"] == reopened["result"] and "recordedExitCode" not in live
                     and reopened["recordedExitCode"] == expected_exit and reopened["observedExitCode"] is None,
                     "result or exit identity changed on reopen")
-            if kind == "inspect":
+            if filename == "roots.sv":
+                ref = {"runId": reopened["runId"], "view": "design"}
+                roots = reader.list({**ref, "filter": {"parent": ""}})["items"]
+                require(len(roots) == 1 and roots[0]["name"] == roots[0]["definition"] == top, "wrong inspect top")
+                rows = reader.list({**ref, "filter": {"parent": roots[0]["itemId"]}})["items"]
+                labels = [f"g[{k}].\\u.x [{i}]" for k in range(2) for i in range(2)]
+                require([row["label"] for row in rows] == labels and reopened["total"] == 5,
+                        "lost a generated scope or split an escaped array name")
+                print("T13 verified the selected top and four generated array elements")
+            elif kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
                 require(state.get("sourcesVerified") is True, "inspect inputs changed")
                 instances = reader.list({"runId": reopened["runId"], "view": "design"})

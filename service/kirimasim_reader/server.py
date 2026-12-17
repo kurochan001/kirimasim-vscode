@@ -161,7 +161,9 @@ class Service:
                               path=file.rel, field="schema")
         if record:
             operation = record.summary["operation"]
-            if operation == "simulation" and doc.get("args") != records.simulation_arguments(record.summary):
+            if operation == "inspect" and not design.matches_request(record.summary, doc):
+                raise ReaderError(STALE_REFERENCE, "the inspected hierarchy differs from the requested top", field="inputs")
+            if operation == "simulation" and doc.get("args") != records.expected_simulator_args(record.summary):
                 raise ReaderError(STALE_REFERENCE, "the simulation arguments differ from the request", field="args")
             if operation == "formal" and not formal.matches_request(record.summary, doc):
                 raise ReaderError(STALE_REFERENCE, "the formal report differs from the request", field="inputs")

@@ -25,7 +25,8 @@ class RecordTests(ReaderCase):
         self.log.write_bytes(b"--password=secret\n")
         self.plan = {"runId": self.job, "kind": "inspect", "output": self.rel, "top": "demo",
                      "sources": {"demo.sv": "c" * 64}, "executableSha256": "b" * 64,
-                     "executable": "/private/missing-tool", "args": ["--token=fake-secret"],
+                     "executable": "/private/missing-tool",
+                     "args": ["inspect", "--top=demo", "./demo.sv", "--depth=all", "--format=json"],
                      "started": "2026-12-17T06:00:00+00:00", "result": self.rel + "/design.json"}
         write_json(self.request, self.plan)
         self.status = {"runId": self.job, "state": "finished", "seq": 2, "exitCode": 0, "stopReason": None,
@@ -49,6 +50,7 @@ class RecordTests(ReaderCase):
                 self.assertEqual(summary["state"], "finished")
                 self.assertEqual(summary["streams"][0]["name"], "stderr.log")
                 self.assertTrue(summary["streams"][0]["verified"])
+                self.assertNotIn("args", summary)
                 self.assertNotIn("secret", json.dumps(summary))
                 self.assertNotIn("/private/", json.dumps(summary))
                 result = self.ok("results.open", fromExecution=summary["runId"], path=summary["artifact"]["path"])
@@ -69,6 +71,52 @@ class RecordTests(ReaderCase):
         self.status.update(requestSha256=sha(self.request), sourcesVerified=True)
         write_json(self.completion, self.status)
         return rtl
+
+    def test_t13_inspect_request_must_match_ordered_arguments_before_offering_design(self):
+        sources = self.plan["sources"] | {"別 $file.v": "d" * 64}
+        args = ["inspect", "--top=demo", "./demo.sv", "./別 $file.v", "--depth=all", "--format=json"]
+        for invalid in (None, ["--token=fake-secret"], args[:2] + args[2:4][::-1] + args[4:],
+                        args[:-2] + ["--depth=1", "--format=json"], args + ["--extra"]):
+            with self.subTest(args=invalid):
+                write_json(self.request, self.plan | {"args": invalid, "sources": sources})
+                write_json(self.completion, self.status | {"requestSha256": sha(self.request)})
+                summary = self.open()
+                self.assertTrue(summary.get("inputMismatch"))
+                self.assertNotIn("artifact", summary)
+                self.assertNotIn("secret", json.dumps(summary))
+                self.assertTrue(summary["streams"][0]["verified"])
+        self.inspection(path="other/unsupported.txt")
+        self.assertTrue(self.open()["inputMismatch"])
+        write_json(self.request, self.plan | {"args": args, "sources": sources})
+        write_json(self.completion, self.status | {"requestSha256": sha(self.request)})
+        self.assertIn("artifact", self.open())
+
+    def test_t13_record_requires_one_matching_root_but_standalone_exports_may_be_partial(self):
+        self.inspection()
+        doc = json.loads(self.design.read_bytes())
+        top, *children = doc["instances"]
+        for instances in ([], children, [top | {"definition": "other"}, *children],
+                          [top | {"path": "other"}], [top, top | {"path": "demo2.child"}]):
+            with self.subTest(paths=[item["path"] for item in instances]):
+                write_json(self.design, doc | {"instances": instances})
+                write_json(self.completion, self.status | {"resultSha256": sha(self.design)})
+                record = self.open()
+                with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                    error = self.fails("STALE_REFERENCE", "results.open", path=self.plan["result"],
+                                       fromExecution=record["runId"])
+                    self.assertEqual(error["field"], "inputs")
+                    self.assertFalse(any(call.args[0].endswith(".sv") for call in read.call_args_list))
+                standalone = self.ok("results.open", path=self.plan["result"])
+                self.assertEqual(standalone["total"], len(instances))
+                self.assertFalse(any("definitionSource" in row for row in self.all_items(standalone["runId"], "design")))
+                log = self.ok("results.detail", runId=record["runId"], itemId="p1", log=True)
+                self.assertEqual(base64.b64decode(log["log"]["base64"]), self.log.read_bytes())
+
+        # P8 paths are complete. The parent can follow escaped and generated child paths.
+        write_json(self.design, doc | {"instances": [*children, top | {"path": "demo.g[1].x"}, top]})
+        write_json(self.completion, self.status | {"resultSha256": sha(self.design)})
+        self.assertEqual(self.ok("results.open", path=self.plan["result"],
+                                 fromExecution=self.open()["runId"])["roots"], 1)
 
     def test_t13_exact_definition_uses_only_the_inspected_source_on_demand(self):
         rtl = self.inspection()

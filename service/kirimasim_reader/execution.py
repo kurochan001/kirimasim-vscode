@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, formal, scan, strictjson, unr
+from . import check, design, formal, scan, strictjson, unr
 from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import Root
 from .records import LOG_LIMIT, TERMINAL, formal_arguments, simulator_args
@@ -354,10 +354,11 @@ class Execution:
             doc = strictjson.loads(file.data)
         except ReaderError:
             return
-        expected = {"inspect": "kirimasim.introspect/1", "simulation": "kirimasim.result/1",
+        expected = {"inspect": design.SCHEMA, "simulation": "kirimasim.result/1",
                     "scan": unr.MANIFEST, "formal": formal.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
-            if plan["kind"] == "simulation" and doc.get("args") != plan["args"]:
+            if ((plan["kind"] == "inspect" and not design.matches_request(plan, doc))
+                    or (plan["kind"] == "simulation" and doc.get("args") != plan["args"])):
                 result["inputMismatch"] = True
                 return
             if ((plan["kind"] == "inspect" and result["exitCode"] == 0)

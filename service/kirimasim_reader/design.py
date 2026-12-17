@@ -15,6 +15,26 @@ SCHEMA = "kirimasim.introspect/1"
 Record = dict[str, Any]
 
 
+def matches_request(request: Record, doc: Record) -> bool:
+    """A full inspection has one explicit top. Its row can follow its descendants."""
+    top = request["top"]
+    prefix = top + "."
+    instances = doc.get("instances")
+    if not isinstance(instances, list):
+        return False
+    found = False
+    for item in instances:
+        if not isinstance(item, dict) or not isinstance(path := item.get("path"), str):
+            return False
+        if path == top:
+            if found or item.get("definition") != top:
+                return False
+            found = True
+        elif not path.startswith(prefix) or path == prefix:
+            return False
+    return found
+
+
 def attach_inputs(root: Root, opened: Opened) -> None:
     """Bind only exact definition filenames. Never infer an include or a basename."""
     roots = opened.children.get("", [])
