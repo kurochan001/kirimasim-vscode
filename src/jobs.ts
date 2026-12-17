@@ -4,11 +4,11 @@ import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { Backend, Choice, Edit, inputPaths, Job, Kind, Preview, review, RunRequest, Snapshot } from './execution';
+import { Backend, Choice, Edit, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
 import { coverageAssociation, exitWarning } from './format';
-import { folderPath, rootKey, Services } from './services';
+import { folderPath, rootKey, sameFile, Services } from './services';
 import { noLinks } from './text';
 
 const t = vscode.l10n.t;
@@ -49,7 +49,12 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
       coverageAssociation(plan.coverageVerified === true, t));
   }
   if (dirty.length) {
-    detail.push(t('Unsaved edits in {0}. Running from disk ignores these edits.', dirty.map((f) => quote(f.name)).join(', ')));
+    const names = new Set(dirty.map((f) => quote(f.name)));
+    detail.push(t('Unsaved edits in {0}. Running from disk ignores these edits.', [...names].join(', ')));
+  }
+  const overlap = overlappingEdits(dirty);
+  if (overlap) {
+    detail.push(t('Multiple unsaved documents refer to one input. Dismiss to resolve the edits before saving.'));
   }
   const readOnly = dirty.some((edit) => !edit.save);
   if (readOnly) {
@@ -59,7 +64,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     plan.kind === 'formal' ? t('Run bounded formal verification?')
       : plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
       : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
-    { modal: true, detail: noLinks(detail.join('\n')) }, ...(dirty.length && !readOnly ? [save, run] : [run]));
+    { modal: true, detail: noLinks(detail.join('\n')) }, ...(dirty.length && !readOnly && !overlap ? [save, run] : [run]));
   return choice === save ? 'save' : choice === run ? 'disk' : undefined;
 }
 
@@ -158,17 +163,26 @@ export class Jobs implements vscode.Disposable {
 
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,
     paths: string[]): Promise<void> {
-    const select = (names: string[]) => new Map(names.map((name) => [vscode.Uri.joinPath(folder.uri, name).toString(), name]));
+    const select = (names: string[]) => names.map((name) => ({ name, uri: vscode.Uri.joinPath(folder.uri, name) }));
     let selected = select(paths);
     const readOnly = new Set<string>();
     const edits = () => vscode.workspace.textDocuments.flatMap((doc) => {
-      const name = selected.get(doc.uri.toString());
-      return doc.isDirty && name ? [{ name, version: doc.version, save: readOnly.has(name) ? undefined : () => doc.save() }] : [];
+      if (!doc.isDirty || vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.toString() !== rootKey(folder)) {
+        return [];
+      }
+      const inputs = selected.filter(({ uri }) => sameFile(uri, doc.uri));
+      if (!inputs.length) {
+        return [];
+      }
+      // If any spelling names raw output, preserve its read-only status.
+      const protectedInput = inputs.find(({ name }) => readOnly.has(name));
+      return [{ name: (protectedInput ?? inputs[0]).name, document: doc, version: doc.version,
+        save: protectedInput ? undefined : () => doc.save() }];
     });
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const timeoutSeconds = config.get<number>('runTimeoutSeconds') ?? 600;
-    const current = () => vscode.workspace.isTrusted && [...selected.keys()].every((key) =>
-      vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(key))?.uri.toString() === rootKey(folder));
+    const current = () => vscode.workspace.isTrusted && selected.every(({ uri }) =>
+      vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() === rootKey(folder));
     if (!current()) {
       return;
     }

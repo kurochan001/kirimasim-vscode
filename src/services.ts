@@ -1,5 +1,6 @@
 // One reader service per trusted workspace folder, started only when needed (ENV-02, ENV-03).
 
+import { lstatSync, realpathSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
 import type { RunRequest } from './execution';
@@ -18,6 +19,26 @@ export function folderPath(folder: vscode.WorkspaceFolder): string | undefined {
 
 export function rootKey(folder: vscode.WorkspaceFolder): string {
   return folder.uri.toString();
+}
+
+/** Match editor paths on the workspace host. Spelling alone cannot establish an alias. */
+export function sameFile(a: vscode.Uri, b: vscode.Uri): boolean {
+  if (a.scheme !== b.scheme || a.authority !== b.authority) {
+    return false;
+  }
+  if (a.fsPath === b.fsPath) {
+    return true;
+  }
+  // Only probe metadata for case or Unicode variants. They can be distinct files on Linux.
+  if (!vscode.workspace.isTrusted || a.fsPath.normalize('NFC').toLowerCase() !== b.fsPath.normalize('NFC').toLowerCase()) {
+    return false;
+  }
+  try {
+    return lstatSync(a.fsPath).isFile() && lstatSync(b.fsPath).isFile()
+      && realpathSync.native(a.fsPath) === realpathSync.native(b.fsPath);
+  } catch {
+    return false;
+  }
 }
 
 export class Services implements vscode.Disposable {

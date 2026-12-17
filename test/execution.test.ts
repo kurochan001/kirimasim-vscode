@@ -18,8 +18,9 @@ test('T38 include the plan and measurements in review and never save raw results
     coverage: { path: 'c.json', sha256: 'c' },
   } };
   assert.deepEqual(inputPaths(scan), ['a.v', 'p.json', 'r.json', 'c.json']);
-  const dirty = () => [{ name: 'a.v', version: 1, save: async () => assert.fail('unexpected save') },
-    { name: 'r.json', version: 1 }];
+  const source = {}, result = {};
+  const dirty = () => [{ name: 'a.v', document: source, version: 1, save: async () => assert.fail('unexpected save') },
+    { name: 'r.json', document: result, version: 1 }];
   assert.equal(await review(async () => scan, dirty, async () => 'save', () => true), undefined);
   assert.equal((await review(async () => scan, dirty, async () => 'disk', () => true))?.plan, scan);
 });
@@ -27,7 +28,7 @@ test('T38 include the plan and measurements in review and never save raw results
 test('T37 no save on dismiss or run from disk, and consent expires with new edits or a lost root', async () => {
   let saves = 0;
   let current = true;
-  const edits = [{ name: 'a.v', version: 1, save: async () => { saves++; return true; } }];
+  const edits = [{ name: 'a.v', document: {}, version: 1, save: async () => { saves++; return true; } }];
   const choose = (choice: 'disk' | undefined) => review(async () => plan, () => edits.map((e) => ({ ...e })),
     async () => choice, () => current);
   assert.equal(await choose(undefined), undefined);
@@ -45,14 +46,19 @@ test('T37 save only the reviewed version and confirm a new preview after saving'
   let previews = 0;
   const saved: string[] = [];
   const dirty: Edit[] = [
-    { name: 'a.v', version: 1, save: async () => { saved.push('a.v'); dirty.shift(); dirty[0].version++; return true; } },
-    { name: 'b.v', version: 1, save: async () => { saved.push('b.v'); return false; } },
+    { name: 'a.v', document: {}, version: 1, save: async () => {
+      saved.push('a.v');
+      dirty.shift();
+      dirty[0] = { ...dirty[0], version: dirty[0].version + 1 };
+      return true;
+    } },
+    { name: 'b.v', document: {}, version: 1, save: async () => { saved.push('b.v'); return false; } },
   ];
   const preview = async () => ({ ...plan, runId: 'review-' + ++previews });
   const edits = () => dirty.map((file) => ({ ...file }));
   const consent = await review(preview, edits, async (_, targets) => {
     if (previews === 1) {
-      dirty[0].version++; // edit while the modal is open
+      dirty[0] = { ...dirty[0], version: dirty[0].version + 1 }; // edit while the modal is open
       return 'save';
     }
     assert.equal(targets[0].version, 2);
@@ -62,6 +68,55 @@ test('T37 save only the reviewed version and confirm a new preview after saving'
   assert.deepEqual(saved, ['a.v']);
   assert.equal(await review(preview, edits, async () => 'save', () => true), undefined);
   assert.deepEqual(saved, ['a.v', 'b.v']);
+});
+
+test('T37 reopening a dirty document at the same version invalidates both choices and a pending start', async () => {
+  for (const choice of ['disk', 'save'] as const) {
+    let document = {};
+    const edits = () => [{ name: 'a.v', document, version: 2, save: async () => assert.fail('unreviewed save') }];
+    let prompts = 0;
+    const checked = await review(async () => plan, edits, async () => {
+      if (++prompts === 1) {
+        document = {};
+        return choice;
+      }
+      return undefined;
+    }, () => true);
+    assert.equal(checked, undefined);
+    assert.equal(prompts, 2);
+    const accepted = await review(async () => plan, edits, async () => 'disk', () => true);
+    assert.ok(accepted && accepted.stillCurrent());
+    document = {};
+    assert.equal(accepted.stillCurrent(), false);
+  }
+});
+
+test('T37 saving one file cannot authorize a replacement of the next file', async () => {
+  let prompts = 0;
+  let saves = 0;
+  const dirty: Edit[] = [
+    { name: 'a.v', document: {}, version: 2, save: async () => {
+      saves++;
+      dirty.shift();
+      dirty[0] = { ...dirty[0], document: {} };
+      return true;
+    } },
+    { name: 'b.v', document: {}, version: 2, save: async () => assert.fail('unreviewed second file') },
+  ];
+  const checked = await review(async () => plan, () => [...dirty],
+    async () => ++prompts === 1 ? 'save' : undefined, () => true);
+  assert.equal(checked, undefined);
+  assert.equal(saves, 1);
+  assert.equal(prompts, 2);
+});
+
+test('T37 two unsaved buffers for one input may only run from disk', async () => {
+  const dirty = [{}, {}].map((document) => ({
+    name: 'a.v', document, version: 2, save: async () => assert.fail('conflicting edits saved'),
+  }));
+  assert.equal(await review(async () => plan, () => dirty, async () => 'save', () => true), undefined);
+  const accepted = await review(async () => plan, () => dirty, async () => 'disk', () => true);
+  assert.ok(accepted?.stillCurrent());
 });
 
 function simulate(...responses: Array<Partial<Snapshot> | Error>) {

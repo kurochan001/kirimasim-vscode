@@ -7,7 +7,7 @@ import { coveragePosition } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
-import { folderPath, rootKey, Services } from './services';
+import { folderPath, rootKey, sameFile, Services } from './services';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
@@ -154,7 +154,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       const literal = !/[[\]{}*?!]/.test(base);
       const dir = vscode.Uri.joinPath(folder.uri, path.posix.dirname(rel));
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(dir, literal ? base : '*'));
-      const mine = (uri: vscode.Uri) => literal || uri.fsPath === target.fsPath;
+      const mine = (uri: vscode.Uri) => literal || sameFile(uri, target);
       const reason = (what: string) => t('{0} was {1} after it was opened.', rel, what);
       list.push(watcher,
         watcher.onDidChange((uri) => mine(uri) && invalidate(entry, reason(t('changed')))),
@@ -434,9 +434,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!folder || !root) {
       return;
     }
-    const rel = relative(root, doc.uri.fsPath);
     for (const entry of registry.forRoot(rootKey(folder))) {
-      if (sourcesOf(entry).includes(rel)) {
+      const rel = sourcesOf(entry).find((source) => sameFile(doc.uri, vscode.Uri.joinPath(folder.uri, source)));
+      if (rel) {
         if (isDirty && comparison.involves(entry.key)) {
           comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
         }

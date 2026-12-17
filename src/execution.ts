@@ -51,13 +51,25 @@ export function inputPaths(plan: Preview): string[] {
 }
 
 export interface Edit {
-  name: string;
-  version: number;
+  readonly name: string;
+  /** The editor's TextDocument object. A reopened file can reuse both path and version. */
+  readonly document: object;
+  readonly version: number;
   /** Raw measurement outputs are always read-only (RUN-04). */
   save?(): PromiseLike<boolean>;
 }
 
 export type Choice = 'save' | 'disk' | undefined;
+
+function sameEdit(current: Edit, reviewed: Edit): boolean {
+  return current.document === reviewed.document && current.version === reviewed.version
+    && current.name === reviewed.name && !!current.save === !!reviewed.save;
+}
+
+/** Two editor buffers can refer to the same selected path on a normalizing file system. */
+export function overlappingEdits(edits: Edit[]): boolean {
+  return new Set(edits.map((edit) => edit.name)).size !== edits.length;
+}
 
 /** Only a decision about these precise edits permits saving or starting. */
 export async function review(
@@ -77,8 +89,7 @@ export async function review(
         return false;
       }
       const now = edits();
-      return now.length === dirty.length && now.every((file, i) =>
-        file.name === dirty[i].name && file.version === dirty[i].version);
+      return now.length === dirty.length && now.every((file, i) => sameEdit(file, dirty[i]));
     };
     const choice = await confirm(plan, dirty);
     if (!choice) {
@@ -90,18 +101,18 @@ export async function review(
     if (choice === 'disk') {
       return { plan, stillCurrent };
     }
-    if (!dirty.length || dirty.some((file) => !file.save)) {
+    if (!dirty.length || overlappingEdits(dirty) || dirty.some((file) => !file.save)) {
       return;
     }
     for (const edit of dirty) {
       if (!current()) {
         return;
       }
-      const target = edits().find((file) => file.name === edit.name);
-      if (target?.version !== edit.version) {
+      const targets = edits().filter((file) => file.name === edit.name);
+      if (targets.length !== 1 || !sameEdit(targets[0], edit)) {
         break;
       }
-      if (!target.save || !await target.save()) {
+      if (!edit.save || !await edit.save()) {
         return;
       }
     }

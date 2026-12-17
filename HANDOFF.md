@@ -224,6 +224,16 @@ In addition to the [log preview tests](docs/acceptance.md#regression-attempts-t1
 | Ubuntu · `out-1` | `b310933787f9db8384c189d72eb85d16dc6482812ab2a0446c717397ff78245b` | `3166cd94335111fa8c92b4058ab220f9ae1204bdffb1f25a7dadf036bf0dc934` |
 | Ubuntu · `out-4` | `73d8f078cb22df524e59cfc0d3f637142c15bab83b9ab375f3d66c2d78021474` | `db7a036d0d57411686697d3719fcc2aa08822b75b3154ba6b42b953c7bbfbbbe` |
 
+### Unsaved inputs during confirmation (T37, T38 and RUN-05)
+
+On 2026-12-17 the working tree based on `766fd5a` passed `./check.sh` (148 Python tests, 54 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. See the [T37 procedure](docs/acceptance.md#reproducing-t12-and-t37).
+
+The Mac reproduced two different dirty documents at the same path and version 2. Before the fix, confirming a save for the first wrote the second to disk. The replacement now stays dirty, the saved file stays intact and a new preview asks again. Confirmation checks the document object, name, version and save permission. Unsaved text and document versions stay in the editor.
+
+For case and Unicode spelling variants, [sameFile](src/services.ts) checks regular files and their native real paths on the workspace host. Ubuntu kept distinct files with identical contents separate. The Mac identified both spellings of the same file, including two separately edited documents for the composed and decomposed names. The latter offered only **Run from Disk** or dismissal. The same check protects raw U0 inputs and invalidates previews after edits.
+
+In a disposable Mac VS Code profile, inspect `module demo; endmodule` followed by LF with kirimasim 0.6.2 (`00e538d1f030`). Edit `Case.sv` and select `case.sv`, then repeat with both spellings of `é.sv`. With an unsaved `// unsaved` line prepended, **Run from Disk** recorded SHA-256 `81498e92eff938991d8aac106e6a7000fd8b46e4ef134d2c690791d3a071e47f`. **Save and Review Again** followed by **Run** recorded `87c6b462572df42d7cafcd9c05fab077fb15c3010e4eb0402f202c3ad9a5fb38`. All four runs kept the selected spelling, exited with 0 and reopened with one instance.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

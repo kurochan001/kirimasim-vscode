@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Jobs } from '../../src/jobs';
@@ -658,7 +658,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const before = await read(coveragePath);
       sim.files.coverage_sha256 = [createHash('sha256').update(before).digest('hex')];
       await vscode.workspace.fs.writeFile(uri(resultPath), resultWith(plain));
-      const coverage = await dirty(coveragePath);
+      const variant = 'runs/example/COVERAGE.JSON';
+      const coverage = await dirty(existsSync(uri(variant).fsPath) ? variant : coveragePath);
       answers.push('Run from Disk');
       await jobs.launch('scan');
       assert.deepEqual(prompts[3].options, ['Run from Disk']);
@@ -778,6 +779,108 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       }
     } finally {
       jobs.dispose();
+    }
+  });
+
+  await step('T37 a replacement editor cannot inherit approval to save', async () => {
+    const target = uri('reopened.sv');
+    await vscode.workspace.fs.writeFile(target, Buffer.from('module demo; endmodule\n'));
+    const replacement = Buffer.from('// on disk\nmodule demo; endmodule\n');
+    const before = await vscode.workspace.fs.readDirectory(uri('runs'));
+    const edit = async (text: string) => {
+      const doc = await vscode.workspace.openTextDocument(target);
+      await vscode.window.showTextDocument(doc, { preview: false });
+      const change = new vscode.WorkspaceEdit();
+      change.insert(target, new vscode.Position(0, 0), text);
+      assert.ok(await vscode.workspace.applyEdit(change));
+      return doc;
+    };
+    const first = await edit('// reviewed\n');
+    const prompts: string[][] = [];
+    let second: vscode.TextDocument | undefined;
+    const jobs = new Jobs(api.services, async () => assert.fail('unexpected output'), {
+      showOpenDialog: async () => [target],
+      showInputBox: async () => 'demo',
+      showQuickPick: async () => undefined,
+      showWarningMessage: async (_, _options, ...items) => {
+        prompts.push(items);
+        if (prompts.length !== 1) {
+          return undefined;
+        }
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        const move = new vscode.WorkspaceEdit();
+        move.renameFile(target, uri('previous.sv'));
+        assert.ok(await vscode.workspace.applyEdit(move));
+        await vscode.workspace.fs.writeFile(target, replacement);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await until('original editor closed', () => first.isClosed);
+        second = await edit('// unreviewed\n');
+        return 'Save and Review Again';
+      },
+    });
+    try {
+      await jobs.launch('inspect');
+      assert.ok(second && second !== first && second.isDirty);
+      assert.match(second.getText(), /^\/\/ unreviewed/);
+      const choices = ['Save and Review Again', 'Run from Disk'];
+      assert.deepEqual(prompts, [choices, choices]);
+      assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(target)), replacement);
+      assert.deepEqual(await vscode.workspace.fs.readDirectory(uri('runs')), before);
+    } finally {
+      jobs.dispose();
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+    }
+  });
+
+  await step('T37 case and Unicode variants of dirty inputs follow the workspace file system', async () => {
+    for (const [name, spelling] of [['Mixed.sv', 'mixed.sv'], ['café.sv', 'cafe\u0301.sv']]) {
+      const file = uri(name);
+      const selected = uri(spelling);
+      const original = Buffer.from('module demo; endmodule\n');
+      await vscode.workspace.fs.writeFile(file, original);
+      const alias = existsSync(selected.fsPath);
+      if (!alias) {
+        // Equal bytes in two different files must not make them the same input.
+        await vscode.workspace.fs.writeFile(selected, original);
+      }
+      const doc = await vscode.workspace.openTextDocument(file);
+      await vscode.window.showTextDocument(doc, { preview: false });
+      const change = new vscode.WorkspaceEdit();
+      change.insert(doc.uri, new vscode.Position(0, 0), '// dirty\n');
+      assert.ok(await vscode.workspace.applyEdit(change));
+      const prompts: string[][] = [];
+      const jobs = new Jobs(api.services, async () => assert.fail('unexpected output'), {
+        showOpenDialog: async () => [selected],
+        showInputBox: async () => 'demo',
+        showQuickPick: async () => undefined,
+        showWarningMessage: async (_, _options, ...items) => {
+          prompts.push(items);
+          return undefined;
+        },
+      });
+      try {
+        await jobs.launch('inspect');
+        assert.deepEqual(prompts, [alias ? ['Save and Review Again', 'Run from Disk'] : ['Run']]);
+        if (alias) {
+          const other = await vscode.workspace.openTextDocument(selected);
+          if (other !== doc) {
+            await vscode.window.showTextDocument(other, { preview: false });
+            const extra = new vscode.WorkspaceEdit();
+            extra.insert(other.uri, new vscode.Position(0, 0), '// another buffer\n');
+            assert.ok(await vscode.workspace.applyEdit(extra));
+            await jobs.launch('inspect');
+            assert.deepEqual(prompts[1], ['Run from Disk']);
+            assert.ok(other.isDirty);
+            await vscode.commands.executeCommand('workbench.action.files.revert');
+            await vscode.window.showTextDocument(doc, { preview: false });
+          }
+        }
+        assert.ok(doc.isDirty);
+        assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(selected)), original);
+      } finally {
+        jobs.dispose();
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+      }
     }
   });
 
@@ -949,10 +1052,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(checked.document.lineAt(4).text, /^module leaf/);
     assert.equal(checked.document.getText(), Buffer.from(original).toString());
 
-    const real = await vscode.workspace.openTextDocument(source);
+    const alternate = uri('test/fixtures/DESIGN.SV');
+    const real = await vscode.workspace.openTextDocument(existsSync(alternate.fsPath) ? alternate : source);
     await vscode.window.showTextDocument(real, { viewColumn: vscode.ViewColumn.Beside, preview: false });
     const edit = new vscode.WorkspaceEdit();
-    edit.insert(source, new vscode.Position(0, 0), '// dirty\n');
+    edit.insert(real.uri, new vscode.Position(0, 0), '// dirty\n');
     assert.ok(await vscode.workspace.applyEdit(edit));
     await until('source preview withheld', () => checked.document.getText().includes('Source preview expired'));
     await go();
