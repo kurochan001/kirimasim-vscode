@@ -63,6 +63,8 @@ T13 の CLI 試験ではトップ候補が複数あるファイルから `top$1`
 
 試験用の V1 シミュレーションで引数はそのままにし、`files.coverage[0]` をワークスペース内の別ファイル（例は [coverage.json](example/coverage.json)）に変更します。`files.coverage_sha256[0]` をそのファイルの正しい SHA-256 に合わせ、`completion.json` の `resultSha256` も更新します。実行記録経由と直接の両方で結果を開きます。**Runs** に実行概要と本来の出力先が表示され、別ファイルの計測値が表示されないことを確認します。**結果を開き直す** を選んでも警告は残ります。[リーダー試験](../tests/test_records.py)では作業ディレクトリの変更とシンボリックリンクも確認します。
 
+[coverage.json](example/coverage.json) の一時コピーで `definitions` だけを架空の値 `functional-99` に変更します。**Runs** にその定義名が表示され、**Coverage / UNR** に分岐の両方向を含むコード計測13件が残ることを確認します。`functional-1` に戻し、`code.definitions` を `code-99` に変更して開き直すと、機能カバレッジ4件だけが残ります。[リーダー試験](../tests/test_reader_simulation.py)では両方の定義が未対応の場合と、対応済みの欄に不正なカウンターがある場合も確認します。
+
 複数のカバレッジファイルを指定できる結果で、[デスクトップ試験](../test/vscode/suite.ts)を実行します。[coverage.json](example/coverage.json) の一時コピー、ハードリンク、表記違いの名前、独立したコピーを使います。**Runs** のハードリンクの欄が `files.coverage[0]` を指すことを確認します。表記違いの名前が原本と同じファイルを指す場合は bin 8件とコード計測26件、別ファイルを指す場合は12件と39件です。[リーダー試験](../tests/test_reader_simulation.py)では先頭のファイルに誤ったハッシュ、ハードリンクに正しいハッシュを指定します。終了理由 `finish` は残り、そのファイルの計測値が表示されないことを確認します。
 
 ### ソース座標（T14・T18・T31）

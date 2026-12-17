@@ -29,6 +29,24 @@ test('T14 Runs separates missing code, selected kinds, empty measurements and un
   assert.equal(fields['Code coverage'], undefined);
 });
 
+test('T14 Runs identifies unsupported functional definitions independently of code coverage', () => {
+  const file = { state: 'loaded', definitions: 'functional-99', note: 'unsupported functional definitions' };
+  const opened = { coverage: [
+    { ...file, reference: 'lines.json', codeDefinitions: 'code-1',
+      codeCounts: { line: { executed: 9, zero: 1, unmeasured: 1 } } },
+    { ...file, reference: 'both.json', codeDefinitions: 'code-99' },
+    { ...file, reference: 'absent.json' },
+  ] };
+  const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
+  for (const name of ['lines.json', 'both.json', 'absent.json']) {
+    assert.equal(fields['Functional coverage · ' + name], 'Unsupported functional definitions (functional-99)');
+    assert.match(fields['Coverage ' + name], /Association unverified/);
+  }
+  assert.equal(fields['Line points · lines.json'], 'Executed 9 · zero count 1 · unmeasured 1');
+  assert.equal(fields['Code coverage · both.json'], 'Unsupported code definitions (code-99)');
+  assert.equal(fields['Code coverage · absent.json'], 'No code section in this file');
+});
+
 test('T14: partial runs retain the exact count and branch identity', () => {
   const run = { kind: 'simulation', rootName: 'demo', path: 'test.json', opened: {
     coveragePartial: true, viewCounts: { coverage: 0, bins: 4, code: 13 },

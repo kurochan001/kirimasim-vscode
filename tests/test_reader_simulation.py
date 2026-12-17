@@ -276,6 +276,36 @@ class SimulationTests(ReaderCase):
         self.assertEqual(old["warnings"], [])
         self.assertEqual(self.all_items(old["runId"], "code"), [])
 
+    def test_t14_code_points_survive_unknown_functional_definitions(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        cov["definitions"] = "functional-99"
+        cov["directives"] = [{"kind": "future"}]
+        cov["points"] = [{"kind": "future"}]
+        self.put("future.json", cov)
+        files = {"waveforms": [], "coverage": ["future.json"], "coverage_sha256": [sha(self.root / "future.json")]}
+        path = self.put("result.json", result(files=files))
+        opened = self.ok("results.open", path=path, cwd=".")
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 0, "code": 13})
+        info = opened["coverage"][0]
+        self.assertIn("functional-99", info["note"])
+        self.assertNotIn("binCounts", info)
+        self.assertEqual(info["codeCounts"]["branch"], {"executed": 1, "zero": 1, "unmeasured": 0})
+        rows = self.all_items(opened["runId"], "code")
+        self.assertEqual(rows[-1]["reason"], "continuous")
+        detail = self.ok("results.detail", runId=opened["runId"], itemId=rows[5]["itemId"])
+        self.assertEqual(detail["origin"], "future.json#code.points[5]")
+        self.assertEqual(detail["provenance"]["result"]["path"], path)
+        self.assertTrue(detail["provenance"]["coverage"]["verified"])
+
+        cov["code"]["points"][0]["count"] = False
+        invalid = self.fails("INVALID_INPUT", "results.open", path=self.put("bad.json", cov))
+        self.assertEqual(invalid["field"], "code.points[0].count")
+        cov["code"]["definitions"] = "code-99"
+        both = self.ok("results.open", path=self.put("unknown.json", cov))
+        self.assertEqual(both["viewCounts"], {"coverage": 0, "bins": 0, "code": 0})
+        for version in ("functional-99", "code-99"):
+            self.assertIn(version, both["coverage"][0]["note"])
+
     def test_t14_per_file_counts_do_not_mix_selected_kinds_or_count_unmeasured_as_zero(self):
         cov = json.loads((EXAMPLE / "coverage.json").read_text())
         code = cov["code"]

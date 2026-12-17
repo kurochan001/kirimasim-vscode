@@ -136,6 +136,8 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 `kirimasim.coverage/1` は機能カバレッジとコード計測を分けて読みます。V0 では `definitions=functional-1` の `directives` を読み、V1 で bin とコード計測へ広げます。中断した実行の計測値は「途中まで」と明記します。
 
+このスキーマ内で `definitions` と `code.definitions` を個別に判定します。機能カバレッジの定義が未対応なら cover 文と bin を、コード計測の定義が未対応なら行と分岐の測定点を除外します。`coverage[i].note` にはそのファイル内の未対応の定義名をすべて記載します。必須フィールドと対応済みの各欄の行は引き続き検査し、対応済みの行に不正があればファイル全体を除外します。
+
 | 場所 | 意味と注意 |
 |---|---|
 | `directives` | `cover-property` の `attempts`、`successes`、`vacuous` は別の値です。`cover-sequence` の `matches` と混ぜません |

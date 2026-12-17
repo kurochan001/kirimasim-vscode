@@ -102,15 +102,24 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
     design = check.text(cov, "design")
     directives = check.array(cov, "directives")
     info: dict[str, Any] = {"path": file.rel, "sha256": file.sha256, "definitions": definitions, "design": design}
-    if definitions != "functional-1":
-        info["note"] = f"unsupported functional definitions {definitions!r}"
-        return {"coverage": []}, info
-    items: list[Item] = []
-    # Every directive in this file has exactly the same provenance.
     provenance = {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}
     if result:
         provenance["coverage"]["verified"] = verified
         provenance["result"] = {"path": result.rel, "sha256": result.sha256}
+
+    views: dict[str, list[Item]] = {"coverage": [], "bins": []}
+    if definitions == "functional-1":
+        views["coverage"] = _directives(directives, provenance)
+        views["bins"] = measurements.bins(cov, provenance, info)
+    else:
+        info["note"] = f"unsupported functional definitions {definitions!r}"
+    views["code"] = measurements.code(cov, provenance, info)
+    return views, info
+
+
+def _directives(directives: list[Any], provenance: dict[str, Any]) -> list[Item]:
+    path = provenance["coverage"]["path"]
+    items: list[Item] = []
     seen: set[tuple[str, str, tuple[int | str, ...]]] = set()
     for index, raw in enumerate(directives):
         prefix = f"directives[{index}]"
@@ -141,14 +150,12 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
             issues.append(_note("UNKNOWN_KIND", f"kind {kind!r} is not known; counts are not read"))
         if issues:
             fields["issues"] = issues
-        detail = {"origin": f"{file.rel}#{prefix}", **fields, "provenance": provenance}
-        fields["file"] = file.rel
+        detail = {"origin": f"{path}#{prefix}", **fields, "provenance": provenance}
+        fields["file"] = path
         items.append(Item(row=fields, detail=detail))
         # The parsed document belongs to this reader. Release each raw row as we go.
         directives[index] = None
-    views = {"coverage": items, "bins": measurements.bins(cov, provenance, info),
-             "code": measurements.code(cov, provenance, info)}
-    return views, info
+    return items
 
 
 def _summarize(views: dict[str, list[Item]], summary: dict[str, Any]) -> None:

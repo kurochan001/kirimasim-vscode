@@ -364,6 +364,12 @@ On 2026-12-17 the working tree based on `06bf4f0` passed `./check.sh` (173 Pytho
 
 A hard link previously doubled all rows. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) keeps independent copies separate on both hosts. In a disposable macOS profile, we ran [coverage.sv](test/fixtures/coverage.sv) with kirimasim 0.6.2 (`00e538d1f030`) and edited a copy of the result. A hard link and a second Unicode spelling added no rows. With only those names and the original, changing the first digest hid all counts. Restoring it and reopening recovered four bins and 13 code rows without another simulation.
 
+### Independent coverage definitions (T14)
+
+On 2026-12-17 the working tree based on `c1d61a9` passed `./check.sh` (174 Python tests, 63 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+An unknown functional definition used to hide all code rows. The [reader](service/kirimasim_reader/simulation.py) now checks each section separately. On macOS we changed the definitions in a temporary copy of kirimasim 0.6.2 (`00e538d1f030`) output as in [T14](docs/acceptance.md#bin-and-code-coverage-t14). A stale digest withheld all counts. With matching digests the four combinations gave 13 code rows only, four functional rows only, neither, then both. The unsupported names were synthetic.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

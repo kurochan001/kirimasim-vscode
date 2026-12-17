@@ -613,6 +613,39 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T14 keep supported measurements when the other definition is unknown', async () => {
+    const uriCopy = uri('definitions.json');
+    const file = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/coverage.json'))).toString());
+    file.definitions = 'functional-99';
+    await vscode.workspace.fs.writeFile(uriCopy, Buffer.from(JSON.stringify(file)));
+    const entry = await api.open(uriCopy);
+    assert.ok(entry?.opened);
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const summary = () => Object.fromEntries(api.runs.getChildren(run)
+      .flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
+    assert.equal(summary()['Functional coverage'], 'Unsupported functional definitions (functional-99)');
+    assert.equal(summary()['Line points'], 'Executed 9 · zero count 1 · unmeasured 1');
+    const groups = await children(api.coverage, run);
+    assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Code coverage']);
+    const rows = await until('supported code rows', async () => {
+      const list = await children(api.coverage, groups[0]);
+      return list.length === 13 ? list : undefined;
+    });
+    assert.match((await showDetails(rows[5])).getText(), /definitions.json#code.points\[5\]/);
+    file.definitions = 'functional-1';
+    file.code.definitions = 'code-99';
+    await vscode.workspace.fs.writeFile(uriCopy, Buffer.from(JSON.stringify(file)));
+    await until('updated definitions', () => entry.state === 'changed' ? true : undefined);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.equal(summary()['Code coverage'], 'Unsupported code definitions (code-99)');
+    assert.equal(summary()['Line points'], undefined);
+    assert.equal(summary()['Functional coverage'], undefined);
+    const restored = await children(api.coverage, run);
+    assert.deepEqual(restored.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins']);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T13 and T40 saved inspect output has a separate tree with typed instance details', async () => {
     const entry = await api.open(uri('docs/example/design.json'));
     assert.equal(entry?.opened?.kind, 'design');

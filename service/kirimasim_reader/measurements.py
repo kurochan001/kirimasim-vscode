@@ -107,7 +107,8 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
     version = c.text(body, "definitions", "code")
     info["codeDefinitions"] = version
     if version != "code-1":
-        info["note"] = f"unsupported code definitions {version!r}"
+        note = f"unsupported code definitions {version!r}"
+        info["note"] = f"{info['note']}. {note}" if "note" in info else note
         return []
     kinds = c.strings(body, "kinds", "code")
     info["codeKinds"] = kinds

@@ -245,7 +245,9 @@ function measurementFields(files: Fields[], t: Translate): RunField[] {
     }
     const label = (name: string) => files.length > 1 ? [name, logText(str(file.reference))].join(' · ') : name;
     const bins = file.binCounts;
-    if (isObject(bins)) {
+    if (typeof file.definitions === 'string' && file.definitions !== 'functional-1') {
+      rows.push([label(t('Functional coverage')), t('Unsupported functional definitions ({0})', logText(file.definitions))]);
+    } else if (isObject(bins)) {
       rows.push([label(t('Functional bins')), t('Threshold met {0} · below threshold {1} · default {2} · unmeasured {3}',
         str(bins.covered), str(bins.below), str(bins.default), str(bins.unmeasured))]);
     }
@@ -259,9 +261,7 @@ function measurementFields(files: Fields[], t: Translate): RunField[] {
       }
     } else if (file.codeDefinitions !== undefined && file.note) {
       rows.push([label(t('Code coverage')), t('Unsupported code definitions ({0})', logText(str(file.codeDefinitions)))]);
-    } else if (file.note) {
-      rows.push([t('Coverage {0}', logText(str(file.reference))), logText(str(file.note))]);
-    } else if (file.definitions === 'functional-1' && file.codeDefinitions === undefined) {
+    } else if (file.definitions !== undefined && file.codeDefinitions === undefined) {
       rows.push([label(t('Code coverage')), t('No code section in this file')]);
     }
   }
