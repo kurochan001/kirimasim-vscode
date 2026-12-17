@@ -21,6 +21,12 @@ export function rootKey(folder: vscode.WorkspaceFolder): string {
   return folder.uri.toString();
 }
 
+// This only filters candidates for the file system check. Uppercasing after
+// lowercasing catches both forms of sharp S and the two lowercase sigmas.
+function candidatePath(path: string): string {
+  return path.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD');
+}
+
 /** Match editor paths on the workspace host. Spelling alone cannot establish an alias. */
 export function sameFile(a: vscode.Uri, b: vscode.Uri): boolean {
   if (a.scheme !== b.scheme || a.authority !== b.authority) {
@@ -30,7 +36,7 @@ export function sameFile(a: vscode.Uri, b: vscode.Uri): boolean {
     return true;
   }
   // Only probe metadata for case or Unicode variants. They can be distinct files on Linux.
-  if (!vscode.workspace.isTrusted || a.fsPath.normalize('NFC').toLowerCase() !== b.fsPath.normalize('NFC').toLowerCase()) {
+  if (!vscode.workspace.isTrusted || candidatePath(a.fsPath) !== candidatePath(b.fsPath)) {
     return false;
   }
   try {

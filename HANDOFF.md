@@ -336,6 +336,14 @@ Before the fix, a manual stop during the timeout signal changed the saved reason
 
 The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS with kirimasim 0.6.2 (`00e538d1f030`). In a disposable VS Code profile with scripted choices, the same simulator ran `hold` three times with a one-second limit. We let the first and last runs time out and stopped the middle one manually. Selecting Cancel again during each stop left the counts of `runs.cancel` at zero, one and zero. Each record reopened with the correct reason, exit −15, two verified logs and no result link.
 
+### Unsaved inputs with different Unicode spellings (RUN-01 and T37)
+
+On 2026-12-17 the working tree based on `320516b` passed `./check.sh` (169 Python tests, 61 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Before the fix, selecting `strasse.sv` missed unsaved edits in `straße.sv` on the tested Mac volume. Five of the [six pairs](docs/acceptance.md#reproducing-t12-and-t37) shared a file there. The dotless and dotted i filenames remained distinct. On Ubuntu all six pairs were distinct. [The extension](src/services.ts) checks the regular files and resolved paths before treating two spellings as the same input.
+
+With kirimasim 0.6.2 (`00e538d1f030`) in a disposable macOS profile, scripted choices inspected a copy of [design.sv](test/fixtures/design.sv) through `strasse.sv` twice. **Run from Disk** kept the dirty editor and used the original hash. **Save and Review Again** produced a new preview, and the second inspection recorded the edited hash. Both returned four instances.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

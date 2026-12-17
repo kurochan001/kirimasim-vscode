@@ -1018,7 +1018,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   });
 
   await step('T37 case and Unicode variants of dirty inputs follow the workspace file system', async () => {
-    for (const [name, spelling] of [['Mixed.sv', 'mixed.sv'], ['café.sv', 'cafe\u0301.sv']]) {
+    for (const [name, spelling] of [['Mixed.sv', 'mixed.sv'], ['café.sv', 'cafe\u0301.sv'],
+      ['straße.sv', 'strasse.sv'], ['groẞ.sv', 'gross.sv'], ['σ.sv', 'ς.sv'], ['ı.sv', 'i.sv']]) {
       const file = uri(name);
       const selected = uri(spelling);
       const original = Buffer.from('module demo; endmodule\n');
@@ -1045,7 +1046,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       });
       try {
         await jobs.launch('inspect');
-        assert.deepEqual(prompts, [alias ? ['Save and Review Again', 'Run from Disk'] : ['Run']]);
+        assert.deepEqual(prompts, [alias ? ['Save and Review Again', 'Run from Disk'] : ['Run']], name);
         if (alias) {
           const other = await vscode.workspace.openTextDocument(selected);
           if (other !== doc) {
