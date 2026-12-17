@@ -140,6 +140,9 @@ function parameterLine(param: Fields, t: Translate): string {
   } else if (isObject(param.value)) {
     const bits = String(param.value.bin);
     value = `${bits.length}'b${bits}` + (param.value.dec === undefined ? '' : `  (${param.value.dec})`);
+    if (param.value.decimalUnchecked) {
+      value += '  ·  ' + t('Decimal value too long to verify against the bits');
+    }
   } else {
     value = param.constType === 'string' ? JSON.stringify(param.value) : String(param.value);
   }

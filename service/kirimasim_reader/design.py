@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -171,6 +172,32 @@ def _ports(o: Record, key: str, field: str) -> list[Record]:
     return ports
 
 
+def _integral_value(v: Record, field: str) -> Record:
+    bits = c.text(v, "bin", field)
+    if not re.fullmatch("[01xXzZ]+", bits):
+        raise c.inconsistent(field + ".bin", "invalid four-state bit string")
+    dec = c.text(v, "dec", field, optional=True)
+    if dec is None:
+        return {"bin": bits}
+    if not re.fullmatch("-?[0-9]+", dec) or re.search("[xXzZ]", bits):
+        raise c.inconsistent(field + ".dec", "invalid decimal text for integral parameter")
+
+    # The export omits signedness. A negative value needs the sign bit set,
+    # while an unsigned value may use the entire width.
+    digits = dec.removeprefix("-").lstrip("0") or "0"
+    negative = dec.startswith("-") and digits != "0"
+    if len(digits) > len(bits) or (negative and bits[0] != "1"):
+        raise c.inconsistent(field + ".dec", "decimal value cannot fit the recorded bits")
+    # Preserve very wide literals without bypassing Python's conversion limit.
+    limit = sys.int_info.default_max_str_digits
+    if len(digits) > min(limit, sys.get_int_max_str_digits() or limit):
+        return {"bin": bits, "dec": dec, "decimalUnchecked": True}
+    expected = (1 << len(bits)) - int(digits) if negative else int(digits)
+    if int(bits, 2) != expected:
+        raise c.inconsistent(field + ".dec", "decimal value differs from the recorded bits")
+    return {"bin": bits, "dec": dec}
+
+
 def _parameters(o: Record, field: str) -> list[Record]:
     params = []
     for index, value in enumerate(c.array(o, "parameters", field)):
@@ -185,14 +212,7 @@ def _parameters(o: Record, field: str) -> list[Record]:
             param["constType"] = c.text(p, "constType", prefix)
             if param["constType"] == "integral":
                 at = prefix + ".value"
-                v = c.obj(c.member(p, "value", prefix), at)
-                bits = c.text(v, "bin", at)
-                if not re.fullmatch("[01xXzZ]+", bits):
-                    raise c.inconsistent(at + ".bin", "invalid four-state bit string")
-                dec = c.text(v, "dec", at, optional=True)
-                if dec is not None and (not re.fullmatch("-?[0-9]+", dec) or re.search("[xXzZ]", bits)):
-                    raise c.inconsistent(at + ".dec", "invalid decimal text for integral parameter")
-                param["value"] = {"bin": bits} if dec is None else {"bin": bits, "dec": dec}
+                param["value"] = _integral_value(c.obj(c.member(p, "value", prefix), at), at)
             else:
                 param["value"] = c.text(p, "value", prefix, empty=True)
         params.append(param)

@@ -15,7 +15,12 @@ module grouped(.concat({a,b}), .picked({c[3],c[2:1]}), q);
     assign q = {a,b};
 endmodule
 
-module ports_demo;
+module ports_demo #(
+    parameter logic signed [3:0] NEG = -3,
+    parameter logic [3:0] POS = 13,
+    parameter logic signed [64:0] MIN = 65'h1_0000_0000_0000_0000,
+    parameter logic [63:0] MAX = 64'hffff_ffff_ffff_ffff
+);
     port_bus signals[2:3]();
     wire [1:0] pair;
     child #(.K(logic [4:3])) g(.a(pair), .bb(signals));

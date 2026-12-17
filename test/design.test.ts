@@ -73,6 +73,23 @@ test('T13: static designs identify the tool and never show a verification verdic
   assert.doesNotMatch(text, /vacuous|attempts/);
 });
 
+test('T40 preserves exact decimal text and flags only the values too large to check', () => {
+  const wide = 10n ** 4300n;
+  const values = [
+    { bin: '1101', dec: '-3' }, { bin: '1101', dec: '13' }, { bin: '1'.repeat(64), dec: '18446744073709551615' },
+    { bin: wide.toString(2), dec: wide.toString(), decimalUnchecked: true },
+  ];
+  const lines = designLines({
+    kind: 'module', definition: 'top',
+    parameters: values.map((value, index) => ({ name: 'P' + index, kind: 'value', value, override: 'none' })),
+  }, plain).filter((line) => line.startsWith('parameter '));
+  assert.equal(lines.length, 4);
+  for (const [i, { bin, dec }] of values.entries()) {
+    assert.ok(lines[i].includes(`P${i} = ${bin.length}'b${bin}  (${dec})`));
+    assert.equal(lines[i].includes('Decimal value too long to verify'), i === 3);
+  }
+});
+
 test('T40: type parameters, empty strings and port parts keep their original meaning', () => {
   const type = { text: 'word', typedef: 'word', packed: [{ left: 1, right: -2 }], unpacked: [] };
   const lines = designLines({

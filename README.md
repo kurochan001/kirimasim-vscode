@@ -248,6 +248,8 @@ The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --d
 
 For a concatenated port, **Port parts** shows how many entries follow. Read the indented entries in declaration order. For example, inspect [ports.sv](test/fixtures/ports.sv) with top `ports_demo` and open `u`. The eight-bit port `concat` contains `a[3:1]` and `b[7:3]`. The port `picked` contains two selections from `c`.
 
+Select `ports_demo` itself to compare `NEG` and `POS`. Both have the bits `1101`. The reported decimal values are `-3` and `13`. If the decimal value conflicts with the bits, **Runs** quarantines the design and identifies `value.dec`. For a decimal too long to check, **Design** shows both original strings with a warning.
+
 Select an instance as usual even if it has thousands of ports. The extension retrieves large details in blocks and displays them together after verification. If the design changes during transfer, choose **Reopen Results**, then select the instance again. The size limit for `design.json` still applies.
 
 If **Runs** says **Design output unverified**, the extension could not confirm that `design.json` still contained the exact output from `inspect`. The exit code and available logs stay visible. Choose **Inspect Design…** again to get a new result with source navigation. If the warning says `design.json` was truncated, check `kirimasim.maxFileMegabytes` before retrying.

@@ -538,6 +538,12 @@ On 2026-12-17 the working tree based on `9e411a3` passed `./check.sh` (243 Pytho
 
 Without a completion record, the reader used to display a hard link to `request.json` as a log, including the command arguments. In Japanese VS Code on macOS we [tested a copy](docs/acceptance.md#reproducing-t12-and-t37) of an inspection from kirimasim 0.6.2 (`00e538d1f030`). Runs named both files and hid the log. Restoring the separate log and completion recovered verified standard error, recorded exit 0 and four instances. With [kirimasim-unr](docs/acceptance.md#reproducing-t38) at `ac8f5778` we repeated the conflict for the manifest and each of the three outputs. Standard output stayed available. After restoration both logs verified, all files matched the originals and the scan still showed one HIT and one MISS.
 
+### Decimal values of integral parameters (T13 and T40)
+
+On 2026-12-17 the working tree based on `a6e7bcb` passed `./check.sh` (246 Python tests, 77 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) including both stop cases and a 1,099,901-byte design detail.
+
+In Japanese VS Code on macOS, [ports_demo](docs/acceptance.md#saved-hierarchy-t13-and-t40) showed both `-3` and `13` for `1101`. Decreasing the unsigned maximum by one in a copy while keeping all 64 bits set caused `INTEGRITY_ERROR` at `instances[0].parameters[3].value.dec`. The original design stayed open and unchanged. A 4,301-digit value kept both strings and showed a warning. A separate check of all bit patterns at widths 1–8 and decimal values from −2ⁿ to 2ⁿ inclusive passed all 175,270 cases.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -71,6 +71,7 @@
   "Coverage position {0} (line {1}, byte column unavailable)": "カバレッジの位置 {0}（{1} 行、バイト単位の列番号不明）",
   "Coverage {0}": "カバレッジ {0}",
   "Covers": "cover",
+  "Decimal value too long to verify against the bits": "10進数の桁数が多いためビット列との一致は未確認です",
   "Definition at {0}, line {1}. Go to Source checks the recorded SHA-256 before opening.": "定義は {0} の {1} 行目です。「ソースへ移動」で記録済みの SHA-256 を照合してから開きます。",
   "Depth": "深さ",
   "Depth  {0} samples (0 to {1})": "深さ  {0} サンプル（0〜{1}）",

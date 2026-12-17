@@ -103,6 +103,13 @@ def check_port_parts(reader: Service, opened: dict) -> None:
     ref = {"runId": opened["runId"]}
     items = reader.list({**ref, "view": "design"})["items"]
     ids = {item["name"]: item["itemId"] for item in items}
+    top = reader.detail({**ref, "itemId": ids["ports_demo"]})
+    values = {p["name"]: p["value"] for p in top["parameters"]}
+    require(values == {"NEG": {"bin": "1101", "dec": "-3"}, "POS": {"bin": "1101", "dec": "13"},
+                       "MIN": {"bin": "1" + "0" * 64, "dec": "-18446744073709551616"},
+                       "MAX": {"bin": "1" * 64, "dec": "18446744073709551615"}},
+            "lost signed or unsigned parameter values")
+    print("T40 verified both interpretations of 1101 and exact 64- and 65-bit parameters")
     child = reader.detail({**ref, "itemId": ids["ports_demo.g"]})
     data, interface = child["ports"]
     require(interface["interface"] == {"path": "ports_demo.signals", "modport": "rd",
@@ -146,6 +153,10 @@ def check_wide_design(reader: Service, opened: dict) -> None:
     require([p["name"] for p in detail["ports"]] == [f"p{i}" for i in range(4096)], "lost port order")
     require(all(p["type"]["packed"] == [{"left": "31", "right": "16"}] for p in detail["ports"]), "wrong range")
     require(detail["parameters"][0]["value"] == {"bin": "10xz"}, "lost four-state bits")
+    full, negative = [p["value"] for p in detail["parameters"][1:]]
+    require(full["bin"] == "1" * 16384 and len(full["dec"]) == 4933 and full.get("decimalUnchecked") is True,
+            "missing wide decimal value or warning")
+    require(negative == {"bin": "1" * 16382 + "01", "dec": "-3"}, "lost signed extension of -3")
     print(f"T13, T40 checked 4096 ports in a {len(data)}-byte instance detail")
 
 
@@ -271,7 +282,9 @@ def check(binary: Path, root: Path) -> None:
     (root / "ports.sv").write_bytes((ROOT / "test/fixtures/ports.sv").read_bytes())
     ports = ",\n".join(f"  input logic [31:16] p{i}" for i in range(4096))
     (root / "wide.sv").write_text(
-        "module demo #(parameter logic [3:0] MASK = 4'b10xz) (\n" + ports + "\n);\nendmodule\n", encoding="utf-8")
+        "module demo #(parameter logic [3:0] MASK = 4'b10xz,\n"
+        "  parameter logic [16383:0] FULL = '1,\n"
+        "  parameter logic signed [16383:0] NEG = -3) (\n" + ports + "\n);\nendmodule\n", encoding="utf-8")
     for kind, top, filename, expected_exit, instrument in (
         ("inspect", "demo", SOURCE, 0, False), ("inspect", "top$1", "roots.sv", 0, False),
         ("inspect", "demo", "wide.sv", 0, False), ("inspect", "ports_demo", "ports.sv", 0, False),

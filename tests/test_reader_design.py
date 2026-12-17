@@ -4,6 +4,7 @@ import base64
 import copy
 import hashlib
 import json
+import sys
 from unittest.mock import patch
 
 from support import EXAMPLE, ReaderCase, write_json
@@ -47,6 +48,41 @@ class DesignTests(ReaderCase):
         n, mask = leaf["parameters"]
         self.assertEqual((n["override"], n["value"]["dec"], len(n["value"]["bin"])), ("assignment", "16", 32))
         self.assertEqual(mask["value"], {"bin": "10xz"})
+
+    def test_t40_integral_parameters_allow_both_interpretations_of_the_recorded_bits(self):
+        param = self.doc["instances"][2]["parameters"][0]
+        for bits, dec in (("1101", "-3"), ("1101", "13"), ("1", "-1"), ("1", "1"),
+                          ("0000", "0"), ("0111", "007"), ("1" * 64, "18446744073709551615"),
+                          ("1" + "0" * 64, "-18446744073709551616"), ("1" * 96, "-1"),
+                          ("0001", None), ("10XZ", None)):
+            with self.subTest(bits=bits, dec=dec):
+                param["value"] = {"bin": bits} if dec is None else {"bin": bits, "dec": dec}
+                run = self.ok("results.open", path=self.put("parameter.json", self.doc))
+                leaf = self.ok("results.detail", runId=run["runId"], itemId="p3")
+                self.assertEqual(leaf["parameters"][0]["value"], param["value"])
+                self.ok("results.close", runId=run["runId"])
+
+    def test_t40_long_decimals_keep_their_text_without_disabling_conversion_limits(self):
+        n = sys.int_info.default_max_str_digits
+        # Generate the decimal text without converting an oversized integer.
+        value = {"bin": format(10 ** n, "b"), "dec": "1" + "0" * n}
+        params = self.doc["instances"][2]["parameters"]
+        params[0]["value"] = value
+        params[1]["value"] = {"bin": "0011", "dec": "0" * n + "3"}
+        run = self.ok("results.open", path=self.put("wide.json", self.doc))
+        first, second = self.ok("results.detail", runId=run["runId"], itemId="p3")["parameters"]
+        self.assertEqual(first["value"], value | {"decimalUnchecked": True})
+        self.assertEqual(second["value"], params[1]["value"])
+
+    def test_t40_inconsistent_decimal_value_is_quarantined(self):
+        for bits, dec in (("1101", "12"), ("1101", "-2"), ("1101", "29"), ("0011", "-13"),
+                          ("0", "-2"), ("10XZ", "2"), ("1" * 64, "18446744073709551614"),
+                          ("1" + "0" * 64, "-18446744073709551615")):
+            with self.subTest(bits=bits, dec=dec):
+                self.doc["instances"][2]["parameters"][0]["value"] = {"bin": bits, "dec": dec}
+                error = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("parameter.json", self.doc))
+                self.assertEqual(error["field"], "instances[2].parameters[0].value.dec")
+                self.assertEqual(self.service.store.runs, {})
 
     def test_t40_concatenated_ports_use_only_recorded_widths(self):
         def data(index, size):

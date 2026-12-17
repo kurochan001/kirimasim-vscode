@@ -1014,6 +1014,34 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(await children(api.design, top), []);
   });
 
+  await step('T40 distinguish signed and unsigned parameters and isolate a conflicting decimal', async () => {
+    const data = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/design.json'))).toString());
+    const wide = 10n ** 4300n;
+    const params = [
+      { bin: '1101', dec: '-3' }, { bin: '1101', dec: '13' }, { bin: wide.toString(2), dec: wide.toString() },
+    ].map((value, i) => ({ ...data.instances[2].parameters[0], name: 'P' + i, value }));
+    data.instances[0].parameters = params;
+    await vscode.workspace.fs.writeFile(uri('params.json'), Buffer.from(JSON.stringify(data)));
+    const entry = await api.open(uri('params.json'));
+    assert.ok(entry?.opened);
+    const [run] = await children(api.design);
+    const top = await until('parameter example', async () => (await children(api.design, run)).find((n) => n.type === 'item'));
+    const doc = await showDetails(top);
+    assert.match(doc.getText(), /P0 = 4'b1101  \(-3\)/);
+    assert.match(doc.getText(), /P1 = 4'b1101  \(13\)/);
+    assert.match(doc.getText(), /P2 = .*Decimal value too long to verify against the bits/);
+    params[0].value.dec = '-2';
+    await vscode.workspace.fs.writeFile(uri('bad-param.json'), Buffer.from(JSON.stringify(data)));
+    assert.equal(await api.open(uri('bad-param.json')), undefined);
+    const bad = api.registry.all().find((e) => e.path === 'bad-param.json');
+    assert.ok(bad && bad.state === 'quarantined');
+    assert.equal(bad.error?.code, 'INTEGRITY_ERROR');
+    assert.equal(bad.error?.field, 'instances[0].parameters[0].value.dec');
+    assert.equal(entry.state, 'open');
+    await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry: bad });
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T13 and T40 large instances retain every port and reject a change between blocks', async () => {
     const source = uri('wide.json');
     const entry = await api.open(source);
