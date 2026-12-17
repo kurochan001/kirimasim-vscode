@@ -86,6 +86,8 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 The choice applies to the same open documents at their reviewed versions. Recheck them before starting and check each target again before saving it. Closing and reopening a document can reuse a version number. If two unsaved documents point to one input, offer only the disk version or cancellation. Results and measurements stay read-only.
 
+For a dirty document under a different hard link to an input, show both names and allow only the disk version or cancellation. On the workspace host, compare the device and inode of regular files with multiple links inside the project. Repeat this check after confirmation. An edit through such a link also invalidates the affected evidence under RUN-05.
+
 **RUN-02**　Each run gets a unique `runId` and a new output location. Where the checker's contract is that it creates the directory itself, only the parent is created. Argument arrays are used, and command strings left in reports are never executed again. The working directory at start, the version run, the time, input fingerprints and references to the results are recorded.
 
 **RUN-03**　Waiting, running, stop requested, finished, cancelled and failed to start are distinguished. The process state and the verification result are independent. Even with exit code 0, check for cut-offs, diagnostics and verdicts. On an interruption, confirm that the child processes have also ended, and keep the partial logs. A notification that arrives late never updates the view of a different run.

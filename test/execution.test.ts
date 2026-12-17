@@ -110,6 +110,18 @@ test('T37 saving one file cannot authorize a replacement of the next file', asyn
   assert.equal(prompts, 2);
 });
 
+test('T37 edits through a hard link forbid saving and a changed link invalidates disk approval', async () => {
+  const document = {};
+  let linkedAs: string | undefined = 'other.v';
+  const edits = () => [{ name: 'a.v', document, version: 1, linkedAs,
+    save: async () => assert.fail('saving one hard link can replace only that name') }];
+  assert.equal(await review(async () => plan, edits, async () => 'save', () => true), undefined);
+  const checked = await review(async () => plan, edits, async () => 'disk', () => true);
+  assert.ok(checked && checked.stillCurrent());
+  linkedAs = undefined;
+  assert.equal(checked.stillCurrent(), false);
+});
+
 test('T37 two unsaved buffers for one input may only run from disk', async () => {
   const dirty = [{}, {}].map((document) => ({
     name: 'a.v', document, version: 2, save: async () => assert.fail('conflicting edits saved'),

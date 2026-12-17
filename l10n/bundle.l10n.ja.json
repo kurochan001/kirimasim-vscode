@@ -371,6 +371,7 @@
   "{0} has unsaved edits. Save or revert them before comparing.": "{0} に未保存の編集があります。比較の前に保存するか、編集を元に戻してください。",
   "{0} instances": "インスタンス {0} 個",
   "{0} is a cover property; {1} is a {2}.": "{0} は cover property で、{1} は {2} です。",
+  "{0} is a hard link to {1}. Review the edits in the editor before saving.": "{0} は {1} へのハードリンクです。保存する前にエディターで編集内容を確認してください。",
   "{0} is an assert; {1} is a {2}, which counts a cover statement.": "{0} は assert で、{1} は cover 文を数える {2} です。",
   "{0} is not a folder of files on this host.": "{0} はこのホストの実ファイルのフォルダーではありません。",
   "{0} is not inside a workspace folder of files on this host. Only results inside an open folder are read.": "{0} はこのホストの実ファイルのワークスペースフォルダーの中にありません。開いているフォルダーの中の結果だけを読みます。",

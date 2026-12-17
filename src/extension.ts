@@ -7,7 +7,7 @@ import { coveragePosition } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
-import { folderPath, rootKey, sameFile, Services } from './services';
+import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
@@ -468,9 +468,10 @@ export function activate(context: vscode.ExtensionContext): Api {
     // An input inside a nested workspace folder can be watched by its parent's run too.
     let folder = vscode.workspace.getWorkspaceFolder(doc.uri);
     while (folder && folderPath(folder)) {
+      const match = matchEditor(doc.uri, folder);
       const base = folder.uri;
       for (const entry of registry.forRoot(rootKey(folder))) {
-        const rel = sourcesOf(entry).find((source) => sameFile(doc.uri, vscode.Uri.joinPath(base, source)));
+        const rel = sourcesOf(entry).find((source) => match(vscode.Uri.joinPath(base, source)));
         if (rel) {
           if (isDirty && comparison.involves(entry.key)) {
             comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));

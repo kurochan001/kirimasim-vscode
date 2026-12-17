@@ -418,6 +418,12 @@ On 2026-12-17 the working tree based on `8ef42a6` passed `./check.sh` (201 Pytho
 
 On each host we ran the kirimasim-regress JUnit test (`d0baa336ffc5`, openpyxl 3.1.5) with one and four workers. In temporary copies we added a conflicting record for seed 1 with `first_error=null` and an invalid row sharing the first log directory of seed 2. VS Code in Japanese on macOS and English on Ubuntu identified the duplicate lines and both invalid fields. Seed 2 kept the failure and the diagnostic pass. Only the rerun offered a log. We verified that the original outputs kept their hashes.
 
+### Unsaved edits through hard links (T37 and T38)
+
+On 2026-12-17 the working tree based on `d7055fb` passed `./check.sh` (201 Python tests, 68 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. [T37](docs/acceptance.md#reproducing-t12-and-t37) previously missed an edited hard link even when the selected file became linked during confirmation. [T38](docs/acceptance.md#reproducing-t38) now includes a measurement under a nested `runs/` workspace folder with its edited link in the parent project. The desktop suite also verifies that editing another name for a source or an attempt log expires the affected preview.
+
+In a temporary Japanese VS Code profile on macOS, both names of a copy of [design.sv](test/fixtures/design.sv) had unsaved edits. **Run from Disk** with kirimasim 0.6.2 (`00e538d1f030`) left both editors dirty, recorded the original input hash and opened four instances. After reverting both edits we could open the checked definition again. The [CLI check](scripts/check-v1.py) with `--check-stop` passed too. The link check uses file system metadata at review time and does not lock either name.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

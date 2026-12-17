@@ -9,6 +9,7 @@ import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
 import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
+import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
@@ -52,6 +53,16 @@ async function step(name: string, fn: () => Promise<void>): Promise<void> {
     say(`FAIL ${name}\n${error instanceof Error ? error.stack ?? error.message : String(error)}`);
     throw error;
   }
+}
+
+async function editDocument(file: vscode.Uri, viewColumn?: vscode.ViewColumn): Promise<vscode.TextDocument> {
+  const doc = await vscode.workspace.openTextDocument(file);
+  await vscode.window.showTextDocument(doc, { viewColumn, preview: false });
+  const change = new vscode.WorkspaceEdit();
+  change.insert(doc.uri, new vscode.Position(0, 0), ' ');
+  assert.ok(await vscode.workspace.applyEdit(change));
+  assert.ok(doc.isDirty);
+  return doc;
 }
 
 function itemLabels(nodes: Node[]): string[] {
@@ -406,6 +417,13 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   await step('T21 two roots with the same files each read their own', async () => {
     const other = vscode.workspace.workspaceFolders?.[1];
     assert.ok(other);
+    const target = uri('same-inode.sv');
+    const external = vscode.Uri.joinPath(other.uri, 'sibling.sv');
+    await vscode.workspace.fs.writeFile(target, Buffer.from('module demo; endmodule\n'));
+    linkSync(target.fsPath, external.fsPath);
+    assert.equal(matchEditor(external, folder)(target), undefined);
+    assert.equal(matchEditor(target, folder)(external), undefined);
+    assert.equal(matchEditor(target, folder)(target.with({ authority: 'another-host' })), undefined);
     const entry = await api.open(vscode.Uri.joinPath(other.uri, 'docs/example/report.json'));
     assert.ok(entry?.opened);
     assert.equal(entry.rootKey, other.uri.toString());
@@ -589,6 +607,22 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('workbench.action.files.revert');
     await until('log reverted', () => !disk.isDirty);
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    const linkFolder = uri('linked-logs');
+    await vscode.workspace.fs.createDirectory(linkFolder);
+    const linked = vscode.Uri.joinPath(linkFolder, 'another-log.txt');
+    linkSync(log.fsPath, linked.fsPath);
+    await changeFolders(1, 0, { uri: linkFolder, name: 'log edits' });
+    const again = await previewLog(1, 'synthetic log');
+    await vscode.window.showTextDocument(again, { preview: false });
+    const otherLog = await editDocument(linked, vscode.ViewColumn.Beside);
+    await until('hard-linked log edited', () => again.getText().includes('preview expired'));
+    await vscode.commands.executeCommand('kirimasim.openRegressionLog', rows[1]);
+    assert.equal(vscode.window.activeTextEditor?.document, otherLog);
+    assert.match(retry.getText(), /rerun only/);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await until('hard-linked log reverted', () => !otherLog.isDirty);
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await changeFolders(1, 1);
     const restored = await previewLog(1, 'synthetic log');
     assert.notEqual(restored.uri.toString(), preview.uri.toString());
     await vscode.window.showTextDocument(restored, { preview: false });
@@ -912,15 +946,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         return answers.shift();
       },
     });
-    const dirty = async (rel: string) => {
-      const doc = await vscode.workspace.openTextDocument(uri(rel));
-      await vscode.window.showTextDocument(doc, { preview: false });
-      const edit = new vscode.WorkspaceEdit();
-      edit.insert(doc.uri, new vscode.Position(0, 0), ' ');
-      assert.ok(await vscode.workspace.applyEdit(edit));
-      assert.ok(doc.isDirty);
-      return doc;
-    };
+    const dirty = (rel: string) => editDocument(uri(rel));
     try {
       await jobs.launch('scan');
       assert.equal(prompts.length, 0);
@@ -960,6 +986,14 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.ok(coverage.isDirty);
       assert.deepEqual(await read(coveragePath), before);
       assert.deepEqual(await read(resultPath), resultWith(plain));
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+      linkSync(uri(coveragePath).fsPath, uri('measurement.json').fsPath);
+      const linked = await dirty('measurement.json');
+      await jobs.launch('scan');
+      assert.deepEqual(prompts[4].options, ['Run from Disk']);
+      assert.match(prompts[4].detail, /"measurement\.json" is a hard link to "runs\/example\/coverage\.json"/);
+      assert.ok(linked.isDirty);
+      assert.deepEqual(await read(coveragePath), before);
       await vscode.commands.executeCommand('workbench.action.files.revert');
       assert.equal(results.length, 1);
       assert.equal(results[0].code, 0);
@@ -1031,11 +1065,19 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
           await changeFolders(2, 1);
         }
         const original = await read(result);
+        linkSync(uri(measurement).fsPath, uri('nested-coverage.json').fsPath);
+        const alias = await dirty('nested-coverage.json');
+        await jobs.launch('scan');
+        const aliasPrompt = prompts.at(-1);
+        assert.deepEqual(aliasPrompt?.options, ['Run from Disk']);
+        assert.ok(aliasPrompt?.detail.includes('"nested-coverage.json" is a hard link to "' + measurement + '"'));
+        assert.ok(alias.isDirty);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
         const docs = [await dirty(result), await dirty(measurement)];
         answers.push('Run from Disk');
         await jobs.launch('scan');
-        assert.equal(prompts.length, countBefore + 1, 'paired measurements belong to the project');
-        const prompt = prompts[countBefore];
+        assert.equal(prompts.length, countBefore + 2, 'paired measurements belong to the project');
+        const prompt = prompts[countBefore + 1];
         assert.deepEqual(prompt.options, ['Run from Disk']);
         const unsaved = prompt.detail.split('\n').find((line) => line.startsWith('Unsaved edits in '));
         assert.ok(unsaved?.includes(result) && unsaved.includes(measurement));
@@ -1305,6 +1347,52 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     } finally {
       jobs.dispose();
       await vscode.commands.executeCommand('workbench.action.files.revert');
+    }
+  });
+
+  await step('T37 recheck hard links during confirmation and never save through an alternate name', async () => {
+    const target = uri('chosen.sv');
+    const alternate = uri('edited.sv');
+    const original = Buffer.from('module demo; endmodule\n');
+    for (const file of [target, alternate]) {
+      await vscode.workspace.fs.writeFile(file, original);
+    }
+    const first = await editDocument(alternate);
+    const prompts: string[][] = [];
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+      showOpenDialog: async () => [target],
+      showInputBox: async () => 'demo',
+      showQuickPick: async () => undefined,
+      showWarningMessage: async (_, options, ...items) => {
+        prompts.push(items);
+        if (prompts.length === 1) {
+          // The copy gains an unsaved editor through a hard link while the prompt is open.
+          unlinkSync(target.fsPath);
+          linkSync(alternate.fsPath, target.fsPath);
+          return 'Run';
+        }
+        assert.match(options.detail ?? '', /Unsaved edits in "chosen\.sv"/);
+        assert.match(options.detail ?? '', /"edited\.sv" is a hard link/);
+        return prompts.length === 3 ? 'Run from Disk' : undefined;
+      },
+    });
+    try {
+      await jobs.launch('inspect');
+      assert.deepEqual(prompts, [['Run'], ['Run from Disk']]);
+      assert.equal(outputs.length, 0);
+      const second = await editDocument(target);
+      await jobs.launch('inspect');
+      assert.deepEqual(prompts[2], ['Run from Disk']);
+      assert.equal(outputs.length, 1);
+      assert.ok(first.isDirty && second.isDirty);
+      for (const doc of [second, first]) {
+        assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(doc.uri)), original);
+        await vscode.window.showTextDocument(doc);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+      }
+    } finally {
+      jobs.dispose();
     }
   });
 
@@ -1807,6 +1895,17 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(real.isDirty);
     await vscode.commands.executeCommand('workbench.action.files.revert');
     await until('clean source', () => !real.isDirty);
+    await go();
+    const linkedPreview = vscode.window.activeTextEditor?.document;
+    assert.equal(linkedPreview?.getText(), Buffer.from(original).toString());
+    const alias = uri('second-name.sv');
+    linkSync(source.fsPath, alias.fsPath);
+    const linked = await editDocument(alias, vscode.ViewColumn.Beside);
+    await until('hard-linked source edited', () => linkedPreview?.getText().includes('Source preview expired'));
+    await go();
+    assert.equal(vscode.window.activeTextEditor?.document, linked);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await until('hard-linked source reverted', () => !linked.isDirty);
     await go();
     const restored = vscode.window.activeTextEditor?.document;
     assert.equal(restored?.getText(), Buffer.from(original).toString());

@@ -47,6 +47,39 @@ export function sameFile(a: vscode.Uri, b: vscode.Uri): boolean {
   }
 }
 
+/** A different hard link to a file can be replaced independently when saving. */
+function linkId(uri: vscode.Uri): string | null {
+  try {
+    const info = lstatSync(uri.fsPath, { bigint: true });
+    return info.isFile() && info.nlink > 1n && info.ino !== 0n ? `${info.dev}:${info.ino}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** For one synchronous check only. Recreate after a dialog, a save or any other await. */
+export function matchEditor(editor: vscode.Uri, folder: vscode.WorkspaceFolder):
+    (target: vscode.Uri) => 'path' | 'hardLink' | undefined {
+  // A project's runs/ directory can itself be open as a nested workspace folder.
+  const base = folderPath(folder) && folder.uri.scheme === editor.scheme && folder.uri.authority === editor.authority
+    ? folder.uri.path.replace(/\/?$/, '/') : undefined;
+  let id: string | null | undefined;
+  return (target) => {
+    if (sameFile(editor, target)) {
+      return 'path';
+    }
+    if (!base || !vscode.workspace.isTrusted || editor.scheme !== target.scheme || editor.authority !== target.authority
+        || !editor.path.startsWith(base) || !target.path.startsWith(base)) {
+      return;
+    }
+    // Most editors have only one name. In that case avoid probing every input of a large run.
+    if (id === undefined) {
+      id = linkId(editor);
+    }
+    return id && id === linkId(target) ? 'hardLink' : undefined;
+  };
+}
+
 export class Services implements vscode.Disposable {
   private readonly clients = new Map<string, ServiceClient>();
 

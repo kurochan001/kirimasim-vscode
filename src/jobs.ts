@@ -4,11 +4,11 @@ import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { Backend, Choice, Edit, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot } from './execution';
+import { Backend, canSaveEdits, Choice, Edit, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
 import { coverageAssociation, exitWarning, outputConflictWarning } from './format';
-import { folderPath, rootKey, sameFile, Services } from './services';
+import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks } from './text';
 
 const t = vscode.l10n.t;
@@ -52,19 +52,22 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     const names = new Set(dirty.map((f) => quote(f.name)));
     detail.push(t('Unsaved edits in {0}. Running from disk ignores these edits.', [...names].join(', ')));
   }
-  const overlap = overlappingEdits(dirty);
-  if (overlap) {
+  if (overlappingEdits(dirty)) {
     detail.push(t('Multiple unsaved documents refer to one input. Dismiss to resolve the edits before saving.'));
   }
-  const readOnly = dirty.some((edit) => !edit.save);
-  if (readOnly) {
+  for (const edit of dirty) {
+    if (edit.linkedAs) {
+      detail.push(t('{0} is a hard link to {1}. Review the edits in the editor before saving.', quote(edit.linkedAs), quote(edit.name)));
+    }
+  }
+  if (dirty.some((edit) => !edit.save && !edit.linkedAs)) {
     detail.push(t('The extension cannot save edited results or coverage. Dismiss to review them in the editor.'));
   }
   const choice = await dialogs.showWarningMessage(
     plan.kind === 'formal' ? t('Run bounded formal verification?')
       : plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
       : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
-    { modal: true, detail: noLinks(detail.join('\n')) }, ...(dirty.length && !readOnly && !overlap ? [save, run] : [run]));
+    { modal: true, detail: noLinks(detail.join('\n')) }, ...(canSaveEdits(dirty) ? [save, run] : [run]));
   return choice === save ? 'save' : choice === run ? 'disk' : undefined;
 }
 
@@ -178,14 +181,20 @@ export class Jobs implements vscode.Disposable {
         return [];
       }
       const local = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.toString() === rootKey(folder);
-      const inputs = selected.filter(({ uri, projectOutput }) => (local || projectOutput) && sameFile(uri, doc.uri));
+      const match = matchEditor(doc.uri, folder);
+      const inputs = selected.flatMap((input) => {
+        const via = (local || input.projectOutput) && match(input.uri);
+        return via ? [{ ...input, via }] : [];
+      });
       if (!inputs.length) {
         return [];
       }
       // If any spelling names raw output, preserve its read-only status.
-      const protectedInput = inputs.find((input) => input.readOnly);
-      return [{ name: (protectedInput ?? inputs[0]).name, document: doc, version: doc.version,
-        save: protectedInput ? undefined : () => doc.save() }];
+      const linked = inputs.find((input) => input.via === 'hardLink');
+      const target = linked ?? inputs.find((input) => input.readOnly) ?? inputs[0];
+      return [{ name: target.name, document: doc, version: doc.version,
+        linkedAs: linked ? path.relative(folder.uri.fsPath, doc.uri.fsPath).split(path.sep).join('/') : undefined,
+        save: linked || target.readOnly ? undefined : () => doc.save() }];
     });
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const timeoutSeconds = config.get<number>('runTimeoutSeconds') ?? 600;

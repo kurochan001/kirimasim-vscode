@@ -58,7 +58,9 @@ export interface Edit {
   /** The editor's TextDocument object. A reopened file can reuse both path and version. */
   readonly document: object;
   readonly version: number;
-  /** Raw measurement outputs are always read-only (RUN-04). */
+  /** Another directory entry for the input. Saving the editor could replace just that entry. */
+  readonly linkedAs?: string;
+  /** Raw measurements and edits under a different hard link are never saved. */
   save?(): PromiseLike<boolean>;
 }
 
@@ -66,12 +68,16 @@ export type Choice = 'save' | 'disk' | undefined;
 
 function sameEdit(current: Edit, reviewed: Edit): boolean {
   return current.document === reviewed.document && current.version === reviewed.version
-    && current.name === reviewed.name && !!current.save === !!reviewed.save;
+    && current.name === reviewed.name && current.linkedAs === reviewed.linkedAs && !!current.save === !!reviewed.save;
 }
 
-/** Two editor buffers can refer to the same selected path on a normalizing file system. */
+/** Two editor buffers can refer to one input even when their paths differ. */
 export function overlappingEdits(edits: Edit[]): boolean {
   return new Set(edits.map((edit) => edit.name)).size !== edits.length;
+}
+
+export function canSaveEdits(edits: Edit[]): boolean {
+  return edits.length > 0 && edits.every((edit) => edit.save && !edit.linkedAs) && !overlappingEdits(edits);
 }
 
 /** Only a decision about these precise edits permits saving or starting. */
@@ -104,7 +110,7 @@ export async function review(
     if (choice === 'disk') {
       return { plan, stillCurrent };
     }
-    if (!dirty.length || overlappingEdits(dirty) || dirty.some((file) => !file.save)) {
+    if (!canSaveEdits(dirty)) {
       return;
     }
     for (const edit of dirty) {

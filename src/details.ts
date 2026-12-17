@@ -10,7 +10,7 @@ import { DetailResult, isObject, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
 import { logText, streams, streamText, utf16Column, verifiedBytes } from './records';
 import type { Node } from './views';
-import { folderPath, sameFile, Services } from './services';
+import { folderPath, matchEditor, Services } from './services';
 
 export const DETAIL_SCHEME = 'kirimasim-detail';
 const t = vscode.l10n.t;
@@ -35,7 +35,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   // Supply checked bytes only to a preview created by Go to Source. A URI by
   // itself never authorizes another file read, even when a tab is restored.
   private readonly pendingSources = new Map<string, string>();
-  private readonly attempts = new Map<string, { uri: vscode.Uri; target: vscode.Uri; path: string }>();
+  private readonly attempts = new Map<string, { uri: vscode.Uri; target: vscode.Uri; path: string; folder: vscode.WorkspaceFolder }>();
   private logWatcher?: vscode.FileSystemWatcher;
   private readonly problems = vscode.languages.createDiagnosticCollection('kirimasim');
   private readonly problemUris = new Map<string, vscode.Uri>();
@@ -70,7 +70,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   /** A changed attempt log expires only its previews, leaving the rest of the regression usable. */
   expireAttemptLogs(file: vscode.Uri, except?: string): void {
     for (const [key, attempt] of this.attempts) {
-      if (key !== except && sameFile(attempt.target, file)) {
+      if (key !== except && matchEditor(file, attempt.folder)(attempt.target)) {
         this.closePreview(attempt.uri);
         this.refresh(attempt.uri);
       }
@@ -87,7 +87,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const current = () => vscode.workspace.isTrusted && entry.state === 'open'
       && this.registry.get(entry.key) === entry && entry.opened === opened
       && vscode.workspace.getWorkspaceFolder(target)?.uri.toString() === entry.rootKey
-      && !vscode.workspace.textDocuments.some((d) => d.isDirty && sameFile(d.uri, target));
+      && !vscode.workspace.textDocuments.some((d) => d.isDirty && matchEditor(d.uri, folder)(target));
     if (!current() || this.dirtySources(entry).length) {
       void vscode.window.showWarningMessage(t('Check the regression and log for changes or unsaved edits before previewing.'));
       return;
@@ -100,7 +100,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       this.logWatcher.onDidDelete(this.expireAttemptLogs, this);
       this.logWatcher.onDidCreate(this.expireAttemptLogs, this);
     }
-    this.attempts.set(key, { uri, target, path: relative });
+    this.attempts.set(key, { uri, target, path: relative, folder });
     try {
       const doc = await vscode.workspace.openTextDocument(uri);
       if (current() && !this.dirtySources(entry).length && this.attempts.has(key)) {
@@ -149,10 +149,10 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     if (!folder || !folderPath(folder)) {
       return [];
     }
-    const dirty = vscode.workspace.textDocuments.filter((doc) => doc.isDirty);
+    const dirty = vscode.workspace.textDocuments.filter((doc) => doc.isDirty).map((doc) => matchEditor(doc.uri, folder));
     return dirty.length ? sourcesOf(entry).filter((rel) => {
       const target = vscode.Uri.joinPath(folder.uri, rel);
-      return dirty.some((doc) => sameFile(doc.uri, target));
+      return dirty.some((match) => match(target));
     }) : [];
   }
 
