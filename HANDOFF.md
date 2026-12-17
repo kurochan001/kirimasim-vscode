@@ -544,6 +544,12 @@ On 2026-12-17 the working tree based on `a6e7bcb` passed `./check.sh` (246 Pytho
 
 In Japanese VS Code on macOS, [ports_demo](docs/acceptance.md#saved-hierarchy-t13-and-t40) showed both `-3` and `13` for `1101`. Decreasing the unsigned maximum by one in a copy while keeping all 64 bits set caused `INTEGRITY_ERROR` at `instances[0].parameters[3].value.dec`. The original design stayed open and unchanged. A 4,301-digit value kept both strings and showed a warning. A separate check of all bit patterns at widths 1–8 and decimal values from −2ⁿ to 2ⁿ inclusive passed all 175,270 cases.
 
+### Partial measurements in comparisons (T07, T14 and UI-09)
+
+On 2026-12-17 the working tree based on `326adda` passed `./check.sh` (246 Python tests, 78 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) including both stop cases.
+
+In Japanese VS Code on macOS we compared the [two runs of cutoff.sv](docs/acceptance.md#bin-and-code-coverage-t14). Both had exit code 0 and appeared as `result.json` without any indication of the cut-off beside their counts. The view now distinguishes the relative paths and viewing IDs. Only the 4 ns run showed `time_limit` beside the cover statement, bins and line counts, in accessible text and in the comparison. The 8 ns run and the standalone file showed no such marker. The cover statement had zero successes in two attempts at 4 ns and one in four at 8 ns.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

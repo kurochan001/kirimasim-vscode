@@ -81,6 +81,18 @@ In **Runs**, expect one functional row in each category (threshold met, below th
 
 Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted binary. If the simulator emits `files.coverage_sha256`, the script checks the digest, appends one newline to a temporary measurement and reopens the saved result through its execution record. Expect `finish`, a mismatch and no rows from that file. The desktop test replaces the file with a different valid JSON document, restores the original and reopens to recover all four bins and 13 code rows. Older results display an unverified association.
 
+For T07 and T14 the CLI check runs [cutoff.sv](../test/fixtures/cutoff.sv) twice. With `--max-time=4ns --max-time-ok`, expect two attempts and zero successes for `cutoff.cp_active`. Without these options it finishes at 8 ns with four attempts and one success. Both exit codes are zero.
+
+To keep the two results for a desktop check, copy `cutoff.sv` into an empty workspace folder. Run these commands there with a trusted kirimasim on `PATH`.
+
+```sh
+mkdir cut whole
+kirimasim --state=4 --top=cutoff --result=cut/result.json --coverage=cut/coverage.json --code-coverage=line,branch --max-time=4ns --max-time-ok cutoff.sv
+kirimasim --state=4 --top=cutoff --result=whole/result.json --coverage=whole/coverage.json --code-coverage=line,branch cutoff.sv
+```
+
+Open both `result.json` files. In **Compare Results…**, select `cutoff.cp_active` from each run. Only the first member should show **Partial measurements (time_limit)**. Check the same marker on the bins and code rows and their accessible labels. Open `cut/coverage.json` alone and expect no marker. The [desktop test](../test/vscode/suite.ts) keeps both files’ counts identical to check that the marker follows the simulation result.
+
 In a disposable V1 simulation, leave the arguments intact and point `files.coverage[0]` at a different workspace file, such as [coverage.json](example/coverage.json). Set `files.coverage_sha256[0]` to its exact SHA-256 and update `resultSha256` in `completion.json`. Open the result through the record and directly. Expect the run summary, the original output path in **Runs** and no counts from the other file. **Reopen Results** must keep the warning. The [reader tests](../tests/test_records.py) also check a changed working directory and a symbolic link.
 
 In a temporary copy of [coverage.json](example/coverage.json), change only `definitions` to the synthetic value `functional-99`. Expect **Runs** to name it and **Coverage / UNR** to show 13 code rows, including both branch arms. Restore `functional-1`, change `code.definitions` to `code-99` and reopen. Expect only the four functional rows. The [reader tests](../tests/test_reader_simulation.py) also cover two unsupported definitions and an invalid counter in a supported section.

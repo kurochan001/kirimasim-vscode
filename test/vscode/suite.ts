@@ -1262,6 +1262,60 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T14 and UI-09 keep a cut-off visible when comparing two result.json files', async () => {
+    const read = async (name: string) => JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/' + name))).toString());
+    const sim = await read('runs/example/idle-result.json');
+    const data = await read('coverage.json');
+    data.directives = (await read('runs/example/idle.json')).directives;
+    const bytes = Buffer.from(JSON.stringify(data));
+    const view = api.coverage;
+    const keys = [];
+    const runs = [];
+    for (const dir of ['cut', 'whole']) {
+      const path = dir + '/result.json';
+      const file = dir + '/coverage.json';
+      await vscode.workspace.fs.createDirectory(uri(dir));
+      await vscode.workspace.fs.writeFile(uri(file), bytes);
+      sim.args = ['--result=' + path, '--coverage=' + file];
+      sim.end.reason = dir === 'cut' ? 'time_limit' : 'finish';
+      sim.files.coverage = [file];
+      sim.files.coverage_sha256 = [createHash('sha256').update(bytes).digest('hex')];
+      await vscode.workspace.fs.writeFile(uri(path), Buffer.from(JSON.stringify(sim)));
+      const entry = await api.open(uri(path));
+      assert.ok(entry?.opened);
+      assert.equal(entry.opened.exitCode, 0);
+      const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
+      assert.ok(run);
+      runs.push(run);
+      assert.equal((view.getTreeItem(run).iconPath as vscode.ThemeIcon).id === 'warning', dir === 'cut');
+      const groups = (await children(view, run)).filter((n) => n.type === 'group');
+      assert.equal(groups.length, 3);
+      for (const group of groups) {
+        const first = await until(group.group, async () => (await children(view, group)).find((n) => n.type === 'item'));
+        const item = view.getTreeItem(first);
+        for (const text of [item.description, item.tooltip, item.accessibilityInformation?.label]) {
+          assert.equal(String(text).includes('Partial measurements (time_limit)'), dir === 'cut', String(text));
+        }
+        if (group.group === 'coverage') {
+          keys.push({ runKey: entry.key, itemId: first.item.itemId });
+        }
+      }
+    }
+    await api.compareKeys(keys);
+    const [section] = api.comparison.getChildren();
+    const [pair] = api.comparison.getChildren(section);
+    assert.equal(pair.type, 'row');
+    const [cut, whole] = api.comparison.getChildren(pair).map((n) => String(api.comparison.getTreeItem(n).label));
+    assert.ok(cut.startsWith(`cut/result.json (${api.registry.get(keys[0].runKey)?.runId})`));
+    assert.match(cut, /Partial measurements \(time_limit\)/);
+    assert.ok(whole.startsWith(`whole/result.json (${api.registry.get(keys[1].runKey)?.runId})`));
+    assert.doesNotMatch(whole, /Partial measurements/);
+    for (const run of runs) {
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+    assert.equal(api.comparison.comparison, undefined);
+  });
+
   await step('T14 and T24 distinguish equal measurements from different files through filtering and comparison', async () => {
     const read = async (name: string) => JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/' + name))).toString());
     const result = 'multi/results/result.json';
@@ -1294,6 +1348,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     });
     const check = (row: Node, index: number) => {
       const item = view.getTreeItem(row);
+      assert.doesNotMatch(String(item.description), /Partial measurements/);
       assert.ok(String(item.label).startsWith('[' + index + '] '), String(item.label));
       assert.ok(String(item.description).endsWith(' · ' + names[index]));
       const reference = `files.coverage[${index}] · ${names[index]}`;

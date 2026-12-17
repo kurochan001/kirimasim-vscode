@@ -82,6 +82,20 @@ test('T14: partial runs retain the exact count and branch identity', () => {
   assert.equal(measurementStatus({ ...item, status: 'unmeasured', reason: 'loop' }, plain), 'Unmeasured (loop)');
 });
 
+test('T14 retains the recorded cut-off with the measurements, independently of the exit code', () => {
+  const item = { kind: 'cover-property', name: 'demo.p', attempts: '2', successes: '0', vacuous: '0' };
+  for (const reason of ['time_limit', 'interrupted', 'fatal']) {
+    const opened = { end: { reason }, exitCode: 0, coveragePartial: true };
+    const run = { kind: 'simulation', rootName: 'demo', path: 'result.json', opened };
+    const marker = 'Partial measurements (' + reason + ')';
+    assert.equal(Object.fromEntries(runFields(run, plain)).Coverage, marker);
+    assert.ok(detailDocument(run, item, plain).includes(marker));
+  }
+  const complete = { end: { reason: 'finish' }, exitCode: 1 };
+  const run = { kind: 'simulation', rootName: 'demo', path: 'result.json', opened: complete };
+  assert.doesNotMatch(detailDocument(run, item, plain), /Partial measurements/);
+});
+
 test('T14 distinguish a simulator digest from the hash computed when opening an older file', () => {
   const prefix = '0'.repeat(63);
   const run = { kind: 'simulation', rootName: 'demo', path: 'result.json', opened: {

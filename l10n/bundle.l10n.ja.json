@@ -173,6 +173,7 @@
   "Overall verdict": "全体の判定",
   "Parameters ({0})": "パラメーター（{0}）",
   "Partial measurements": "途中までの計測値",
+  "Partial measurements ({0})": "途中までの計測値（{0}）",
   "Partially loaded · 1 rejected line": "一部のみ読取 · 除外した行は 1 件",
   "Partially loaded · {0} rejected lines": "一部のみ読取 · 除外した行は {0} 件",
   "Plan digest": "計画のダイジェスト",

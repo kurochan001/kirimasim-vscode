@@ -4,7 +4,10 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
-import { attemptLabel, attemptStatus, coverageFile, exitDisagrees, measurementLabel, measurementStatus, missingReplayResults, noteLines, regressionState, runFields } from './format';
+import {
+  attemptLabel, attemptStatus, coverageFile, exitDisagrees, measurementLabel, measurementStatus,
+  missingReplayResults, noteLines, partialMeasurements, regressionState, runFields,
+} from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
 import { processState, streams } from './records';
@@ -64,7 +67,9 @@ function issuesText(item: ListItem): string[] {
 
 /** Keep the reference index visible even when the path is clipped in the sidebar. */
 function coverageDescription(item: ListItem, opened: Record<string, unknown> | undefined,
-  label: string, description: string, icon: vscode.ThemeIcon) {
+  label: string, counts: string, icon: vscode.ThemeIcon) {
+  const partial = partialMeasurements(opened, t);
+  const description = partial ? `${partial} · ${counts}` : counts;
   const file = coverageFile(opened, item);
   if (!file) {
     return { label, description, icon, text: `${label}: ${description}` };
@@ -596,7 +601,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
         : entry.state === 'changed' || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
-          || entry.opened?.inputsChanged || entry.opened?.designChanged
+          || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
           || (entry.opened?.kind === 'regression' && (entry.opened.partial || missingReplayResults(entry.opened)))
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)

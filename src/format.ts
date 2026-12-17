@@ -254,6 +254,16 @@ function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
   return rows;
 }
 
+/** Only a simulation result can establish whether its measurements were cut short. */
+export function partialMeasurements(opened: Fields | undefined, t: Translate): string | undefined {
+  if (!opened?.coveragePartial) {
+    return;
+  }
+  const reason = isObject(opened.end) && opened.end.reason;
+  return typeof reason === 'string' && reason
+    ? t('Partial measurements ({0})', reason) : t('Partial measurements');
+}
+
 interface CoverageFile {
   index: number;
   reference: string;
@@ -524,8 +534,9 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     rows.push([t('Warning'), exitWarning(run.kind === 'execution' ? o.operation : run.kind, t)]);
   }
   if (run.kind === 'coverage' || run.kind === 'simulation') {
-    if (o.coveragePartial) {
-      rows.push([t('Coverage'), t('Partial measurements')]);
+    const partial = partialMeasurements(o, t);
+    if (partial) {
+      rows.push([t('Coverage'), partial]);
     }
     rows.push(...measurementFields(coverage, t));
   }
@@ -549,8 +560,9 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       t('The evidence is withheld. Reopen the results to read the current files.'), '');
   }
   lines.push(...extra);
-  if (run.opened.coveragePartial) {
-    lines.push(t('Partial measurements'), '');
+  const partial = partialMeasurements(run.opened, t);
+  if (partial) {
+    lines.push(partial, '');
   }
   if (run.kind === 'regression') {
     lines.push(regressionState(run.opened, t), t('Origin: {0} in {1}', str(detail.origin), run.path),

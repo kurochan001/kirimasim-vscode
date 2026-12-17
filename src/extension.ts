@@ -11,7 +11,7 @@ import { folderPath, matchEditor, rootKey, sameFile, Services } from './services
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
-import { linkedOrigin, matchesOrigin, streams } from './records';
+import { linkedOrigin, logText, matchesOrigin, streams } from './records';
 
 const t = vscode.l10n.t;
 
@@ -416,6 +416,7 @@ export function activate(context: vscode.ExtensionContext): Api {
 
   async function compareKeys(keys: CompareKey[]): Promise<void> {
     const members: Member[] = [];
+    const labels = new Map<string, number>();
     const seen: Array<{ entry: RunEntry; runId: string | undefined; connection: number | undefined }> = [];
     const usable = (entry: RunEntry | undefined, key: CompareKey): entry is RunEntry => !!entry?.opened && comparable(entry)
       && (key.runId === undefined || key.runId === entry.runId)
@@ -440,15 +441,23 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (detail.category === 'bins' || detail.category === 'code') {
         throw ServiceError.of('INVALID_INPUT', t('Only cover statements can be compared with verification results.'));
       }
-      members.push({ key: `${key.runKey}/${key.itemId}`, runKey: key.runKey, runKind: entry.opened!.kind, runLabel: runLabel(entry), run: entry.opened!, detail });
+      const label = logText(runLabel(entry));
+      labels.set(label, (labels.get(label) ?? 0) + 1);
+      members.push({ key: `${key.runKey}/${key.itemId}`, runKey: key.runKey, runKind: entry.opened!.kind,
+        runLabel: label, run: entry.opened!, detail });
     }
     // A run closed, reopened or changed while the details were read invalidates the whole comparison.
-    for (const s of seen) {
+    for (const [index, s] of seen.entries()) {
       if (registry.get(s.entry.key) !== s.entry || s.entry.state !== 'open' || s.entry.runId !== s.runId || s.entry.connection !== s.connection) {
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', s.entry.path));
       }
       if (details.dirtySources(s.entry).length) {
         throw ServiceError.of('STALE_REFERENCE', t('{0} has unsaved edits. Save or revert them before comparing.', s.entry.path));
+      }
+      // Keep the picker's path and viewing ID when short names would be ambiguous.
+      const member = members[index];
+      if (labels.get(member.runLabel) !== 1) {
+        member.runLabel = `${logText(s.entry.path)} (${s.runId})`;
       }
     }
     comparison.set(compare(members, t));
@@ -786,7 +795,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (!items.length || entry.opened !== opened) {
         continue;
       }
-      choices.push({ label: `${entry.path} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
+      choices.push({ label: `${logText(entry.path)} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
       const kind = entry.opened?.kind === 'formal' ? 'formal' : entry.opened?.kind === 'unr' ? 'unr' : 'coverage';
       for (const item of items) {
         const d = describeItem(kind, item, entry.opened);

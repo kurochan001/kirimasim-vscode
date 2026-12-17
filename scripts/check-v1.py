@@ -227,6 +227,34 @@ def check(binary: Path, root: Path) -> None:
     print("T14 filtered the unmeasured line by the escaped design path with and without its final space")
     print("Simulation finished and the reader reopened its result and coverage")
 
+    # Both invocations return zero. Only the second reaches the change at 6 ns.
+    (root / "cutoff.sv").write_bytes((ROOT / "test/fixtures/cutoff.sv").read_bytes())
+    for folder, extra, end, attempts, successes in (
+        ("cut", ["--max-time=4ns", "--max-time-ok"], "time_limit", "2", "0"),
+        ("whole", [], "finish", "4", "1"),
+    ):
+        (root / folder).mkdir()
+        result_path = folder + "/result.json"
+        coverage_path = folder + "/coverage.json"
+        run("--state=4", "--top=cutoff", "--result=" + result_path, "--coverage=" + coverage_path,
+            "--code-coverage=line,branch", *extra, "cutoff.sv")
+        sim = reader.open({"path": result_path})
+        partial = end == "time_limit"
+        require(sim["exitCode"] == 0 and sim["end"]["reason"] == end
+                and sim.get("coveragePartial", False) is partial, "wrong measurement status at " + end)
+        require(sim["end"]["time"]["text"] == ("4 ns" if partial else "8 ns"), "wrong time at " + end)
+        [point] = reader.list({"runId": sim["runId"], "view": "coverage"})["items"]
+        require((point["name"], point["attempts"], point["successes"]) == ("cutoff.cp_active", attempts, successes),
+                "wrong cover statement counts at " + end)
+        info = sim["coverage"][0]
+        require(info["binCounts"]["covered"] == (1 if partial else 2)
+                and info["codeCounts"]["line"]["executed"] == (5 if partial else 9),
+                "wrong bin or line counts at " + end)
+        alone = reader.open({"path": coverage_path})
+        require("coveragePartial" not in alone and alone["viewCounts"] == sim["viewCounts"],
+                "standalone measurements cannot establish completion")
+    print("T07, T14 distinguished a 4 ns cut-off from an 8 ns finish with the same exit code 0")
+
     # T14. One constructed group is never sampled. Its zero-hit bins still matter.
     (root / "bins.sv").write_text(
         "module demo;\n  bit a; bit [1:0] b;\n  covergroup cg;\n"

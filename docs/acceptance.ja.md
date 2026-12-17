@@ -81,6 +81,18 @@ T33 では元の条件に戻し、最初の「続きを読む」を再度実行�
 
 信頼できる実行ファイルを指定して `python3 -I -B scripts/check-v1.py /path/to/kirimasim` を実行します。シミュレーターが `files.coverage_sha256` を出力する場合、ハッシュを照合し、一時ディレクトリ内の計測ファイルに改行を1つ追加して実行記録から結果を開き直します。`finish` と不一致の警告が残り、そのファイルの測定点が表示されないことを確認します。デスクトップ試験では別の有効な JSON に差し替えた後、原本を復元して開き直し、bin 4件とコード計測13件が再表示されることを確認します。旧版の結果では対応関係が未確認と表示されます。
 
+T07・T14 の CLI 試験では [cutoff.sv](../test/fixtures/cutoff.sv) を2回実行します。`--max-time=4ns --max-time-ok` を指定した場合は `cutoff.cp_active` の試行2回、成功0回です。両オプションを外すと 8 ns で終了し、試行4回、成功1回となります。終了コードはどちらも 0 です。
+
+デスクトップで確認するために両方の結果を残すには、空のワークスペースフォルダーに `cutoff.sv` をコピーします。信頼できる kirimasim に `PATH` を通し、そのフォルダーで次のコマンドを実行します。
+
+```sh
+mkdir cut whole
+kirimasim --state=4 --top=cutoff --result=cut/result.json --coverage=cut/coverage.json --code-coverage=line,branch --max-time=4ns --max-time-ok cutoff.sv
+kirimasim --state=4 --top=cutoff --result=whole/result.json --coverage=whole/coverage.json --code-coverage=line,branch cutoff.sv
+```
+
+両方の `result.json` を開き、**結果を比較…** でそれぞれの `cutoff.cp_active` を選びます。最初の実行だけに **途中までの計測値（time_limit）** と表示されることを確認します。bin とコード計測の各行とアクセシビリティ用のラベルにも同じ注記が付きます。`cut/coverage.json` を単独で開くと注記は付きません。[デスクトップ試験](../test/vscode/suite.ts)では両ファイルの計測値を同じにし、注記がシミュレーション結果に従うことを確認します。
+
 試験用の V1 シミュレーションで引数はそのままにし、`files.coverage[0]` をワークスペース内の別ファイル（例は [coverage.json](example/coverage.json)）に変更します。`files.coverage_sha256[0]` をそのファイルの正しい SHA-256 に合わせ、`completion.json` の `resultSha256` も更新します。実行記録経由と直接の両方で結果を開きます。**Runs** に実行概要と本来の出力先が表示され、別ファイルの計測値が表示されないことを確認します。**結果を開き直す** を選んでも警告は残ります。[リーダー試験](../tests/test_records.py)では作業ディレクトリの変更とシンボリックリンクも確認します。
 
 [coverage.json](example/coverage.json) の一時コピーで `definitions` だけを架空の値 `functional-99` に変更します。**Runs** にその定義名が表示され、**Coverage / UNR** に分岐の両方向を含むコード計測13件が残ることを確認します。`functional-1` に戻し、`code.definitions` を `code-99` に変更して開き直すと、機能カバレッジ4件だけが残ります。[リーダー試験](../tests/test_reader_simulation.py)では両方の定義が未対応の場合と、対応済みの欄に不正なカウンターがある場合も確認します。
