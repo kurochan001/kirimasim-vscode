@@ -130,6 +130,28 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     return until('the details', () => vscode.window.activeTextEditor?.document.uri.scheme === 'kirimasim-detail'
       ? vscode.window.activeTextEditor.document : undefined);
   };
+  const showRunLog = async (run: Node, name: 'stdout.log' | 'stderr.log') => {
+    assert.ok(run.type === 'run');
+    const open = async () => {
+      const log = api.runs.getChildren(run).find((n) => n.type === 'output' && n.label.includes(name));
+      assert.ok(log?.type === 'output' && log.streamId);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
+      return log;
+    };
+    let action = await open();
+    // A delayed notification for a just-written record can invalidate the action during opening.
+    if (run.entry.state === 'changed') {
+      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+      action = await open();
+    }
+    return until(name, () => {
+      assert.equal(run.entry.state, 'open', run.entry.note);
+      const doc = vscode.window.activeTextEditor?.document;
+      const q = new URLSearchParams(doc?.uri.query);
+      return q.get('log') === '1' && q.get('run') === run.entry.key && q.get('runId') === action.runId
+        && q.get('item') === action.streamId ? doc : undefined;
+    });
+  };
 
   await step('T01 open the formal example', async () => {
     const entry = await api.open(uri('docs/example/report.json'));
@@ -1021,10 +1043,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(saved?.state, 'open');
       assert.ok(!fields().some((n) => n.type === 'output' && !n.streamId));
       assert.ok(fields().some((n) => n.type === 'field' && n.value.includes('does not match the confirmed inputs')));
-      const log = fields().find((n) => n.type === 'output' && n.label.includes('stderr.log'));
-      assert.ok(log);
-      await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
-      assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /^stderr\.log/);
+      const log = await showRunLog(record, 'stderr.log');
+      assert.match(log.getText(), /^stderr\.log/);
       assert.equal(run?.state, 'open');
 
       // A nested workspace may contain this project's runs as well as unrelated files.
@@ -1610,7 +1630,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
-  await step('T37 a simulation that times out reopens with its stop reason and both partial logs', async () => {
+  await step('T37 partial logs after a timeout distinguish cancellation from an unconfirmed end', async () => {
     const request = { kind: 'simulation' as const, top: 'hold', sources: ['timeout.sv'], instrument: false };
     await vscode.workspace.fs.writeFile(uri(request.sources[0]), Buffer.from('module hold; endmodule\n'));
     const client = api.services.runner(folder, request);
@@ -1629,8 +1649,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(typeof end.exitCode, 'number');
       assert.equal(end.result, undefined);
       const saved = await api.open(uri(plan.output));
-      assert.equal(saved?.opened?.recordedExitCode, end.exitCode);
-      assert.equal(saved?.opened?.observedExitCode, null);
+      assert.ok(saved);
+      assert.equal(saved.opened?.recordedExitCode, end.exitCode);
+      assert.equal(saved.opened?.observedExitCode, null);
       const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
       assert.ok(run);
       const rows = api.runs.getChildren(run);
@@ -1640,6 +1661,29 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const outputs = rows.filter((n) => n.type === 'output');
       assert.equal(outputs.length, 2);
       assert.ok(outputs.every((n) => n.streamId));
+
+      // Model a leader that exited while the runner could not confirm the end of the group.
+      const file = uri(plan.output + '/completion.json');
+      const completion = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(file)).toString());
+      completion.state = 'endUnconfirmed';
+      await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(completion)));
+      await until('changed completion', () => saved.state === 'changed');
+      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+      assert.match(String(api.runs.getTreeItem(run).description), /End unconfirmed/);
+      assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field'
+        && n.label === 'Last recorded' && n.value === completion.ended));
+      assert.equal(saved.opened?.recordedExitCode, end.exitCode);
+      const logs = () => api.runs.getChildren(run).filter((n) => n.type === 'output');
+      const text = (await showRunLog(run, 'stdout.log')).getText();
+      assert.match(text, /unconfirmed.*log may be incomplete/);
+      assert.match(text, /waiting for release/);
+      assert.doesNotMatch(text, /no hash|truncated/);
+      await vscode.workspace.fs.writeFile(uri(plan.output + '/stdout.log'), Buffer.from('replaced'));
+      await until('changed partial log', () => saved.state === 'changed');
+      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+      assert.ok(api.runs.getChildren(run).some((n) => n.type === 'message' && n.label.includes('SHA-256 of stdout.log')));
+      assert.equal(logs().length, 1);
+      assert.match(logs()[0].label, /stderr\.log/);
     } finally {
       client.dispose();
     }
@@ -1965,20 +2009,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const actions = rows.filter((n) => n.type === 'output');
       assert.equal(actions.length, 1);
       assert.match(actions[0].label, /stderr\.log/);
-      await vscode.commands.executeCommand('kirimasim.openRunOutput', actions[0]);
-      // A delayed notification for completion.json can invalidate the action during opening.
-      if (entry.state === 'changed') {
-        await vscode.commands.executeCommand('kirimasim.reopenResults', run);
-        const logs = api.runs.getChildren(run).filter((n) => n.type === 'output');
-        assert.equal(logs.length, 1);
-        assert.match(logs[0].label, /stderr\.log/);
-        await vscode.commands.executeCommand('kirimasim.openRunOutput', logs[0]);
-      }
-      assert.equal(entry.state, 'open', entry.note);
-      const log = await until('inspection log', () => {
-        const doc = vscode.window.activeTextEditor?.document;
-        return doc && new URLSearchParams(doc.uri.query).get('run') === entry.key ? doc : undefined;
-      });
+      const log = await showRunLog(run, 'stderr.log');
+      assert.equal(api.runs.getChildren(run).filter((n) => n.type === 'output').length, 1);
       assert.match(log.getText(), /inspection written/);
       await vscode.commands.executeCommand('kirimasim.closeResults', run);
     } finally {
@@ -2079,8 +2111,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(saved?.opened?.inputMismatch, true);
     assert.equal(actions().length, 1);
     assert.match(actions()[0].label, /stderr\.log/);
-    await vscode.commands.executeCommand('kirimasim.openRunOutput', actions()[0]);
-    assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /^stderr\.log/);
+    const log = await showRunLog(record, 'stderr.log');
+    assert.match(log.getText(), /^stderr\.log/);
     const standalone = await api.open(outputs[0]);
     assert.equal(standalone?.opened?.total, 4);
     const tree = (await children(api.design)).find((n) => n.type === 'run' && n.entry === standalone);
@@ -2259,10 +2291,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(saved?.opened?.inputMismatch, true);
     assert.equal(outputs().length, 2);
     assert.ok(outputs().every((n) => n.streamId));
-    const log = outputs().find((n) => n.label.includes('stdout.log'));
-    assert.ok(log);
-    await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
-    assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /Synthetic output only/);
+    const log = await showRunLog(record, 'stdout.log');
+    assert.match(log.getText(), /Synthetic output only/);
   });
 
   await step('T12 an output conflict explains the failed start without offering unrelated files', async () => {

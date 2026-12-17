@@ -337,6 +337,29 @@ class ExecutionTests(ReaderCase):
             self.assertEqual(job.cancel(ref), state)
             signal_group.assert_not_called()
 
+    def test_t37_unconfirmed_end_keeps_only_the_captured_log_bytes(self):
+        for kind, top in (("simulation", "large"), ("inspect", "demo")):
+            with self.subTest(kind=kind), patch.object(execution, "LOG_LIMIT", 8192), \
+                    patch.object(execution, "END_WAIT", 0.10), patch.object(execution, "_group_gone", return_value=False):
+                job, ref, folder = self.prepare(kind=kind, top=top)
+                job.start(ref)
+                end = self.done(job, ref)
+                self.assertEqual((end["state"], end["exitCode"]), ("endUnconfirmed", 0))
+                self.assertNotIn("result", end)
+                names = ["stdout.log", "stderr.log"] if kind == "simulation" else ["stderr.log"]
+                self.assertEqual(end["logSha256"], {name: sha(folder / name) for name in names})
+                self.assertEqual(end["truncated"], ["stdout.log"] if kind == "simulation" else [])
+                path = folder.relative_to(self.root).as_posix()
+                record = self.ok("results.open", path=path)
+                self.assertNotIn("artifact", record)
+                self.assertEqual([s["name"] for s in record["streams"] if s["verified"]], names)
+                log = folder / "stderr.log"
+                log.write_bytes(b"x" * log.stat().st_size)
+                changed = self.ok("results.open", path=path)
+                self.assertEqual(changed["state"], "endUnconfirmed")
+                self.assertEqual(changed["warnings"], [{"code": "LOG_CHANGED", "message": "stderr.log"}])
+                self.assertEqual([s["name"] for s in changed["streams"]], names[:-1])
+
     def test_inspect_output_opens_as_a_design(self):
         job, ref, folder = self.prepare(kind="inspect")
         job.start(ref)

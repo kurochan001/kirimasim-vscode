@@ -51,6 +51,19 @@ test('UI-08 join split UTF-8 and verify every log block before displaying any te
   assert.match(result, /記録/);
 });
 
+test('T37 a matching log hash does not confirm the end of a run', async () => {
+  const read = async (offset: number) => block(offset);
+  const preview = await streamText(stream, 'r1', read, () => true, plain, true);
+  assert.match(preview, /unconfirmed.*log may be incomplete/);
+  assert.doesNotMatch(preview, /no hash|truncated/);
+  assert.match(preview, /記録/);
+  const legacy = await streamText({ ...stream, verified: false, truncated: true }, 'r1', read, () => true, plain, true);
+  assert.match(legacy, /unconfirmed/);
+  assert.match(legacy, /no hash/);
+  assert.match(legacy, /truncated/);
+  assert.doesNotMatch(await streamText(stream, 'r1', read, () => true, plain), /unconfirmed/);
+});
+
 test('UI-08 no mixed log on a stale response, gap, altered bytes or disposal', async () => {
   for (const change of [{ offset: 0 }, { size: 99 }, { sha256: 'bad' }, { next: 1 }, { base64: 'YWJjZGVm' }]) {
     const text = await streamText(stream, 'r1', async (offset) => {
@@ -172,6 +185,8 @@ test('UI-01 recorded status is separate from a live exit or a verdict', () => {
     streams: [stream, { ...stream, name: '../other' }, { ...stream, size: 8 * 1024 * 1024 + 1 }] };
   const fields = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened }, plain));
   assert.equal(fields['Process state'], 'End unconfirmed');
+  assert.equal(fields.Ended, undefined);
+  assert.equal(fields['Last recorded'], '-');
   assert.match(fields['Completion record'], /Reopen/);
   assert.equal(fields['Overall verdict'], undefined);
   const inspect = { ...opened, operation: 'inspect', sourcesVerified: false };
@@ -183,6 +198,7 @@ test('UI-01 recorded status is separate from a live exit or a verdict', () => {
   const cancelled = { ...opened, state: 'cancelled', cancelledBeforeLaunch: true, completionMissing: false };
   const rows = runFields({ kind: 'execution', path: 'runs/c', rootName: 'a', opened: cancelled }, plain);
   assert.equal(Object.fromEntries(rows)['Process state'], 'Cancelled before launch');
+  assert.equal(Object.fromEntries(rows).Ended, '-');
   const conflict = { ...opened, state: 'failedToStart', outputConflict: true, completionMissing: false, streams: [] };
   const failed = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/d', rootName: 'a', opened: conflict }, plain));
   assert.equal(failed['Process state'], 'Failed to start');

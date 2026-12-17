@@ -136,12 +136,16 @@ export async function streamText(
   read: (offset: number) => Promise<DetailResult>,
   current: () => boolean,
   t: Translate,
+  endUnconfirmed = false,
 ): Promise<string> {
   const bytes = await verifiedBytes(stream, runId, read, current);
   if (!bytes) {
     return t('The run record or log changed. Reopen the run before reading its output.');
   }
   const header = [stream.name, t('Common credential values are masked. Treat this output as private.')];
+  if (endUnconfirmed) {
+    header.push(t('The end of the run is unconfirmed. This log may be incomplete.'));
+  }
   if (stream.truncated) {
     header.push(t('The saved output was truncated by the runner.'));
   }

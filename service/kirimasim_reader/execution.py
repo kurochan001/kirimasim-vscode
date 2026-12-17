@@ -237,11 +237,8 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                     end_by = now + END_WAIT
             elif process.poll() is not None:
                 if not io.get_map() and _group_gone(process.pid):
-                    # inspect writes its design to stdout. Keep the capture digest separate from logs.
-                    design_sha256 = hashes.pop(stdout).hexdigest() if inspect else None
-                    return {"state": "cancelled" if reason else "finished", "exitCode": process.returncode,
-                            "stopReason": reason, "truncated": sorted(truncated),
-                            "logSha256": {name: digest.hexdigest() for name, digest in hashes.items()}}, design_sha256
+                    state = "cancelled" if reason else "finished"
+                    break
                 if end_by is None:
                     end_by = now + END_WAIT
             elif reason is None and (pending := stop_reason(now >= deadline)):
@@ -254,8 +251,8 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                 reason = pending
                 kill_at = time.monotonic() + STOP_GRACE
             if end_by is not None and now >= end_by:
-                return {"state": "endUnconfirmed", "exitCode": process.returncode, "stopReason": reason,
-                        "truncated": sorted(truncated)}, None
+                state = "endUnconfirmed"
+                break
             if not io.get_map():
                 time.sleep(0.025)
             for key, _ in io.select(0.025) if io.get_map() else ():
@@ -272,6 +269,12 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                     if target.write(captured) != len(captured):
                         raise OSError("partial run output write")
                     hashes[name].update(captured)
+    # A digest identifies the bytes retained even if a descendant still holds a pipe open.
+    # Inspection stdout is a design, never a log or a result of an unconfirmed run.
+    design_hash = hashes.pop(stdout) if inspect else None
+    design_sha256 = design_hash.hexdigest() if design_hash is not None and state == "finished" else None
+    return {"state": state, "exitCode": process.returncode, "stopReason": reason, "truncated": sorted(truncated),
+            "logSha256": {name: digest.hexdigest() for name, digest in hashes.items()}}, design_sha256
 
 
 class Execution:

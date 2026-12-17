@@ -194,7 +194,7 @@ If you restore a result file, a delayed change notification can still disable **
 
 **Cancelled before launch** means the tool never started. A cancelled preview creates no directory. If the runner already reserved the directory, it keeps the request and completion records. There is no process exit code, result or tool log. For a running tool, both manual and automatic stops remain provisional until the runner confirms that the process group has ended. **Stop reason** shows **Time limit reached** if the timer triggered the stop, even if you also clicked Cancel.
 
-After a disconnect, **End unconfirmed** means the reader cannot confirm how the process ended. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
+**End unconfirmed** means the runner could not confirm that the whole process group ended, or the reader has no completion record. Even with exit code 0, a child might still have been running. **Last recorded** shows when the runner stopped monitoring. The log preview warns that output may be incomplete, even when every saved byte matches its hash. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
 
 Remote SSH can reconnect while the remote runner continues to work. VS Code may deliver file notifications late. If **Runs** shows a change, wait for reconnection, then choose **Reopen Results** on the record. This checks the saved state and logs without sending another start or stop request.
 

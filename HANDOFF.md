@@ -442,6 +442,12 @@ On 2026-12-17 the working tree based on `d161938` passed `./check.sh` (204 Pytho
 
 In a temporary Japanese profile we used kirimasim 0.6.2 (`00e538d1f030`) on a generated design with 4,300 ports. At 1 MiB the capture was truncated. After raising the limit to 2 MiB, a new inspection wrote 1,080,627 bytes. Previously the existing reader returned `LIMIT_EXCEEDED` even on explicit reopen. The new reader opened the complete design automatically. The original record stayed disconnected until an explicit reopen.
 
+### Logs when the process group may still be running (T37 and UI-08)
+
+On 2026-12-17 the working tree based on `9690de1` passed `./check.sh` (205 Python tests, 71 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop suite](docs/acceptance.md#reproducing-t12-and-t37) checks which log remains available after a change. After an Ubuntu run read the previous editor in the formal depth test, we made the test wait for the run, viewing ID and log item in the editor URI.
+
+In a temporary macOS profile, a wrapper around kirimasim 0.6.2 (`00e538d1f030`) exited with code 0 while a child held both pipes open past a shortened wait. A same-size edit to the 185-byte log previously went undetected on reopen. The Japanese UI showed **End unconfirmed**, the last observation time and a warning in the verified preview. On startup a file notification could be missed. Selecting the log again immediately revoked the old text. Reopening reported `LOG_CHANGED`, and restoring the bytes recovered the log without a result link. The [CLI check](scripts/check-v1.py) with `--check-stop` passed.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

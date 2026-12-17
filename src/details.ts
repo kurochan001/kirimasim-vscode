@@ -297,7 +297,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
             this.invalidate(entry, block.changed.reason);
           }
           return block;
-        }, () => !stale() && entry.state === 'open' && !this.dirtySources(entry).length, t);
+        }, () => !stale() && entry.state === 'open' && !this.dirtySources(entry).length, t, opened.state === 'endUnconfirmed');
       }
       if (opened.kind === 'design' && isObject(opened.result) && typeof opened.result.path === 'string') {
         const runId = entry.runId;

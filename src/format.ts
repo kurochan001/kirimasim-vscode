@@ -347,7 +347,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
       [t('Top'), str(o.top)],
       [t('Process state'), processState(o.state, t, o.cancelledBeforeLaunch === true)],
       [t('Started'), str(o.started)],
-      [t('Ended'), str(o.ended)],
+      [o.state === 'endUnconfirmed' ? t('Last recorded') : t('Ended'), str(o.ended)],
       [t('Recorded exit code'), str(o.recordedExitCode)],
       [t('Tool version'), typeof o.version === 'string' ? o.version : t('not obtained')],
       [t('Executable SHA-256'), str(o.executableSha256)],
