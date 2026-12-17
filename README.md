@@ -244,6 +244,8 @@ A changed input invalidates confirmation. If the manifest describes different in
 
 Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). In **Design**, expand `demo` and select `\child.0`. Its details show the declared ranges of the ports, the interface binding and the parameters. For example, `single` is a one-bit vector, `scalar` is a scalar and `MASK` retains all four bits of `10xz`. Select `h` to see the empty port at index 1.
 
+**Design** shows the total number of instances and how many roots are loaded. Each parent shows its own count of loaded direct children. With the default page size, expand `top`, `left` and `right` in an inspection of [hierarchy.sv](test/fixtures/hierarchy.sv). Choose **Load more** under `left`. Its count advances to 101 / 101 while `right` stays at 100 / 101. Collapsing a parent retains the loaded page.
+
 The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` with kirimasim 0.6.2. Opening saved JSON starts no CLI. The file contains no source fingerprints, so the reported definition location is text only. A static design is excluded from verification comparisons.
 
 For a concatenated port, **Port parts** shows how many entries follow. Read the indented entries in declaration order. For example, inspect [ports.sv](test/fixtures/ports.sv) with top `ports_demo` and open `u`. The eight-bit port `concat` contains `a[3:1]` and `b[7:3]`. The port `picked` contains two selections from `c`.

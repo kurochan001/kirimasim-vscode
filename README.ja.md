@@ -244,6 +244,8 @@ Remote SSH が再接続している間も、リモート側の実行サービス
 
 **Kirimasim: 結果を開く…** で [design.json](docs/example/design.json) を開きます。**設計** ビューで `demo` を展開して `\child.0` を選ぶと、ポートの宣言範囲、インターフェースの接続先、パラメーターが表示されます。`single` は1ビットのベクター、`scalar` はスカラーです。`MASK` には `10xz` の4ビットすべてが残ります。`h` を選ぶと、インデックス1に空ポートがあります。
 
+**設計** ビューには設計全体のインスタンス数と読み込んだルートの件数が表示されます。各親には読み込んだ直下の子の件数が表示されます。既定のページサイズで [hierarchy.sv](test/fixtures/hierarchy.sv) を解析し、`top`、`left`、`right` を展開します。`left` の下で「続きを読む」を選ぶと `left` が 101 / 101 になり、`right` は 100 / 101 のままです。親を折りたたんでも、読み込んだページは残ります。
+
 この例は kirimasim 0.6.2 で `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` を実行して作りました。保存した JSON を開いても CLI は起動しません。ソースのハッシュが含まれないため、定義位置は文字だけで示します。静的な設計情報は検証結果の比較対象から外します。
 
 連結ポートには **ポートの構成要素** と件数が表示され、その下に各要素が宣言順で並びます。[ports.sv](test/fixtures/ports.sv) をトップ `ports_demo` で解析し、`u` を開いて確認できます。8ビットのポート `concat` は `a[3:1]` と `b[7:3]`、ポート `picked` は `c` の2か所を選択したものです。

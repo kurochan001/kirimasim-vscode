@@ -562,6 +562,14 @@ On 2026-12-17 the working tree based on `b612a6d` passed `./check.sh` (250 Pytho
 
 With kirimasim-regress `d0baa336ffc5` and openpyxl 3.1.5, we ran the JUnit test with one and four workers and the interrupt test in a temporary copy. In Japanese VS Code on macOS the original seed 2 failure and diagnostic pass stayed separate. Removing the failure from a copy previously left **Finished** and two passes. After [removal or duplication](docs/acceptance.md#regression-attempts-t15-and-t36), the summary, row, accessible label, details and log preview identified the missing original. Both SIGINT and SIGTERM outputs showed **Unfinished** and **Interrupted**. Cleanup failures and contradictory flags used edited copies. A separate check of 768 row combinations covered duplicates, malformed rows, null and zero seeds, row order and the largest unsigned 64-bit attempt number.
 
+### Paging a design hierarchy (T13 and T24)
+
+On 2026-12-17 the working tree based on `a5b1101` passed `./check.sh` (250 Python tests, 80 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and `--check-stop --check-toggle`.
+
+In Japanese VS Code on macOS the [205-instance design](docs/acceptance.md#saved-hierarchy-t13-and-t40) used to say one instance was shown even after loading both branches. The view now identifies that count as one root. Loading the final direct child on the left kept the right branch at 100 / 101. With only leaves in a copy of the export, the root count advanced from 100 to 200 to 202.
+
+Two Ubuntu desktop checks each failed once when a file became stale during the test. The [test setup](test/vscode/run.ts) now prepares the T18/T31 pair before starting VS Code. T12/T37 replaces the hard link with a separate log in one rename. Each check then passed 20 isolated iterations. No file watcher behavior changed.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

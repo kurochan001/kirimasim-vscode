@@ -174,6 +174,11 @@ function coverageGroups(entry: RunEntry): string[] {
 
 /** Coverage pages have independent totals. Wait for all groups before summing the current filter. */
 function runCounts(entry: RunEntry, page: (group: string) => PageState | undefined): string | undefined {
+  if (entry.opened?.kind === 'design') {
+    // The first page describes only the roots. Every parent has a separate cursor.
+    const roots = page('all');
+    return roots && !roots.error ? t('Roots loaded {0} / {1}', roots.items.length, roots.matched) : undefined;
+  }
   const groups = coverageGroups(entry);
   let shown = 0;
   let matching = 0;
@@ -653,6 +658,12 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     case 'item': {
       const d = describeItem(node.kind, node.item, node.entry.opened);
       const expandable = node.kind === 'design' && node.item.children;
+      if (expandable && pages && pageKey && node.runId === node.entry.runId && node.connection === node.entry.connection) {
+        const children = pages.get(pageKey(node.entry, node.item.itemId));
+        const counts = t('Direct children loaded {0} / {1}', children?.items.length ?? 0, str(node.item.children));
+        d.description = counts + ' · ' + d.description;
+        d.text += ' · ' + counts;
+      }
       const item = new vscode.TreeItem(d.label, expandable ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
       item.id = `${viewId}/${node.entry.key}/${node.connection}/${node.runId}/${node.item.itemId}`;
       item.description = d.description;

@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, linkSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
@@ -237,15 +237,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   });
 
   await step('T18 and T31: a shared zero byte column cannot establish a match', async () => {
-    const raw = await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle.json'));
-    const data = JSON.parse(Buffer.from(raw).toString());
-    data.directives[0].source = [0, 12, 0];
     const keys = [];
     for (const name of ['idle-no-column.json', 'copy-no-column.json']) {
-      const file = uri(name);
-      await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(data)));
-      const entry = await api.open(file);
+      const entry = await api.open(uri(name));
       assert.ok(entry?.opened);
+      assert.equal(entry.state, 'open');
       keys.push({ runKey: entry.key, itemId: 'p1' });
     }
     await api.compareKeys(keys);
@@ -1079,6 +1075,54 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
     assert.deepEqual(await children(api.design), []);
     assert.deepEqual(await children(api.design, top), []);
+  });
+
+  await step('T13 and T24 count roots and direct children independently across design pages', async () => {
+    const view = api.design;
+    const open = async (name: string, count: number) => {
+      const entry = await api.open(uri(name));
+      assert.equal(entry?.opened?.total, count);
+      return until('paged design', async () => (await children(view)).find((n) => n.type === 'run' && n.entry === entry));
+    };
+    const page = (parent: Node, size: number) => until('design page', async () => {
+      const nodes = await children(view, parent);
+      return itemLabels(nodes).length === size ? nodes : undefined;
+    });
+    const label = (node: Node) => view.getTreeItem(node).accessibilityInformation?.label ?? '';
+    const run = await open('many.json', 205);
+    const [top] = await page(run, 1);
+    const [a, b] = await page(top, 2);
+    assert.ok(label(run).includes('205 instances · Roots loaded 1 / 1'));
+    assert.ok(label(top).includes('Direct children loaded 2 / 2'));
+    const more = (await page(a, 100)).find((n) => n.type === 'more');
+    assert.ok(more);
+    await page(b, 100);
+    assert.ok(String(view.getTreeItem(a).tooltip).includes('Direct children loaded 100 / 101'));
+    await vscode.commands.executeCommand('kirimasim.loadMore', more);
+    const last = (await page(a, 101))[100];
+    assert.equal(view.getTreeItem(last).label, 'g[100].\\u.x ');
+    assert.ok(label(a).includes('Direct children loaded 101 / 101'));
+    assert.ok(label(b).includes('Direct children loaded 100 / 101'));
+    assert.ok(label(run).includes('Roots loaded 1 / 1'));
+    assert.equal(view.getTreeItem(more).command, undefined);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+
+    const subset = await open('subset.json', 202);
+    for (const size of [100, 200, 202]) {
+      const roots = await page(subset, size);
+      assert.ok(label(subset).includes('Roots loaded ' + size + ' / 202'));
+      const next = roots.find((n) => n.type === 'more');
+      if (size < 202) {
+        assert.ok(next);
+        await vscode.commands.executeCommand('kirimasim.loadMore', next);
+      } else {
+        assert.equal(next, undefined);
+        const expected = ['left', 'right'].flatMap((side) =>
+          Array.from({ length: 101 }, (_, n) => `top.${side}.g[${n}].\\u.x `));
+        assert.deepEqual(itemLabels(roots), expected);
+      }
+    }
+    await vscode.commands.executeCommand('kirimasim.closeResults', subset);
   });
 
   await step('T40 distinguish signed and unsigned parameters and isolate a conflicting decimal', async () => {
@@ -2673,8 +2717,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.doesNotMatch(JSON.stringify(entry.opened), /private-argument/);
     const log = await showRunLog(run, 'stdout.log');
     assert.match(log.getText(), /partial output/);
-    unlinkSync(stderr.fsPath);
-    writeFileSync(stderr.fsPath, 'restored diagnostic');
+    // Replace the link in one operation. With unlink followed by create, the deletion
+    // could trigger a reload before the creation event invalidated the new preview.
+    const replacement = uri(output + '/replacement.log');
+    writeFileSync(replacement.fsPath, 'restored diagnostic', { flag: 'wx' });
+    renameSync(replacement.fsPath, stderr.fsPath);
     await until('restored diagnostic', () => entry.state === 'changed');
     const restored = await showRunLog(run, 'stderr.log');
     assert.match(restored.getText(), /no hash[\s\S]*restored diagnostic/);

@@ -48,8 +48,21 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       mkdirSync(retry);
       writeFileSync(path.join(retry, 'output.log'), 'rerun only');
       linkSync(path.join(retry, 'output.log'), path.join(first, 'output.log'));
-      // Create the large design before any workspace file watchers start.
+      // Late creation events must not invalidate either input during the comparison.
+      const coverage = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/runs/example/idle.json'), 'utf8'));
+      coverage.directives[0].source = [0, 12, 0];
+      for (const name of ['idle-no-column.json', 'copy-no-column.json']) {
+        writeFileSync(path.join(tmp, 'a', name), JSON.stringify(coverage), { flag: 'wx' });
+      }
+      // Create the large designs before any workspace file watchers start.
       const sample = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/design.json'), 'utf8'));
+      const make = (name: string, definition: string) => ({ ...sample.instances[0], path: name, definition, ports: [], parameters: [] });
+      const leaves = (side: string) => Array.from({ length: 101 }, (_, n) => make(side + '.g[' + n + '].\\u.x ', 'leaf'));
+      const left = leaves('top.left');
+      const right = leaves('top.right');
+      const instances = [make('top', 'top'), make('top.left', 'bank'), ...left, make('top.right', 'bank'), ...right];
+      writeFileSync(path.join(tmp, 'a', 'many.json'), JSON.stringify({ ...sample, instances }), { flag: 'wx' });
+      writeFileSync(path.join(tmp, 'a', 'subset.json'), JSON.stringify({ ...sample, instances: [...left, ...right] }), { flag: 'wx' });
       const leaf = sample.instances[2];
       const ports = Array.from({ length: 4096 }, (_, index) => ({ ...leaf.ports[0], index, name: 'pin' + index }));
       ports[2048] = { index: 2048, kind: 'null' };
