@@ -174,7 +174,7 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
     request = root.read(os.path.join(base, "request.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
     doc = _record(request)
     summary = _request(doc, directory)
-    sources = [Source(request.rel, request.sha256, execution_record=True)]
+    sources = [Source.from_file(request, execution_record=True)]
     completion: Record = {}
     try:
         file = root.read(os.path.join(base, "completion.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
@@ -185,7 +185,7 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
     else:
         completion = _record(file)
         _completion(completion, summary, request, doc["result"])
-        sources.append(Source(file.rel, file.sha256, execution_record=True))
+        sources.append(Source.from_file(file, execution_record=True))
         if "artifact" in summary:
             if summary["operation"] in ("inspect", "simulation"):
                 args = doc.get("args")

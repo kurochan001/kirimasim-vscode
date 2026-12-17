@@ -336,5 +336,5 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
                        for k in ("seed", "options", "plusargs", "end_reason", "design") if k in sim},
         "files": [manifest_file.rel, points_rel, report_rel, review_rel],
     }
-    sources = [Source(manifest_file.rel, manifest_file.sha256)] + [Source(f.rel, f.sha256) for f in files.values()]
+    sources = [Source.from_file(manifest_file)] + [Source.from_file(f) for f in files.values()]
     return Opened(kind="unr", summary=summary, views={"unr": items}, warnings=warnings, sources=sources, aliases=aliases)

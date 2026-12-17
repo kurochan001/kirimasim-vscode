@@ -4,7 +4,6 @@ import base64
 import json
 import os
 import shutil
-from contextlib import contextmanager
 from unittest.mock import patch
 
 from support import ReaderCase, sha, write_json
@@ -38,28 +37,6 @@ class RecordTests(ReaderCase):
 
     def open(self):
         return self.ok("results.open", path=self.rel)
-
-    @contextmanager
-    def replace_during_read(self, reading, target, replacement, *, partial=False):
-        """Replace one input while another file's descriptor is still open."""
-        method = "pread" if partial else "read"
-        read = getattr(os, method)
-        before = reading.stat()
-        fired = False
-
-        def replace(fd, *args):
-            nonlocal fired
-            data = read(fd, *args)
-            if not fired and data and os.path.samestat(os.fstat(fd), before):
-                fired = True
-                other = target.with_suffix(".new")
-                other.write_bytes(replacement)
-                other.replace(target)
-            return data
-
-        with patch.object(os, method, side_effect=replace):
-            yield
-        self.assertTrue(fired, f"did not read {reading.name}")
 
     def test_directory_or_record_uses_reader_only_and_exposes_no_raw_arguments(self):
         with patch("subprocess.Popen") as launch, patch("os.killpg") as stop:
@@ -653,6 +630,62 @@ class RecordTests(ReaderCase):
         self.assertEqual(self.ok("results.open", **ref)["recordedExitCode"], 0)
         self.completion.unlink()
         self.fails("STALE_REFERENCE", "results.open", **ref)
+
+    def test_t12_t37_records_must_stay_current_while_indexing_logs(self):
+        completion = self.completion.read_bytes()
+        for member, target in (("", self.request), ("/request.json", self.completion), ("/completion.json", None)):
+            with self.subTest(member=member):
+                if target is None:
+                    self.completion.unlink()
+                    target = self.completion
+                replacement = completion if target == self.completion else target.read_bytes()
+                path = self.rel + member
+                before = set(self.service.store.runs)
+                with self.replace_during_read(self.log, target, replacement):
+                    error = self.fails("STALE_REFERENCE", "results.open", path=path)
+                self.assertEqual(error["path"], self.rel + "/" + target.name)
+                self.assertTrue(error["retryable"])
+                self.assertEqual(set(self.service.store.runs), before)
+                self.assertTrue(self.ok("results.open", path=path)["streams"][0]["verified"])
+
+    def test_t13_t32_replacement_during_open_cannot_inherit_an_exit_or_navigation(self):
+        self.inspection()
+        ref = self.open()["runId"]
+        hashes = {"request.json": sha(self.request), "completion.json": sha(self.completion)}
+        expected = {"expectedSha256": sha(self.design)}
+        for options, target in (({"fromExecution": ref}, self.request),
+                                (expected | {"expectedRecordHashes": hashes}, self.completion),
+                                (expected, self.design), ({}, self.design)):
+            with self.subTest(options=options):
+                original = target.read_bytes()
+                before = set(self.service.store.runs)
+                replacement = original if target == self.completion else original + b" "
+                with self.replace_during_read(self.design, target, replacement):
+                    error = self.fails("STALE_REFERENCE", "results.open", path=self.plan["result"], **options)
+                self.assertEqual(error["path"], self.rel + "/" + target.name)
+                self.assertTrue(error["retryable"])
+                self.assertEqual(set(self.service.store.runs), before)
+                target.write_bytes(original)
+                fresh = self.ok("results.open", path=self.plan["result"], **options)
+                self.assertEqual(fresh["total"], 4)
+                self.assertEqual("recordedExitCode" in fresh, target != self.design)
+
+    def test_t14_changed_measurement_or_result_is_rejected_before_registration(self):
+        self.simulation_error()
+        coverage = self.folder / "coverage.json"
+        shutil.copyfile(self.root / "docs/example/coverage.json", coverage)
+        result = self.root / self.plan["result"]
+        self.doc["files"].update(coverage=[self.rel + "/coverage.json"], coverage_sha256=[sha(coverage)])
+        write_json(result, self.doc)
+        ref = dict(path=self.plan["result"], expectedSha256=sha(result))
+        for target in (result, coverage):
+            with self.subTest(target=target.name):
+                original = target.read_bytes()
+                with self.replace_during_read(coverage, target, original + b" "):
+                    error = self.fails("STALE_REFERENCE", "results.open", **ref)
+                self.assertEqual(error["path"], self.rel + "/" + target.name)
+                target.write_bytes(original)
+                self.assertTrue(self.ok("results.open", **ref)["coverage"][0]["verified"])
 
     def test_t32_reload_refuses_partial_or_conflicting_bindings_and_links(self):
         path = self.plan["result"]

@@ -25,6 +25,16 @@ class UnrTests(ReaderCase):
                          [("state_10", "HIT", "NOT_RUN", "1"), ("state_11", "MISS", "NOT_RUN", "0")])
         self.assertEqual((opened["scanCounts"]["HIT"], opened["scanCounts"]["MISS"], opened["candidates"]), (1, 1, 0))
 
+    def test_t05_scan_replaced_while_reading_the_report(self):
+        scan = "docs/example/scan"
+        for path, member in ((scan, "manifest.json"), (scan + "/manifest.json", "points.json")):
+            with self.subTest(path=path):
+                target = self.root / scan / member
+                with self.replace_during_read(self.root / scan / "report.json", target, target.read_bytes()):
+                    error = self.fails("STALE_REFERENCE", "results.open", path=path)
+                self.assertEqual(error["path"], scan + "/" + member)
+                self.assertEqual(self.ok("results.open", path=path)["kind"], "unr")
+
     def test_open_through_manifest_file(self):
         opened = self.ok("results.open", path="docs/example/scan/manifest.json")
         self.assertEqual(opened["kind"], "unr")

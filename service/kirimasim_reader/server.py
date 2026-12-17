@@ -72,6 +72,7 @@ class Service:
             raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
         record = None
         expected = None
+        versions: dict[str, os.stat_result] = {}
         if "expectedSha256" in params or "expectedRecordHashes" in params:
             # Only fixed runner outputs can be bound to a completion.
             expected = params.get("expectedSha256")
@@ -87,11 +88,12 @@ class Service:
                 record = records.read(self.root, output[1], include_logs=False)
                 if record.hashes != hashes or record.summary.get("artifact") != {"path": path, "sha256": expected}:
                     raise ReaderError(STALE_REFERENCE, "the saved execution changed", field="expectedRecordHashes")
+                versions = {os.path.join(self.root.real, s.rel): s.info for s in record.sources}
         if "fromExecution" in params:
             record = self.store.get(params["fromExecution"]).opened
             if not isinstance(record, records.ExecutionRecord) or not (artifact := record.summary.get("artifact")):
                 raise ReaderError(INVALID_INPUT, "no result linked to this execution", field="fromExecution")
-            if path != artifact["path"] or self._changed(record):
+            if path != artifact["path"] or self._changed(record, versions=versions):
                 raise ReaderError(STALE_REFERENCE, "execution or recorded path changed", field="fromExecution")
             expected = artifact["sha256"]
         aliases: dict[str, str] = {}
@@ -147,7 +149,11 @@ class Service:
             except ReaderError as exc:
                 raise exc.at(plan.rel)
         opened.aliases.update(aliases)
-        if opened.kind == "regression" and (changed := self._changed_paths(opened)):
+        # Attaching source navigation can read the records again. Keep the first
+        # version checked in this request, even if the later copy has the same hash.
+        for source in opened.sources:
+            versions.setdefault(os.path.join(self.root.real, source.rel), source.info)
+        if changed := self._changed_paths(opened, versions):
             raise ReaderError(STALE_REFERENCE, changed["reason"], path=changed["path"], retryable=True)
         if record:
             opened.summary["recordedExitCode"] = record.summary["recordedExitCode"]

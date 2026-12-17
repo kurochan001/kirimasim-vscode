@@ -207,7 +207,7 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
         summary = _metadata(doc)
     except ReaderError as exc:
         raise exc.at(root.rel(paths[META]))
-    sources = [Source(meta.rel, meta.sha256)]
+    sources = [Source.from_file(meta)]
     summary.update(files=[root.rel(p) for p in paths.values()], directory=root.rel(directory))
     opened = Opened("regression", summary, {}, sources=sources)
     try:
@@ -220,15 +220,14 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
         raw = b""
         summary["waitingForResults"] = True
     else:
-        sources.append(Source(results.rel, results.sha256))
+        sources.append(Source.from_file(results))
         raw = results.data
     if not raw and summary["finished"] is True:
         raise ReaderError(INCOMPLETE, "finished regression has no result rows", path=root.rel(paths[LINES]))
     _attempts(raw, depth, opened, root)
-    # A publisher can replace a run or append rows while we parse the pair,
-    # before the extension can start watching the paths returned by this open.
-    root.check_version(paths[META], meta.info, field=META)
-    root.check_version(paths[LINES], results.info if results else None, field=LINES)
+    # The first row can arrive during parsing. Only existing files appear in sources.
+    if results is None:
+        root.check_version(paths[LINES], None, field=LINES)
     return opened
 
 

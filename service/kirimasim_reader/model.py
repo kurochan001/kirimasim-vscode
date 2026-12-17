@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Any
+
+from .paths import FileBytes
 
 
 @dataclass(frozen=True)
@@ -12,7 +15,12 @@ class Source:
 
     rel: str
     sha256: str
+    info: os.stat_result = field(compare=False, repr=False)
     execution_record: bool = False  # Keep the no-link and size rules in linked result views too.
+
+    @classmethod
+    def from_file(cls, file: FileBytes, *, execution_record: bool = False) -> Source:
+        return cls(file.rel, file.sha256, file.info, execution_record)
 
 
 @dataclass(slots=True)

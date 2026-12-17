@@ -460,6 +460,12 @@ On 2026-12-17 the working tree based on `ded0555` passed `./check.sh` (212 Pytho
 
 In a disposable Japanese profile on macOS we opened a saved inspection from kirimasim 0.6.2. A test wrapper replaced `completion.json` with an identical copy during the 185-byte log read. The service identified the changed path and withheld the block. The pinned preview expired. Reopening restored access without another inspection.
 
+### Changes while opening a result (T12, T13, T14, T32 and T37)
+
+On 2026-12-17 the working tree based on `2ec4c59` passed `./check.sh` (217 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [opening tests](docs/acceptance.md#reproducing-t12-and-t37) cover replacements before the reader assigns a viewing ID.
+
+The macOS CLI check with kirimasim 0.6.2 passed, including both stop cases. In a disposable Japanese profile we replaced `completion.json` with an identical copy while reading a linked `design.json`. The saved entry remained, the link expired and no result appeared. Reopening the record and following the link again showed four instances, recorded exit 0 and no observed exit code.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

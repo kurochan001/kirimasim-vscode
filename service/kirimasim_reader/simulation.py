@@ -228,7 +228,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
     summary["result"] = {"path": source.rel, "sha256": source.sha256}
 
     warnings: list[dict[str, Any]] = []
-    sources = [Source(source.rel, source.sha256)]
+    sources = [Source.from_file(source)]
     aliases: dict[str, str] = {}
     base = None
     base_from = None
@@ -299,7 +299,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 warnings.append(warning)
             else:
                 entry.update(state="loaded", verified=expected is not None, **info)
-                sources.append(Source(file.rel, file.sha256))
+                sources.append(Source.from_file(file))
                 aliases.update(links)
                 for view, items in cov_views.items():
                     views[view].extend(items)
@@ -331,5 +331,5 @@ def read_coverage_only(doc: Any, source: FileBytes) -> Opened:
     summary = {"coverage": [{"reference": source.rel, "state": "loaded", **info}], "observedExitCode": None}
     _summarize(views, summary)
     return Opened(kind="coverage", summary=summary, views=views,
-                  sources=[Source(source.rel, source.sha256)])
+                  sources=[Source.from_file(source)])
 

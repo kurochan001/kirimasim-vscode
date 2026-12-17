@@ -240,4 +240,4 @@ def read(doc: Record, file: FileBytes) -> Opened:
         items.append(Item({**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}, detail))
     children = _hierarchy(items)
     summary["roots"] = len(children.get("", ()))
-    return Design("design", summary, {"design": items}, sources=[Source(file.rel, file.sha256)], children=children)
+    return Design("design", summary, {"design": items}, sources=[Source.from_file(file)], children=children)

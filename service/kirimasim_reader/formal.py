@@ -90,7 +90,7 @@ def _check_vcd(root: Root, base: str, vcd: Any, top: str, label: str, field: str
         return exc.message
     if not file.data:
         return f"{file.rel} is empty"
-    vcds.append(Source(file.rel, file.sha256))
+    vcds.append(Source.from_file(file))
     aliases.update(links)
     return None
 
@@ -213,7 +213,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
             raise check.inconsistent("assumption_depth_raw", f"assumption_depth_raw {raw} is outside 0..{depth - 1}")
         summary["assumptionDepthRaw"] = raw
     return Opened(kind="formal", summary=summary, views={"formal": items}, warnings=warnings,
-                  sources=[Source(source.rel, source.sha256), *vcds], aliases=aliases)
+                  sources=[Source.from_file(source), *vcds], aliases=aliases)
 
 
 def check_plan(opened: Opened, doc: Any, source: FileBytes) -> None:
@@ -254,7 +254,7 @@ def check_plan(opened: Opened, doc: Any, source: FileBytes) -> None:
     }
     if expected != actual:
         opened.warnings.append(_issue("PLAN_MISMATCH", "The reported targets or assumptions differ from the plan."))
-    opened.sources.append(Source(source.rel, source.sha256))
+    opened.sources.append(Source.from_file(source))
 
 
 def _check_overall(status: str, states: list[str], kinds: list[str], warnings: list[dict[str, Any]]) -> None:

@@ -10,6 +10,17 @@ from support import ReaderCase
 
 
 class FormalTests(ReaderCase):
+    def test_t02_t28_inputs_replaced_while_reading_the_plan(self):
+        report = self.fork("pair")
+        plan = "docs/example/formal-plan.json"
+        for path in (report, "pair/work/fsm.cp_10.vcd", plan):
+            with self.subTest(path=path):
+                target = self.root / path
+                with self.replace_during_read(self.root / plan, target, target.read_bytes()):
+                    error = self.fails("STALE_REFERENCE", "results.open", path=report, plan=plan)
+                self.assertEqual(error["path"], path)
+                self.assertTrue(self.ok("results.open", path=report, plan=plan)["plan"]["matches"])
+
     def test_t28_plan_missing_extra_and_changed_kind(self):
         report = self.report()
         report["status"] = "COVERED"

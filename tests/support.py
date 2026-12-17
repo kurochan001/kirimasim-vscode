@@ -15,8 +15,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICE = ROOT / "service"
@@ -122,6 +124,28 @@ class ReaderCase(unittest.TestCase):
         self.ids += 1
         line = json.dumps({"v": 1, "id": f"t{self.ids}", "method": method, "params": params}).encode()
         return json.loads(self.service.encode(self.service.handle(line)))
+
+    @contextmanager
+    def replace_during_read(self, reading, target, replacement, *, partial=False):
+        """Replace one input while another file's descriptor is still open."""
+        method = "pread" if partial else "read"
+        read = getattr(os, method)
+        before = reading.stat()
+        fired = False
+
+        def replace(fd, *args):
+            nonlocal fired
+            data = read(fd, *args)
+            if not fired and data and os.path.samestat(os.fstat(fd), before):
+                fired = True
+                other = target.with_suffix(".new")
+                other.write_bytes(replacement)
+                other.replace(target)
+            return data
+
+        with patch.object(os, method, side_effect=replace):
+            yield
+        self.assertTrue(fired, f"did not read {reading.name}")
 
     def ok(self, method: str, **params: Any) -> dict[str, Any]:
         response = self.call(method, **params)
