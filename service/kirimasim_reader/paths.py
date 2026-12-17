@@ -165,10 +165,16 @@ class Root:
     def read_prefix(self, real: str, *, length: int, field: str) -> tuple[bytes, bool]:
         """Bound a preview read while applying the normal limit to the entire file."""
         with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (fd, size):
+            before = os.fstat(fd)
             count = min(size, length)
             data = os.pread(fd, count, 0)
-            if len(data) != count or os.fstat(fd).st_size != size:
-                raise ReaderError(STALE_REFERENCE, "file size changed during preview", path=self.rel(real))
+            # A renamed file can still be read through fd. Check the recorded path
+            # again without following links or reading a second copy of the log.
+            with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (current, _):
+                after = os.fstat(current)
+                if (len(data) != count or after.st_size != size or not os.path.samestat(before, after)
+                        or before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
+                    raise ReaderError(STALE_REFERENCE, "file changed during preview", path=self.rel(real))
             return data, size > count
 
     def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,

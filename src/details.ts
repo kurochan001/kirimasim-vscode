@@ -67,9 +67,9 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   /** A changed attempt log expires only its previews, leaving the rest of the regression usable. */
-  expireAttemptLogs(file: vscode.Uri): void {
-    for (const attempt of this.attempts.values()) {
-      if (sameFile(attempt.target, file)) {
+  expireAttemptLogs(file: vscode.Uri, except?: string): void {
+    for (const [key, attempt] of this.attempts) {
+      if (key !== except && sameFile(attempt.target, file)) {
         this.closePreview(attempt.uri);
         this.refresh(attempt.uri);
       }
@@ -292,12 +292,17 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       }
       detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId, ...(logPreview ? { log: true } : {}) });
     } catch (error) {
-      if (logPreview && opened.kind === 'execution' && !stale() && entry.state === 'open'
-          && error instanceof ServiceError && ['STALE_REFERENCE', 'INCOMPLETE', 'REFUSED', 'LIMIT_EXCEEDED'].includes(error.code)
-          && error.body.path && sourcesOf(entry).includes(error.body.path)) {
+      if (logPreview && !stale() && entry.state === 'open' && error instanceof ServiceError
+          && ['STALE_REFERENCE', 'INCOMPLETE', 'REFUSED', 'LIMIT_EXCEEDED'].includes(error.code)) {
         // A failed file check can precede its watcher event. Retire existing previews too.
-        this.invalidate(entry, t('The saved log could not be verified. Reopen the run to check again.'));
-        return logBlocked();
+        if (opened.kind === 'execution' && error.body.path && sourcesOf(entry).includes(error.body.path)) {
+          this.invalidate(entry, t('The saved log could not be verified. Reopen the run to check again.'));
+          return logBlocked();
+        }
+        if (attempt && (error.body.path === attempt.path || error.body.field === 'directory')) {
+          // Keep this request's error visible and leave other attempts alone.
+          this.expireAttemptLogs(attempt.target, uri.toString());
+        }
       }
       const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
       return stale() ?? (t('The details could not be read: {0}', e) + '\n');

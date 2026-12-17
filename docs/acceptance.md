@@ -75,7 +75,9 @@ Open [the synthetic regression](example/regression). Expect one build and four t
 
 Use `npm run test:vscode` to check two different `output.log` files for seed 23. The first preview masks a synthetic token and breaks a command link. Edit the first file without saving. Only its preview expires. Revert, preview again and replace that file on disk. The original text must disappear and the rerun must stay readable. Choose **Preview Attempt Log** again to see the new text. Changing `results.jsonl` invalidates both attempts.
 
-The [reader tests](../tests/test_reader_regression.py) also put both attempts in the same recorded directory. Expect both verdicts and no log action. A link to another attempt's directory or log must fail. Place a three-byte UTF-8 character across the 96 KiB boundary and check that the preview stops before it. A file above the configured size limit must still be refused.
+During the single prefix read, overwrite the log with the same number of bytes and a new modification time, replace it, move its parent and recreate the path, substitute a link to the retry, or delete it. In each case the [reader tests](../tests/test_reader_regression.py) expect an error and no preview text. The desktop suite simulates a stale file response before any watcher event. The earlier preview must expire and the retry must remain readable.
+
+The reader tests also put both attempts in the same recorded directory. Expect both verdicts and no log action. A link to another attempt's directory or log must fail. Place a three-byte UTF-8 character across the 96 KiB boundary and check that the preview stops before it. A file above the configured size limit must still be refused.
 
 Repeat with `tests/wrap-23` and `tests/WRAP-23`, then with the composed and decomposed spellings of `tests/café`. If both names refer to one directory, neither attempt may preview its log. If the directories are distinct, check that each preview shows its own text. The reader tests create these directories both before and after opening the results.
 

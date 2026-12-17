@@ -352,6 +352,12 @@ The [reader tests](tests/test_records.py) reproduced a change to an earlier bloc
 
 In a temporary macOS VS Code profile with scripted choices, kirimasim 0.6.2 (`00e538d1f030`) wrote 1,425,022 bytes to `stdout.log`. We pinned the log, selected it again and changed its first byte just before requesting offset 1,048,576. The reader returned `STALE_REFERENCE`. Reopening the record kept the result and `stderr.log` available. Restoring the original bytes and reopening recovered the full log without another simulation.
 
+### Changes during an attempt log preview (T15 and T36)
+
+On 2026-12-17 the working tree based on `162f6d1` passed `./check.sh` (171 Python tests, 62 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+Previously, a same-size edit or replacement during a read returned the old text. The [reader tests](tests/test_reader_regression.py) now cover five changes during a single bounded read. The reader rechecks the path and file metadata before returning text. In the [desktop test](docs/acceptance.md#regression-attempts-t15-and-t36), the reader reported a change before any file event. Only the affected attempt's earlier previews expired. The diagnostic rerun and both verdicts remained available. The publisher provides no log digest, so provenance remains unverified.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

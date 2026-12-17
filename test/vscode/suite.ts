@@ -472,7 +472,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const detail = await showDetails(rows[1]);
     assert.match(detail.getText(), /results.jsonl:3/);
     assert.match(detail.getText(), /known_issue = demo-1/);
-    const log = uri('docs/example/regression/tests/wrap-23/output.log');
+    const logPath = 'docs/example/regression/tests/wrap-23/output.log';
+    const log = uri(logPath);
     const previewLog = async (index: number, expected: string) => {
       await vscode.commands.executeCommand('kirimasim.openRegressionLog', rows[index]);
       const doc = vscode.window.activeTextEditor?.document;
@@ -503,9 +504,26 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     const restored = await previewLog(1, 'synthetic log');
     assert.notEqual(restored.uri.toString(), preview.uri.toString());
+    await vscode.window.showTextDocument(restored, { preview: false });
+    const reader = api.services.current(entry.rootKey);
+    assert.ok(reader);
+    const request = reader.request;
+    try {
+      reader.request = async () => {
+        throw ServiceError.of('STALE_REFERENCE', 'file changed during preview', { path: logPath });
+      };
+      const failed = await previewLog(1, 'STALE_REFERENCE');
+      assert.doesNotMatch(failed.getText(), /synthetic log/);
+      await until('withhold stale attempt log before a file event', () => restored.getText().includes('preview expired'));
+      assert.match(retry.getText(), /rerun only/);
+      assert.equal(entry.state, 'open');
+    } finally {
+      reader.request = request;
+    }
+    const checked = await previewLog(1, 'synthetic log');
     await vscode.workspace.fs.writeFile(log, Buffer.from('new contents\n'));
-    await until('withhold replaced log', () => restored.getText().includes('preview expired'));
-    assert.doesNotMatch(restored.getText(), /synthetic log|new contents/);
+    await until('withhold replaced log', () => checked.getText().includes('preview expired'));
+    assert.doesNotMatch(checked.getText(), /synthetic log|new contents/);
     assert.match(retry.getText(), /rerun only/);
     assert.equal(entry.state, 'open');
     const fresh = await previewLog(1, 'new contents');

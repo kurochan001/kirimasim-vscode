@@ -205,6 +205,49 @@ class RegressionTests(ReaderCase):
             self.fails("STALE_REFERENCE", "results.detail", **args)
         self.assertEqual(self.ok("results.detail", **args)["log"]["text"], "before more")
 
+    def test_t15_same_size_edits_and_replacements_during_log_preview(self):
+        run = self.ok("results.open", path=self.path)["runId"]
+        log = self.directory / self.rows[2]["directory"] / "output.log"
+        log.parent.mkdir(parents=True)
+        retry = self.directory / self.rows[3]["directory"] / "output.log"
+        retry.parent.mkdir(parents=True)
+        retry.write_bytes(b"retry!")
+        ref = dict(runId=run, itemId="p3", log=True)
+        read = os.pread
+        for change in ("edit", "replace", "move directory", "link", "delete"):
+            with self.subTest(change=change):
+                log.unlink(missing_ok=True)
+                log.write_bytes(b"before")
+
+                def modify(fd, length, offset):
+                    data = read(fd, length, offset)
+                    if change == "edit":
+                        log.write_bytes(b"after!")
+                        # Ensure a distinct timestamp even on coarse file systems.
+                        os.utime(log, (1000, 1000))
+                    elif change == "replace":
+                        other = log.with_name("new.log")
+                        other.write_bytes(b"after!")
+                        other.replace(log)
+                    elif change == "move directory":
+                        log.parent.rename(self.directory / "previous")
+                        log.parent.mkdir()
+                        log.write_bytes(b"after!")
+                    else:
+                        log.unlink()
+                        if change == "link":
+                            log.symlink_to(retry)
+                    return data
+
+                with patch("os.pread", side_effect=modify) as pread:
+                    code = {"delete": "INCOMPLETE", "link": "REFUSED"}.get(change, "STALE_REFERENCE")
+                    error = self.fails(code, "results.detail", **ref)
+                    self.assertEqual(error["path"], log.relative_to(self.root).as_posix())
+                    self.assertEqual(pread.call_count, 1)
+                if change in ("edit", "replace", "move directory"):
+                    self.assertEqual(self.ok("results.detail", **ref)["log"]["text"], "after!")
+                self.assertEqual(self.ok("results.detail", runId=run, itemId="p4", log=True)["log"]["text"], "retry!")
+
     def test_shared_log_directory_withholds_only_the_log(self):
         first, retry = self.rows[2:4]
         self.put_rows(first, dict(retry, directory=first["directory"]), self.rows[1])
