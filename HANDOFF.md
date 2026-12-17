@@ -436,6 +436,12 @@ On 2026-12-17 the working tree based on `bf79002` passed `./check.sh` (204 Pytho
 
 On macOS we ran kirimasim 0.6.2 (`00e538d1f030`) on a temporary copy of [design.sv](test/fixtures/design.sv) and removed one of four instances from the JSON between capture and collection. The original runner accepted the edited hierarchy and verified the inputs. With the fix, a Japanese VS Code profile showed exit code 0, a warning and a verified log. Direct opening showed three instances without navigation. A fresh inspection restored four instances and opened the definition of `demo` on line 16. The edited copy remained unchanged. The [CLI check](scripts/check-v1.py) with `--check-stop` passed.
 
+### Applying a changed file limit (T13, T32 and T37)
+
+On 2026-12-17 the working tree based on `d161938` passed `./check.sh` (204 Python tests, 70 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop suite](test/vscode/suite.ts) lowers the limit while viewing a design, raises it while a simulation runs and reopens only the selected result. The simulation finishes normally. The inspection log check now waits for the matching editor and reopens the record if a late file event invalidates the first action.
+
+In a temporary Japanese profile we used kirimasim 0.6.2 (`00e538d1f030`) on a generated design with 4,300 ports. At 1 MiB the capture was truncated. After raising the limit to 2 MiB, a new inspection wrote 1,080,627 bytes. Previously the existing reader returned `LIMIT_EXCEEDED` even on explicit reopen. The new reader opened the complete design automatically. The original record stayed disconnected until an explicit reopen.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -383,6 +383,8 @@ The V0 implementation and its tests use these limits.
 | Waiting for an answer | 30 seconds | The setting `kirimasim.requestTimeoutSeconds`, 1 to 600 | `TIMEOUT`, and the request is released |
 | Log kept | Not limited by the extension | — | — |
 
+The file limit is fixed for the lifetime of a service process. When `kirimasim.maxFileMegabytes` changes, close only readers whose effective limit has changed. The next open starts a new reader and negotiates `hello`. Existing entries need an explicit reopen. Dedicated runner connections remain independent.
+
 ## 5. Mapping sources, signals and time
 
 **MAP-01**　Check the workspace, the design identifier, the top, the instance, the source mapping table, the signal or property, and the bit range. The first element of `source=[file,line,column]` is the number in the publisher's source table; do not assume it is an index into the source array of a plan. Without a source table or an explicit mapping table, avoid guessing a position and opening the editor there. A formal output with only a label never leads to another instance with the same name.

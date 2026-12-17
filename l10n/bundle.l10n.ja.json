@@ -249,6 +249,7 @@
   "The details could not be read: {0}": "詳細を読めませんでした：{0}",
   "The evidence is withheld. Reopen the results to read the current files.": "証拠は表示しません。今のファイルを読むには結果を開き直してください。",
   "The extension cannot save edited results or coverage. Dismiss to review them in the editor.": "拡張機能は編集された結果やカバレッジを保存できません。閉じるとエディターで確認できます。",
+  "The file size limit changed. Reopen the results to use the new limit.": "ファイルサイズの上限が変わりました。結果を開き直すと新しい上限が適用されます。",
   "The full names differ: {0} and {1}.": "完全階層名が違います：{0} と {1}。",
   "The initial values and assumptions of both sides; +idle is a stimulus, not an assumption.": "両側の初期値と仮定。+idle は刺激で、仮定ではない。",
   "The kinds differ: {0} and {1}.": "種類が違います：{0} と {1}。",

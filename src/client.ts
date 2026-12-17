@@ -64,6 +64,10 @@ export class ServiceClient {
     return this.closeReason;
   }
 
+  get maxFileBytes(): number | undefined {
+    return this.options.maxFileBytes;
+  }
+
   start(): Promise<HelloResult> {
     if (!this.starting) {
       this.starting = this.launch();
@@ -267,7 +271,7 @@ export class ServiceClient {
     return this.pending.size;
   }
 
-  dispose(): void {
-    this.fail(ServiceError.of(CLIENT_CODES.disconnected, 'the reader service was stopped', { retryable: true }));
+  dispose(reason?: ServiceError): void {
+    this.fail(reason ?? ServiceError.of(CLIENT_CODES.disconnected, 'the reader service was stopped', { retryable: true }));
   }
 }

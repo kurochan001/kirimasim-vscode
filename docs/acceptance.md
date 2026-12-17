@@ -87,6 +87,8 @@ The same CLI check defines a macro that deliberately calls `$error` in a tempora
 
 In **Runs**, select **First error** on a simulation of the macro example. Expect the read-only cursor at zero-based line 3, character 10. A diagnostic appears on the preview. Open the result a second time, navigate again and close the second run. The first diagnostic must stay. Change the source on disk. The first preview expires, its diagnostic disappears, unrelated diagnostics remain and Runs still shows byte column 17. The desktop suite uses a synthetic CLI for these steps.
 
+For T13 and T37 the [desktop suite](../test/vscode/suite.ts) pads a design to just over 1 MiB. Open it, lower `kirimasim.maxFileMegabytes` to 1 and expect the original entry to disconnect. A second open must report `LIMIT_EXCEEDED`. While a simulation is running, raise the limit to 2. Reopen the quarantined entry and check all four instances. The original entry stays disconnected. The simulation must finish normally.
+
 For T32, set `kirimasim.maxFileMegabytes` to 1 in a disposable profile and open the macro diagnostic. Grow `pos.sv` to 1,048,577 bytes just before the next source request. Expect `LIMIT_EXCEEDED` with that path, an expired preview and no diagnostic for it. Restore the bytes, reopen the result and navigate again. The [reader tests](../tests/test_records.py) also replace the input or execution log with a file of the same size during a read. Expect `STALE_REFERENCE` for both full and partial reads.
 
 ### Regression attempts (T15 and T36)

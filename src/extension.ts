@@ -82,10 +82,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   const watchers = new Map<string, vscode.Disposable[]>();
 
   const services = new Services(context.asAbsolutePath(path.join('service', 'main.py')), log, (key, connection, reason) => {
+    const note = reason.body.field === 'kirimasim.maxFileMegabytes' ? reason.message
+      : t('Connection lost ({0}). Reopen to read again; nothing is rerun.', reason.code);
     for (const entry of registry.forConnection(key, connection)) {
       if (entry.state !== 'quarantined') {
         releasePages(entry);
-        registry.update(entry, { state: 'disconnected', note: t('Connection lost ({0}). Reopen to read again; nothing is rerun.', reason.code) });
+        registry.update(entry, { state: 'disconnected', note });
       }
     }
     for (const entry of registry.forConnection(key, connection)) {
@@ -841,6 +843,11 @@ export function activate(context: vscode.ExtensionContext): Api {
       runs.refresh();
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('kirimasim.maxFileMegabytes')) {
+        for (const folder of vscode.workspace.workspaceFolders ?? []) {
+          services.checkFileLimit(folder);
+        }
+      }
       if (event.affectsConfiguration('kirimasim.pageSize')) {
         providers.forEach((provider) => provider.reset());
       }

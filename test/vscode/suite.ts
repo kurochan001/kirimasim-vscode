@@ -1966,7 +1966,20 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(actions.length, 1);
       assert.match(actions[0].label, /stderr\.log/);
       await vscode.commands.executeCommand('kirimasim.openRunOutput', actions[0]);
-      assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /inspection written/);
+      // A delayed notification for completion.json can invalidate the action during opening.
+      if (entry.state === 'changed') {
+        await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+        const logs = api.runs.getChildren(run).filter((n) => n.type === 'output');
+        assert.equal(logs.length, 1);
+        assert.match(logs[0].label, /stderr\.log/);
+        await vscode.commands.executeCommand('kirimasim.openRunOutput', logs[0]);
+      }
+      assert.equal(entry.state, 'open', entry.note);
+      const log = await until('inspection log', () => {
+        const doc = vscode.window.activeTextEditor?.document;
+        return doc && new URLSearchParams(doc.uri.query).get('run') === entry.key ? doc : undefined;
+      });
+      assert.match(log.getText(), /inspection written/);
       await vscode.commands.executeCommand('kirimasim.closeResults', run);
     } finally {
       jobs.dispose();
@@ -2417,6 +2430,56 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(remaining.length, 2);
     assert.match(remaining[0].label, /report\.json/);
     assert.match(remaining[1].label, /stdout\.log/);
+  });
+
+  await step('T13 and T37 apply the new file limit on reopen without stopping a running tool', async () => {
+    const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
+    const original = config.inspect<number>('maxFileMegabytes')?.workspaceValue;
+    const limit = (value?: number) => config.update('maxFileMegabytes', value, vscode.ConfigurationTarget.Workspace);
+    const name = 'limit-design.json';
+    const data = await vscode.workspace.fs.readFile(uri('docs/example/design.json'));
+    await vscode.workspace.fs.writeFile(uri(name), Buffer.concat([data, Buffer.alloc(1024 * 1024, 32)]));
+    const request = { kind: 'simulation' as const, top: 'hold', sources: ['limit.sv'], instrument: false };
+    await vscode.workspace.fs.writeFile(uri('limit.sv'), Buffer.from('module hold; endmodule\n'));
+    const client = api.services.runner(folder, request);
+    try {
+      const first = await api.open(uri(name));
+      assert.ok(first?.opened);
+      await limit(1);
+      assert.equal(first.state, 'disconnected');
+      assert.match(first.note ?? '', /file size limit changed/i);
+      assert.equal(api.services.current(first.rootKey), undefined);
+      await api.open(uri(name));
+      const refused = api.registry.all().find((e) => e.path === name && e.state === 'quarantined');
+      assert.equal(refused?.error?.code, 'LIMIT_EXCEEDED');
+      const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === refused);
+      assert.ok(run && refused);
+
+      await client.start();
+      const plan = await client.request<Preview>('runs.preview', { ...request, timeoutSeconds: 20 });
+      const pending = new Job(plan, client).run(() => undefined);
+      await until('simulator ready', async () => {
+        const log = uri(plan.output + '/stdout.log');
+        const stat = await vscode.workspace.fs.stat(log).then((s) => s, () => undefined);
+        return stat?.size ? true : undefined;
+      });
+      await limit(2);
+      assert.equal(client.closed, undefined);
+      assert.equal(api.services.current(first.rootKey), undefined);
+      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+      assert.equal(refused.state, 'open');
+      assert.equal(refused.opened?.total, 4);
+      assert.equal(refused.error, undefined);
+      assert.notEqual(first.connection, refused.connection);
+      assert.equal(first.state, 'disconnected');
+      await vscode.workspace.fs.writeFile(uri(plan.output + '/release'), Buffer.alloc(0));
+      const end = await pending;
+      assert.equal(end.state, 'finished');
+      assert.equal(end.exitCode, 0);
+    } finally {
+      client.dispose();
+      await limit(original);
+    }
   });
 
   await step('closing releases the runs', async () => {

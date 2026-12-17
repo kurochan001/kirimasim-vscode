@@ -21,6 +21,10 @@ export function rootKey(folder: vscode.WorkspaceFolder): string {
   return folder.uri.toString();
 }
 
+function fileLimit(config: vscode.WorkspaceConfiguration): number {
+  return Math.max(1, config.get<number>('maxFileMegabytes') ?? 64) * 1024 * 1024;
+}
+
 // This only filters candidates for the file system check. Uppercasing after
 // lowercasing catches both forms of sharp S and the two lowercase sigmas.
 function candidatePath(path: string): string {
@@ -105,7 +109,7 @@ export class Services implements vscode.Disposable {
       script: this.script,
       root,
       maxFrameBytes: MAX_FRAME_BYTES,
-      maxFileBytes: Math.max(1, config.get<number>('maxFileMegabytes') ?? 64) * 1024 * 1024,
+      maxFileBytes: fileLimit(config),
       timeoutMs: Math.max(1, config.get<number>('requestTimeoutSeconds') ?? 30) * 1000,
       log: (line) => this.log.info(line),
     });
@@ -120,8 +124,19 @@ export class Services implements vscode.Disposable {
     return this.make(folder, binary);
   }
 
+  /** The reader gets its file limit at startup. Dedicated runners keep their own settings. */
+  checkFileLimit(folder: vscode.WorkspaceFolder): void {
+    const reader = this.current(rootKey(folder));
+    if (reader && reader.maxFileBytes !== fileLimit(vscode.workspace.getConfiguration('kirimasim', folder.uri))) {
+      reader.dispose(ServiceError.of(CLIENT_CODES.disconnected,
+        vscode.l10n.t('The file size limit changed. Reopen the results to use the new limit.'),
+        { field: 'kirimasim.maxFileMegabytes', retryable: true }));
+    }
+  }
+
   /** The running service of a folder, started on demand. */
   async get(folder: vscode.WorkspaceFolder): Promise<ServiceClient> {
+    this.checkFileLimit(folder);
     const key = rootKey(folder);
     const existing = this.clients.get(key);
     if (existing && !existing.closed && vscode.workspace.isTrusted) {
