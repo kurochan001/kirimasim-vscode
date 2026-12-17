@@ -248,6 +248,8 @@ For a simulation launched here, **Runs** expects `coverage.json` beside `result.
 
 When you open a simulation result, **Runs** shows whether each coverage file matches the SHA-256 recorded by the simulator. A mismatch or an invalid digest hides the affected counts and blocks U0 scan. Restore the original bytes, including line endings, then choose **Reopen Results** in **Runs**. Older results without `files.coverage_sha256` remain readable and the association is marked unverified.
 
+If a result lists the same coverage file more than once, **Runs** points to the first reference, such as `files.coverage[0]`. A hard link or a different spelling of the same file adds no measurements. Separate copies count independently, even when their hashes match.
+
 ## Viewing a saved regression (V1)
 
 Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.

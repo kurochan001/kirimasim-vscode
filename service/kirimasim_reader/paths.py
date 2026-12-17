@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from .errors import INCOMPLETE, INVALID_INPUT, LIMIT_EXCEEDED, REFUSED, STALE_REFERENCE, ReaderError
 
 DEFAULT_MAX_FILE_BYTES = 64 * 1024 * 1024
+ReadFiles = dict[str | tuple[int, int], str]
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
 
 
@@ -131,7 +132,8 @@ class Root:
             os.close(fd)
 
     @contextmanager
-    def _regular(self, real: str, field: str | None, missing: str, maximum: int) -> Iterator[tuple[int, int]]:
+    def _regular(self, real: str, field: str | None, missing: str,
+                 maximum: int) -> Iterator[tuple[int, os.stat_result]]:
         """Open a bounded regular file through the same no-follow walk for full and partial reads."""
         rel = self.rel(real)
         try:
@@ -149,7 +151,7 @@ class Root:
                 raise ReaderError(LIMIT_EXCEEDED, f"{rel} is larger than {maximum} bytes",
                                   path=rel, field=field, limit=maximum,
                                   retry="Check the file size limit before reopening")
-            yield fd, info.st_size
+            yield fd, info
         except OSError as exc:
             raise ReaderError(REFUSED, f"{rel} cannot be read: {exc.strerror}", path=rel, field=field) from None
         finally:
@@ -158,31 +160,38 @@ class Root:
     def read_block(self, real: str, *, offset: int, length: int, size: int) -> bytes:
         """A block of a previously measured file. The caller verifies the block digest."""
         with self._regular(real, None, INCOMPLETE, self.max_file_bytes) as (fd, actual):
-            if actual != size:
+            if actual.st_size != size:
                 raise ReaderError(STALE_REFERENCE, "file size changed after opening", path=self.rel(real))
             return os.pread(fd, length, offset)
 
     def read_prefix(self, real: str, *, length: int, field: str) -> tuple[bytes, bool]:
         """Bound a preview read while applying the normal limit to the entire file."""
-        with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (fd, size):
-            before = os.fstat(fd)
+        with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (fd, before):
+            size = before.st_size
             count = min(size, length)
             data = os.pread(fd, count, 0)
             # A renamed file can still be read through fd. Check the recorded path
             # again without following links or reading a second copy of the log.
-            with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (current, _):
-                after = os.fstat(current)
+            with self._regular(real, field, INCOMPLETE, self.max_file_bytes) as (_, after):
                 if (len(data) != count or after.st_size != size or not os.path.samestat(before, after)
                         or before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
                     raise ReaderError(STALE_REFERENCE, "file changed during preview", path=self.rel(real))
             return data, size > count
 
     def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,
-             limit: int | None = None) -> FileBytes:
+             limit: int | None = None, seen: ReadFiles | None = None) -> FileBytes:
         """Read a regular file inside the root, once, and hash exactly the bytes read."""
         rel = self.rel(real)
         maximum = self.max_file_bytes if limit is None else min(limit, self.max_file_bytes)
-        with self._regular(real, field, missing, maximum) as (fd, _):
+        with self._regular(real, field, missing, maximum) as (fd, info):
+            if seen is not None:
+                # Match both a replacement at the same path and other names for the open file.
+                identity = info.st_dev, info.st_ino
+                previous = seen.get(real) or seen.get(identity)
+                if previous is not None:
+                    raise ReaderError(INVALID_INPUT, f"{field or rel} refers to the same file as {previous}. "
+                                      "It is read once.", path=rel, field=field, duplicateOf=previous)
+                seen[real] = seen[identity] = field or rel
             chunks = []
             total = 0
             while True:

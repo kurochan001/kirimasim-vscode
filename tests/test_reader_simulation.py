@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
+from unittest.mock import patch
 
 from support import EXAMPLE, ReaderCase, sha
 
@@ -322,6 +324,60 @@ class SimulationTests(ReaderCase):
         self.assertEqual(opened["total"], 2)
         self.assertEqual([c["state"] for c in opened["coverage"]], ["loaded", "unreadable"])
         self.assertIn("read once", opened["warnings"][0]["message"])
+        self.assertEqual(opened["coverage"][1]["duplicateOf"], "files.coverage[0]")
+
+    def test_t14_coverage_aliases_count_once_but_independent_copies_count_separately(self):
+        original = self.root / "Café.json"
+        original.write_bytes((EXAMPLE / "coverage.json").read_bytes())
+        digest = sha(original)
+        (self.root / "hard.json").hardlink_to(original)
+        (self.root / "link.json").symlink_to(original.name)
+        for spelling in ("hard.json", "link.json", "CAFÉ.json", "Cafe\u0301.json", "copy.json"):
+            with self.subTest(spelling=spelling):
+                other = self.root / spelling
+                if not other.exists():
+                    other.write_bytes(original.read_bytes())
+                shared = original.samefile(other)
+                files = {"waveforms": [], "coverage": [original.name, spelling],
+                         "coverage_sha256": [digest, digest]}
+                path = self.put("aliases.json", result(files=files))
+                read = os.read
+                reads = []
+
+                def count(fd, size):
+                    data = read(fd, size)
+                    if data and os.path.samestat(os.fstat(fd), original.stat()):
+                        reads.append(len(data))
+                    return data
+
+                with patch("os.read", side_effect=count):
+                    opened = self.ok("results.open", path=path, cwd=".")
+                self.assertEqual(sum(reads), original.stat().st_size)
+                self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4 if shared else 8,
+                                                        "code": 13 if shared else 26})
+                first, second = opened["coverage"]
+                self.assertTrue(first["verified"])
+                if shared:
+                    self.assertEqual(second["state"], "unreadable")
+                    self.assertEqual(second["duplicateOf"], "files.coverage[0]")
+                    self.assertNotIn("binCounts", second)
+                    self.assertNotIn("codeCounts", second)
+                    self.assertEqual(opened["warnings"][0]["field"], "files.coverage[1]")
+                    self.assertEqual(opened["warnings"][0]["duplicateOf"], second["duplicateOf"])
+                else:
+                    self.assertTrue(second["verified"])
+                    self.assertEqual(opened["warnings"], [])
+
+    def test_t14_second_name_cannot_override_a_coverage_hash_mismatch(self):
+        first = self.root / "first.json"
+        first.write_bytes((EXAMPLE / "coverage.json").read_bytes())
+        (self.root / "second.json").hardlink_to(first)
+        files = {"waveforms": [], "coverage": ["first.json", "second.json"],
+                 "coverage_sha256": ["0" * 64, sha(first)]}
+        opened = self.ok("results.open", path=self.put("changed.json", result(files=files)), cwd=".")
+        self.assertEqual([f["state"] for f in opened["coverage"]], ["mismatch", "unreadable"])
+        self.assertEqual(opened["total"], 0)
+        self.assertEqual(opened["end"]["reason"], "finish")
 
     def test_coverage_link_retargeted_after_open(self):
         path = self.root / "docs/example/runs/example/idle.json"

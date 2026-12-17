@@ -187,6 +187,7 @@
   "Run this simulation with kirimasim?": "kirimasim でこのシミュレーションを実行しますか？",
   "Run {0}": "実行 {0}",
   "Running": "実行中",
+  "Same file as {0}. Only the first reference is used.": "{0} と同じファイルです。最初の参照だけを使用します。",
   "Same row: the grounds are complete": "同じ行：根拠がそろう",
   "Sample: {0} (a formal sample number, not a time)": "サンプル：{0}（フォーマルのサンプル番号で、時刻ではない）",
   "Save and Review Again": "保存して再確認",

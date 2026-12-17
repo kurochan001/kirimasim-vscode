@@ -79,6 +79,10 @@ export function coverageAssociation(verified: boolean, t: Translate): string {
     : t('The simulation result has no coverage hash. The association is unverified.');
 }
 
+function duplicateCoverage(first: string, t: Translate): string {
+  return t('Same file as {0}. Only the first reference is used.', first);
+}
+
 export function issueLines(issues: unknown, t: Translate): string[] {
   if (!Array.isArray(issues)) {
     return [];
@@ -87,6 +91,8 @@ export function issueLines(issues: unknown, t: Translate): string[] {
     const message = i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
       : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
       : i.code === 'COVERAGE_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
+      : i.code === 'COVERAGE_UNREADABLE' && typeof i.duplicateOf === 'string'
+        ? str(i.field) + ' · ' + duplicateCoverage(i.duplicateOf, t)
       : i.code === 'LOG_CHANGED' ? t('The SHA-256 of {0} differs from the completion record.', str(i.message))
       : i.code === 'LOG_UNAVAILABLE' ? t('Could not read {0}.', str(i.message))
       : str(i.message);
@@ -395,6 +401,8 @@ export function runFields(run: RunView, t: Translate): RunField[] {
         status = t('Counts withheld. Expected {0} without symbolic links.', str(c.expectedPath));
       } else if (c.state === 'invalid') {
         status = t('Counts withheld. The recorded SHA-256 is invalid.');
+      } else if (c.state === 'unreadable' && typeof c.duplicateOf === 'string') {
+        status = duplicateCoverage(c.duplicateOf, t);
       }
       rows.push([t('Coverage {0}', str(c.reference)), status]);
     }

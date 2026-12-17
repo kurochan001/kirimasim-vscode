@@ -358,6 +358,12 @@ On 2026-12-17 the working tree based on `162f6d1` passed `./check.sh` (171 Pytho
 
 Previously, a same-size edit or replacement during a read returned the old text. The [reader tests](tests/test_reader_regression.py) now cover five changes during a single bounded read. The reader rechecks the path and file metadata before returning text. In the [desktop test](docs/acceptance.md#regression-attempts-t15-and-t36), the reader reported a change before any file event. Only the affected attempt's earlier previews expired. The diagnostic rerun and both verdicts remained available. The publisher provides no log digest, so provenance remains unverified.
 
+### Repeated coverage references (T14)
+
+On 2026-12-17 the working tree based on `06bf4f0` passed `./check.sh` (173 Python tests, 62 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+A hard link previously doubled all rows. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) keeps independent copies separate on both hosts. In a disposable macOS profile, we ran [coverage.sv](test/fixtures/coverage.sv) with kirimasim 0.6.2 (`00e538d1f030`) and edited a copy of the result. A hard link and a second Unicode spelling added no rows. With only those names and the original, changing the first digest hid all counts. Restoring it and reopening recovered four bins and 13 code rows without another simulation.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

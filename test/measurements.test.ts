@@ -56,9 +56,11 @@ test('T14 distinguish a simulator digest from the hash computed when opening an 
       { reference: 'c', state: 'mismatch', expectedSha256: prefix + 'a', sha256: prefix + 'b' },
       { reference: 'd', state: 'invalid' },
       { reference: 'e', state: 'unexpected', expectedPath: 'runs/example/coverage.json' },
+      { reference: 'f', state: 'unreadable', duplicateOf: 'files.coverage[1]' },
     ],
     warnings: [{ code: 'COVERAGE_HASH_INVALID', field: 'files.coverage_sha256[3]' },
-      { code: 'COVERAGE_PATH_MISMATCH', expectedPath: 'runs/example/coverage.json' }],
+      { code: 'COVERAGE_PATH_MISMATCH', expectedPath: 'runs/example/coverage.json' },
+      { code: 'COVERAGE_UNREADABLE', field: 'files.coverage[5]', duplicateOf: 'files.coverage[1]' }],
   } };
   const fields = Object.fromEntries(runFields(run, plain));
   assert.match(fields['Coverage a'], /Association unverified/);
@@ -67,6 +69,8 @@ test('T14 distinguish a simulator digest from the hash computed when opening an 
   assert.match(fields['Coverage d'], /invalid/);
   assert.ok(fields['Coverage e'].includes('runs/example/coverage.json without symbolic links'));
   assert.ok(noteLines(run.opened, plain)[1].includes(fields['Coverage e']));
+  assert.match(fields['Coverage f'], /Same file as files\.coverage\[1\]/);
+  assert.ok(noteLines(run.opened, plain)[2].includes('files.coverage[5] · ' + fields['Coverage f']));
   assert.match(noteLines(run.opened, plain)[0], /files.coverage_sha256\[3\]/);
   const item = { provenance: { coverage: { verified: false } } };
   assert.match(detailDocument(run, item, plain), /association is unverified/);

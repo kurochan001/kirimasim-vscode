@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
@@ -816,6 +816,41 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     } finally {
       jobs.dispose();
     }
+  });
+
+  await step('T14 count coverage once across hard links and equivalent file names', async () => {
+    const result = 'aliases/result.json';
+    const first = 'aliases/Café.json';
+    const hard = 'aliases/hard.json';
+    const variant = 'aliases/CAFE\u0301.json';
+    const copy = 'aliases/copy.json';
+    const data = await vscode.workspace.fs.readFile(uri('docs/example/coverage.json'));
+    const sim = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle-result.json'))).toString());
+    await vscode.workspace.fs.createDirectory(uri('aliases'));
+    writeFileSync(uri(first).fsPath, data);
+    linkSync(uri(first).fsPath, uri(hard).fsPath);
+    const shared = existsSync(uri(variant).fsPath);
+    if (!shared) {
+      writeFileSync(uri(variant).fsPath, data);
+    }
+    writeFileSync(uri(copy).fsPath, data);
+    sim.args = ['--result=' + result];
+    sim.files.coverage = [first, hard, variant, copy];
+    sim.files.coverage_sha256 = sim.files.coverage.map(() => createHash('sha256').update(data).digest('hex'));
+    await vscode.workspace.fs.writeFile(uri(result), Buffer.from(JSON.stringify(sim)));
+    const entry = await api.open(uri(result));
+    assert.ok(entry?.opened);
+    const files = shared ? 2 : 3;
+    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4 * files, code: 13 * files });
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const rows = api.runs.getChildren(run);
+    const fields = Object.fromEntries(rows.flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
+    assert.match(fields['Coverage ' + hard], /Same file as files\.coverage\[0\]/);
+    assert.match(fields['Coverage ' + variant], shared ? /Same file/ : /Matches the simulation result/);
+    assert.match(fields['Coverage ' + copy], /Matches the simulation result/);
+    assert.ok(rows.some((n) => n.type === 'message' && n.label.includes('files.coverage[1] · Same file')));
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
   await step('T14 keep the run summary but withhold mismatched measurements until a verified reload', async () => {

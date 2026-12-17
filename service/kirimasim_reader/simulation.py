@@ -14,7 +14,7 @@ from typing import Any
 from . import check, measurements, records, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes, Root
+from .paths import FileBytes, ReadFiles, Root
 
 SCHEMA = "kirimasim.result/1"
 COVERAGE_SCHEMA = "kirimasim.coverage/1"
@@ -238,7 +238,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
     views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
     coverage_out = []
     run_output = _run_coverage(source.rel, args)
-    read_coverage_paths: set[str] = set()
+    seen_coverage: ReadFiles = {}
     try:
         hashes = coverage_hashes(files)
     except ReaderError as exc:
@@ -272,12 +272,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                     entry.update(state="unexpected", expectedPath=run_output, reason=reason)
                     warnings.append(_note("COVERAGE_PATH_MISMATCH", reason, field=field, expectedPath=run_output))
                     continue
-                if real in read_coverage_paths:
-                    # The same file under another spelling: its points are not counted twice.
-                    raise ReaderError(INVALID_INPUT, f"{ref} is {root.rel(real)} again; it is read once",
-                                      path=root.rel(real), field=field)
-                read_coverage_paths.add(real)
-                file = root.read(real, field=field)
+                file = root.read(real, field=field, seen=seen_coverage)
                 if expected is not None and file.sha256 != expected:
                     reason = f"{file.rel} differs from the coverage output recorded by the simulator"
                     entry.update(state="mismatch", path=file.rel, sha256=file.sha256, reason=reason)
@@ -291,7 +286,10 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 entry["state"] = "refused" if exc.code == REFUSED else "unreadable"
                 entry["reason"] = exc.message
                 entry["code"] = exc.code
-                warnings.append(_note("COVERAGE_UNREADABLE", exc.message, field=field, cause=exc.code))
+                warning = _note("COVERAGE_UNREADABLE", exc.message, field=field, cause=exc.code)
+                if "duplicateOf" in exc.extra:
+                    entry["duplicateOf"] = warning["duplicateOf"] = exc.extra["duplicateOf"]
+                warnings.append(warning)
             else:
                 entry.update(state="loaded", verified=expected is not None, **info)
                 sources.append(Source(file.rel, file.sha256))

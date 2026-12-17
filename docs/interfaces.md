@@ -49,6 +49,8 @@ For results with `files.coverage_sha256` ([kirimasim #280](https://github.com/ku
 | Differs | `COVERAGE_HASH_MISMATCH`, state `mismatch`, `expectedSha256` and observed `sha256`. Skip this file before parsing |
 | Invalid | `COVERAGE_HASH_INVALID`, state `invalid`. Skip the affected entry, or all entries if the field is not an array of the required length |
 
+Within one result, the reader tracks the resolved path and the device and inode of each regular file it opens for coverage. A repeated path or file is skipped before reading its bytes. The `unreadable` entry and `COVERAGE_UNREADABLE` warning both carry `duplicateOf`, the first field name (for example `files.coverage[0]`). This also applies when the first read found a hash mismatch. Independent files with identical bytes retain their own measurements.
+
 U0 preflight rejects invalid or mismatched hashes. Its preview returns `coverageVerified` for the simulation association. The UNR manifest separately identifies the bytes read at scan time. Matching those hashes in UI-09 cannot establish what an older simulator wrote.
 
 **First error (MAP-02, UI-06)**　For a simulation that emits `first_error`, the V1 runner compares the selected inputs with their pre-launch SHA-256 values at completion, including on nonzero exits. The result of this check is `sourcesVerified`. It covers only those files at those two points in time.
