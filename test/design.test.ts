@@ -86,6 +86,7 @@ test('T40: type parameters, empty strings and port parts keep their original mea
       { name: 's', kind: 'value', local: true, constType: 'string', value: '', override: 'none' },
     ],
   }, plain);
+  assert.ok(lines.some((l) => l.startsWith('#0  input  ') && l.endsWith('Port parts (2)')));
   assert.ok(lines.includes('    #1  null'));
   assert.ok(lines.includes('        low   net top.a'));
   assert.ok(lines.some((l) => l.includes('parameter type T = word · typedef word · packed [1:-2]  ·  override=defparam')));

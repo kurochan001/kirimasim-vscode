@@ -48,6 +48,37 @@ class DesignTests(ReaderCase):
         self.assertEqual((n["override"], n["value"]["dec"], len(n["value"]["bin"])), ("assignment", "16", 32))
         self.assertEqual(mask["value"], {"bin": "10xz"})
 
+    def test_t40_concatenated_ports_use_only_recorded_widths(self):
+        def data(index, size):
+            return dict(index=index, direction="input", kind="data",
+                        type=dict(text="logic", packed=[], unpacked=[], size=size))
+
+        port = data(0, 8) | {"kind": "multi", "parts": [data(0, 3), data(1, 5)]}
+        self.doc["instances"][0]["ports"] = [port]
+
+        def read():
+            run = self.ok("results.open", path=self.put("grouped.json", self.doc))
+            return self.ok("results.detail", runId=run["runId"], itemId="p1")["ports"][0]
+
+        self.assertEqual([p["type"]["size"] for p in read()["parts"]], ["3", "5"])
+        for parts in ([], [data(0, 3)], [data(0, 3), data(1, 6)]):
+            port["parts"] = parts
+            error = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("grouped.json", self.doc))
+            self.assertEqual(error["field"], "instances[0].ports[0].parts")
+
+        # A type or port may lack a size. Never infer it from the other parts.
+        port["parts"] = [data(0, 3), data(1, 5)]
+        del port["parts"][1]["type"]["size"]
+        self.assertNotIn("size", read()["parts"][1]["type"])
+        del port["type"]["size"]
+        port["parts"][1]["size"] = 5
+        self.assertNotIn("size", read()["type"])
+        port["size"] = 2**53 + 4
+        port["parts"][1]["size"] = 2**53 + 1
+        self.assertEqual(read()["size"], str(2**53 + 4))
+        port["parts"][1]["size"] -= 1
+        self.fails("INTEGRITY_ERROR", "results.open", path=self.put("grouped.json", self.doc))
+
     def test_nearest_exported_parent_preserves_scope_and_file_order(self):
         paths = ["top.\\u.a[2] .g[3].child", "top.\\u.a[2] ", "top.a[1]", "top", "top.a[0]", "other.gen.x"]
         self.doc["instances"] = [dict(self.doc["instances"][0], path=p) for p in paths]

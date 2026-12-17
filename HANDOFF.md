@@ -526,6 +526,12 @@ On 2026-12-17 the working tree based on `c6fc7de` passed `./check.sh` (235 Pytho
 
 The client had accepted a finish without an exit code and a transition from stopping back to running. In a Japanese VS Code profile on macOS, we inspected [design.sv](test/fixtures/design.sv) four times. In three runs we changed just the final [reply](docs/acceptance.md#reproducing-t12-and-t37) by removing the exit code, substituting a different path or supplying an unknown state. Each showed an unconfirmed end and left the result unopened. The original reply opened one result automatically. All four saved records reopened with recorded exit 0 and four instances. There were four starts and no stop requests.
 
+### Concatenated ports and parameter overrides (T13 and T40)
+
+On 2026-12-17 the working tree based on `8c33766` passed `./check.sh` (236 Python tests, 76 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) now exercises [ports.sv](test/fixtures/ports.sv). It passed with kirimasim 0.6.2 (`00e538d1f030`) and both stop cases.
+
+In a Japanese macOS profile we [reopened the inspection](docs/acceptance.md#saved-hierarchy-t13-and-t40) with recorded exit 0. We saw two parts for each concatenation, both slices, the interface array binding and all three override sources. The reader previously accepted the eight-bit port with only three bits of parts left. It now quarantined the copy at `instances[4].ports[0].parts` and kept the original open and unchanged.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

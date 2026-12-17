@@ -98,6 +98,32 @@ def check_stop(binary: Path, root: Path, reason: str) -> None:
     print(f'T37 confirmed {reason} stop, recorded exit {saved["recordedExitCode"]}, both log hashes verified')
 
 
+def check_port_parts(reader: Service, opened: dict) -> None:
+    """T13/T40. Reopen a concatenation, interface array and parameter overrides."""
+    ref = {"runId": opened["runId"]}
+    items = reader.list({**ref, "view": "design"})["items"]
+    ids = {item["name"]: item["itemId"] for item in items}
+    child = reader.detail({**ref, "itemId": ids["ports_demo.g"]})
+    data, interface = child["ports"]
+    require(interface["interface"] == {"path": "ports_demo.signals", "modport": "rd",
+                                       "ranges": [{"left": "2", "right": "3"}]}, "lost interface array binding")
+    require("direction" not in interface and "size" not in interface, "invented interface direction or width")
+    kind, width, flag = child["parameters"]
+    require(kind["kind"] == "type" and kind["override"] == "assignment" and data["type"]["typedef"] == "K"
+            and kind["type"]["packed"] == data["type"]["packed"] == [{"left": "4", "right": "3"}],
+            "lost type parameter assignment")
+    require(width["override"] == "defparam" and width["value"]["dec"] == "6", "lost defparam override")
+    require(flag["value"] == {"bin": "0x001z10"}, "lost leading zero, X or Z")
+    grouped = reader.detail({**ref, "itemId": ids["ports_demo.u"]})
+    concat, picked, output = grouped["ports"]
+    require([p["kind"] for p in (concat, picked, output)] == ["multi", "multi", "data"], "lost port groups")
+    require(concat["size"] == "8" and [(p["index"], p["name"], p["size"]) for p in concat["parts"]]
+            == [(0, "a", "3"), (1, "b", "5")], "lost concatenated inputs")
+    require(picked["size"] == "3" and [(p["lowConn"], p["size"]) for p in picked["parts"]]
+            == [("c[3]", "1"), ("c[2:1]", "2")], "lost selected bits")
+    print("T13, T40 verified concatenations, slices, interface arrays, type assignments and defparam")
+
+
 def check_wide_design(reader: Service, opened: dict) -> None:
     """T13/T40. The normalized port declarations exceed the size of one response."""
     [top] = reader.list({"runId": opened["runId"], "view": "design"})["items"]
@@ -242,12 +268,13 @@ def check(binary: Path, root: Path) -> None:
         "  for (genvar k = 0; k < 2; k++) begin: g\n    branch \\u.x [0:1] ();\n  end\nendmodule\n",
         encoding="utf-8")
     (root / "coverage.sv").write_bytes((ROOT / "test/fixtures/coverage.sv").read_bytes())
+    (root / "ports.sv").write_bytes((ROOT / "test/fixtures/ports.sv").read_bytes())
     ports = ",\n".join(f"  input logic [31:16] p{i}" for i in range(4096))
     (root / "wide.sv").write_text(
         "module demo #(parameter logic [3:0] MASK = 4'b10xz) (\n" + ports + "\n);\nendmodule\n", encoding="utf-8")
     for kind, top, filename, expected_exit, instrument in (
         ("inspect", "demo", SOURCE, 0, False), ("inspect", "top$1", "roots.sv", 0, False),
-        ("inspect", "demo", "wide.sv", 0, False),
+        ("inspect", "demo", "wide.sv", 0, False), ("inspect", "ports_demo", "ports.sv", 0, False),
         ("simulation", "demo", SOURCE, 0, True),
         ("simulation", "top", "pos.sv", 0, True), ("simulation", "top", "bad.sv", 2, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, False),
@@ -286,6 +313,8 @@ def check(binary: Path, root: Path) -> None:
                 print("T13 verified the selected top and four generated array elements")
             elif filename == "wide.sv":
                 check_wide_design(reader, reopened)
+            elif filename == "ports.sv":
+                check_port_parts(reader, reopened)
             elif kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
                 require(state.get("sourcesVerified") is True, "inspect inputs changed")

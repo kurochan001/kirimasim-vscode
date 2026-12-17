@@ -122,6 +122,10 @@ def _type(o: Record, field: str) -> Record:
     return out
 
 
+def _port_width(port: Record) -> str | None:
+    return port.get("size", port.get("type", {}).get("size"))
+
+
 def _ports(o: Record, key: str, field: str) -> list[Record]:
     ports = []
     for index, value in enumerate(c.array(o, key, field)):
@@ -156,7 +160,14 @@ def _ports(o: Record, key: str, field: str) -> list[Record]:
             high = c.obj(p["highConn"], at)
             port["highConn"] = {"text": c.text(high, "text", at, empty=True), **_strings(high, at, "object")}
         if kind == "multi":
-            port["parts"] = _ports(p, "parts", prefix)
+            parts = _ports(p, "parts", prefix)
+            width = _port_width(port)
+            # A concatenation may contain repeated signals and individual slices.
+            # Count each occurrence and compare only explicitly published sizes.
+            widths = [_port_width(part) for part in parts]
+            if width is not None and None not in widths and sum(map(int, widths)) != int(width):
+                raise c.inconsistent(prefix + ".parts", "port parts do not add up to the declared width")
+            port["parts"] = parts
     return ports
 
 

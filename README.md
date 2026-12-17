@@ -244,6 +244,8 @@ Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). I
 
 The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` with kirimasim 0.6.2. Opening saved JSON starts no CLI. The file contains no source fingerprints, so the reported definition location is text only. A static design is excluded from verification comparisons.
 
+For a concatenated port, **Port parts** shows how many entries follow. Read the indented entries in declaration order. For example, inspect [ports.sv](test/fixtures/ports.sv) with top `ports_demo` and open `u`. The eight-bit port `concat` contains `a[3:1]` and `b[7:3]`. The port `picked` contains two selections from `c`.
+
 Select an instance as usual even if it has thousands of ports. The extension retrieves large details in blocks and displays them together after verification. If the design changes during transfer, choose **Reopen Results**, then select the instance again. The size limit for `design.json` still applies.
 
 If **Runs** says **Design output unverified**, the extension could not confirm that `design.json` still contained the exact output from `inspect`. The exit code and available logs stay visible. Choose **Inspect Design…** again to get a new result with source navigation. If the warning says `design.json` was truncated, check `kirimasim.maxFileMegabytes` before retrying.

@@ -142,6 +142,8 @@ For source and execution log previews, the reader opens the recorded path again 
 
 `kirimasim.introspect/1` is taken from the standard output of `inspect`. It is limited to the static information of P8 M1. Keep the full paths of instances, the declaration order and direction of ports, `packed` and `unpacked` of types, `left` and `right` of ranges, and value and type parameters with their override sources. Do not show the 16-bit `[31:16]` as `[15:0]`. Do not use dots or brackets inside escaped identifiers as hierarchy separators.
 
+For a port with `kind=multi`, preserve the order and local indices of `parts`. Count repeated signals and slices separately. When the port and every part report a width in `size` or `type.size`, the sum must match the port width. A mismatch gives `INTEGRITY_ERROR` at the port’s `parts` field. If any width is absent from both fields, skip this sum and leave the missing width unspecified.
+
 Keep empty ports at their original `index` too, and do not fill in a bit width or direction for interface ports or empty ports. Distinguish a scalar from `[0:0]`, and keep every bound of multidimensional types. For parameters, keep whether they were overridden (`override`), the width of `value.bin`, and X/Z. Do not show a value without `dec` as 0.
 
 `kirimasim.coverage/1` is read with functional coverage and code instrumentation kept apart. V0 reads the `directives` of `definitions=functional-1`, and V1 extends this to bins and code instrumentation. Measurements from an interrupted run are marked as partial.

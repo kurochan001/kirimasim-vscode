@@ -112,6 +112,10 @@ function portLines(ports: Fields[], t: Translate, indent = ''): string[] {
         parts.push(`modport ${binding.modport}`);
       }
     }
+    const children = Array.isArray(port.parts) ? records(port.parts) : undefined;
+    if (children) {
+      parts.push(t('Port parts ({0})', children.length));
+    }
     lines.push(parts.filter(Boolean).join('  '));
     if (port.lowConn !== undefined) {
       lines.push(`${indent}    low   ${port.lowConnKind ?? ''} ${port.lowConn}`);
@@ -120,8 +124,8 @@ function portLines(ports: Fields[], t: Translate, indent = ''): string[] {
       const high = port.highConn;
       lines.push(`${indent}    high  ${high.text}` + (high.object ? `  (${high.object})` : ''));
     }
-    if (port.parts) {
-      for (const line of portLines(records(port.parts), t, indent + '    ')) {
+    if (children) {
+      for (const line of portLines(children, t, indent + '    ')) {
         lines.push(line);
       }
     }
