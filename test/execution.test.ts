@@ -131,13 +131,16 @@ test('T37 two unsaved buffers for one input may only run from disk', async () =>
   assert.ok(accepted?.stillCurrent());
 });
 
-function simulate(...responses: Array<Partial<Snapshot> | Error>) {
+function simulate(...responses: Array<Partial<Snapshot> | Error | null>) {
   const calls: string[] = [];
   const job = new Job(plan, {
     async request<T>(method: string, params: unknown) {
       calls.push(method);
       assert.deepEqual(params, { runId: plan.runId });
       const reply = responses.shift();
+      if (reply === null) {
+        return null as T;
+      }
       assert.ok(reply);
       if (reply instanceof Error) {
         throw reply;
@@ -203,6 +206,10 @@ test('T37 a stopped preview cannot launch and cancellation wakes the waiting job
   preview.job.cancel();
   assert.equal((await preview.job.run(() => undefined)).cancelledBeforeLaunch, true);
   assert.deepEqual(preview.calls, ['runs.cancel']);
+  const unexpected = simulate({ state: 'finished', exitCode: 0, result: plan.result, resultSha256: 'a'.repeat(64) });
+  unexpected.job.cancel();
+  assert.equal((await unexpected.job.run(() => undefined)).state, 'endUnconfirmed');
+  assert.deepEqual(unexpected.calls, ['runs.cancel']);
   const { job, calls } = simulate({ state: 'waiting' }, { state: 'stopping' }, stopped);
   const end = await job.run((state) => {
     if (state === 'waiting') {
@@ -263,6 +270,48 @@ test('T37 a stop reason cannot change but a natural exit can still win', async (
   }
   const { job } = simulate(pending, { state: 'finished', stopReason: null, exitCode: 2 });
   assert.equal((await job.run(() => undefined)).state, 'finished');
+});
+
+test('T12 and T37 only a consistent completion can supply the previewed result', async () => {
+  const file = { result: plan.result, resultSha256: '1'.repeat(64) };
+  const complete = { ...file, state: 'finished', exitCode: 0 } as const;
+  for (const invalid of [null, { state: 'unknown' as Snapshot['state'] }, { ...complete, exitCode: undefined },
+    { ...complete, exitCode: null }, { ...complete, exitCode: 1.5 }, { ...complete, exitCode: 2 ** 31 },
+    { ...complete, result: 'different.json' }, { ...complete, resultSha256: 'bad' },
+    { ...complete, result: undefined }, { ...complete, resultSha256: undefined }, { ...complete, inputMismatch: true },
+    { ...complete, state: 'cancelled', stopReason: 'requested' }, { ...complete, state: 'endUnconfirmed' },
+    { state: 'cancelled', stopReason: 'timeout', exitCode: -(2 ** 31) - 1 }, { state: 'running', exitCode: 0 },
+    { state: 'stopping', exitCode: -15 }, { state: 'waiting', ...file }] as const) {
+    const { job, calls } = simulate(invalid, complete);
+    const progress: string[] = [];
+    const end = await job.run((state) => progress.push(state));
+    assert.deepEqual(end, { runId: plan.runId, seq: 0, state: 'endUnconfirmed' });
+    assert.deepEqual(progress, []);
+    assert.deepEqual(calls, ['runs.start']);
+  }
+  const natural = await simulate({ state: 'stopping', stopReason: 'requested' },
+    { ...complete, exitCode: 2, exitMismatch: true }).job.run(() => undefined);
+  assert.equal(natural.state, 'finished');
+  assert.equal(natural.exitCode, 2);
+  assert.equal(natural.resultSha256, file.resultSha256);
+  const unconfirmed = await simulate({ state: 'endUnconfirmed', exitCode: 0 }).job.run(() => undefined);
+  assert.equal(unconfirmed.state, 'endUnconfirmed');
+  assert.equal(unconfirmed.exitCode, 0);
+});
+
+test('T37 a late status cannot put a stopped job back into an earlier phase', async () => {
+  const pending = { state: 'stopping', stopReason: 'timeout' } as const;
+  for (const [first, late] of [[{ state: 'running' }, { state: 'waiting' }],
+    [pending, { state: 'running' }], [pending, { state: 'waiting' }],
+    [pending, { state: 'endUnconfirmed', stopReason: 'requested', exitCode: 0 }],
+    [{ state: 'stopping' }, { ...pending, seq: 1 }]] as const) {
+    const { job, calls } = simulate(first, late, { state: 'finished', exitCode: 0 });
+    const progress: string[] = [];
+    const end = await job.run((state) => progress.push(state));
+    assert.deepEqual(progress, [first.state]);
+    assert.deepEqual(end, { runId: plan.runId, seq: 2, state: 'endUnconfirmed' });
+    assert.deepEqual(calls, ['runs.start', 'runs.status']);
+  }
 });
 
 test('T37 lost connection or wrong identity cannot confirm a stop or trigger another start', async () => {

@@ -520,6 +520,12 @@ On 2026-12-17 the working tree based on `a9ef0c5` passed `./check.sh` (235 Pytho
 
 On Ubuntu, 12 isolated runs of the original check passed. Writing back identical request bytes between listing and invoking the log action reproduced the failure above. The record was marked changed and the editor had no matching log. We cannot tell which notification arrived in the original failure. The [nested workspace test](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) now checks that the old action stays invalid after reopening and waits for the correct new preview. It passed 20 consecutive iterations on Ubuntu. The extension still requires an explicit reload.
 
+### Contradictory runner replies (T12 and T37)
+
+On 2026-12-17 the working tree based on `c6fc7de` passed `./check.sh` (235 Python tests, 76 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and both stop cases.
+
+The client had accepted a finish without an exit code and a transition from stopping back to running. In a Japanese VS Code profile on macOS, we inspected [design.sv](test/fixtures/design.sv) four times. In three runs we changed just the final [reply](docs/acceptance.md#reproducing-t12-and-t37) by removing the exit code, substituting a different path or supplying an unknown state. Each showed an unconfirmed end and left the result unopened. The original reply opened one result automatically. All four saved records reopened with recorded exit 0 and four instances. There were four starts and no stop requests.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -150,17 +150,28 @@ function consistentDesign(snapshot: Snapshot, kind: Kind): boolean {
     && (!snapshot.designChanged || (!truncated && snapshot.state === 'finished' && Number.isInteger(snapshot.exitCode)));
 }
 
-function consistentStop(snapshot: Snapshot, ran: boolean, pending: Snapshot['stopReason']): boolean {
-  const { state, stopReason } = snapshot;
+/** Check the live outcome before displaying progress or handing a result to the reader. */
+function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previous?: Snapshot): boolean {
+  const { state, stopReason, exitCode, result, resultSha256 } = snapshot;
+  if (exitCode != null && (!Number.isInteger(exitCode) || exitCode < -(2 ** 31) || exitCode >= 2 ** 31)) {
+    return false;
+  }
+  if (result !== undefined || resultSha256 !== undefined) {
+    if (state !== 'finished' || snapshot.inputMismatch || result !== plan.result
+        || typeof resultSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(resultSha256)) {
+      return false;
+    }
+  }
   if ((snapshot.inputsChanged !== undefined && typeof snapshot.inputsChanged !== 'boolean')
     || (snapshot.inputsChanged && (state !== 'failedToStart' || snapshot.outputConflict))) {
     return false;
   }
-  if (pending && (state === 'stopping' || state === 'cancelled') && stopReason !== pending) {
+  const pending = previous?.stopReason;
+  if (pending && stopReason !== pending && (state === 'stopping' || stopReason != null)) {
     return false;
   }
   if (state === 'failedToStart' || snapshot.outputConflict || snapshot.cancelledBeforeLaunch) {
-    if (ran || snapshot.result !== undefined || snapshot.resultSha256 !== undefined || snapshot.version !== undefined
+    if (ran || snapshot.version !== undefined
       || snapshot.sourcesVerified !== undefined || snapshot.inputMismatch !== undefined || snapshot.exitMismatch !== undefined
       || snapshot.truncated?.length || Object.keys(snapshot.logSha256 ?? {}).length) {
       return false;
@@ -170,13 +181,24 @@ function consistentStop(snapshot: Snapshot, ran: boolean, pending: Snapshot['sto
       : state === 'failedToStart' && stopReason == null && snapshot.exitCode == null;
   }
   const known = stopReason === 'requested' || stopReason === 'timeout';
-  if (state === 'cancelled') {
-    return known && Number.isInteger(snapshot.exitCode);
+  switch (state) {
+    case 'waiting':
+      return !ran && previous?.state !== 'stopping' && exitCode == null && stopReason == null;
+    case 'running':
+      return previous?.state !== 'stopping' && exitCode == null && stopReason == null;
+    case 'stopping':
+      return exitCode == null && (stopReason == null || known);
+    case 'finished':
+      // A natural exit can win a race with a stop request.
+      return exitCode != null && stopReason == null;
+    case 'cancelled':
+      return exitCode != null && known;
+    case 'endUnconfirmed':
+      // The group leader may already have exited.
+      return stopReason == null || known;
+    default:
+      return false;
   }
-  if (state === 'stopping' || state === 'endUnconfirmed') {
-    return stopReason == null || known;
-  }
-  return stopReason == null;
 }
 
 /** Serial requests prevent a delayed poll from replacing a cancellation response. */
@@ -194,11 +216,10 @@ export class Job {
     const signal = this.stop.signal;
     let stopping = signal.aborted;
     let method = stopping ? 'runs.cancel' : 'runs.start';
-    let pending: Snapshot['stopReason'];
     let ran = false;
-    let last = -1;
-    let lastState: State | undefined;
+    let previous: Snapshot | undefined;
     for (;;) {
+      const last = previous?.seq ?? -1;
       let next: Snapshot;
       try {
         next = await this.client.request<Snapshot>(method, ref);
@@ -209,21 +230,20 @@ export class Job {
         }
         return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
       }
-      if (next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < last
-          || (next.seq === last && next.state !== lastState) || !consistentDesign(next, this.plan.kind)
-          || !consistentStop(next, ran, pending)) {
+      if (!next || next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < 0 || next.seq < last
+          || (!previous && method === 'runs.cancel' && next.cancelledBeforeLaunch !== true)
+          || (next.seq === last && (next.state !== previous?.state || next.stopReason !== previous?.stopReason))
+          || !consistentDesign(next, this.plan.kind) || !consistentStatus(next, this.plan, ran, previous)) {
         return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
       }
       ran ||= next.state === 'running';
       if (next.state === 'stopping') {
         // The runner can initiate a stop on its own when the time limit expires.
         stopping = true;
-        pending = next.stopReason;
       }
       if (next.seq !== last) {
         report(next.state, next.stopReason);
-        last = next.seq;
-        lastState = next.state;
+        previous = next;
       }
       if (!['waiting', 'running', 'stopping'].includes(next.state)) {
         return next;
