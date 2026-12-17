@@ -334,7 +334,7 @@
   "assumption_depth_raw (as written)": "assumption_depth_raw（記録どおり）",
   "attempt {0}": "試行 {0}",
   "below threshold": "しきい値未満",
-  "changed": "変更",
+  "changed": "変更あり",
   "counters unknown": "カウンター不明",
   "coverage file": "カバレッジファイル",
   "disconnected": "接続切れ",

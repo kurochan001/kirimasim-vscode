@@ -490,6 +490,41 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T15 and T32 saving a hard link to the rows invalidates only the affected run', async () => {
+    const input = uri('saved/results.jsonl');
+    const entry = await api.open(input);
+    assert.ok(entry?.opened);
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const previous = entry.runId;
+    const alternate = uri('alternate.jsonl');
+    const copy = await editDocument(uri('copy.jsonl'));
+    assert.ok(await copy.save());
+    assert.equal(entry.state, 'open');
+    const linked = await editDocument(alternate);
+    assert.equal(matchEditor(alternate, folder)(input), 'hardLink');
+    assert.equal(entry.state, 'open');
+    assert.ok(await linked.save());
+    if (matchEditor(alternate, folder)(input) === 'hardLink') {
+      assert.equal(Buffer.from(await vscode.workspace.fs.readFile(input)).toString(), linked.getText());
+      await until('saved through the other name', () => entry.state === 'changed');
+    } else {
+      // An atomic save may replace just the alternate path.
+      assert.equal(entry.state, 'open');
+      const direct = await editDocument(input);
+      assert.ok(await direct.save());
+      await until('saved directly', () => entry.state === 'changed');
+    }
+    assert.equal(entry.runId, previous);
+    assert.match(String(api.runs.getTreeItem(run).description), /\bchanged\b/);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.notEqual(entry.runId, previous);
+    assert.equal(entry.state, 'open');
+    assert.doesNotMatch(String(api.runs.getTreeItem(run).description), /\bchanged\b/);
+    assert.equal(entry.opened?.total, 5);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T15 and T36 a regression cannot borrow attempts from a different run', async () => {
     const example = uri('docs/example/regression');
     const directory = uri('paired');

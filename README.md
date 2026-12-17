@@ -166,6 +166,8 @@ A choice about unsaved edits applies only to the documents you reviewed. If an e
 
 If you edited an input through a different hard link, the preview shows both names. Saving the other name can leave the selected file unchanged, so the extension offers **Run from Disk** or dismissal. To use your edits, review and save them in the editor, check the selected file and start a new preview. Editing a hard link to a source or attempt log also expires its preview. After reverting the edits, choose **Go to Source** or **Preview Attempt Log** again.
 
+When you save through a hard link in VS Code, **Runs** marks the affected run as changed if both names still refer to the same input. Use **Reopen Results** to read it again. If saving replaced only the other name, the original input remains unchanged.
+
 Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
 
 If **Failed to start** reports that an input or executable changed before launch, check the files and start a new preview. The tool did not run. **View Run Record** shows the failed start without logs or a process exit code. A new confirmation uses a separate run directory.

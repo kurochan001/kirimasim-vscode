@@ -3,7 +3,7 @@
 // Each run uses a new user data directory and two temporary copies of docs/example.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -34,6 +34,11 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
     if (mode === 'trusted') {
+      // Create both names before watching the regression, so only the save can trigger a change.
+      const pair = path.join(tmp, 'a', 'saved');
+      cpSync(path.join(tmp, 'a', 'docs/example/regression'), pair, { recursive: true });
+      linkSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'alternate.jsonl'));
+      cpSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'copy.jsonl'));
       // Create the large design before any workspace file watchers start.
       const sample = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/design.json'), 'utf8'));
       const leaf = sample.instances[2];

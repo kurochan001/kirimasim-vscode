@@ -478,6 +478,10 @@ On 2026-12-17 the working tree based on `2ceee55` passed `./check.sh` (223 Pytho
 
 In a disposable Japanese profile on macOS, a test wrapper appended a newline to the selected RTL during request creation. The failed inspection kept only its request and completion. **Runs** explained the input change. A fresh confirmation launched the tool once and returned four instances. The CLI checks passed with kirimasim 0.6.2 (`00e538d1f030`), kirimasim-unr (`ac8f5778`) and the two macOS checkers used for `23b02eb`.
 
+### Saving a regression through a hard link (T15 and T32)
+
+On 2026-12-17 the working tree based on `cb7e3e2` passed `./check.sh` (223 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). Before the fix, the [save test](docs/acceptance.md#regression-attempts-t15-and-t36) timed out on Ubuntu with the run still open. Both hosts now invalidate the run on the save event even when the clean-buffer event arrives first. Saving an independent copy left the run open. Explicitly reopening the changed file restored all five attempts. On macOS the Japanese **Runs** label showed **回帰テスト · 完了 · 変更あり** after saving. Reopening cleared **変更あり**.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

@@ -456,16 +456,21 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   const dirty = new Set(vscode.workspace.textDocuments.filter((d) => d.isDirty).map((d) => d.uri.toString()));
-  function dirtyChanged(doc: vscode.TextDocument, isDirty = doc.isDirty): void {
+  function editorChanged(doc: vscode.TextDocument, event: 'change' | 'save' | 'close'): void {
     const key = doc.uri.toString();
-    if (doc.uri.scheme === DETAIL_SCHEME || dirty.has(key) === isDirty) {
+    const isDirty = event !== 'close' && doc.isDirty;
+    // A save can follow the clean-buffer event. A watcher on the original path
+    // may never see a write through another hard link.
+    if (doc.uri.scheme === DETAIL_SCHEME || (event !== 'save' && dirty.has(key) === isDirty)) {
       return;
     }
     if (isDirty) {
       dirty.add(key);
-      details.expireAttemptLogs(doc.uri);
     } else {
       dirty.delete(key);
+    }
+    if (isDirty || event === 'save') {
+      details.expireAttemptLogs(doc.uri);
     }
     // An input inside a nested workspace folder can be watched by its parent's run too.
     let folder = vscode.workspace.getWorkspaceFolder(doc.uri);
@@ -474,7 +479,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       const base = folder.uri;
       for (const entry of registry.forRoot(rootKey(folder))) {
         const rel = sourcesOf(entry).find((source) => match(vscode.Uri.joinPath(base, source)));
-        if (rel) {
+        if (rel && event === 'save') {
+          invalidate(entry, t('VS Code reported a change to {0}. Use Reopen Results to check it.', rel));
+        } else if (rel) {
           if (isDirty && comparison.involves(entry.key)) {
             comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
           }
@@ -829,13 +836,13 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
     }),
     // RUN-05: an input that gains or loses unsaved edits changes what its details may show.
-    vscode.workspace.onDidChangeTextDocument((event) => dirtyChanged(event.document)),
-    vscode.workspace.onDidSaveTextDocument((doc) => dirtyChanged(doc)),
+    vscode.workspace.onDidChangeTextDocument((event) => editorChanged(event.document, 'change')),
+    vscode.workspace.onDidSaveTextDocument((doc) => editorChanged(doc, 'save')),
     vscode.workspace.onDidCloseTextDocument((doc) => {
       if (doc.uri.scheme === DETAIL_SCHEME) {
         details.closePreview(doc.uri);
       } else {
-        dirtyChanged(doc, false);
+        editorChanged(doc, 'close');
       }
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
