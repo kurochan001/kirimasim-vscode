@@ -555,6 +555,30 @@ class RecordTests(ReaderCase):
         self.fails("REFUSED", "results.detail", **args)
         self.assertEqual(self.open()["warnings"][0]["code"], "LOG_UNAVAILABLE")
 
+    def test_t32_last_log_block_rechecks_earlier_bytes_even_without_a_completion_hash(self):
+        for recorded, tail in ((True, b"end"), (False, b"c" * BLOCK)):
+            with self.subTest(recorded=recorded):
+                data = b"a" * BLOCK + b"b" * BLOCK + tail
+                self.log.write_bytes(data)
+                hashes = {"stderr.log": sha(self.log)} if recorded else {}
+                write_json(self.completion, self.status | {"logSha256": hashes})
+                record = self.open()
+                self.assertEqual(record["streams"][0]["verified"], recorded)
+                ref = dict(runId=record["runId"], itemId="p1", log=True)
+                self.assertEqual(self.ok("results.detail", **ref)["log"]["next"], BLOCK)
+                self.assertEqual(self.ok("results.detail", offset=BLOCK, **ref)["log"]["next"], 2 * BLOCK)
+                with self.log.open("r+b") as log:
+                    log.write(b"!")
+                response = self.call("results.detail", offset=2 * BLOCK, **ref)
+                self.assertFalse("result" in response, "the last block was returned after an earlier block changed")
+                error = response["error"]
+                self.assertEqual(error["code"], "STALE_REFERENCE")
+                self.assertEqual(error["path"], self.rel + "/stderr.log")
+                self.log.write_bytes(data)
+                last = self.ok("results.detail", offset=2 * BLOCK, **ref)["log"]
+                self.assertEqual(base64.b64decode(last["base64"]), tail)
+                self.assertIsNone(last["next"])
+
     def test_missing_oversized_and_linked_inputs(self):
         with self.log.open("wb") as file:
             file.truncate(LOG_LIMIT + 1)

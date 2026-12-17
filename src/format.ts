@@ -87,6 +87,8 @@ export function issueLines(issues: unknown, t: Translate): string[] {
     const message = i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
       : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
       : i.code === 'COVERAGE_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
+      : i.code === 'LOG_CHANGED' ? t('The SHA-256 of {0} differs from the completion record.', str(i.message))
+      : i.code === 'LOG_UNAVAILABLE' ? t('Could not read {0}.', str(i.message))
       : str(i.message);
     return t('- {0}: {1}', str(i.code), message);
   });

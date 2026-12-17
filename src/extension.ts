@@ -639,7 +639,6 @@ export function activate(context: vscode.ExtensionContext): Api {
       const stream = streams(entry.opened).find((s) => s.itemId === node.streamId);
       if (stream) {
         const uri = detailUri(entry, stream.itemId, `${runLabel(entry)} ${stream.name}`, true);
-        details.refresh(uri);
         const doc = await vscode.workspace.openTextDocument(uri);
         if (validOutput(node)) {
           await vscode.window.showTextDocument(doc, { preview: true });

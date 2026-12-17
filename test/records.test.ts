@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { runFields } from '../src/format';
+import { noteLines, runFields } from '../src/format';
 import { DetailResult, OpenResult } from '../src/protocol';
 import { linkedOrigin, logText, matchesOrigin, processState, Stream, streams, streamText, utf16Column, verifiedBytes } from '../src/records';
 import { plain } from '../src/text';
@@ -155,6 +155,15 @@ test('T38 scan records display only the input names with sensitive values masked
   assert.equal(fields['Coverage file'], 'old/token=***');
   assert.equal(fields['Formal source'], 'dut.sv');
   assert.equal(fields.Sources, 'dut.sv, tb.sv');
+});
+
+test('UI-08 distinguish a changed log from an unavailable one in Runs', () => {
+  const warnings = noteLines({ warnings: [
+    { code: 'LOG_CHANGED', message: 'stdout.log' },
+    { code: 'LOG_UNAVAILABLE', message: 'stderr.log (INCOMPLETE)' },
+  ] }, plain);
+  assert.match(warnings[0], /SHA-256 of stdout\.log differs from the completion record/);
+  assert.match(warnings[1], /Could not read stderr\.log \(INCOMPLETE\)/);
 });
 
 test('UI-01 recorded status is separate from a live exit or a verdict', () => {

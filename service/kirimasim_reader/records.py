@@ -312,15 +312,20 @@ def block_hashes(raw: bytes) -> tuple[bytes, ...]:
     return tuple(hashlib.sha256(data[i:i + BLOCK]).digest() for i in range(0, max(1, len(data)), BLOCK))
 
 
+def _offset(params: Record, size: int) -> int:
+    offset = check.integer(params, "offset") if "offset" in params else 0
+    if offset and (offset < 0 or offset % BLOCK or offset >= size):
+        raise ReaderError(INVALID_INPUT, "invalid block offset", field="offset")
+    return offset
+
+
 def source_block(root: Root, opened: Opened, target: Record | None, params: Record) -> Record:
     """Read RTL only on demand, using the bound target and never a caller-supplied path."""
     if not target:
         raise ReaderError(UNRESOLVED_SOURCE, "no recorded source for this location")
     path = target["path"]
-    offset = check.integer(params, "offset") if "offset" in params else 0
     size, hashes = opened.source_blocks.get(path, (0, ()))
-    if offset and (offset < 0 or offset % BLOCK or offset >= size):
-        raise ReaderError(INVALID_INPUT, "invalid source block offset", field="offset")
+    offset = _offset(params, size)
     if offset == 0 or offset + BLOCK >= size:
         # Recheck the whole file at the end too, in case an earlier block changed.
         source = root.read(os.path.join(root.real, path))
@@ -331,21 +336,26 @@ def source_block(root: Root, opened: Opened, target: Record | None, params: Reco
             opened.source_blocks[path] = size, block_hashes(source.data) if size > 2 * BLOCK else ()
         block = encode_block(path, size, source.sha256, offset, source.data[offset:offset + BLOCK])
     else:
-        block = verified_block(root, path, size, target["sha256"], hashes, params)
+        block = verified_block(root, path, size, target["sha256"], hashes, offset)
     return {**target, **block}
 
 
 def block(root: Root, item: Item, params: Record) -> Record:
     """A caller can choose only an item and a bounded block, never a filename."""
     assert isinstance(item, LogItem)
-    return verified_block(root, item.detail["origin"], item.row["size"], item.row["sha256"], item.blocks, params)
+    path, size, digest = item.detail["origin"], item.row["size"], item.row["sha256"]
+    offset = _offset(params, size)
+    if offset and offset + BLOCK >= size:
+        # A previously delivered block can change without affecting the final block.
+        log = root.read(os.path.join(root.real, path), missing=INCOMPLETE, limit=LOG_LIMIT)
+        if len(log.data) != size or log.sha256 != digest:
+            raise ReaderError(STALE_REFERENCE, "file changed after opening", path=path)
+        return encode_block(path, size, digest, offset, log.data[offset:])
+    return verified_block(root, path, size, digest, item.blocks, offset)
 
 
-def verified_block(root: Root, path: str, size: int, digest: str, hashes: tuple[bytes, ...], params: Record) -> Record:
+def verified_block(root: Root, path: str, size: int, digest: str, hashes: tuple[bytes, ...], offset: int) -> Record:
     """Reopen through the no-follow walk and verify the bytes in this IPC frame."""
-    offset = check.integer(params, "offset") if "offset" in params else 0
-    if offset < 0 or offset % BLOCK or offset >= max(1, size):
-        raise ReaderError(INVALID_INPUT, "invalid block offset", field="offset")
     data = root.read_block(os.path.join(root.real, path), offset=offset, length=BLOCK, size=size)
     if hashlib.sha256(data).digest() != hashes[offset // BLOCK]:
         raise ReaderError(STALE_REFERENCE, "file changed after opening", path=path)

@@ -1750,11 +1750,42 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 
     const freshLog = actions()[2];
     await vscode.commands.executeCommand('kirimasim.openRunOutput', freshLog);
+    const original = vscode.window.activeTextEditor?.document;
+    assert.ok(original && original.getText().includes('試験'));
+    await vscode.commands.executeCommand('workbench.action.keepEditor');
+    try {
+      reader.request = async () => { throw ServiceError.of('TIMEOUT', 'Synthetic log timeout'); };
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', freshLog);
+      const failed = vscode.window.activeTextEditor?.document;
+      assert.match(failed?.getText() ?? '', /Synthetic log timeout/);
+      assert.doesNotMatch(failed?.getText() ?? '', /試験/);
+      assert.equal(entry.state, 'open', 'a timeout allows a retry');
+
+      // The reader can detect a replacement before the workspace watcher reports it.
+      reader.request = async () => {
+        throw ServiceError.of('STALE_REFERENCE', 'file changed after opening', { path: directory + '/stderr.log' });
+      };
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', freshLog);
+      assert.equal(entry.state, 'changed');
+      assert.equal(actions().length, 0);
+      await until('withhold pinned log after a failed check', () => original.getText().includes('Reopen the run'));
+    } finally {
+      reader.request = request;
+    }
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    await vscode.commands.executeCommand('kirimasim.openRunOutput', actions()[2]);
     const live = vscode.window.activeTextEditor?.document;
+    assert.match(live?.getText() ?? '', /試験/);
     await vscode.workspace.fs.writeFile(uri(directory + '/stderr.log'), Buffer.from('replaced'));
     await until('changed execution record', () => entry.state === 'changed' ? true : undefined);
     await until('withheld log', () => live?.getText().includes('Reopen the run') ? true : undefined);
     assert.equal(actions().length, 0);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    assert.ok(api.runs.getChildren(run).some((n) => n.type === 'message' && n.label.includes('SHA-256 of stderr.log')));
+    const remaining = actions();
+    assert.equal(remaining.length, 2);
+    assert.match(remaining[0].label, /report\.json/);
+    assert.match(remaining[1].label, /stdout\.log/);
   });
 
   await step('closing releases the runs', async () => {

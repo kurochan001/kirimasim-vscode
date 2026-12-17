@@ -18,7 +18,9 @@ export function detailUri(entry: RunEntry, itemId: string, label: string, logPre
   // The connection is part of the address: a new service numbers its runs from r1 again.
   const query = new URLSearchParams({ run: entry.key, conn: String(entry.connection ?? ''), runId: entry.runId ?? '', item: itemId });
   if (logPreview) {
+    // A new request must await the reader even if an earlier preview is still open.
     query.set('log', '1');
+    query.set('preview', randomUUID());
     if (entry.opened?.kind !== 'execution') {
       label += ' output.log';
     }
@@ -74,7 +76,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
   }
 
-  async showAttemptLog(entry: RunEntry, base: vscode.Uri, relative: string): Promise<void> {
+  async showAttemptLog(entry: RunEntry, uri: vscode.Uri, relative: string): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
     if (!folder) {
       return;
@@ -89,8 +91,6 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       void vscode.window.showWarningMessage(t('Check the regression and log for changes or unsaved edits before previewing.'));
       return;
     }
-    // A new explicit request must not redisplay VS Code's cached text for an earlier log.
-    const uri = base.with({ query: base.query + '&preview=' + randomUUID() });
     const key = uri.toString();
     // One workspace watcher while previews exist, independent of the number of attempts.
     if (!this.logWatcher) {
@@ -292,6 +292,13 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       }
       detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId, ...(logPreview ? { log: true } : {}) });
     } catch (error) {
+      if (logPreview && opened.kind === 'execution' && !stale() && entry.state === 'open'
+          && error instanceof ServiceError && ['STALE_REFERENCE', 'INCOMPLETE', 'REFUSED', 'LIMIT_EXCEEDED'].includes(error.code)
+          && error.body.path && sourcesOf(entry).includes(error.body.path)) {
+        // A failed file check can precede its watcher event. Retire existing previews too.
+        this.invalidate(entry, t('The saved log could not be verified. Reopen the run to check again.'));
+        return logBlocked();
+      }
       const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
       return stale() ?? (t('The details could not be read: {0}', e) + '\n');
     }

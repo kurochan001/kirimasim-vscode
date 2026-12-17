@@ -344,6 +344,14 @@ Before the fix, selecting `strasse.sv` missed unsaved edits in `straße.sv` on t
 
 With kirimasim 0.6.2 (`00e538d1f030`) in a disposable macOS profile, scripted choices inspected a copy of [design.sv](test/fixtures/design.sv) through `strasse.sv` twice. **Run from Disk** kept the dirty editor and used the original hash. **Save and Review Again** produced a new preview, and the second inspection recorded the edited hash. Both returned four instances.
 
+### Rechecking execution logs (UI-08 and T32)
+
+On 2026-12-17 the working tree based on `b889add` passed `./check.sh` (170 Python tests, 62 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+The [reader tests](tests/test_records.py) reproduced a change to an earlier block that the last read missed. The [desktop suite](test/vscode/suite.ts) also showed cached text after a simulated timeout. Each log selection now waits for a fresh read. A failed file check hides pinned output even before a watcher event. The [acceptance procedure](docs/acceptance.md#reproducing-t12-and-t37) covers both cases.
+
+In a temporary macOS VS Code profile with scripted choices, kirimasim 0.6.2 (`00e538d1f030`) wrote 1,425,022 bytes to `stdout.log`. We pinned the log, selected it again and changed its first byte just before requesting offset 1,048,576. The reader returned `STALE_REFERENCE`. Reopening the record kept the result and `stderr.log` available. Restoring the original bytes and reopening recovered the full log without another simulation.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.
