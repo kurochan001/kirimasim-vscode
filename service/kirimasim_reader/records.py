@@ -99,7 +99,12 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     _require(code is None or -(2**31) <= code < 2**31, "exitCode")
     reason = doc.get("stopReason")
     _require(reason in (None, "requested", "timeout"), "stopReason")
-    if state in ("finished", "cancelled"):
+    if "cancelledBeforeLaunch" in doc and check.boolean(doc, "cancelledBeforeLaunch"):
+        _require(state == "cancelled" and code is None and reason == "requested", "cancelledBeforeLaunch")
+        _require(not doc.get("truncated") and not doc.get("logSha256") and "version" not in doc,
+                 "cancelledBeforeLaunch")
+        summary["cancelledBeforeLaunch"] = True
+    elif state in ("finished", "cancelled"):
         _require(code is not None and (state == "cancelled") == (reason is not None), "exitCode/stopReason")
     elif state == "failedToStart":
         _require(code is None and reason is None, "exitCode/stopReason")
@@ -245,6 +250,8 @@ def read(root: Root, directory: str) -> ExecutionRecord:
     warnings: list[Record] = []
     inspection = summary["operation"] == "inspect"
     streams = ("stderr.log",) if inspection else ("stdout.log", "stderr.log")
+    if summary.get("cancelledBeforeLaunch"):
+        streams = ()
     truncated = check.strings(completion, "truncated", optional=True) or []
     _require(set(truncated) <= set(streams) | ({"design.json"} if inspection else set()), "truncated")
     hashes = check.obj(completion.get("logSha256", {}), "logSha256")

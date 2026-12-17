@@ -17,8 +17,10 @@ export interface Snapshot {
   runId: string;
   seq: number;
   state: State;
+  started?: string;
   exitCode?: number | null;
   stopReason?: 'requested' | 'timeout' | null;
+  cancelledBeforeLaunch?: boolean;
   truncated?: string[];
   result?: string;
   resultSha256?: string;
@@ -121,21 +123,33 @@ export async function review(
   return undefined;
 }
 
+function consistentStop(snapshot: Snapshot, ran: boolean): boolean {
+  if (snapshot.cancelledBeforeLaunch === true) {
+    return !ran && snapshot.state === 'cancelled' && snapshot.stopReason === 'requested'
+      && snapshot.exitCode === null && snapshot.result === undefined;
+  }
+  return snapshot.state !== 'cancelled' || (Number.isInteger(snapshot.exitCode)
+    && (snapshot.stopReason === 'requested' || snapshot.stopReason === 'timeout'));
+}
+
 /** Serial requests prevent a delayed poll from replacing a cancellation response. */
 export class Job {
-  private stopRequested = false;
+  private readonly stop = new AbortController();
 
   constructor(readonly plan: Preview, private readonly client: Pick<ServiceClient, 'request'>) {}
 
   cancel(): void {
-    this.stopRequested = true;
+    this.stop.abort();
   }
 
   async run(report: (state: State) => void): Promise<Snapshot> {
     const ref = { runId: this.plan.runId };
-    let method = 'runs.start';
-    let sent = false;
+    const signal = this.stop.signal;
+    let sent = signal.aborted;
+    let method = sent ? 'runs.cancel' : 'runs.start';
+    let ran = false;
     let last = -1;
+    let lastState: State | undefined;
     for (;;) {
       let next: Snapshot;
       try {
@@ -147,21 +161,33 @@ export class Job {
         }
         return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
       }
-      if (next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < last) {
+      if (next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < last
+          || (next.seq === last && next.state !== lastState) || !consistentStop(next, ran)) {
         return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
       }
+      ran ||= next.state === 'running';
       if (next.seq !== last) {
         report(next.state);
         last = next.seq;
+        lastState = next.state;
       }
       if (!['waiting', 'running', 'stopping'].includes(next.state)) {
         return next;
       }
-      if (!this.stopRequested || sent) {
+      if (sent) {
         await delay(250);
+      } else if (!signal.aborted) {
+        // Wake a pending poll immediately. After the single stop request, poll normally.
+        try {
+          await delay(250, undefined, { signal });
+        } catch (error) {
+          if (!signal.aborted) {
+            throw error;
+          }
+        }
       }
-      method = this.stopRequested && !sent ? 'runs.cancel' : 'runs.status';
-      sent ||= this.stopRequested;
+      method = signal.aborted && !sent ? 'runs.cancel' : 'runs.status';
+      sent ||= signal.aborted;
     }
   }
 }

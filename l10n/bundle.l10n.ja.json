@@ -27,6 +27,7 @@
   "Builds": "ビルド",
   "CHANGED: {0}": "変更あり：{0}",
   "Cancelled": "停止済み",
+  "Cancelled before launch": "起動前にキャンセル",
   "Check the regression and log for changes or unsaved edits before previewing.": "プレビューする前に、回帰テスト結果とログに変更や未保存の編集がないか確認してください。",
   "Checker  {0}": "検証器  {0}",
   "Choose at least two points, at most one from each run.": "測定点を2つ以上、各実行から1つまで選んでください。",

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
+import { Job, Preview } from '../../src/execution';
 import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
 import type { Node } from '../../src/views';
@@ -991,6 +992,64 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     } finally {
       jobs.dispose();
       await Promise.allSettled(pending);
+    }
+  });
+
+  await step('T37 disconnect after requesting a stop and recover only the saved outcome', async () => {
+    const request = { kind: 'simulation' as const, top: 'hold', sources: ['disconnect.sv'], instrument: false };
+    await vscode.workspace.fs.writeFile(uri(request.sources[0]), Buffer.from('module hold; endmodule\n'));
+    const directories = async () => (await vscode.workspace.fs.readDirectory(uri('runs'))).map(([name]) => name).sort();
+    const before = await directories();
+    const client = api.services.runner(folder, request);
+    try {
+      await client.start();
+      const unused = await client.request<Preview>('runs.preview', request);
+      const preview = new Job(unused, client);
+      preview.cancel();
+      assert.ok((await preview.run(() => undefined)).cancelledBeforeLaunch);
+      await assert.rejects(client.request('runs.start', { runId: unused.runId }), { code: 'REFUSED' });
+      assert.deepEqual(await directories(), before);
+
+      const plan = await client.request<Preview>('runs.preview', request);
+      const job = new Job(plan, client);
+      const pending = job.run((state) => {
+        if (state === 'stopping') {
+          client.dispose(); // Drop the connection before a final status can arrive.
+        }
+      });
+      const log = uri(plan.output + '/stdout.log');
+      await until('partial log before disconnect', async () => existsSync(log.fsPath)
+        && Buffer.from(await vscode.workspace.fs.readFile(log)).toString().includes('waiting for release'));
+      job.cancel();
+      const outcome = await pending;
+      assert.equal(outcome.state, 'endUnconfirmed');
+      assert.equal(outcome.exitCode, undefined);
+      assert.ok(client.closed);
+      const completion = uri(plan.output + '/completion.json');
+      await until('completion after disconnect', async () => existsSync(completion.fsPath)
+        && (await vscode.workspace.fs.stat(completion)).size > 0);
+
+      const fresh = api.services.runner(folder, request);
+      try {
+        await fresh.start();
+        await assert.rejects(fresh.request('runs.cancel', { runId: plan.runId }), { code: 'STALE_REFERENCE' });
+      } finally {
+        fresh.dispose();
+      }
+      const saved = await api.open(uri(plan.output));
+      assert.equal(saved?.opened?.state, 'cancelled');
+      assert.equal(saved?.opened?.stopReason, 'requested');
+      assert.equal(typeof saved?.opened?.recordedExitCode, 'number');
+      assert.equal(saved?.opened?.observedExitCode, null);
+      const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
+      assert.ok(run);
+      const stdout = api.runs.getChildren(run).find((n) => n.type === 'output' && n.label.includes('stdout.log'));
+      assert.ok(stdout);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', stdout);
+      assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /waiting for release/);
+      assert.deepEqual(await directories(), [...before, plan.runId].sort());
+    } finally {
+      client.dispose();
     }
   });
 

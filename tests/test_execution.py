@@ -4,11 +4,13 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from unittest.mock import patch
 
 from support import ReaderCase, SERVICE, sha
+from kirimasim_reader import execution
 from kirimasim_reader.errors import ReaderError
 from kirimasim_reader.execution import Execution, TERMINAL
 from kirimasim_reader.paths import Root
@@ -220,6 +222,92 @@ class ExecutionTests(ReaderCase):
         self.assertFalse(result["sourcesVerified"])
         self.assertFalse(json.loads((folder / "completion.json").read_bytes())["sourcesVerified"])
         self.assertEqual(self.ok("results.open", path=result["result"])["kind"], "design")
+
+    def test_cancel_unused_preview_prevents_start_but_allows_fresh_confirmation(self):
+        job, ref, folder = self.prepare()
+        cancelled = job.cancel(ref)
+        self.assertEqual(cancelled["state"], "cancelled")
+        self.assertTrue(cancelled["cancelledBeforeLaunch"])
+        self.assertEqual(job.cancel(ref), cancelled)
+        with self.assertRaises(ReaderError):
+            job.start(ref)
+        self.assertFalse(folder.parent.exists())
+        fresh = {"runId": job.preview(self.params)["runId"]}
+        self.assertNotEqual(ref, fresh)
+        with self.assertRaises(ReaderError):
+            job.cancel(ref)
+        job.start(fresh)
+        self.assertEqual(self.done(job, fresh)["state"], "finished")
+
+    def test_cancel_or_disconnect_during_request_write_never_launches_the_tool(self):
+        create = execution._new_file
+        for disconnect in (False, True):
+            with self.subTest(disconnect=disconnect):
+                writing = threading.Event()
+                release = threading.Event()
+
+                def hold_request(folder, name):
+                    if name == "request.json":
+                        writing.set()
+                        if not release.wait(5):
+                            raise OSError("test did not release request")
+                    return create(folder, name)
+
+                job, ref, folder = self.prepare()
+                with patch.object(execution, "_new_file", hold_request), \
+                        patch("subprocess.Popen", side_effect=OSError("unexpected launch")) as launch:
+                    job.start(ref)
+                    try:
+                        self.assertTrue(writing.wait(5))
+                        if disconnect:
+                            closer = threading.Thread(target=job.close)
+                            closer.start()
+                            self.assertTrue(job.stop.wait(5))
+                        else:
+                            pending = job.cancel(ref)
+                            self.assertEqual(pending["state"], "stopping")
+                            self.assertEqual(job.cancel(ref), pending)
+                    finally:
+                        release.set()
+                    if disconnect:
+                        closer.join(5)
+                        self.assertFalse(closer.is_alive())
+                    end = self.done(job, ref)
+                    launch.assert_not_called()
+                self.assertEqual(job.cancel(ref), end)
+                self.assertEqual((end["state"], end["stopReason"], end["exitCode"]), ("cancelled", "requested", None))
+                self.assertTrue(end["cancelledBeforeLaunch"])
+                self.assertEqual({p.name for p in folder.iterdir()}, {"request.json", "completion.json"})
+                self.assertEqual(end, json.loads((folder / "completion.json").read_bytes()))
+                saved = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+                self.assertTrue(saved["cancelledBeforeLaunch"])
+                self.assertIsNone(saved["recordedExitCode"])
+                self.assertEqual(saved["streams"], [])
+                self.assertNotIn("artifact", saved)
+
+    def test_stop_during_result_collection_keeps_the_natural_exit(self):
+        job, ref, folder = self.prepare()
+        collect = job._artifact
+        pending = threading.Event()
+        release = threading.Event()
+
+        def hold_result(plan, result):
+            pending.set()
+            if not release.wait(5):
+                raise OSError("test did not release result")
+            collect(plan, result)
+
+        with patch.object(job, "_artifact", hold_result):
+            job.start(ref)
+            try:
+                self.assertTrue(pending.wait(5))
+                self.assertEqual(job.cancel(ref)["state"], "stopping")
+            finally:
+                release.set()
+            end = self.done(job, ref)
+        self.assertEqual((end["state"], end["exitCode"], end["stopReason"]), ("finished", 7, None))
+        self.assertEqual(end["resultSha256"], sha(folder / "result.json"))
+        self.assertEqual(job.cancel(ref), end)
 
     def test_cancel_twice_waits_for_children_and_leaves_other_group_running(self):
         first, ref, folder = self.prepare(top="hold")

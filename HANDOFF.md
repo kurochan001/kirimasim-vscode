@@ -242,6 +242,12 @@ The [CLI check](scripts/check-unr.py) passed on macOS with kirimasim 0.6.2 (`00e
 
 In a temporary Ubuntu VS Code profile with scripted dialog choices, the second plan stopped before confirmation. The first ran kirimasim-unr 0.1.0.dev0 (`ac8f5778` and `522121b`) on Linux. Both returned exit 0, one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Reopening through Runs preserved the manifest hash and showed the recorded exit. The source, plan, result and coverage hashes stayed unchanged. The Mac simulation data for the plain run had SHA-256 `5d0b7c77bd8ee0a1843ad653b7f24261755f645869cbfa76f80d1b4d6cdd19fd` for `result.json` and `7ae0bf526016452b1d8e8df9f09ffa8864cc3a68592bed44903358b047631417` for `coverage.json`.
 
+### Cancellation before launch and after disconnect (T37 and RUN-03)
+
+On 2026-12-17 the working tree based on `cd041bf` passed `./check.sh` (156 Python tests, 57 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. [T37](docs/acceptance.md#reproducing-t12-and-t37) reproduced a launch after a stop or disconnect during the request write. Both cases now skip launch. A stop after a natural exit preserved the result and exit code 7 of the test tool.
+
+On the Mac, [check-v1.py](scripts/check-v1.py) with `--check-stop` passed with Python 3.12.14 and 3.14.7 and kirimasim 0.6.2 (`00e538d1f030`). In a disposable VS Code profile, scripted choices ran the same `hold.sv` (SHA-256 `14e81d1d8638b617f56fa3f0b1e7b94b1e7ce6ac2fe79028cd0a14845ce02846`). Wait for the startup diagnostic on stderr. Select the job twice for cancellation, first with the connection intact, then on a new run with the runner connection closed immediately after `stopping`. Each run sent one stop request. Both saved records showed cancellation, exit −15 and two verified logs. The disconnected client had no final process status. The desktop suite also checks this flow with the test executable on Ubuntu.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

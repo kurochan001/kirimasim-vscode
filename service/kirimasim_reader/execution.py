@@ -24,6 +24,8 @@ from .records import LOG_LIMIT, TERMINAL, simulator_args
 Record = dict[str, Any]
 STOP_GRACE = 0.5
 END_WAIT = 3.0
+CANCELLED_BEFORE_LAUNCH = {"state": "cancelled", "stopReason": "requested", "exitCode": None,
+                           "cancelledBeforeLaunch": True}
 
 
 def _now() -> str:
@@ -263,7 +265,7 @@ class Execution:
 
     def start(self, params: Record) -> Record:
         plan = self._check(params)
-        if self.worker or self.stop.is_set():
+        if self.worker or self.stop.is_set() or self.snapshot["state"] != "waiting":
             raise ReaderError(REFUSED, "this run cannot be started again")
         if _plan(self.root, self.configured, plan["runId"], self.settings) != plan:
             raise ReaderError(STALE_REFERENCE, "inputs changed after preview, confirm a new preview")
@@ -280,7 +282,10 @@ class Execution:
     def cancel(self, params: Record) -> Record:
         self._check(params)
         with self.lock:
-            if self.worker and self.snapshot["state"] not in TERMINAL and not self.stop.is_set():
+            if not self.worker and self.snapshot["state"] == "waiting":
+                # Invalidate just this preview. A new confirmation gets a new ID.
+                self._update(**CANCELLED_BEFORE_LAUNCH)
+            elif self.worker and self.snapshot["state"] not in TERMINAL and not self.stop.is_set():
                 self.stop.set()
                 self._update(state="stopping")
             return dict(self.snapshot)
@@ -289,7 +294,8 @@ class Execution:
         self.snapshot.update(seq=self.snapshot["seq"] + 1, **fields)
 
     def close(self) -> None:
-        self.stop.set()
+        with self.lock:
+            self.stop.set()
         if self.worker:
             self.worker.join()
 
@@ -302,12 +308,16 @@ class Execution:
             with _new_file(folder, "request.json") as record:
                 if record.write(request) != len(request):
                     raise OSError("partial run request write")
-            process = subprocess.Popen([plan["executable"], *plan["args"]], cwd=plan["cwd"], shell=False,
-                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       start_new_session=True)
+            # Serialize launch with cancel and EOF. After launch only the monitor
+            # may confirm that the process group has ended.
             with self.lock:
-                if not self.stop.is_set():
-                    self._update(state="running")
+                if self.stop.is_set():
+                    result.update(CANCELLED_BEFORE_LAUNCH)
+                    return
+                process = subprocess.Popen([plan["executable"], *plan["args"]], cwd=plan["cwd"], shell=False,
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                           start_new_session=True)
+                self._update(state="running")
             result = _monitor(process, folder, self.stop, plan["timeoutSeconds"], plan["kind"] == "inspect",
                               self.root.max_file_bytes)
             if result["state"] == "finished" and "design.json" not in result["truncated"]:

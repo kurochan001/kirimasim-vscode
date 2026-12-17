@@ -242,7 +242,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
       [t('Execution ID'), str(o.executionId)],
       [t('Operation'), [o.operation, o.backend].filter(Boolean).map(str).join(' · ')],
       [t('Top'), str(o.top)],
-      [t('Process state'), processState(o.state, t)],
+      [t('Process state'), processState(o.state, t, o.cancelledBeforeLaunch === true)],
       [t('Started'), str(o.started)],
       [t('Ended'), str(o.ended)],
       [t('Recorded exit code'), str(o.recordedExitCode)],

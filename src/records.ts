@@ -4,12 +4,12 @@ import { createHash } from 'node:crypto';
 import { DetailResult, isObject, OpenResult } from './protocol';
 import { noLinks, Translate } from './text';
 
-export function processState(state: unknown, t: Translate): string {
+export function processState(state: unknown, t: Translate, cancelledBeforeLaunch = false): string {
   switch (state) {
     case 'waiting': return t('Waiting');
     case 'running': return t('Running');
     case 'stopping': return t('Stop requested');
-    case 'cancelled': return t('Cancelled');
+    case 'cancelled': return cancelledBeforeLaunch ? t('Cancelled before launch') : t('Cancelled');
     case 'finished': return t('Finished');
     case 'failedToStart': return t('Failed to start');
     default: return t('End unconfirmed');

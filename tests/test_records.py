@@ -264,6 +264,25 @@ class RecordTests(ReaderCase):
             self.assertTrue(record["streams"][0]["truncated"])
             self.assertFalse(record["streams"][0]["verified"])
 
+    def test_cancelled_before_launch_has_no_exit_or_output_even_if_a_log_appears(self):
+        status = {"state": "cancelled", "runId": self.job, "seq": 2, "cancelledBeforeLaunch": True,
+                  "stopReason": "requested", "exitCode": None, "requestSha256": sha(self.request),
+                  "started": self.plan["started"], "ended": self.status["ended"]}
+        write_json(self.completion, status)
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            record = self.open()
+            self.assertTrue(record["cancelledBeforeLaunch"])
+            self.assertEqual(record["streams"], [])
+            self.assertNotIn("artifact", record)
+            self.assertFalse(any(c.args[0].endswith(".log") for c in read.call_args_list))
+        for update in ({"exitCode": 0}, {"state": "finished"}, {"stopReason": "timeout"},
+                       {"cancelledBeforeLaunch": False}, {"truncated": ["design.json"]},
+                       {"version": "1"}, {"logSha256": {"stderr.log": sha(self.log)}},
+                       {"result": self.plan["result"], "resultSha256": sha(self.design)}):
+            with self.subTest(update=update):
+                write_json(self.completion, status | update)
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+
     def test_mixed_ids_times_paths_hashes_and_impossible_states_fail_closed(self):
         for update in ({"runId": "1" * 32}, {"started": self.status["ended"]}, {"result": "docs/example/design.json"},
                        {"exitCode": None}, {"state": "running"}, {"state": "cancelled"}, {"seq": 0},

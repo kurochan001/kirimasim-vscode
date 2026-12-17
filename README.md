@@ -180,6 +180,8 @@ The result opened at completion shows the observed process exit code. Opening it
 
 If you restore a result file, a delayed change notification can still disable **First error** and clear its diagnostic. Once the file is stable, select the result again under its run record in **Runs** to recheck it.
 
+**Cancelled before launch** means the tool never started. A cancelled preview creates no directory. If the runner already reserved the directory, it keeps the request and completion records. There is no process exit code, result or tool log. For a running tool, **Stop requested** stays provisional until the runner confirms that the process group has ended.
+
 After a disconnect, **End unconfirmed** means the reader cannot confirm how the process ended. If the completion record arrives later, choose **Reopen Results**. Keep the original directory name and both records together.
 
 Select a log to read it in a read-only editor. The header flags truncated output and missing log hashes. The viewer masks common credential assignments. Other sensitive text may remain, and the files on disk retain the original bytes. Keep both the files and displayed text private.

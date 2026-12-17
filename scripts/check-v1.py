@@ -57,6 +57,40 @@ def inspect_design(raw: bytes) -> None:
     print("T13, T40: hierarchy, port shapes and parameters OK")
 
 
+def check_stop(binary: Path, root: Path) -> None:
+    """T37. Stop after the simulator writes its startup diagnostic, then close the connection."""
+    source = root / "hold.sv"
+    source.write_text("module hold;\n  bit level;\n  initial begin\n"
+                      '    repeat (512) $display("waiting for cancellation");\n'
+                      "    repeat (10000000) #1 level = !level;\n    $finish;\n  end\nendmodule\n", encoding="utf-8")
+    job = Execution(Root(str(root)), str(binary))
+    plan = job.preview({"kind": "simulation", "top": "hold", "sources": [source.name], "timeoutSeconds": 10})
+    ref = {"runId": plan["runId"]}
+    log = root / plan["output"] / "stderr.log"
+    try:
+        job.start(ref)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and job.status(ref)["state"] not in TERMINAL:
+            if log.exists() and log.stat().st_size:
+                break
+            time.sleep(0.01)
+        else:
+            raise RuntimeError("no startup diagnostic during the run, cancellation not tested")
+        pending = job.cancel(ref)
+        require(pending["state"] == "stopping" and job.cancel(ref) == pending, "expected one stop request")
+    finally:
+        job.close()
+    reader = Service(Root(str(root)), max_frame_bytes=1 << 20, max_json_depth=64)
+    saved = reader.open({"path": plan["output"]})
+    require(saved["state"] == "cancelled" and saved["stopReason"] == "requested"
+            and saved["recordedExitCode"] is not None and saved["observedExitCode"] is None
+            and "artifact" not in saved, "could not confirm cancellation from the saved record")
+    streams = {item["name"]: item for item in saved["streams"]}
+    require(streams.keys() == {"stdout.log", "stderr.log"} and all(s["verified"] for s in streams.values()),
+            "missing or changed partial logs")
+    print(f'T37 confirmed cancellation, recorded exit {saved["recordedExitCode"]}, both log hashes verified')
+
+
 def check(binary: Path, root: Path) -> None:
     def run(*args: str) -> bytes:
         result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
@@ -177,6 +211,10 @@ def check(binary: Path, root: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="path of a trusted kirimasim executable")
+    parser.add_argument("--check-stop", action="store_true", help="also interrupt a temporary simulation")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
-        check(options.binary.resolve(strict=True), Path(directory))
+        binary = options.binary.resolve(strict=True)
+        check(binary, Path(directory))
+        if options.check_stop:
+            check_stop(binary, Path(directory))

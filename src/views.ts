@@ -474,7 +474,7 @@ function runDescription(entry: RunEntry): string {
   }
   const parts: string[] = [];
   if (o.kind === 'execution') {
-    parts.push(entry.rootName, str(o.operation), str(o.top), processState(o.state, t));
+    parts.push(entry.rootName, str(o.operation), str(o.top), processState(o.state, t, o.cancelledBeforeLaunch === true));
     if (typeof o.recordedExitCode === 'number') {
       parts.push(t('exit code {0}', o.recordedExitCode));
     }

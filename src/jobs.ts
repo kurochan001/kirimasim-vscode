@@ -249,7 +249,12 @@ export class Jobs implements vscode.Disposable {
   }
 
   private notify(folder: vscode.WorkspaceFolder, plan: Preview, result: Snapshot): void {
-    const parts = [plan.top, processState(result.state, t), plan.output];
+    const state = processState(result.state, t, result.cancelledBeforeLaunch);
+    if (result.cancelledBeforeLaunch && !result.started) {
+      void vscode.window.showInformationMessage(state);
+      return;
+    }
+    const parts = [plan.top, state, plan.output];
     if (typeof result.exitCode === 'number') {
       parts.push(t('exit code {0}', result.exitCode));
     }

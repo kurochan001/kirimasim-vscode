@@ -136,6 +136,33 @@ function simulate(...responses: Array<Partial<Snapshot> | Error>) {
   return { job, calls };
 }
 
+test('T37 a stopped preview cannot launch and cancellation wakes the waiting job once', async () => {
+  const stopped = { state: 'cancelled', cancelledBeforeLaunch: true, stopReason: 'requested', exitCode: null } as const;
+  const preview = simulate(stopped);
+  preview.job.cancel();
+  assert.equal((await preview.job.run(() => undefined)).cancelledBeforeLaunch, true);
+  assert.deepEqual(preview.calls, ['runs.cancel']);
+  const { job, calls } = simulate({ state: 'waiting' }, { state: 'stopping' }, stopped);
+  const end = await job.run((state) => {
+    if (state === 'waiting') {
+      queueMicrotask(() => { job.cancel(); job.cancel(); });
+    }
+  });
+  assert.equal(end.state, 'cancelled');
+  assert.equal(end.exitCode, null);
+  assert.deepEqual(calls, ['runs.start', 'runs.cancel', 'runs.status']);
+});
+
+test('T37 a running tool needs an exit code to confirm cancellation', async () => {
+  const stopped = { state: 'cancelled', stopReason: 'requested', exitCode: null } as const;
+  for (const last of [stopped, { ...stopped, cancelledBeforeLaunch: true }]) {
+    const { job } = simulate({ state: 'running' }, last);
+    assert.equal((await job.run(() => job.cancel())).state, 'endUnconfirmed');
+  }
+  const { job } = simulate({ state: 'running' }, { ...stopped, exitCode: 0 });
+  assert.equal((await job.run(() => job.cancel())).state, 'cancelled');
+});
+
 test('T37 stopping is provisional, a natural finish can win and no request is repeated', async () => {
   const { job, calls } = simulate({ state: 'running' }, { state: 'stopping' }, { state: 'finished', exitCode: 1 });
   const states: string[] = [];
@@ -151,6 +178,7 @@ test('T37 stopping is provisional, a natural finish can win and no request is re
 
 test('T37 lost connection or wrong identity cannot confirm a stop or trigger another start', async () => {
   for (const response of [new Error('disconnect'), { state: 'finished' as const, runId: 'other' },
+    { state: 'cancelled' as const, seq: 1, stopReason: 'requested' as const, exitCode: -15 },
     { state: 'finished' as const, seq: 0 }]) {
     const { job, calls } = simulate({ state: 'running' }, response);
     assert.equal((await job.run(() => job.cancel())).state, 'endUnconfirmed');

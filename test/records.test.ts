@@ -151,4 +151,7 @@ test('UI-01 recorded status is separate from a live exit or a verdict', () => {
   assert.deepEqual(streams(opened), [stream]);
   assert.equal(processState('stopping', plain), 'Stop requested');
   assert.equal(processState('cancelled', plain), 'Cancelled');
+  const cancelled = { ...opened, state: 'cancelled', cancelledBeforeLaunch: true, completionMissing: false };
+  const rows = runFields({ kind: 'execution', path: 'runs/c', rootName: 'a', opened: cancelled }, plain);
+  assert.equal(Object.fromEntries(rows)['Process state'], 'Cancelled before launch');
 });
