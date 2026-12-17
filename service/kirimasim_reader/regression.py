@@ -126,6 +126,31 @@ def _shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set
     return shared
 
 
+def _mark_reruns(attempts: dict[Identity, Attempt | int]) -> int:
+    """Pair accepted diagnostic rows by attempt number, independent of JSONL order."""
+    reruns = [(key[1:4], item) for key, item in attempts.items()
+              if isinstance(item, Attempt) and key[0] == "test" and item.row["wave"]]
+    if not reruns:
+        return 0
+    earliest: dict[ReplayKey, int | None] = dict.fromkeys(key for key, _ in reruns)
+    for key, item in attempts.items():
+        if not isinstance(item, Attempt) or key[0] != "test" or item.row["wave"]:
+            continue
+        selection = key[1:4]
+        if selection in earliest:
+            previous = earliest[selection]
+            number = int(key[4])
+            if previous is None or number < previous:
+                earliest[selection] = number
+    missing = 0
+    for selection, item in reruns:
+        first = earliest[selection]
+        if first is None or first >= int(item.row["attempt"]):
+            item.row["originalMissing"] = item.detail["originalMissing"] = True
+            missing += 1
+    return missing
+
+
 def _attempts(raw: bytes, depth: int, opened: Opened, root: Root, selected: set[ReplayKey]) -> None:
     # A line number reserves an identity with a bad or duplicate result.
     unique: dict[Identity, Attempt | int] = {}
@@ -170,6 +195,8 @@ def _attempts(raw: bytes, depth: int, opened: Opened, root: Root, selected: set[
                 opened.warnings.append({"code": exc.code, "line": number, "field": field,
                                         "message": f"{LINES}:{number} — invalid {field}"})
     items = [item for item in unique.values() if isinstance(item, Attempt)]
+    if missing := _mark_reruns(unique):
+        opened.summary["rerunsWithoutOriginal"] = missing
     if selected:
         matched = {key[1:4] for key, item in unique.items() if key[0] == "test" and isinstance(item, Attempt)}
         opened.summary["replay"]["matched"] = len(matched)
@@ -272,4 +299,7 @@ def preview_log(root: Root, opened: Opened, item: Item, inputs: dict[str, os.sta
     data, truncated = root.read_prefix(os.path.join(root.real, relative), length=LOG_PREVIEW_BYTES,
                                        field="output.log", check_links=check_links)
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-    return {"path": relative, "text": decoder.decode(data, final=not truncated), "truncated": truncated}
+    preview = {"path": relative, "text": decoder.decode(data, final=not truncated), "truncated": truncated}
+    if item.row.get("originalMissing"):
+        preview["originalMissing"] = True
+    return preview

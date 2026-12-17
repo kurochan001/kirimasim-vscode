@@ -347,6 +347,51 @@ class RegressionTests(ReaderCase):
         complete = self.ok("results.open", path=self.path)
         self.assertEqual((complete["replay"]["matched"], complete["total"], complete["rejected"]), (3, 5, 0))
 
+    def test_t36_diagnostic_rerun_needs_a_matching_original_even_if_every_line_passed(self):
+        build, passed, failure, retry = self.rows[:4]
+        replay = dict(plan_digest=self.record["plan"]["digest"], source="previous",
+                      attempts=[dict(item="counter", test="wrap", seed=seed) for seed in (17, 23)])
+        write_json(self.meta, dict(self.record, replay=replay))
+        self.put_rows(build, passed, retry)
+        opened = self.ok("results.open", path=self.path)
+        self.assertTrue(opened["finished"])
+        self.assertFalse(opened["partial"])
+        self.assertEqual(opened["counts"], {"pass": 3})
+        self.assertEqual(opened["replay"]["matched"], 2)
+        self.assertEqual(opened["rerunsWithoutOriginal"], 1)
+        rows = self.all_items(opened["runId"], "regression")
+        self.assertEqual([row.get("originalMissing", False) for row in rows], [False, False, True])
+        detail = self.ok("results.detail", runId=opened["runId"], itemId=rows[-1]["itemId"])
+        self.assertTrue(detail["originalMissing"] and detail["hasLog"])
+        self.assertEqual(detail["origin"], "results.jsonl:3")
+        log = self.directory / retry["directory"] / "output.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("diagnostic run")
+        preview = self.ok("results.detail", runId=opened["runId"], itemId=rows[-1]["itemId"], log=True)["log"]
+        self.assertTrue(preview["originalMissing"])
+        self.assertEqual(preview["text"], "diagnostic run")
+
+        self.put_rows(retry, failure, failure)
+        duplicate = self.ok("results.open", path=self.path)
+        self.assertEqual((duplicate["rerunsWithoutOriginal"], duplicate["rejected"]), (1, 2))
+        self.put_rows(retry, failure)
+        restored = self.ok("results.open", path=self.path)
+        self.assertNotIn("rerunsWithoutOriginal", restored)
+        self.assertNotIn("originalMissing", self.all_items(restored["runId"], "regression")[0])
+        self.assertNotIn("originalMissing", self.ok("results.detail", runId=restored["runId"], itemId="p1", log=True)["log"])
+
+    def test_t15_only_an_earlier_test_with_the_same_item_name_and_seed_can_supply_the_original(self):
+        first, retry = self.rows[2:4]
+        for change in ({"kind": "build"}, {"item": "other"}, {"test": "other"}, {"seed": 0}, {"attempt": 3}):
+            with self.subTest(change=change):
+                self.put_rows(dict(first, seed=None) | change, dict(retry, seed=None))
+                opened = self.ok("results.open", path=self.path)
+                self.assertEqual(opened["rerunsWithoutOriginal"], 1)
+                self.assertFalse(opened["partial"])
+        self.put_rows(dict(retry, attempt=3), retry)
+        opened = self.ok("results.open", path=self.path)
+        self.assertEqual(opened["rerunsWithoutOriginal"], 2)
+
     def test_t36_replay_progress_uses_only_accepted_results(self):
         replay = dict(plan_digest=self.record["plan"]["digest"], source="earlier",
                       attempts=[dict(item="counter", test="wrap", seed=17)])

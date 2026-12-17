@@ -18,11 +18,30 @@ test('T36: completion and selection remain independent of attempt counts', () =>
   assert.equal(summary['selection.tests'], '["wrap"]');
   assert.equal(regressionState({ ...opened, finished: true }, plain), 'Finished');
   assert.equal(regressionState({ ...opened, finished: null }, plain), 'Completion unknown');
-  assert.equal(regressionState({ ...opened, interrupted: true, cleanup_error: true }, plain), 'Interrupted · Cleanup failed');
+  assert.equal(regressionState({ ...opened, interrupted: true, cleanup_error: true }, plain), 'Unfinished · Interrupted · Cleanup failed');
+  assert.equal(regressionState({ ...opened, cleanup_error: true }, plain), 'Unfinished · Cleanup failed');
+  assert.equal(regressionState({ ...opened, finished: true, cleanup_error: true }, plain),
+    'Conflicting completion flags (finished=true) · Cleanup failed');
+  assert.equal(regressionState({ ...opened, finished: true, interrupted: true }, plain),
+    'Conflicting completion flags (finished=true) · Interrupted');
+  assert.equal(regressionState({ ...opened, finished: null, interrupted: true }, plain), 'Completion unknown · Interrupted');
   assert.equal(regressionState({ ...opened, partial: true, rejected: 1 }, plain), 'Unfinished · Partially loaded · 1 rejected line');
   assert.match(regressionState({ ...opened, partial: true, rejected: 3 }, plain), /Partially loaded · 3 rejected lines/);
   const replay = { ...opened, replay: { attempts: 2, source: 'previous' } };
   assert.equal(Object.fromEntries(runFields({ ...run, opened: replay }, plain)).Replay, '2 selected attempts from previous');
+});
+
+test('T36: a diagnostic pass remains visible when its original result was lost', () => {
+  const data = { ...opened, finished: true, rerunsWithoutOriginal: 1 };
+  const retry = { kind: 'test', test: 'wrap', seed: '23', item: 'counter', attempt: '2', status: 'pass', wave: true,
+    originalMissing: true, origin: 'results.jsonl:3' };
+  const fields = Object.fromEntries(runFields({ ...run, opened: data }, plain));
+  assert.equal(fields.Completion, 'Finished · Diagnostic reruns without original results (1)');
+  assert.equal(fields['Attempts · pass'], '2');
+  assert.equal(attemptStatus(retry, plain), 'pass · diagnostic rerun · Original result not loaded');
+  const text = detailDocument({ ...run, opened: data }, retry, plain);
+  assert.match(text, /Original result not loaded/);
+  assert.doesNotMatch(text, /Partially loaded/);
 });
 
 test('T36: replay progress and missing results are distinct from completion and rejected rows', () => {

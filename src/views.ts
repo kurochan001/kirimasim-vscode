@@ -86,9 +86,9 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
   if (kind === 'regression') {
     const label = attemptLabel(item, t);
     const description = attemptStatus(item, t);
-    const icon = item.status === 'pass' ? themed('pass', PASS)
-      : item.status === 'skipped' || item.status === 'not run' ? themed('circle-slash', QUIET)
-        : item.status === 'known failure' || item.status === 'unknown' ? themed('warning', WARN) : themed('error', FAIL);
+    const icon = item.originalMissing || item.status === 'known failure' || item.status === 'unknown' ? themed('warning', WARN)
+      : item.status === 'pass' ? themed('pass', PASS)
+        : item.status === 'skipped' || item.status === 'not run' ? themed('circle-slash', QUIET) : themed('error', FAIL);
     return { label, description, icon, text: `${label}: ${description}` };
   }
   if (kind === 'bins' || kind === 'code') {
@@ -602,7 +602,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
         : entry.state === 'changed' || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
-          || (entry.opened?.kind === 'regression' && (entry.opened.partial || missingReplayResults(entry.opened)))
+          || (entry.opened?.kind === 'regression' && (entry.opened.partial || missingReplayResults(entry.opened)
+            || entry.opened.rerunsWithoutOriginal || entry.opened.interrupted || entry.opened.cleanup_error))
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)

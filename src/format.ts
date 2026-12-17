@@ -184,19 +184,24 @@ export function missingReplayResults(o: Fields): boolean {
 
 export function regressionState(o: Fields, t: Translate): string {
   const states: string[] = [];
+  if ([o.finished, o.interrupted, o.cleanup_error].some((v) => typeof v !== 'boolean')) {
+    states.push(t('Completion unknown'));
+  } else if (o.finished && (o.interrupted || o.cleanup_error)) {
+    states.push(t('Conflicting completion flags (finished=true)'));
+  } else {
+    states.push(o.finished ? t('Finished') : t('Unfinished'));
+  }
   if (o.interrupted === true) {
     states.push(t('Interrupted'));
   }
   if (o.cleanup_error === true) {
     states.push(t('Cleanup failed'));
   }
-  if ([o.finished, o.interrupted, o.cleanup_error].some((v) => typeof v !== 'boolean')) {
-    states.push(t('Completion unknown'));
-  } else if (!states.length) {
-    states.push(o.finished ? t('Finished') : t('Unfinished'));
-  }
   if (missingReplayResults(o)) {
     states.push(t('Missing replay results'));
+  }
+  if (o.rerunsWithoutOriginal) {
+    states.push(t('Diagnostic reruns without original results ({0})', str(o.rerunsWithoutOriginal)));
   }
   if (o.partial) {
     states.push(o.rejected === 1 ? t('Partially loaded · 1 rejected line') : t('Partially loaded · {0} rejected lines', str(o.rejected)));
@@ -212,7 +217,10 @@ export function attemptLabel(row: Fields, t: Translate): string {
 
 export function attemptStatus(row: Fields, t: Translate): string {
   const status = row.status === 'unknown' ? t('Unknown class {0}', str(row.class)) : str(row.status);
-  const description = row.wave ? t('{0} · diagnostic rerun', status) : status;
+  let description = row.wave ? t('{0} · diagnostic rerun', status) : status;
+  if (row.originalMissing) {
+    description += ' · ' + t('Original result not loaded');
+  }
   return row.logUnavailable ? t('{0} · invalid or shared log directory', description) : description;
 }
 

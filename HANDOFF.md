@@ -556,6 +556,12 @@ On 2026-12-17 the working tree based on `f01a191` passed `./check.sh` (248 Pytho
 
 Adding `toggle` to the [coverage.sv run](docs/acceptance.md#bin-and-code-coverage-t14) switched the file to `code-2` and used to hide 13 line and branch rows. We compared the raw line and branch records with the `code-1` output and opened all four `code-2` selections in Japanese VS Code on macOS. The mixed file showed 11 line points and two branch arms. Selecting either kind alongside `toggle` kept just that kind. With `toggle` alone, only the four functional rows remained. **Runs** explains the omission. V1 simulation presets and U0 scan inputs are unchanged.
 
+### Diagnostic reruns and interrupted regressions (T15 and T36)
+
+On 2026-12-17 the working tree based on `b612a6d` passed `./check.sh` (250 Python tests, 80 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS.
+
+With kirimasim-regress `d0baa336ffc5` and openpyxl 3.1.5, we ran the JUnit test with one and four workers and the interrupt test in a temporary copy. In Japanese VS Code on macOS the original seed 2 failure and diagnostic pass stayed separate. Removing the failure from a copy previously left **Finished** and two passes. After [removal or duplication](docs/acceptance.md#regression-attempts-t15-and-t36), the summary, row, accessible label, details and log preview identified the missing original. Both SIGINT and SIGTERM outputs showed **Unfinished** and **Interrupted**. Cleanup failures and contradictory flags used edited copies. A separate check of 768 row combinations covered duplicates, malformed rows, null and zero seeds, row order and the largest unsigned 64-bit attempt number.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

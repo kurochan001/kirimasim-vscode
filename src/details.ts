@@ -352,6 +352,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         return expired();
       }
       return [logText(attempt.path), t('Origin: {0}', detail.origin),
+        ...(log.originalMissing ? [t('This log belongs to a diagnostic rerun. The original result was not loaded.')] : []),
         t('Log provenance unverified. This preview shows the current file on disk.'),
         t('Common credential values are masked. Treat this output as private.'),
         ...(log.truncated ? [t('Only the first 96 KiB are shown.')] : []), '', logText(log.text)].join('\n');

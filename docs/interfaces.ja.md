@@ -190,6 +190,10 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 未完了で行がまだない状態と、完了宣言後に結果が欠けた状態を区別します。読み取れた全行が pass でも、計画の全件合格とは表示しません。合否の再評価、Excel 再生成、カバレッジ除外の適用は回帰ツールの責務です。
 
+完了に関する3項目がそろっていれば、`finished=false` は中断や後処理失敗の表示と併せて「未完了」と示します。`finished=true` と `interrupted=true` または `cleanup_error=true` が同時に記録されている場合は、矛盾とその原因を表示します。受理した試行は引き続き表示します。
+
+受理した `wave=true` のテストごとに、同じ `(item, test, seed)` で `attempt` が小さい `wave=false` のテストが受理されているか確認します。ファイル内の順序は問いません。該当するテストがなければ、一覧の行、試行の詳細、要求された `log` オブジェクトに `originalMissing=true` を付けます。1件以上あれば `results.open` の `rerunsWithoutOriginal` に該当する診断再実行の件数を返します。記録された判定、ログの検査、選択対象の集計は維持します。元の試行の欠落だけでは `partial` は立たず、`finished` も変わりません。
+
 再実行では `replay.plan_digest` と `plan.digest` の一致を確認します。`replay.attempts` の各要素は `(item, test, seed)` の組を1つ選択します。seed の null と0は区別します。選択が重複していれば `INTEGRITY_ERROR` を返します。対象外のテスト行は行番号付きの `REPLAY_MISMATCH` として除外し、ビルドと有効な再試行は残します。`results.open` の概要では、選択数を `replay.attempts`、受理したテスト行が1行以上ある対象数を `replay.matched` に返します。対象の結果が不足しているという警告は `finished=true` の場合だけ表示します。`partial` は除外した行がある場合だけ真になります。
 
 [同梱例](example/regression)は `kind=regression`、`view=regression` で開きます。`filter.kind` で `build` または `test` を指定できます。各行に1から始まる JSONL の行番号を保持します。識別子が重複する試行はすべて除外します。除外した行を全件数え、警告を最大50件返します。`partial` は読取状況を表し、実行の完了状態や選択範囲と区別します。完了記録そのものがない場合は組が不完全です。記録はあっても完了フラグが欠けていれば完了状態は不明です。`finished=true` で結果ファイルが存在しないか空なら `INCOMPLETE` です。最初の結果を待つ間も両ファイルのパスを監視します。

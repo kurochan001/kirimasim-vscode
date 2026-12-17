@@ -638,6 +638,46 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T15 and T36 flag a diagnostic pass without the original result', async () => {
+    const folder = uri('diagnostic');
+    await vscode.workspace.fs.copy(uri('docs/example/regression'), folder);
+    const file = vscode.Uri.joinPath(folder, 'results.jsonl');
+    const original = await vscode.workspace.fs.readFile(file);
+    const rows = Buffer.from(original).toString().trimEnd().split('\n');
+    const entry = await api.open(folder);
+    assert.ok(entry?.opened);
+    const [run] = await children(api.regression);
+    const reload = async (data: Uint8Array, count: number) => {
+      await vscode.workspace.fs.writeFile(file, data);
+      await until('changed diagnostic selection', () => entry.state === 'changed');
+      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+      const [, group] = await children(api.regression, run);
+      return until('diagnostic attempts', async () => {
+        const list = await children(api.regression, group);
+        return list.length === count ? list : undefined;
+      });
+    };
+    const [pass, retry] = await reload(Buffer.from([rows[1], rows[3], ''].join('\n')), 2);
+    assert.deepEqual(entry.opened.counts, { pass: 2 });
+    assert.equal(entry.opened.partial, false);
+    const root = api.regression.getTreeItem(run);
+    assert.match(root.accessibilityInformation?.label ?? '', /Finished · Diagnostic reruns without original results \(1\)/);
+    assert.equal((root.iconPath as vscode.ThemeIcon).id, 'warning');
+    assert.equal(api.regression.getTreeItem(pass).description, 'pass');
+    const item = api.regression.getTreeItem(retry);
+    assert.equal((item.iconPath as vscode.ThemeIcon).id, 'warning');
+    assert.match(item.accessibilityInformation?.label ?? '', /pass · diagnostic rerun · Original result not loaded/);
+    assert.match((await showDetails(retry)).getText(), /Original result not loaded/);
+    await vscode.commands.executeCommand('kirimasim.openRegressionLog', retry);
+    const text = vscode.window.activeTextEditor?.document.getText() ?? '';
+    assert.match(text, /This log belongs to a diagnostic rerun/);
+    assert.match(text, /rerun only/);
+    const restored = await reload(original, 4);
+    assert.equal(api.regression.getTreeItem(restored[2]).description, 'pass · diagnostic rerun');
+    assert.doesNotMatch(String(api.regression.getTreeItem(run).description), /without original results/);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T15 and T36 a malformed row can conflict with an attempt or its log', async () => {
     const file = uri('docs/example/regression/results.jsonl');
     const original = await vscode.workspace.fs.readFile(file);
