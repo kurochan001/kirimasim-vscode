@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
+[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Run a simulation](#running-kirimasim-v1) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V0 in progress](https://img.shields.io/badge/extension-V0%20in%20progress-875400)](#development-status)
@@ -157,10 +157,30 @@ What moves an opened run between open, changed, disconnected and quarantined is 
 
 Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. Tested with kirimasim 0.6.2. Opening saved files requires no CLI.
 
-1. Choose **Kirimasim: Inspect Design…** for the static hierarchy or **Kirimasim: Run Simulation…** for four-state simulation. Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. Choose their order and enter a simple top module name. Try [design.sv](test/fixtures/design.sv) with top `demo`.
-2. Simulation collects coverage. The optional line and branch coverage and VCD preset produces arguments that [U0 scan rejects](docs/interfaces.md#3-proposed-cli-invocations).
-3. Check the host, working directory, executable, top, sources, arguments, time limit and new output location. Unsaved targets offer **Save and Review Again** or **Run from Disk**. Dismiss the dialog to cancel. Changed files or a changed executable invalidate the preview.
-4. Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
+### Run the sample simulation
+
+If you are [running from source](#building-and-testing), run `npm ci` in the repository root and launch **Run Extension** with F5. Use the new Extension Development Host window for the steps below. It opens `docs/example` by default.
+
+1. Copy [timing.sv](test/fixtures/timing.sv) into a new folder. Use **File → Add Folder to Workspace…** to add that folder to the trusted workspace.
+2. Open the Command Palette with `Cmd+Shift+P` on macOS or `Ctrl+Shift+P` on Windows or Linux. Type `Kirimasim` and choose **Kirimasim: Run Simulation…**.
+3. Select the copy of `timing.sv` and click **Select Sources**.
+4. Enter `top` for **Top module name** and press Enter.
+5. Under **Select measurements**, choose **Four-state simulation and coverage**.
+6. Check the host, working directory, executable, top, sources, arguments, time limit and new output directory. Click **Run** to start the simulation. Dismiss the dialog to cancel.
+7. When the simulation finishes, expand `result.json` in **Runs**. To inspect the logs, choose **View Run Record** in the completion notification.
+
+Expect `finish` at 12 ns, exit code 0 and **Timing violations 2**. At 4 ns and 10 ns, `data` changes just 1 ns before a rising clock edge. The highlighted `$setup` check requires 3 ns.
+
+![Runs shows two timing violations at the end of a 12 ns simulation. The editor highlights the setup check in timing.sv.](docs/images/v1-simulation.png)
+
+### Run options and cancellation
+
+- **Sources.** Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. For multiple files, choose their order before entering the top module name as a simple identifier.
+- **Measurements.** The second preset also collects line and branch coverage and a VCD. For a [U0 scan](docs/interfaces.md#3-proposed-cli-invocations), use the first preset.
+- **Static hierarchy.** Choose **Kirimasim: Inspect Design…** in the Command Palette. Try [design.sv](test/fixtures/design.sv) with top `demo`. The extension skips the measurement step.
+- **Unsaved edits.** The confirmation dialog can offer **Save and Review Again** or **Run from Disk**. Changed files or a changed executable invalidate the preview.
+
+Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
 
 A choice about unsaved edits applies only to the documents you reviewed. If an editor is replaced during confirmation, review the new preview. The extension checks whether different spellings, such as `straße.sv` and `strasse.sv`, refer to the same file on the workspace host. If both documents have unsaved edits to that file, you can **Run from Disk** or dismiss the dialog and reconcile the edits yourself. Neither document is saved by the extension.
 
@@ -179,10 +199,6 @@ A finished run can open its result even on a nonzero exit. Before a result enter
 If **Runs** warns that inputs changed or could not be checked at completion, you can still read the result and exit code. Even a replacement with identical contents can disable source navigation. Once the files are stable, start a new inspection or simulation to get verified locations. Reopening the old record preserves its original warning.
 
 Even with exit code 0 and `finish`, check the simulation row in **Runs** or **Coverage / UNR** for errors, warnings, assertion failures and timing violations. Expand **Runs** for the separate report and diagnostic counts. Assertion failures are already included in `$error`. An unknown failure count stays unknown.
-
-Run [timing.sv](test/fixtures/timing.sv) with top `top`. At 4 ns and 10 ns, `data` changes just 1 ns before a rising clock edge. The highlighted `$setup` check requires 3 ns, so **Runs** shows two timing violations even though the simulation finished with exit code 0.
-
-![Runs shows two timing violations at the end of a 12 ns simulation. The editor highlights the setup check in timing.sv.](docs/images/v1-simulation.png)
 
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
 

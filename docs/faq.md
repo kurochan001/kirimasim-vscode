@@ -18,6 +18,10 @@ Not as a release (as of 2026-12-14). V0 is being implemented, and it can be trie
 
 V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. The V0 inputs lack a source table, so **Go to Source** explains why it cannot open the RTL. The V1 preview adds [saved inspect output](example/design.json), [bin and code coverage](example/coverage.json) and [regression results](example/regression). You can also [inspect a design, simulate it and stop a run](../README.md#running-kirimasim-v1), [run bounded formal verification](../README.md#running-formal-verification-v1) or [scan a UNR plan](../README.md#scanning-a-unr-plan-v1). Surfer and schematics are planned. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
 
+### Where is the button to start a simulation?
+
+There is no dedicated Sim button on the toolbar. In a trusted workspace, open the Command Palette and choose **Kirimasim: Run Simulation…**. After you select the sources, enter the top module name and choose the measurements, the confirmation dialog shows the **Run** button. See the [sample steps and results screenshot](../README.md#running-kirimasim-v1).
+
 ### Does it replace the CLIs of kirimasim and the checkers?
 
 No. Simulation, verification, replay and regression verdicts are the responsibility of each CLI, and the CLIs can still be used on their own. The extension is an entry point that reads and lays out their results. V0 starts no checker. V1 checks the settings, builds an argument array and asks for confirmation. It never executes command strings from reports.
