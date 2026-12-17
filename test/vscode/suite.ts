@@ -675,6 +675,37 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const run = await api.open(results[0].manifest);
       assert.equal(run?.opened?.kind, 'unr');
       assert.deepEqual(run?.opened?.result, { path: run?.path, sha256: results[0].hash });
+
+      // A valid manifest and completion digest alone cannot identify the confirmed inputs.
+      const directory = vscode.Uri.joinPath(results[0].manifest, '..', '..');
+      const request = vscode.Uri.joinPath(directory, 'request.json');
+      const completion = vscode.Uri.joinPath(directory, 'completion.json');
+      const recorded = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(request)).toString());
+      recorded.inputs.coverage.sha256 = '0'.repeat(64);
+      const changed = Buffer.from(JSON.stringify(recorded));
+      await vscode.workspace.fs.writeFile(request, changed);
+      const end = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(completion)).toString());
+      end.requestSha256 = createHash('sha256').update(changed).digest('hex');
+      await vscode.workspace.fs.writeFile(completion, Buffer.from(JSON.stringify(end)));
+      const saved = await api.open(directory);
+      const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
+      assert.ok(record);
+      const fields = () => api.runs.getChildren(record);
+      assert.ok(fields().some((n) => n.type === 'field' && n.label === 'Coverage file' && n.value === coveragePath));
+      const link = fields().find((n) => n.type === 'output' && !n.streamId);
+      assert.ok(link);
+      const count = api.registry.all().length;
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
+      assert.equal(api.registry.all().length, count);
+      assert.equal(saved?.opened?.inputMismatch, true);
+      assert.equal(saved?.state, 'open');
+      assert.ok(!fields().some((n) => n.type === 'output' && !n.streamId));
+      assert.ok(fields().some((n) => n.type === 'field' && n.value.includes('does not match the confirmed inputs')));
+      const log = fields().find((n) => n.type === 'output' && n.label.includes('stderr.log'));
+      assert.ok(log);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
+      assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /^stderr\.log/);
+      assert.equal(run?.state, 'open');
     } finally {
       jobs.dispose();
     }

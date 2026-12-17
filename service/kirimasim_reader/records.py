@@ -14,7 +14,7 @@ from typing import Any
 from . import check, strictjson
 from .errors import INCOMPLETE, INVALID_INPUT, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes, Root
+from .paths import FileBytes, Root, is_child_path
 
 Record = dict[str, Any]
 LOG_LIMIT = 8 * 1024 * 1024
@@ -28,6 +28,12 @@ TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 @dataclass(slots=True)
 class LogItem(Item):
     blocks: tuple[bytes, ...] = ()
+
+
+@dataclass
+class ExecutionRecord(Opened):
+    # Keep the ordered input hashes in the reader, separate from display fields.
+    scan_request: Record | None = None
 
 
 def _record(file: FileBytes) -> Record:
@@ -66,10 +72,7 @@ def _request(doc: Record, directory: str) -> Record:
     sources = check.obj(doc.get("sources"), "sources")
     _require(bool(sources), "sources")
     for path, digest in sources.items():
-        _require(bool(path) and not os.path.isabs(path) and not path.startswith("~")
-                 and not re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*:", path)
-                 and os.path.normpath(path) == path and not path.startswith("../")
-                 and path not in (".", "..") and not any(ord(c) < 32 for c in path), "sources")
+        _require(is_child_path(path), "sources")
         _hash(digest, "sources")
     result = {"simulation": "result.json", "inspect": "design.json", "scan": "scan/manifest.json"}.get(kind)
     summary: Record = {"executionId": job, "directory": directory, "operation": kind, "top": top,
@@ -150,6 +153,28 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
     return summary, doc, completion, sources
 
 
+def scan_arguments(plan: str, output: str) -> list[str]:
+    return ["scan", "./" + plan, "--out", output + "/scan"]
+
+
+def _scan_request(doc: Record) -> Record:
+    """Reconstruct a U0 preview without resolving or opening any recorded input."""
+    inputs = check.obj(doc.get("inputs"), "inputs")
+    _require(inputs.keys() == {"plan", "result", "coverage"}, "inputs")
+    paths = set(doc["sources"])
+    dut = check.text(doc, "dut")
+    _require(dut in paths, "dut")
+    for name, value in inputs.items():
+        item = check.obj(value, name)
+        path = check.text(item, "path")
+        _require(item.keys() == {"path", "sha256"} and is_child_path(path) and path not in paths, name)
+        _hash(item["sha256"], name)
+        paths.add(path)
+    args = scan_arguments(inputs["plan"]["path"], doc["output"])
+    _require(doc.get("args") == args, "args")
+    return {"args": args, "inputs": inputs, "sources": doc["sources"], "dut": dut}
+
+
 def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, instrument: bool) -> tuple[list[str], str]:
     """The two fixed command shapes shared by the preview and record checks."""
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
@@ -201,9 +226,20 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
     return paths, records
 
 
-def read(root: Root, directory: str) -> Opened:
+def read(root: Root, directory: str) -> ExecutionRecord:
     """A missing completion is not evidence of either a live job or an ended one."""
-    summary, _, completion, sources = _metadata(root, directory)
+    summary, request, completion, sources = _metadata(root, directory)
+    scan_request = None
+    if summary["operation"] == "scan":
+        try:
+            scan_request = _scan_request(request)
+        except ReaderError:
+            # The history and logs can still be inspected independently.
+            summary.pop("artifact", None)
+            summary["inputMismatch"] = True
+        else:
+            summary["scanInputs"] = {key: item["path"] for key, item in scan_request["inputs"].items()}
+            summary["scanInputs"]["dut"] = scan_request["dut"]
     base = os.path.join(root.real, directory)
     watches = [sources[0].rel, directory + "/completion.json"]
     warnings: list[Record] = []
@@ -234,7 +270,8 @@ def read(root: Root, directory: str) -> Opened:
         del log
     summary.update(observedExitCode=None, watchedPaths=watches, truncated=truncated,
                    streams=[{"itemId": f"p{i}", **item.row} for i, item in enumerate(items, 1)])
-    return Opened("execution", summary, {"execution": items}, warnings=warnings, sources=sources)
+    return ExecutionRecord("execution", summary, {"execution": items}, warnings=warnings, sources=sources,
+                           scan_request=scan_request)
 
 
 def block_hashes(raw: bytes) -> tuple[bytes, ...]:

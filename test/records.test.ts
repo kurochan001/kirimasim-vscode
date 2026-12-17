@@ -125,6 +125,18 @@ test('IO-01 live and historical exit codes are compared separately with results'
   assert.equal(fields('design', { observedExitCode: 0 })['Exit code of the process'], '0');
 });
 
+test('T38 scan records display only the input names with sensitive values masked', () => {
+  const opened = { operation: 'scan', sourcePaths: ['dut.sv', 'tb.sv'], scanInputs: {
+    plan: 'plans/日本語.json', result: 'runs/example/result.json', coverage: 'old/token=private.json', dut: 'dut.sv',
+  } };
+  const fields = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened }, plain));
+  assert.equal(fields['UNR plan'], 'plans/日本語.json');
+  assert.equal(fields['Simulation result'], 'runs/example/result.json');
+  assert.equal(fields['Coverage file'], 'old/token=***');
+  assert.equal(fields['Formal source'], 'dut.sv');
+  assert.equal(fields.Sources, 'dut.sv, tb.sv');
+});
+
 test('UI-01 recorded status is separate from a live exit or a verdict', () => {
   const opened: OpenResult = { runId: 'r5', kind: 'execution', total: 1, observedExitCode: null, warnings: [],
     executionId: 'ab', state: 'endUnconfirmed', completionMissing: true, operation: 'formal', top: 'dut',

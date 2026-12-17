@@ -12,7 +12,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, design, formal, records, regression, simulation, strictjson, unr
+from . import PROTOCOL, VERSION, design, formal, records, regression, scan, simulation, strictjson, unr
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -72,7 +72,6 @@ class Service:
             raise ReaderError(INVALID_INPUT, "cwd must be a string", field="cwd")
         record = None
         expected = None
-        expected_args = None
         if "expectedSha256" in params:
             # Only a fixed runner output can be opened automatically after completion.
             expected = params["expectedSha256"]
@@ -81,13 +80,11 @@ class Service:
                 raise ReaderError(INVALID_INPUT, "expected a run output and its SHA-256", field="expectedSha256")
         if "fromExecution" in params:
             record = self.store.get(params["fromExecution"]).opened
-            if record.kind != "execution" or not (artifact := record.summary.get("artifact")):
+            if not isinstance(record, records.ExecutionRecord) or not (artifact := record.summary.get("artifact")):
                 raise ReaderError(INVALID_INPUT, "no result linked to this execution", field="fromExecution")
             if path != artifact["path"] or self._changed(record):
                 raise ReaderError(STALE_REFERENCE, "execution or recorded path changed", field="fromExecution")
             expected = artifact["sha256"]
-            if record.summary["operation"] == "simulation":
-                expected_args = records.simulation_arguments(record.summary)
         aliases: dict[str, str] = {}
         real = self.root.resolve(path, field="path", aliases=aliases)
         rel = self.root.rel(real)
@@ -97,7 +94,7 @@ class Service:
         if expected:
             if aliases or rel != path or self.root.is_dir(real):
                 raise ReaderError(REFUSED, "recorded result must be a file without links", field="path")
-            opened = self._open_file(real, cwd, expected, expected_args)
+            opened = self._open_file(real, cwd, expected, record)
         elif location and rel != location[1]:
             opened = records.read(self.root, location[1])
         elif self.root.is_dir(real):
@@ -145,7 +142,7 @@ class Service:
                 **opened.summary}
 
     def _open_file(self, real: str, cwd: str | None, expected: str | None = None,
-                   expected_args: list[str] | None = None) -> Opened:
+                   record: records.ExecutionRecord | None = None) -> Opened:
         file = self.root.read(real, field="path")
         if expected and file.sha256 != expected:
             raise ReaderError(STALE_REFERENCE, "the result differs from the completion record", field="path")
@@ -162,8 +159,12 @@ class Service:
         if not isinstance(schema, str):
             raise ReaderError(INVALID_INPUT, f"{file.rel} has no schema string; it is not a known result",
                               path=file.rel, field="schema")
-        if expected_args is not None and doc.get("args") != expected_args:
-            raise ReaderError(STALE_REFERENCE, "the simulation arguments differ from the request", field="args")
+        if record:
+            operation = record.summary["operation"]
+            if operation == "simulation" and doc.get("args") != records.simulation_arguments(record.summary):
+                raise ReaderError(STALE_REFERENCE, "the simulation arguments differ from the request", field="args")
+            if operation == "scan" and (not record.scan_request or not scan.matches(record.scan_request, doc)):
+                raise ReaderError(STALE_REFERENCE, "the scan inputs differ from the request", field="inputs")
         try:
             if schema == design.SCHEMA:
                 return design.read(doc, file)

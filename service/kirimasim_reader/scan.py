@@ -13,15 +13,17 @@ from typing import Any
 
 from . import check, simulation, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
-from .paths import FileBytes, Root
+from .paths import FileBytes, Root, is_child_path, is_relative_path
+from .records import scan_arguments
 
 Record = dict[str, Any]
 
 
 def _resolve(root: Root, path: str, base: str, field: str) -> str:
     real = root.resolve(path, base=base, field=field)
-    if real != os.path.normpath(os.path.join(base, path)) or any(ord(c) < 32 for c in path):
-        raise ReaderError(REFUSED, f"{field} must not contain links or control characters", field=field)
+    if (not is_relative_path(path) or real != os.path.normpath(os.path.join(base, path))
+            or not is_child_path(root.rel(real))):
+        raise ReaderError(REFUSED, f"{field} must identify a workspace-relative file without links", field=field)
     return real
 
 
@@ -145,7 +147,7 @@ def prepare(root: Root, plan: str, output: str) -> Record:
               for key, file in (("plan", plan_file), ("result", result_file), ("coverage", measurement))}
     return {"top": top, "sources": sources, "inputs": inputs, "dut": root.rel(dut),
             "coverageVerified": expected is not None,
-            "args": ["scan", "./" + plan, "--out", output + "/scan"], "result": output + "/scan/manifest.json"}
+            "args": scan_arguments(plan, output), "result": output + "/scan/manifest.json"}
 
 
 def matches(preview: Record, manifest: Record) -> bool:
@@ -163,7 +165,7 @@ def matches(preview: Record, manifest: Record) -> bool:
         return False
     for row, (role, path, digest) in zip(entries, expected, strict=True):
         if (not isinstance(row, dict) or row.get("role") != role or row.get("sha256") != digest
-                or not isinstance(row.get("path"), str)
+                or not isinstance(row.get("path"), str) or not is_relative_path(row["path"])
                 or os.path.normpath(os.path.join(os.path.dirname(plan["path"]), row["path"])) != path):
             return False
     return True

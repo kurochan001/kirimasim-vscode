@@ -108,6 +108,84 @@ class ScanTests(ReaderCase):
         self.assertTrue(end["inputMismatch"])
         self.assertNotIn("result", end)
 
+    def test_saved_scan_needs_neither_the_tool_nor_the_original_inputs(self):
+        preview = self.preview()
+        end = self.launch(preview)
+        self.binary.unlink()
+        shutil.rmtree(self.directory)
+        self.result_path.unlink()
+        self.coverage_path.unlink()
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            record = self.ok("results.open", path=preview["output"])
+            self.assertEqual(record["scanInputs"], {"plan": self.params["plan"], "result": "work/run/result.json",
+                                                    "coverage": "work/run/coverage.json", "dut": preview["dut"]})
+            self.assertNotIn("args", record)
+            self.assertNotIn("coverageVerified", record)
+            self.assertNotIn(preview["inputs"]["coverage"]["sha256"], json.dumps(record))
+            opened = self.ok("results.open", path=end["result"], fromExecution=record["runId"])
+            self.assertEqual(opened["recordedExitCode"], 0)
+            prefix = os.path.join(self.service.root.real, preview["output"]) + "/"
+            self.assertTrue(all(call.args[0].startswith(prefix) for call in read.call_args_list))
+
+    def test_invalid_saved_scan_request_withholds_the_link_but_keeps_logs(self):
+        preview = self.preview()
+        end = self.launch(preview)
+        request = self.root / preview["output"] / "request.json"
+        completion = request.with_name("completion.json")
+        original = json.loads(request.read_bytes())
+        status = json.loads(completion.read_bytes())
+        inputs = original["inputs"]
+        for changes in [
+            {"args": [*preview["args"], "--token=private-value"]}, {"dut": "other.sv"}, {"dut": []},
+            {"inputs": None}, {"inputs": {"plan": inputs["plan"]}},
+            *({"inputs": inputs | {"result": inputs["result"] | edit}} for edit in [
+                {"sha256": "invalid"}, {"path": "../private-value"}, {"path": "command:private-value"},
+                {"path": "work/../other.json"}, {"path": preview["dut"]}, {"path": inputs["coverage"]["path"]},
+            ]),
+        ]:
+            with self.subTest(changes=changes):
+                write_json(request, original | changes)
+                write_json(completion, status | {"requestSha256": sha(request)})
+                record = self.ok("results.open", path=preview["output"])
+                self.assertTrue(record["inputMismatch"])
+                self.assertNotIn("artifact", record)
+                self.assertNotIn("scanInputs", record)
+                self.assertNotIn("private-value", json.dumps(record))
+                self.fails("INVALID_INPUT", "results.open", path=end["result"], fromExecution=record["runId"])
+                self.assertIn("log", self.ok("results.detail", runId=record["runId"], itemId="p1", log=True))
+
+    def test_linked_scan_checks_manifest_inputs_before_reading_outputs(self):
+        preview = self.preview()
+        end = self.launch(preview)
+        manifest = self.root / end["result"]
+        completion = self.root / preview["output"] / "completion.json"
+        original = json.loads(manifest.read_bytes())
+        status = json.loads(completion.read_bytes())
+        inputs = original["inputs"]
+        for changes in [
+            {"argv": ["scan", "other.json"]}, {"input_path_base": "cwd"},
+            {"plan": original["plan"] | {"sha256": "0" * 64}}, {"inputs": inputs[:-1]},
+            {"inputs": [inputs[0], inputs[1], inputs[3], inputs[2], inputs[4]]},
+            *({"inputs": [*inputs[:i], item | {"sha256": "0" * 64}, *inputs[i + 1:]]}
+              for i, item in enumerate(inputs)),
+            {"inputs": [inputs[0] | {"path": "another.json"}, *inputs[1:]]},
+            *({"inputs": [*inputs[:2], inputs[2] | {"path": prefix + "/../gate.sv"}, *inputs[3:]]}
+              for prefix in ("command:other", "~other", "bad\nname")),
+            {"inputs": [*inputs[:-1], inputs[-1] | {"role": "simulation-source"}]},
+        ]:
+            with self.subTest(changes=changes):
+                write_json(manifest, original | changes)
+                write_json(completion, status | {"resultSha256": sha(manifest)})
+                record = self.ok("results.open", path=preview["output"])
+                with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                    error = self.fails("STALE_REFERENCE", "results.open", path=end["result"],
+                                       fromExecution=record["runId"])
+                    self.assertEqual(error["field"], "inputs")
+                    self.assertCountEqual([os.path.basename(c.args[0]) for c in read.call_args_list],
+                                          ["request.json", "completion.json", "manifest.json"])
+                self.assertIn("log", self.ok("results.detail", runId=record["runId"], itemId="p2", log=True))
+                self.assertEqual(self.ok("results.open", path=end["result"])["kind"], "unr")
+
     def test_inputs_changed_after_preview_are_rejected_before_output(self):
         for file in (self.source, self.plan_path, self.result_path, self.coverage_path):
             with self.subTest(file=file):
@@ -160,6 +238,18 @@ class ScanTests(ReaderCase):
         self.source.rename(self.directory / "linked.sv")
         self.source.symlink_to("linked.sv")
         self.refused()
+
+    def test_plan_cannot_hide_an_unusable_record_path_behind_parent_references(self):
+        for name in ("~other", "command:other"):
+            with self.subTest(name=name):
+                saved = self.root / name
+                (self.root / "work").rename(saved)
+                try:
+                    self.sim.update(result=f"../../{name}/run/result.json", coverage=f"../../{name}/run/coverage.json")
+                    write_json(self.plan_path, self.plan)
+                    self.assertEqual(self.refused().field, "simulation.result")
+                finally:
+                    saved.rename(self.root / "work")
 
     def test_plan_cannot_choose_command_or_output_and_old_preview_is_invalidated(self):
         ref = {"runId": self.preview()["runId"]}

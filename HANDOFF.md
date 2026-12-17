@@ -179,7 +179,7 @@ The [T12 and T37 desktop tests](docs/acceptance.md#reproducing-t12-and-t37) use 
 
 In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs with test executables. Cancelling the preview created no output. **Run from Disk** left the editor dirty. **Save and Review Again** required a second confirmation and kept the previous output hashes intact. Both designs showed four instances. Filtering **Cancel Run…** by the second output path stopped only that simulation. Its partial log opened, and the first finished with the selected file order. Formal rejected depth 1 and opened separate Native and InFormal reports at depth 3. U0 opened the manifest and left both input files unchanged.
 
-These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression output check is recorded below. V1 execution using the Linux simulator, formal checkers and UNR scanner, Remote SSH and Windows 11 with WSL2 remains unconfirmed. Keep opening saved files independent of tool execution.
+These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression output and U0 scanner checks are recorded below. V1 execution using the Linux simulator or formal checkers, Remote SSH and Windows 11 with WSL2 remains unconfirmed. Keep opening saved files independent of tool execution.
 
 ### Checking coverage against the simulator (T14 and T38)
 
@@ -233,6 +233,14 @@ The Mac reproduced two different dirty documents at the same path and version 2.
 For case and Unicode spelling variants, [sameFile](src/services.ts) checks regular files and their native real paths on the workspace host. Ubuntu kept distinct files with identical contents separate. The Mac identified both spellings of the same file, including two separately edited documents for the composed and decomposed names. The latter offered only **Run from Disk** or dismissal. The same check protects raw U0 inputs and invalidates previews after edits.
 
 In a disposable Mac VS Code profile, inspect `module demo; endmodule` followed by LF with kirimasim 0.6.2 (`00e538d1f030`). Edit `Case.sv` and select `case.sv`, then repeat with both spellings of `é.sv`. With an unsaved `// unsaved` line prepended, **Run from Disk** recorded SHA-256 `81498e92eff938991d8aac106e6a7000fd8b46e4ef134d2c690791d3a071e47f`. **Save and Review Again** followed by **Run** recorded `87c6b462572df42d7cafcd9c05fab077fb15c3010e4eb0402f202c3ad9a5fb38`. All four runs kept the selected spelling, exited with 0 and reopened with one instance.
+
+### Reopening a saved U0 scan (T38 and IO-04)
+
+On 2026-12-17 the working tree based on `f3f4386` passed `./check.sh` (152 Python tests, 55 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed on macOS with Python 3.14.7. The [T38 tests](docs/acceptance.md#reproducing-t38) cover a manifest that matches the completion hash but disagrees with the request. The reader rejects the link before reading the scan outputs and keeps the logs accessible.
+
+The [CLI check](scripts/check-unr.py) passed on macOS with kirimasim 0.6.2 (`00e538d1f030`) and kirimasim-unr `ac8f5778` and `522121b`. For Ubuntu, the Mac simulator ran [the sample](test/fixtures/unr) with `--state=4 --top=tb --result=runs/example/result.json --coverage=runs/example/coverage.json ./test/fixtures/unr/gate.sv ./test/fixtures/unr/tb.sv`. A second run under `runs/other/` added `--code-coverage=line,branch` and `--wave=runs/other/waves.vcd`. Copy the inputs and both outputs with their relative paths intact. Use a separate plan pointing at the second run.
+
+In a temporary Ubuntu VS Code profile with scripted dialog choices, the second plan stopped before confirmation. The first ran kirimasim-unr 0.1.0.dev0 (`ac8f5778` and `522121b`) on Linux. Both returned exit 0, one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Reopening through Runs preserved the manifest hash and showed the recorded exit. The source, plan, result and coverage hashes stayed unchanged. The Mac simulation data for the plain run had SHA-256 `5d0b7c77bd8ee0a1843ad653b7f24261755f645869cbfa76f80d1b4d6cdd19fd` for `result.json` and `7ae0bf526016452b1d8e8df9f09ffa8864cc3a68592bed44903358b047631417` for `coverage.json`.
 
 ## Boundaries and future work
 

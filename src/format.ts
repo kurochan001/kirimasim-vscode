@@ -255,8 +255,16 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     if (typeof o.depth === 'number') {
       rows.push([t('Depth'), t('{0} samples (0 to {1})', o.depth, o.depth - 1)]);
     }
+    if (isObject(o.scanInputs)) {
+      rows.push(
+        [t('UNR plan'), logText(str(o.scanInputs.plan))],
+        [t('Simulation result'), logText(str(o.scanInputs.result))],
+        [t('Coverage file'), logText(str(o.scanInputs.coverage))],
+        [t('Formal source'), logText(str(o.scanInputs.dut))],
+      );
+    }
     if (Array.isArray(o.sourcePaths)) {
-      rows.push([t('Sources'), o.sourcePaths.map(str).join(', ')]);
+      rows.push([t('Sources'), o.sourcePaths.map((s) => logText(str(s))).join(', ')]);
     }
     if (o.sourcesVerified === false) {
       rows.push([t('Warning'), t('Inputs changed or could not be checked after the run. Go to Source is unavailable.')]);

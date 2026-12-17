@@ -25,10 +25,15 @@ def _inside(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
+def is_relative_path(path: str) -> bool:
+    """Check the spelling before normalization. A plan can refer to a sibling via '..'."""
+    return (bool(path) and not path.startswith(("/", "~")) and not _SCHEME.match(path)
+            and not any(ord(c) < 32 for c in path))
+
+
 def is_child_path(path: str) -> bool:
     """Check a canonical relative name without visiting a file or following a link."""
-    return (not path.startswith("~") and not _SCHEME.match(path) and not any(ord(c) < 32 for c in path)
-            and all(part not in ("", ".", "..") for part in path.split("/")))
+    return is_relative_path(path) and all(part not in ("", ".", "..") for part in path.split("/"))
 
 
 @dataclass(frozen=True)

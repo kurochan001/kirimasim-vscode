@@ -229,7 +229,11 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       if (from) {
         if (validOutput(from)) {
-          if (!serviceFailure) {
+          const opened = from.entry.opened;
+          if (opened && body.code === 'STALE_REFERENCE' && (body.field === 'inputs' || body.field === 'args')) {
+            // The result disagrees with the request. Keep the independently checked logs available.
+            registry.update(from.entry, { opened: { ...opened, artifact: undefined, inputMismatch: true } });
+          } else if (!serviceFailure) {
             invalidate(from.entry, t('The recorded result could not be verified. Reopen the run to check again.'));
           }
           reportError(rel, undefined, error);

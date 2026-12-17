@@ -207,6 +207,10 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 
 スキャンのプレビューには、ルート相対パスと SHA-256 を持つ `inputs.plan`、`inputs.result`、`inputs.coverage`、順序付きの `sources` のハッシュ、`dut` のパスが入ります。固定の引数列は `scan ./<plan> --out runs/<id>/scan` です。拡張機能が作るのは実行の親ディレクトリまでです。スキャナーが子ディレクトリを作り、最後に manifest を書きます。manifest の引数、計画、順序付きの入力の識別情報に相違があれば、応答に `inputMismatch=true` を付け、自動で開く結果の参照を省きます。保存済みの scan では `results.open` が manifest のパスと SHA-256 を `result` として返します。
 
+スキャンの実行記録では、`scanInputs` の `plan`、`result`、`coverage`、`dut` に記録されたワークスペース相対パスを返します。読取サービスは固定の引数列、入力パスの重複の有無、ハッシュの形式、DUT が `sources` に含まれることを確認します。実行記録は読めてもスキャンの要求に不備があれば、`inputMismatch=true` とし、`artifact` と `scanInputs` を省きます。
+
+`fromExecution` を指定すると、manifest の `argv`、計画のパスとハッシュ、入力パスの基準、順序を含む各入力の役割、パス、SHA-256 をその要求と照合します。入力名は計画のディレクトリを基準に文字列だけで解決し、元の入力ファイルにはアクセスしません。相違があればスキャンの出力3ファイルを読む前に、`inputs` に対する `STALE_REFERENCE` を返します。実行記録とログは引き続き読めます。
+
 状態の応答には `runId`、`seq`、`state` が入ります。`seq` は0から始まり、更新ごとに増えます。状態は `waiting`、`running`、`stopping`、`finished`、`cancelled`、`failedToStart`、`endUnconfirmed` です。実行サービスは `request.json` と、書き込める場合は `completion.json` を保存します。時刻、終了情報、打ち切ったログ名、取得できた結果のパス、ハッシュ、ツールの版を記録します。シミュレーションと scan の整数の `exit_code`、またはフォーマル判定から期待される値がプロセスの終了コードと異なる場合、実行サービスは `exitMismatch=true` とします。この不一致だけなら結果は閲覧できます。
 
 自動表示では、拡張機能が `results.open` に固定の出力パスを渡し、`expectedSha256` に完了時の `resultSha256`（小文字の16進数64桁）を設定します。`expectedSha256` と `fromExecution` は併用できません。読取サービスは `runs/<id>/` の下でリンクを経由しない通常ファイルだけを受け付け、JSON の解析前にハッシュを照合し、出力パスに対応するスキーマを検査します。U0 の manifest の解析には照合したバイト列をそのまま使います。拡張機能は返されたパスとハッシュを再確認してから、実測した終了コードとともに結果を登録します。

@@ -158,6 +158,8 @@ Use two trusted executables with `python3 -I -B scripts/check-unr.py /path/to/ki
 
 [Automated cases](../tests/test_scan.py) also change one input at a time after confirmation, alter a manifest hash and try incompatible options, run states and paths. The desktop suite supplies scripted dialog responses and a test scanner in a disposable profile. It checks unsaved RTL, a second confirmation after saving, an edited coverage file that must stay unsaved, and opening the resulting manifest. The [manual procedure](../README.md#scanning-a-unr-plan-v1) uses real dialogs.
 
+Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check the four input paths and the recorded exit code. In a disposable copy, change `inputs.coverage.sha256` in `request.json` and update `requestSha256` in `completion.json` to match the edited file. Leave the manifest intact. Selecting the result must show a warning, remove its link and leave `stderr.log` readable. Opening the manifest separately must still work. With the original records restored, removing the plan, simulation inputs and scanner must not prevent reopening the saved scan.
+
 ## 3. Overall judgment
 
 A stage fails if there is even one case of navigating to the wrong design or time, showing an undecided result as proven, starting a run without permission, overwriting an input, or reading a file without authority. Dependencies not installed and environments not tested are stated explicitly as unconfirmed. Display tests of the UI and integration tests on real machines are recorded separately.
