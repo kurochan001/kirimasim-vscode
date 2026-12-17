@@ -186,6 +186,8 @@ kirimasim --state=4 --top=tb --coverage=runs/example/idle.json --result=runs/exa
 
 U0 accepts only runs that completed to `finish` in four-state mode without errors or assertion failures. `assertion_failures=null` is also excluded. When viewing in V0, such inputs are still shown, with the reason.
 
+For a U0 scan, the plan determines the workspace folder and its runner. The sources must belong to that folder. After preflight, the extension treats `runs/<id>/result.json` and `runs/<id>/coverage.json` as a pair owned by that project even when a nested workspace folder contains them. Both paths must use the same 32 lowercase hexadecimal digits for `<id>`. All other inputs use their nearest workspace folder. Both raw files remain read-only during review.
+
 The V1 U0 preflight checks the plan's file references relative to its directory and derives the simulation working directory from the complete relative `--result` suffix. Each reference must stay in one workspace folder without links. The top, ordered sources, seed and sole coverage output must agree with the saved result. U0 accepts `--top=`, `--result=`, `--coverage=`, optional `--state=4`, `--seed=` and `--fail-on-error`. Plus arguments remain in the original result. The extension reports unsupported option names together and does not forward their values. It also checks the completion, report counters and functional coverage format. The scanner validates the detailed plan and classifies the targets.
 
 ## 4. Proposed internal protocol between the extension and the Python service

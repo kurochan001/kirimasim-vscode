@@ -614,7 +614,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 
   await step('T38 scan a separate run and review unsaved indirect inputs in the editor', async () => {
     const read = async (rel: string) => Buffer.from(await vscode.workspace.fs.readFile(uri(rel)));
-    const plan = uri('test/fixtures/unr/plan.json');
+    let plan = uri('test/fixtures/unr/plan.json');
     const sim = JSON.parse((await read('docs/example/runs/example/idle-result.json')).toString());
     const plain = ['--top=tb', '--state=4', '--result=runs/example/result.json', '--coverage=runs/example/coverage.json',
       './test/fixtures/unr/gate.sv', './test/fixtures/unr/tb.sv'];
@@ -721,6 +721,65 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
       assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /^stderr\.log/);
       assert.equal(run?.state, 'open');
+
+      // A nested workspace may contain this project's runs as well as unrelated files.
+      await changeFolders(1, 0, { uri: uri('runs'), name: 'output files' });
+      try {
+        const countBefore = prompts.length;
+        await jobs.launch('scan');
+        assert.equal(prompts.length, countBefore, 'runs/example is a different workspace');
+        const id = 'a'.repeat(32);
+        const result = 'runs/' + id + '/result.json';
+        const measurement = 'runs/' + id + '/coverage.json';
+        const input = JSON.parse((await read('test/fixtures/unr/plan.json')).toString());
+        input.formal.source = 'test/fixtures/unr/gate.sv';
+        input.simulation.sources = [input.formal.source, 'test/fixtures/unr/tb.sv'];
+        input.simulation.result = result;
+        plan = uri('scan.json');
+        await vscode.workspace.fs.createDirectory(uri('runs/' + id));
+        const pair = async (path: string) => {
+          await vscode.workspace.fs.writeFile(uri(path), before);
+          sim.files.coverage = [path];
+          input.simulation.coverage = path;
+          await vscode.workspace.fs.writeFile(plan, Buffer.from(JSON.stringify(input)));
+          await vscode.workspace.fs.writeFile(uri(result), resultWith([
+            '--top=tb', '--state=4', '--result=' + result, '--coverage=' + path, ...input.simulation.sources,
+          ]));
+        };
+        const other = 'runs/' + 'b'.repeat(32);
+        await vscode.workspace.fs.createDirectory(uri(other));
+        await pair(other + '/coverage.json');
+        await jobs.launch('scan');
+        assert.equal(prompts.length, countBefore, 'different run IDs cannot be paired across folders');
+        await pair(measurement);
+        await changeFolders(2, 0, { uri: uri('test/fixtures/unr'), name: 'other sources' });
+        try {
+          await jobs.launch('scan');
+          assert.equal(prompts.length, countBefore, 'the sources still have to belong to the plan folder');
+        } finally {
+          await changeFolders(2, 1);
+        }
+        const original = await read(result);
+        const docs = [await dirty(result), await dirty(measurement)];
+        answers.push('Run from Disk');
+        await jobs.launch('scan');
+        assert.equal(prompts.length, countBefore + 1, 'paired measurements belong to the project');
+        const prompt = prompts[countBefore];
+        assert.deepEqual(prompt.options, ['Run from Disk']);
+        const unsaved = prompt.detail.split('\n').find((line) => line.startsWith('Unsaved edits in '));
+        assert.ok(unsaved?.includes(result) && unsaved.includes(measurement));
+        assert.equal(results.length, 2);
+        assert.equal(results[1].code, 0);
+        assert.deepEqual(await read(result), original);
+        assert.deepEqual(await read(measurement), before);
+        for (const doc of docs) {
+          assert.ok(doc.isDirty);
+          await vscode.window.showTextDocument(doc);
+          await vscode.commands.executeCommand('workbench.action.files.revert');
+        }
+      } finally {
+        await changeFolders(1, 1);
+      }
     } finally {
       jobs.dispose();
     }

@@ -163,26 +163,34 @@ export class Jobs implements vscode.Disposable {
 
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,
     paths: string[]): Promise<void> {
-    const select = (names: string[]) => names.map((name) => ({ name, uri: vscode.Uri.joinPath(folder.uri, name) }));
+    const select = (names: string[], inputs?: Preview['inputs']) => {
+      // Only the two preflighted measurements from one project run can span a nested runs folder.
+      const run = inputs && /^(runs\/[0-9a-f]{32})\/result\.json$/.exec(inputs.result.path)?.[1];
+      const paired = !!run && inputs?.coverage.path === run + '/coverage.json';
+      return names.map((name) => {
+        const readOnly = name === inputs?.result.path || name === inputs?.coverage.path;
+        return { name, uri: vscode.Uri.joinPath(folder.uri, name), readOnly, projectOutput: paired && readOnly };
+      });
+    };
     let selected = select(paths);
-    const readOnly = new Set<string>();
     const edits = () => vscode.workspace.textDocuments.flatMap((doc) => {
-      if (!doc.isDirty || vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.toString() !== rootKey(folder)) {
+      if (!doc.isDirty) {
         return [];
       }
-      const inputs = selected.filter(({ uri }) => sameFile(uri, doc.uri));
+      const local = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.toString() === rootKey(folder);
+      const inputs = selected.filter(({ uri, projectOutput }) => (local || projectOutput) && sameFile(uri, doc.uri));
       if (!inputs.length) {
         return [];
       }
       // If any spelling names raw output, preserve its read-only status.
-      const protectedInput = inputs.find(({ name }) => readOnly.has(name));
+      const protectedInput = inputs.find((input) => input.readOnly);
       return [{ name: (protectedInput ?? inputs[0]).name, document: doc, version: doc.version,
         save: protectedInput ? undefined : () => doc.save() }];
     });
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const timeoutSeconds = config.get<number>('runTimeoutSeconds') ?? 600;
-    const current = () => vscode.workspace.isTrusted && selected.every(({ uri }) =>
-      vscode.workspace.getWorkspaceFolder(uri)?.uri.toString() === rootKey(folder));
+    const current = () => vscode.workspace.isTrusted && selected.every(({ uri, projectOutput }) =>
+      vscode.workspace.getWorkspaceFolder(projectOutput ? folder.uri : uri)?.uri.toString() === rootKey(folder));
     if (!current()) {
       return;
     }
@@ -193,12 +201,7 @@ export class Jobs implements vscode.Disposable {
       await client.start();
       const checked = await review(async () => {
         const plan = await client.request<Preview>('runs.preview', { ...request, timeoutSeconds });
-        selected = select(inputPaths(plan));
-        readOnly.clear();
-        if (plan.inputs) {
-          readOnly.add(plan.inputs.result.path);
-          readOnly.add(plan.inputs.coverage.path);
-        }
+        selected = select(inputPaths(plan), plan.inputs);
         if (!current()) {
           warn(t('All inputs must belong to the same trusted workspace folder.'));
         }

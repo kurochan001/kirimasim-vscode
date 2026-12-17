@@ -214,6 +214,8 @@ To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` un
 3. Check the executable, source order, plan, simulation result and coverage file. Unsaved results and coverage can only be used as stored on disk. The confirmation covers the inputs named by the saved plan.
 4. The scanner creates `runs/<id>/scan/`. The example gives a HIT for `cp_disabled` and a MISS for `cp_enabled`. Both have verdict `NOT_RUN`. A scan classifies observations and makes no reachability decision.
 
+If `runs/` is also open as a workspace folder, keep the plan and all sources in the original project. Use `result.json` and `coverage.json` from the same `runs/<id>/` directory. The preview lists unsaved edits to either file even when its editor belongs to the nested folder.
+
 A changed input invalidates confirmation. If the manifest describes different inputs, the extension warns and skips automatic opening. The source hashes record the files at scan time. They cannot establish the RTL contents at simulation time.
 
 ## Viewing a saved design (V1)

@@ -179,7 +179,7 @@ The [T12 and T37 desktop tests](docs/acceptance.md#reproducing-t12-and-t37) use 
 
 In a separate Ubuntu profile, keyboard and mouse input drove the actual dialogs with test executables. Cancelling the preview created no output. **Run from Disk** left the editor dirty. **Save and Review Again** required a second confirmation and kept the previous output hashes intact. Both designs showed four instances. Filtering **Cancel Run…** by the second output path stopped only that simulation. Its partial log opened, and the first finished with the selected file order. Formal rejected depth 1 and opened separate Native and InFormal reports at depth 3. U0 opened the manifest and left both input files unchanged.
 
-These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression, simulator, U0 scanner and formal checker results are recorded below. The V1 Remote SSH checks below cover inspection, simulation and cancellation. Windows 11 with WSL2 remains untested. Keep opening saved files independent of tool execution.
+These checks used local extension hosts. The real CLI checks above ran on macOS. The Linux regression, simulator, U0 scanner and formal checker results are recorded below. The V1 Remote SSH checks below cover inspection, simulation, cancellation, both formal checkers and U0. Windows 11 with WSL2 remains untested. Keep opening saved files independent of tool execution.
 
 ### Checking coverage against the simulator (T14 and T38)
 
@@ -280,7 +280,15 @@ On 2026-12-17 the working tree based on `e0052db` passed `./check.sh` (159 Pytho
 
 The [multi-root procedure](docs/acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) passed with VS Code 1.151.0 and Remote SSH 0.128.0 on macOS 27.2.1 arm64 connected to a disposable Ubuntu 24.04.5 arm64 container over loopback SSH. The remote extension host reported `ssh-remote` with `file` URIs. It used Python 3.12.3 and the same [Linux simulator build](#coverage-summaries-and-linux-simulation-t14-t37-and-t38). Dialog choices were scripted. The Mac copies of `design.sv` stayed unchanged and the Mac had no run output.
 
-In each project, the saved design reopened with four instances and the verified `leaf` definition on line 5. Instrumented simulation showed nine executed line points. Selecting files across roots was refused. An unsaved edit in `b` only affected its own confirmation. Stopping `b` left `a` running at the next poll. Stopping `a` separately gave two cancellations with exit −15 and two verified logs each. Removing `b` released its reader and kept the original connection for `a`. Remote formal verification, U0 and a physical network interruption were outside this check.
+In each project, the saved design reopened with four instances and the verified `leaf` definition on line 5. Instrumented simulation showed nine executed line points. Selecting files across roots was refused. An unsaved edit in `b` only affected its own confirmation. Stopping `b` left `a` running at the next poll. Stopping `a` separately gave two cancellations with exit −15 and two verified logs each. Removing `b` released its reader and kept the original connection for `a`. The next check covers remote formal verification and U0.
+
+### Formal verification and U0 over Remote SSH (T02, T21 and T38)
+
+On 2026-12-17 the working tree based on `3ac1acf` passed `./check.sh` (159 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+We repeated the [Remote SSH setup](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37) with `a/runs` open. Before the fix the reader verified the plain simulation and its coverage, but VS Code refused the scan before confirmation. After the fix, [T38](docs/acceptance.md#reproducing-t38) passed with the same Linux simulator and kirimasim-unr `ac8f5778`. Both unsaved files appeared in the preview. Running from disk preserved all five input hashes and both edits. The instrumented run was refused. The plain scan reopened with one HIT, one MISS, two NOT_RUN verdicts and zero candidates.
+
+The [four formal cases](docs/acceptance.md#checking-v1-formal-runs) passed with both checkers at depth 3. All eight reports reopened in `a` with matching hashes and exit codes. The mismatched depth test withheld the report and kept both logs. The Linux checker builds matched the versions above. The rebuilt `informal` companion had SHA-256 `ab4fe06a870fad6f3f6795759c5db5b9ecb0b72b8150fd95a953f71d9339a66b`. Dialog choices were scripted. No output appeared on the client.
 
 ## Boundaries and future work
 
