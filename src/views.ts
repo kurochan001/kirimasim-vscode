@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
 import {
   attemptLabel, attemptStatus, coverageFile, exitDisagrees, measurementLabel, measurementStatus,
-  missingReplayResults, noteLines, partialMeasurements, regressionState, runFields,
+  missingReplayResults, noteLines, partialMeasurements, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
@@ -529,7 +529,7 @@ function coverageWarning(entry: RunEntry): 'unreadable' | 'identity' | undefined
   return undefined;
 }
 
-function runDescription(entry: RunEntry): string {
+function runDescription(entry: RunEntry, alerts: string[]): string {
   const o = entry.opened;
   if (entry.state === 'quarantined') {
     return t('quarantined: {0}', entry.error?.code ?? '-');
@@ -555,9 +555,7 @@ function runDescription(entry: RunEntry): string {
   } else if (o.kind === 'simulation') {
     const end = o.end as { reason?: string; time?: { text?: string } } | null;
     parts.push(t('simulation'), end ? `${str(end.reason)} ${str(end.time?.text)}` : str(o.stage));
-    if (isObject(o.firstError)) {
-      parts.push(t('Error reported'));
-    }
+    parts.push(...alerts);
   } else if (o.kind === 'unr') {
     parts.push(t('UNR scan'), t('exit code {0}', str(o.exitCode)));
   } else if (o.kind === 'coverage') {
@@ -597,7 +595,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       const runs = viewId === 'kirimasim.runs';
       const item = new vscode.TreeItem(runLabel(entry), runs ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${entry.key}/${entry.runId ?? ''}`;
-      item.description = runDescription(entry);
+      const alerts = entry.opened?.kind === 'simulation' ? simulationAlerts(entry.opened, t) : [];
+      item.description = runDescription(entry, alerts);
       const counts = !runs && pages && pageKey ? runCounts(entry, (group) => pages.get(pageKey(entry, group))) : undefined;
       if (counts) {
         item.description += ` · ${counts}`;
@@ -605,7 +604,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
-        : entry.state === 'changed' || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
+        : entry.state === 'changed' || alerts.length || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
           || (entry.opened?.kind === 'regression' && (entry.opened.partial || missingReplayResults(entry.opened)
             || entry.opened.rerunsWithoutOriginal || entry.opened.interrupted || entry.opened.cleanup_error))

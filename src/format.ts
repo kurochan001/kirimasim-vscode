@@ -177,6 +177,28 @@ function planFields(o: RunView['opened'], t: Translate): Array<[string, string]>
 
 type Fields = Record<string, unknown>;
 
+/** IO-02 counters are decimal strings. Assertion failures are already included in errors. */
+export function simulationAlerts(o: Fields, t: Translate): string[] {
+  const reports = isObject(o.reports) ? o.reports : undefined;
+  const diagnostics = isObject(o.diagnostics) ? o.diagnostics : undefined;
+  const positive = (value: unknown): value is string => typeof value === 'string' && /^[1-9]\d*$/.test(value);
+  const alerts: string[] = [];
+  if (isObject(o.firstError) || positive(reports?.error) || positive(reports?.fatal) || positive(diagnostics?.errors)) {
+    alerts.push(t('Error reported'));
+  }
+  const failures = reports?.assertion_failures;
+  if (failures === null || positive(failures)) {
+    alerts.push(t('Assertion failures {0}', failures ?? t('unknown')));
+  }
+  if (positive(reports?.warning) || positive(diagnostics?.warnings)) {
+    alerts.push(t('Warning reported'));
+  }
+  if (positive(reports?.timing_violations)) {
+    alerts.push(t('Timing violations {0}', reports.timing_violations));
+  }
+  return alerts;
+}
+
 export function missingReplayResults(o: Fields): boolean {
   return o.finished === true && isObject(o.replay) && typeof o.replay.matched === 'number'
     && typeof o.replay.attempts === 'number' && o.replay.matched < o.replay.attempts;

@@ -182,7 +182,7 @@ def check_measurements(reader: Service, opened: dict, instrument: bool) -> None:
     print("T14 checked the same bins with and without code coverage, both branch arms and unmeasured sites")
 
 
-def check(binary: Path, root: Path, *, check_toggle: bool = False) -> None:
+def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing: bool = False) -> None:
     def run(*args: str) -> bytes:
         result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=30)
@@ -325,14 +325,18 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False) -> None:
         "module demo #(parameter logic [3:0] MASK = 4'b10xz,\n"
         "  parameter logic [16383:0] FULL = '1,\n"
         "  parameter logic signed [16383:0] NEG = -3) (\n" + ports + "\n);\nendmodule\n", encoding="utf-8")
-    for kind, top, filename, expected_exit, instrument in (
+    cases = [
         ("inspect", "demo", SOURCE, 0, False), ("inspect", "top$1", "roots.sv", 0, False),
         ("inspect", "demo", "wide.sv", 0, False), ("inspect", "ports_demo", "ports.sv", 0, False),
         ("simulation", "demo", SOURCE, 0, True),
         ("simulation", "top", "pos.sv", 0, True), ("simulation", "top", "bad.sv", 2, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, True),
-    ):
+    ]
+    if check_timing:
+        (root / "timing.sv").write_bytes((ROOT / "test/fixtures/timing.sv").read_bytes())
+        cases.append(("simulation", "top", "timing.sv", 0, False))
+    for kind, top, filename, expected_exit, instrument in cases:
         job = Execution(reader.root, str(binary))
         try:
             preview = job.preview({"kind": kind, "top": top, "sources": [filename],
@@ -382,6 +386,14 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False) -> None:
             elif filename == "coverage.sv":
                 require(live["coverage"] == reopened["coverage"], "coverage changed on reopen")
                 check_measurements(reader, reopened, instrument)
+            elif filename == "timing.sv":
+                for result in (live, reopened):
+                    reports = result["reports"]
+                    require(result["end"]["reason"] == "finish" and result["exitCode"] == 0
+                            and reports.get("timing_violations") == "2" and reports["warning"] == reports["error"] == "0"
+                            and any(note["code"] == "TIMING_VIOLATIONS" for note in result["notes"]),
+                            "expected two timing violations separate from $warning and $error at exit 0")
+                print("T26 retained two timing violations at exit 0 on direct and linked opens")
             elif filename != SOURCE:
                 line = 4 if filename == "pos.sv" else 3
                 first = reopened["firstError"]
@@ -424,10 +436,11 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path, help="path of a trusted kirimasim executable")
     parser.add_argument("--check-stop", action="store_true", help="also test manual cancellation and timeout")
     parser.add_argument("--check-toggle", action="store_true", help="also read line and branch counts from code-2")
+    parser.add_argument("--check-timing", action="store_true", help="also check timing violations at exit zero")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
         binary = options.binary.resolve(strict=True)
-        check(binary, Path(directory), check_toggle=options.check_toggle)
+        check(binary, Path(directory), check_toggle=options.check_toggle, check_timing=options.check_timing)
         if options.check_stop:
             for reason in ("requested", "timeout"):
                 check_stop(binary, Path(directory), reason)

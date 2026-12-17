@@ -576,6 +576,12 @@ On 2026-12-17 the working tree based on `ac0a9e4` passed `./check.sh` (250 Pytho
 
 In a temporary Japanese VS Code profile on macOS, we edited a hard link in a nested workspace while reviewing the parent’s [inspection](docs/acceptance.md#reproducing-t12-and-t37). **Save and Review Again** used to save the selected source despite the new edit. The fresh preview now lists both names and leaves both edits unsaved. **Run from Disk** with kirimasim 0.6.2 (`00e538d1f030`) recorded the original digest and opened four instances. An independent copy in the nested folder and a hard link outside the project did not affect confirmation. The [scan test](docs/acceptance.md#reproducing-t38) also caught a missed edit to the DUT through a link under `runs/`.
 
+### Simulation issues at exit zero (T07, T26 and RUN-03)
+
+On 2026-12-17 the working tree based on `07df684` passed `./check.sh` (250 Python tests, 81 TypeScript tests and translations) and 64 VS Code checks across both modes on each of the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and `--check-timing --check-stop --check-toggle`.
+
+The simulation row previously showed only `finish` and the time for a warning without `first_error`. In Japanese VS Code on macOS we ran [timing.sv](test/fixtures/timing.sv) and five temporary designs with information, a warning, an error, a failed assertion or both a warning and a failed assertion. All six returned 0. In **Runs** and **Coverage / UNR**, the labels, tooltips and accessible names agreed on each automatic open and after reopening through the record. The timing case finished at 12 ns with two violations and no `$warning` or `$error`. The [unknown assertion count](docs/acceptance.md#bin-and-code-coverage-t14) used an edited copy.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

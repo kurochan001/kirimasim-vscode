@@ -93,6 +93,10 @@ kirimasim --state=4 --top=coverage_demo --result=toggle/result.json --coverage=t
 
 Open `mixed/result.json` and check that **Runs** says **Toggle coverage is not shown (code-2)** alongside the line and branch summaries. Open `toggle/result.json` and expect the same message and four functional rows, with no line or branch summary. The [desktop test](../test/vscode/suite.ts) inserts two toggle rows before the other points. Details of the false arm must still show its original position `mixed.json#code.points[7]`.
 
+For T07, T26 and RUN-03, run a temporary `module top; initial begin $warning("test"); assert (0); $finish; end endmodule` with the four-state preset. With kirimasim 0.6.2 expect `finish`, exit 0, one error, one assertion failure and one warning. Check **Error reported**, **Assertion failures 1** and **Warning reported** on the simulation row in both **Runs** and **Coverage / UNR**, including its tooltip and accessible label. Open the result through its run record and check the same fields. The [desktop suite](../test/vscode/suite.ts) also checks results without `first_error`, an unknown failure count, two timing violations and an information-only run.
+
+For a simulator that reports `timing_violations`, run `python3 -I -B scripts/check-v1.py /path/to/kirimasim --check-timing`. In [timing.sv](../test/fixtures/timing.sv) each data change precedes a rising clock edge by 1 ns. The setup requirement is 3 ns. Run the same file with top `top` and the four-state preset. Expect **Timing violations 2** and a warning icon on both views. Expand the result and check that `$warning`, `$error` and the exit code are all zero. Reopen through the saved record and check again.
+
 For T07 and T14 the CLI check runs [cutoff.sv](../test/fixtures/cutoff.sv) twice. With `--max-time=4ns --max-time-ok`, expect two attempts and zero successes for `cutoff.cp_active`. Without these options it finishes at 8 ns with four attempts and one success. Both exit codes are zero.
 
 To keep the two results for a desktop check, copy `cutoff.sv` into an empty workspace folder. Run these commands there with a trusted kirimasim on `PATH`.

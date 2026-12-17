@@ -1383,6 +1383,45 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T07 and T26 keep simulation warnings and assertion failures visible at exit zero', async () => {
+    const input = await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle-result.json'));
+    const sim = JSON.parse(Buffer.from(input).toString());
+    sim.files.coverage = [];
+    for (const [name, reports, expected] of [
+      ['clean', { info: 1 }, ''],
+      ['warning', { warning: 1 }, 'Warning reported'],
+      ['timing', { timing_violations: 2 }, 'Timing violations 2'],
+      ['assert', { error: 1, assertion_failures: 1 }, 'Error reported · Assertion failures 1'],
+      ['unknown', { error: 1, assertion_failures: null }, 'Error reported · Assertion failures unknown'],
+    ] as const) {
+      const file = uri(name + '-result.json');
+      await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify({ ...sim, reports: { ...sim.reports, ...reports } })));
+      const entry = await api.open(file);
+      assert.ok(entry?.opened);
+      assert.equal(entry.opened.exitCode, 0);
+      for (const view of [api.runs, api.coverage]) {
+        const run: Node | undefined = (await children(view)).find((node) => node.type === 'run' && node.entry === entry);
+        assert.ok(run);
+        const item: vscode.TreeItem = view.getTreeItem(run);
+        for (const text of [item.description, item.tooltip, item.accessibilityInformation?.label]) {
+          assert.ok(String(text).includes('finish 40 ns'));
+          if (expected) {
+            assert.ok(String(text).includes(expected), String(text));
+            if (name === 'timing') {
+              assert.doesNotMatch(String(text), /Error reported|Warning reported/);
+            }
+          } else {
+            assert.doesNotMatch(String(text), /reported|Assertion failures|Timing violations/);
+          }
+        }
+        assert.equal((item.iconPath as vscode.ThemeIcon).id === 'warning', !!expected);
+      }
+      const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+      assert.ok(run);
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+  });
+
   await step('T14 and UI-09 keep a cut-off visible when comparing two result.json files', async () => {
     const read = async (name: string) => JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/' + name))).toString());
     const sim = await read('runs/example/idle-result.json');

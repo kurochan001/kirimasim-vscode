@@ -93,6 +93,10 @@ kirimasim --state=4 --top=coverage_demo --result=toggle/result.json --coverage=t
 
 `mixed/result.json` を開き、**Runs** に行・分岐の集計と「トグルカバレッジは表示対象外です（code-2）」が表示されることを確認します。`toggle/result.json` を開くと同じ案内と機能カバレッジ4件が表示され、行・分岐の集計はありません。[デスクトップ試験](../test/vscode/suite.ts)では先頭にトグルの行を2件挿入し、false 側の詳細が元ファイルの `mixed.json#code.points[7]` を示すことを確認します。
 
+T07・T26・RUN-03 では、一時ファイルに `module top; initial begin $warning("test"); assert (0); $finish; end endmodule` を書き、4 値シミュレーションを実行します。kirimasim 0.6.2 では `finish`、終了コード 0、エラー1件、アサーション失敗1件、警告1件になります。**Runs** と **Coverage / UNR** のシミュレーション行、ツールチップ、読み上げ用ラベルで「エラーあり」「アサーションの失敗 1」「警告あり」を確認します。実行記録から結果を開き直して同じ表示を確認します。[デスクトップ試験](../test/vscode/suite.ts)では `first_error` がない結果、失敗数が不明な場合、タイミング違反2件、情報メッセージだけの実行も確認します。
+
+`timing_violations` を出力するシミュレーターで `python3 -I -B scripts/check-v1.py /path/to/kirimasim --check-timing` を実行します。[timing.sv](../test/fixtures/timing.sv) のセットアップ時間は 3 ns 必要ですが、データはクロックの立ち上がりの 1 ns 前に変化します。同じファイルをトップ `top` で 4 値シミュレーションし、両ビューに「タイミング違反 2」と警告アイコンが表示されることを確認します。結果を展開し、`$warning`、`$error`、終了コードがすべて 0 であることを確認します。実行記録から開き直して再確認します。
+
 T07・T14 の CLI 試験では [cutoff.sv](../test/fixtures/cutoff.sv) を2回実行します。`--max-time=4ns --max-time-ok` を指定した場合は `cutoff.cp_active` の試行2回、成功0回です。両オプションを外すと 8 ns で終了し、試行4回、成功1回となります。終了コードはどちらも 0 です。
 
 デスクトップで確認するために両方の結果を残すには、空のワークスペースフォルダーに `cutoff.sv` をコピーします。信頼できる kirimasim に `PATH` を通し、そのフォルダーで次のコマンドを実行します。

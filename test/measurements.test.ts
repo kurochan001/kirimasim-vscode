@@ -1,7 +1,23 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields } from '../src/format';
+import { coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields, simulationAlerts } from '../src/format';
 import { plain } from '../src/text';
+
+test('T07 and T26 flag each simulation issue once without inferring counts from an exit code', () => {
+  const reports = { info: '1', error: '0', fatal: '0', warning: '0', assertion_failures: '0', timing_violations: null };
+  const alerts = (fields: object) => simulationAlerts({ exitCode: 0, ...fields }, plain);
+  assert.deepEqual(alerts({ reports, diagnostics: { errors: '0', warnings: '0' } }), []);
+  assert.deepEqual(alerts({ exitCode: 2 }), []);
+  assert.deepEqual(alerts({ firstError: {} }), ['Error reported']);
+  assert.deepEqual(alerts({ reports: { fatal: '1' } }), ['Error reported']);
+  assert.deepEqual(alerts({ diagnostics: { errors: '1', warnings: '2' } }), ['Error reported', 'Warning reported']);
+  assert.deepEqual(alerts({ reports: { error: '1', assertion_failures: null } }),
+    ['Error reported', 'Assertion failures unknown']);
+  const max = '18446744073709551615';
+  const combined = alerts({ firstError: {}, diagnostics: { errors: '2', warnings: '1' },
+    reports: { ...reports, warning: '1', error: max, assertion_failures: max, timing_violations: max } });
+  assert.deepEqual(combined, ['Error reported', 'Assertion failures ' + max, 'Warning reported', 'Timing violations ' + max]);
+});
 
 test('T14 multi-file labels follow loaded paths and keep the original reference index', () => {
   const a = { state: 'loaded', path: 'work/a/run.json', reference: 'a/run.json', sha256: 'abc' };

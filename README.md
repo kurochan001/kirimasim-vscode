@@ -178,6 +178,8 @@ A finished run can open its result even on a nonzero exit. Before a result enter
 
 If **Runs** warns that inputs changed or could not be checked at completion, you can still read the result and exit code. Even a replacement with identical contents can disable source navigation. Once the files are stable, start a new inspection or simulation to get verified locations. Reopening the old record preserves its original warning.
 
+Even with exit code 0 and `finish`, check the simulation row in **Runs** or **Coverage / UNR** for errors, warnings, assertion failures and timing violations. Expand **Runs** for the separate report and diagnostic counts. Assertion failures are already included in `$error`. An unknown failure count stays unknown.
+
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
