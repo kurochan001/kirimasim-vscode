@@ -91,7 +91,20 @@ class Root:
     def same_directory(self, fd: int) -> bool:
         return os.path.samestat(self._identity, os.fstat(fd))
 
-    def _open(self, real: str) -> int:
+    def directory_identity(self, real: str) -> tuple[int, int] | None:
+        """Compare existing directory spellings without traversing links or opening their contents."""
+        try:
+            fd = self._open(real, directory_only=True)
+            try:
+                info = os.fstat(fd)
+                return info.st_dev, info.st_ino
+            finally:
+                os.close(fd)
+        except OSError:
+            # Missing or inaccessible attempts cannot currently supply a log.
+            return None
+
+    def _open(self, real: str, *, directory_only: bool = False) -> int:
         """Open ``real`` by walking down from the root without following any link.
 
         ``resolve`` checked the real path, but a directory on the way may be replaced by a link
@@ -112,7 +125,8 @@ class Root:
                 child = os.open(part, os.O_RDONLY | directory | nofollow, dir_fd=fd)
                 os.close(fd)
                 fd = child
-            return os.open(parts[-1], os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0), dir_fd=fd)
+            flags = os.O_RDONLY | nofollow | (directory if directory_only else getattr(os, "O_NONBLOCK", 0))
+            return os.open(parts[-1], flags, dir_fd=fd)
         finally:
             os.close(fd)
 

@@ -252,6 +252,8 @@ Use **Open Results…** on [the regression directory](docs/example/regression), 
 
 **Preview Attempt Log** shows up to the first 96 KiB of the selected attempt's `output.log` in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The regression record has no log hash, so the extension cannot confirm that the file still contains the original output. The example omits logs.
 
+Two attempts can share a directory even when their paths differ in case or Unicode spelling. If the host resolves both names to one directory, **Regression** keeps both verdicts and withholds the ambiguous log.
+
 If you edit or replace a log, only its previews expire. Finish or revert your edits and choose **Preview Attempt Log** again to see the file on disk. If either regression input changes, reopen the regression. Common credential assignments are masked for display. Other private information may remain. Recorded commands are for display only.
 
 ## Documents

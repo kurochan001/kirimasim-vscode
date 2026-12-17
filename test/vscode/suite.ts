@@ -516,8 +516,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.reopenResults', run);
     assert.match(String(api.regression.getTreeItem(run).description), /Partially loaded/);
     assert.equal(entry.opened?.total, 5);
-    const conflict = Buffer.from(await vscode.workspace.fs.readFile(file)).toString()
-      .replace('tests/wrap-23-wave', 'tests/wrap-23');
+    const records = Buffer.from(await vscode.workspace.fs.readFile(file)).toString();
+    const conflict = records.replace('tests/wrap-23-wave', 'tests/wrap-23');
     await vscode.workspace.fs.writeFile(file, Buffer.from(conflict));
     await until('shared directory', () => entry.state === 'changed');
     await vscode.commands.executeCommand('kirimasim.reopenResults', run);
@@ -531,6 +531,21 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(attempts[2].contextValue, 'item.regression');
     assert.match(String(attempts[1].description), /known failure · invalid or shared log directory/);
     assert.match(String(attempts[2].description), /pass · diagnostic rerun · invalid or shared log directory/);
+    const other = uri('docs/example/regression/tests/WRAP-23');
+    const shared = existsSync(other.fsPath);
+    if (!shared) {
+      await vscode.workspace.fs.createDirectory(other);
+      await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(other, 'output.log'), Buffer.from('separate retry'));
+    }
+    await vscode.workspace.fs.writeFile(file, Buffer.from(records.replace('tests/wrap-23-wave', 'tests/WRAP-23')));
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+    const group = (await children(api.regression, run))[1];
+    const variants = await children(api.regression, group);
+    for (const index of [1, 2]) {
+      assert.equal(api.regression.getTreeItem(variants[index]).contextValue, shared ? 'item.regression' : 'item.regressionLog');
+    }
+    assert.match(String(api.regression.getTreeItem(variants[1]).description), /known failure/);
+    assert.match(String(api.regression.getTreeItem(variants[2]).description), /pass · diagnostic rerun/);
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
     assert.deepEqual(await children(api.regression), []);
   });

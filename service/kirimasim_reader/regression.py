@@ -6,7 +6,9 @@ import codecs
 import io
 import os
 import re
+import unicodedata
 from collections import Counter
+from dataclasses import dataclass
 from typing import Any
 
 from . import check as c, strictjson
@@ -21,6 +23,12 @@ LINES = "results.jsonl"
 MAX_WARNINGS = 50
 LOG_PREVIEW_BYTES = 96 * 1024
 Record = dict[str, Any]
+
+
+@dataclass(slots=True)
+class Attempt(Item):
+    # Other spellings may become aliases after opening, when a missing directory appears.
+    variants: tuple[str, ...] = ()
 
 
 def _digest(data: Record, key: str, field: str) -> str:
@@ -65,7 +73,7 @@ def _metadata(raw: bytes, depth: int) -> Record:
     return summary
 
 
-def _attempt(raw: bytes, number: int, depth: int) -> Item:
+def _attempt(raw: bytes, number: int, depth: int) -> Attempt:
     row = c.obj(strictjson.loads(raw, max_depth=depth), "")
     if c.text(row, "schema") != RESULT:
         raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {RESULT}", field="schema")
@@ -94,12 +102,26 @@ def _attempt(raw: bytes, number: int, depth: int) -> Item:
               "directory": directory, "exit_code": c.integer(row, "exit_code", nullable=True, optional=True)}
     if row.get("known_issue") is not None:
         detail["known_issue"] = c.text(row, "known_issue", empty=True)
-    return Item(fields, detail, evidence=("directory",))
+    return Attempt(fields, detail, evidence=("directory",))
 
 
-def _attempts(raw: bytes, depth: int, opened: Opened) -> None:
+def _shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set[str]:
+    """Only the host file system can tell whether two spellings name one attempt directory."""
+    seen: dict[tuple[int, int], str] = {}
+    shared: set[str] = set()
+    for name in variants:
+        identity = root.directory_identity(os.path.join(root.real, base, name))
+        if identity is not None:
+            if identity in seen:
+                shared.update((name, seen[identity]))
+            else:
+                seen[identity] = name
+    return shared
+
+
+def _attempts(raw: bytes, depth: int, opened: Opened, root: Root) -> None:
     # Reject every row of a repeated identity rather than arbitrarily picking a verdict.
-    unique: dict[tuple, Item | int] = {}
+    unique: dict[tuple, Attempt | int] = {}
     directories: Counter[str] = Counter()
     rejected = 0
     for number, line in enumerate(io.BytesIO(raw), 1):
@@ -121,7 +143,7 @@ def _attempts(raw: bytes, depth: int, opened: Opened) -> None:
         if previous is None:
             unique[key] = item
         else:
-            if isinstance(previous, Item):
+            if isinstance(previous, Attempt):
                 previous = previous.row["line"]
                 unique[key] = previous
                 rejected += 1
@@ -129,17 +151,31 @@ def _attempts(raw: bytes, depth: int, opened: Opened) -> None:
             if len(opened.warnings) < MAX_WARNINGS:
                 opened.warnings.append({"code": "DUPLICATE_ATTEMPT", "line": number, "firstLine": previous,
                                         "message": f"{LINES}:{number} — duplicate of line {previous}"})
-    items = [item for item in unique.values() if isinstance(item, Item)]
+    groups: dict[str, list[str]] = {}
+    for name in directories:
+        if is_child_path(name):
+            groups.setdefault(unicodedata.normalize("NFD", name.casefold()), []).append(name)
+    variants: dict[str, tuple[str, ...]] = {}
+    shared: set[str] = set()
+    for group in groups.values():
+        if len(group) > 1:
+            names = tuple(group)
+            for name in names:
+                variants[name] = names
+            shared.update(_shared_directories(root, opened.summary["directory"], names))
+
+    items = [item for item in unique.values() if isinstance(item, Attempt)]
     for item in items:
         directory = item.detail["directory"]
         if not directory:
             continue
         # Attempt directories from the publisher are relative to this regression.
         # A shared directory cannot identify which seed or retry wrote the log.
-        if directories[directory] != 1 or not is_child_path(directory):
+        if directories[directory] != 1 or directory in shared or not is_child_path(directory):
             item.row["hasLog"] = item.detail["hasLog"] = False
             item.row["logUnavailable"] = item.detail["logUnavailable"] = True
         else:
+            item.variants = variants.get(directory, ())
             item.row["logPath"] = os.path.normpath(os.path.join(opened.summary["directory"], directory, "output.log"))
     opened.views["regression"] = items
     opened.summary.update(rejected=rejected, partial=bool(rejected),
@@ -170,16 +206,16 @@ def read(directory: str, root: Root, depth: int) -> Opened:
         raw = results.data
     if not raw and summary["finished"] is True:
         raise ReaderError(INCOMPLETE, "finished regression has no result rows", path=root.rel(paths[LINES]))
-    _attempts(raw, depth, opened)
+    _attempts(raw, depth, opened, root)
     return opened
 
 
 def preview_log(root: Root, opened: Opened, item: Item) -> Record:
     """An explicit request can read only this attempt's output.log inside this run."""
-    if opened.kind != "regression" or not item.detail.get("directory"):
+    if not isinstance(item, Attempt) or not item.detail.get("directory"):
         raise ReaderError(INVALID_INPUT, "no output directory recorded for this attempt", field="directory")
     relative = item.row.get("logPath")
-    if not relative:
+    if not relative or item.detail["directory"] in _shared_directories(root, opened.summary["directory"], item.variants):
         raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
     # Open the original path component by component. Resolving a link first
     # could silently substitute the log of a different attempt in this run.

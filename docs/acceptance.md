@@ -77,6 +77,8 @@ Use `npm run test:vscode` to check two different `output.log` files for seed 23.
 
 The [reader tests](../tests/test_reader_regression.py) also put both attempts in the same recorded directory. Expect both verdicts and no log action. A link to another attempt's directory or log must fail. Place a three-byte UTF-8 character across the 96 KiB boundary and check that the preview stops before it. A file above the configured size limit must still be refused.
 
+Repeat with `tests/wrap-23` and `tests/WRAP-23`, then with the composed and decomposed spellings of `tests/café`. If both names refer to one directory, neither attempt may preview its log. If the directories are distinct, check that each preview shows its own text. The reader tests create these directories both before and after opening the results.
+
 ## 2. List of tests
 
 The stage of each test is given in the second column. V0 runs T01–T11, T18, T21–T24 and T26–T35. From V1 on, the tests of that stage and of all earlier stages are run again. Broken data are always made in a temporary copy, and the hashes of the original artifacts are confirmed to match before and after the test. When only a contradiction in content is tested for UNR, the hashes in the manifest of the temporary copy are also updated.

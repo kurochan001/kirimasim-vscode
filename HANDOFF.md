@@ -322,6 +322,12 @@ In a disposable macOS VS Code workspace containing the project and its `runs/` f
 
 Appending one newline separately to each of `request.json`, `completion.json` and `result.json` blocked the linked reload. The automatically opened coverage result required only the original result bytes. Each restoration recovered all counts. No additional run directory appeared. This test restarted the reader within the same extension session. After a full window restart, reopen the saved record to review its recorded exit.
 
+### Shared regression log directories (T15 and T36)
+
+On 2026-12-17 the working tree based on `cdd25f2` passed `./check.sh` (168 Python tests, 59 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS.
+
+In the [regression tests](docs/acceptance.md#regression-attempts-t15-and-t36), two spellings of the same directory previously showed the diagnostic retry's log for the original failure too. Both the case and Unicode variants shared a directory on the tested Mac volume. Both log actions were withheld for the case pair in VS Code. The [reader tests](tests/test_reader_regression.py) also refused both pairs when the directories appeared after opening. On the Ubuntu volume the directories were distinct and each attempt retained its own text. The host file system determines which outcome to expect.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

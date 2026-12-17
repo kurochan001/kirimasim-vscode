@@ -162,6 +162,8 @@ The [example](example/regression) opens with `kind=regression` and `view=regress
 
 For an attempt with a unique, canonical relative `directory`, `results.list` includes `hasLog=true` and the workspace-relative `logPath` of `directory/output.log`. This identifies a recorded location. The reader checks file availability only on request. If the directory is invalid or shared, the row keeps its verdict with `hasLog=false` and `logUnavailable=true`. A null directory simply has no log.
 
+For directory names that coincide after Unicode case folding and NFD normalization, compare the device and inode of each existing directory without following symbolic links. Only matching identities indicate a shared directory. Repeat the check before preview in case the directories appeared after loading. Neither check reads the logs.
+
 For a log preview, `results.detail` takes `log=true` and the existing run and item IDs. The service rechecks the input pair and opens only the recorded log without following symbolic links. It checks the size of the whole file and reads at most 96 KiB. The reply contains `path`, UTF-8 `text` and `truncated`. A character cut by the preview limit is omitted. No log path or command is accepted from the caller. Recorded environment variables are omitted from the response.
 
 The extension checks the run, item and returned path before display. The preview identifies the JSONL line and labels provenance as unverified because the publisher supplies no log digest. A log preview is valid only for the explicit selection that opened it. Changes or unsaved edits to that log expire its previews. A change to either input of the regression invalidates all its previews.

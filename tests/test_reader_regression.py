@@ -220,6 +220,43 @@ class RegressionTests(ReaderCase):
             self.fails("REFUSED", "results.detail", runId=run, itemId=item["itemId"], log=True)
         self.assertTrue(items[2]["hasLog"])
 
+    def test_t15_attempt_directories_follow_the_host_case_and_unicode_rules(self):
+        for first, second in (("tests/wrap-23", "TESTS/WRAP-23"), ("tests/café", "tests/cafe\u0301")):
+            with self.subTest(first=first, second=second):
+                self.put_rows(dict(self.rows[2], directory=first), dict(self.rows[3], directory=second))
+                before = self.ok("results.open", path=self.path)
+                for name, text in ((first, "original"), (second, "retry")):
+                    directory = self.directory / name
+                    directory.mkdir(parents=True, exist_ok=True)
+                    (directory / "output.log").write_text(text)
+                shared = (self.directory / first).samefile(self.directory / second)
+                after = self.ok("results.open", path=self.path)
+                self.assertEqual(after["counts"], {"known failure": 1, "pass": 1})
+                rows = self.all_items(after["runId"], "regression")
+                self.assertEqual([r["hasLog"] for r in rows], [not shared] * 2)
+                for run in (before, after):
+                    for item, expected in (("p1", "original"), ("p2", "retry")):
+                        ref = dict(runId=run["runId"], itemId=item, log=True)
+                        if shared:
+                            with patch.object(self.service.root, "read_prefix") as read:
+                                self.fails("REFUSED", "results.detail", **ref)
+                                read.assert_not_called()
+                        else:
+                            self.assertEqual(self.ok("results.detail", **ref)["log"]["text"], expected)
+
+    def test_t15_only_variants_on_the_same_device_and_inode_lose_their_log(self):
+        # Exercise alias handling on case-sensitive CI hosts too.
+        self.put_rows(*(dict(self.rows[1], seed=seed, directory=name)
+                        for seed, name in enumerate(("case", "CASE", "Case", "different"))))
+        identities = {"case": (1, 42), "CASE": (1, 42), "Case": (2, 42)}
+        with patch.object(self.service.root, "directory_identity",
+                          side_effect=lambda path: identities[os.path.basename(path)]) as probe:
+            run = self.ok("results.open", path=self.path)["runId"]
+            self.assertEqual(probe.call_count, 3)
+        items = self.all_items(run, "regression")
+        self.assertEqual([row["hasLog"] for row in items], [False, False, True, True])
+        self.assertTrue(all(row["status"] == "pass" for row in items))
+
     def test_external_reference_and_linked_rows(self):
         for bad in ["../bad", "command:bad", "/etc", "https://invalid.example", ".", "tests/../other",
                     "relative//path", "attempt/\u0000", "line\nbreak", "~/other"]:
