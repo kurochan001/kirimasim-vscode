@@ -236,6 +236,7 @@
   "The connection to the reader service was lost. Reopen the results to read them again.": "読取サービスとの接続が切れました。結果を開き直すと読み直します。",
   "The connection was lost. Reopen the results to read them again.": "接続が切れました。結果を開き直すと読み直します。",
   "The coverage file matches the SHA-256 in the simulation result.": "カバレッジファイルの SHA-256 がシミュレーション結果の記録と一致しました。",
+  "The design details could not be verified. Reopen the result and try again.": "設計の詳細を照合できませんでした。結果を開き直して、もう一度お試しください。",
   "The design fingerprint on both sides.": "両側の設計の識別値。",
   "The design fingerprints differ: {0} and {1}.": "設計の識別値が違います：{0} と {1}。",
   "The design hierarchy does not match the confirmed top. The result was left unopened.": "設計階層が確認済みのトップと一致しないため、結果を開きませんでした。",

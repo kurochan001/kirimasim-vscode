@@ -2,17 +2,43 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
 from . import check as c
-from . import records
+from . import records, strictjson
 from .errors import INVALID_INPUT, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
 
 SCHEMA = "kirimasim.introspect/1"
 Record = dict[str, Any]
+
+
+@dataclass
+class EncodedDetail:
+    item_id: str
+    data: bytes
+    digest: str
+    versions: dict[str, os.stat_result] = field(default_factory=dict)
+
+
+@dataclass
+class Design(Opened):
+    # Keep one encoding per open design while reading a large instance. A different
+    # selection can evict it because detail comes from the immutable opening snapshot.
+    encoded: EncodedDetail | None = None
+
+    def encode_detail(self, item: Item, params: Record) -> EncodedDetail:
+        item_id = params["itemId"]
+        if self.encoded is not None and self.encoded.item_id == item_id:
+            return self.encoded
+        detail = {"runId": params["runId"], "itemId": item_id, **item.detail}
+        data = strictjson.dumps(detail).encode("utf-8")
+        return EncodedDetail(item_id, data, hashlib.sha256(data).hexdigest())
 
 
 def matches_request(request: Record, doc: Record) -> bool:
@@ -214,4 +240,4 @@ def read(doc: Record, file: FileBytes) -> Opened:
         items.append(Item({**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}, detail))
     children = _hierarchy(items)
     summary["roots"] = len(children.get("", ()))
-    return Opened("design", summary, {"design": items}, sources=[Source(file.rel, file.sha256)], children=children)
+    return Design("design", summary, {"design": items}, sources=[Source(file.rel, file.sha256)], children=children)

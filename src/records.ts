@@ -73,6 +73,14 @@ interface SourceTarget {
   sha256: string;
 }
 
+interface DesignTarget {
+  itemId: string;
+  path: string;
+  size: number;
+  sha256: string;
+  design: true;
+}
+
 /** MAP-02: a byte position inside a UTF-8 character cannot designate a VS Code column. */
 export function utf16Column(line: string, column: string | undefined, firstLineBom = false): number | undefined {
   if (!column || !/^[1-9][0-9]*$/.test(column) || !Number.isSafeInteger(Number(column))) {
@@ -88,7 +96,7 @@ export function utf16Column(line: string, column: string | undefined, firstLineB
 
 /** Verify the entire file before decoding any text. Never join blocks across runs or items. */
 export async function verifiedBytes(
-  target: Stream | SourceTarget,
+  target: Stream | SourceTarget | DesignTarget,
   runId: string,
   read: (offset: number) => Promise<DetailResult>,
   current: () => boolean,
@@ -101,12 +109,13 @@ export async function verifiedBytes(
       return undefined;
     }
     const detail = await read(offset);
-    const block = !('path' in target) ? detail.log
+    const block = 'design' in target ? detail.designBlock : !('path' in target) ? detail.log
       : target.itemId === 'firstError' ? detail.firstErrorSource : detail.definitionSource;
     if (!current() || detail.changed || detail.runId !== runId || detail.itemId !== target.itemId || !isObject(block)
       || block.sha256 !== target.sha256 || block.offset !== offset || typeof block.base64 !== 'string'
       || typeof block.size !== 'number' || !Number.isSafeInteger(block.size) || block.size < 0
-      || ('path' in target && (block.path !== target.path || block.line !== target.line || block.column !== target.column))) {
+      || ('path' in target && block.path !== target.path)
+      || ('line' in target && (block.line !== target.line || block.column !== target.column))) {
       return undefined;
     }
     size ??= block.size;

@@ -98,6 +98,31 @@ def check_stop(binary: Path, root: Path, reason: str) -> None:
     print(f'T37 confirmed {reason} stop, recorded exit {saved["recordedExitCode"]}, both log hashes verified')
 
 
+def check_wide_design(reader: Service, opened: dict) -> None:
+    """T13/T40. The normalized port declarations exceed the size of one response."""
+    [top] = reader.list({"runId": opened["runId"], "view": "design"})["items"]
+    ref = {"runId": opened["runId"], "itemId": top["itemId"], "designBlock": True}
+    data = bytearray()
+    while True:
+        request = {"v": 1, "id": f"wide-{len(data)}", "method": "results.detail",
+                   "params": {**ref, "offset": len(data)}}
+        response = reader.encode(reader.handle(strictjson.dumps(request).encode()))
+        require(len(response) <= reader.max_frame_bytes, "instance detail frame too large")
+        part = strictjson.loads(response)["result"]["designBlock"]
+        require(part["offset"] == len(data), "wrong design block offset")
+        data.extend(base64.b64decode(part["base64"], validate=True))
+        if part["next"] is None:
+            break
+        require(part["next"] == len(data) > part["offset"], "invalid next block")
+    require(len(data) == part["size"] > reader.max_frame_bytes
+            and hashlib.sha256(data).hexdigest() == part["sha256"], "incomplete design detail")
+    detail = strictjson.loads(bytes(data))
+    require([p["name"] for p in detail["ports"]] == [f"p{i}" for i in range(4096)], "lost port order")
+    require(all(p["type"]["packed"] == [{"left": "31", "right": "16"}] for p in detail["ports"]), "wrong range")
+    require(detail["parameters"][0]["value"] == {"bin": "10xz"}, "lost four-state bits")
+    print(f"T13, T40 checked 4096 ports in a {len(data)}-byte instance detail")
+
+
 def check_measurements(reader: Service, opened: dict, instrument: bool) -> None:
     """T14. Compare regular, default and unmeasured bins with and without code instrumentation."""
     info = opened["coverage"][0]
@@ -179,8 +204,12 @@ def check(binary: Path, root: Path) -> None:
         "  for (genvar k = 0; k < 2; k++) begin: g\n    branch \\u.x [0:1] ();\n  end\nendmodule\n",
         encoding="utf-8")
     (root / "coverage.sv").write_bytes((ROOT / "test/fixtures/coverage.sv").read_bytes())
+    ports = ",\n".join(f"  input logic [31:16] p{i}" for i in range(4096))
+    (root / "wide.sv").write_text(
+        "module demo #(parameter logic [3:0] MASK = 4'b10xz) (\n" + ports + "\n);\nendmodule\n", encoding="utf-8")
     for kind, top, filename, expected_exit, instrument in (
         ("inspect", "demo", SOURCE, 0, False), ("inspect", "top$1", "roots.sv", 0, False),
+        ("inspect", "demo", "wide.sv", 0, False),
         ("simulation", "demo", SOURCE, 0, True),
         ("simulation", "top", "pos.sv", 0, True), ("simulation", "top", "bad.sv", 2, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, False),
@@ -217,6 +246,8 @@ def check(binary: Path, root: Path) -> None:
                 require([row["label"] for row in rows] == labels and reopened["total"] == 5,
                         "lost a generated scope or split an escaped array name")
                 print("T13 verified the selected top and four generated array elements")
+            elif filename == "wide.sv":
+                check_wide_design(reader, reopened)
             elif kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
                 require(state.get("sourcesVerified") is True, "inspect inputs changed")

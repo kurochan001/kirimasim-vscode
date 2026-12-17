@@ -796,6 +796,47 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(await children(api.design, top), []);
   });
 
+  await step('T13 and T40 large instances retain every port and reject a change between blocks', async () => {
+    const source = uri('wide.json');
+    const entry = await api.open(source);
+    assert.ok(entry?.opened);
+    const [run] = await children(api.design);
+    const rows = await until('two wide instances', async () => {
+      const items = await children(api.design, run);
+      return items.length === 2 && items.every((n) => n.type === 'item') ? items : undefined;
+    });
+    const first = (await showDetails(rows[0])).getText();
+    assert.match(first, /Ports \(4096\)/, entry.note);
+    assert.match(first, /^#0  input  pin0 .*packed \[31:16\]/m);
+    assert.match(first, /^#2048  null$/m);
+    assert.match(first, /^#4095  input  pin4095 .*packed \[31:16\]/m);
+    assert.match(first, /MASK = 4'b10xz/);
+    const reader = api.services.current(entry.rootKey);
+    assert.ok(reader);
+    const request = reader.request;
+    let replaced = false;
+    try {
+      reader.request = new Proxy(request, {
+        apply(target, self, args) {
+          if (!replaced && args[0] === 'results.detail' && args[1].runId === entry.runId
+              && args[1].designBlock && args[1].offset > 0) {
+            replaced = true;
+            writeFileSync(source.fsPath, '{}');
+          }
+          return Reflect.apply(target, self, args);
+        },
+      });
+      const interrupted = await showDetails(rows[1]);
+      assert.ok(replaced, entry.note);
+      await until('changed design', () => entry.state === 'changed' || undefined);
+      assert.match(interrupted.getText(), /design details could not be verified/);
+      assert.doesNotMatch(interrupted.getText(), /pin0|pin4095|Ports \(0\)/);
+    } finally {
+      reader.request = request;
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+  });
+
   await step('T38 scan a separate run and review unsaved indirect inputs in the editor', async () => {
     const read = async (rel: string) => Buffer.from(await vscode.workspace.fs.readFile(uri(rel)));
     let plan = uri('test/fixtures/unr/plan.json');

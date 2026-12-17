@@ -406,6 +406,12 @@ The [T12 tests](docs/acceptance.md#reproducing-t12-and-t37) cover files that app
 
 In a temporary Japanese VS Code profile a test wrapper occupied `stderr.log` or `completion.json` before launch. Both files kept their original contents. The saved log conflict showed a warning and no output actions. Only the subsequent successful run opened a result. These checks do not lock the output directory against changes while the tool runs.
 
+### Viewing a large design instance (T13 and T40)
+
+On 2026-12-17 the working tree based on `038b8d7` passed `./check.sh` (195 Python tests, 66 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop test](docs/acceptance.md#saved-hierarchy-t13-and-t40) replaces a design between blocks. It confirms that a partial port list never appears.
+
+The [CLI check](scripts/check-v1.py) with `--check-stop` passed on macOS with kirimasim 0.6.2 (`00e538d1f030`). In a temporary Japanese VS Code profile with a 1 MiB file limit, the 4,096-port inspection produced a 1,029,219-byte design. Its normalized detail exceeded the 1 MiB frame limit. Both the live and reopened results showed every port after three blocks, and **Go to Source** opened line 1. With a synthetic 16 MiB parameter, the 33 block requests read the full file twice. The ordinary request before block transfer has its own input check.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

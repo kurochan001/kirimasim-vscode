@@ -43,6 +43,10 @@ For T28, open [the example](example/report.json) with [its plan](example/formal-
 
 Open [design.json](example/design.json) through Open Results. Expand `demo` in Design. Expect `link`, `\child.0` and `h` in that order. In the second item, expect `[31:16]`, `[0:7]`, `[0:0]`, a scalar and separate packed `[2:0][3:1]` and unpacked `[4:5]` dimensions. Check the assignment to `N`, the four bits of `MASK` and the binding to `demo.link`. In `h` the null port stays at index 1. No source code is needed to open this saved example.
 
+The [CLI check](../scripts/check-v1.py) generates a temporary module with 4,096 inputs and reopens its inspection through the saved run. Verify the complete port order, every `[31:16]` range and the four bits of `MASK` across multiple IPC frames. The [desktop suite](../test/vscode/suite.ts) also checks a null port at index 2048 and the final input at index 4095. During transfer of a second instance it replaces the design. The viewer must mark the design changed and show neither partial declarations nor a zero port count.
+
+The [reader tests](../tests/test_reader_design.py) also cover a single parameter spanning five blocks. Only the first and last blocks should read the entire file. Replace a file during a hash check and expect `changed` without a block. The [extension tests](../test/design.test.ts) split a UTF-8 character between blocks and reject mismatched IDs, offsets, sizes or contents.
+
 ### Inspecting a definition (UI-04, T09 and T32)
 
 Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.

@@ -317,7 +317,7 @@ def block_hashes(raw: bytes) -> tuple[bytes, ...]:
     return tuple(hashlib.sha256(data[i:i + BLOCK]).digest() for i in range(0, max(1, len(data)), BLOCK))
 
 
-def _offset(params: Record, size: int) -> int:
+def block_offset(params: Record, size: int) -> int:
     offset = check.integer(params, "offset") if "offset" in params else 0
     if offset and (offset < 0 or offset % BLOCK or offset >= size):
         raise ReaderError(INVALID_INPUT, "invalid block offset", field="offset")
@@ -330,7 +330,7 @@ def source_block(root: Root, opened: Opened, target: Record | None, params: Reco
         raise ReaderError(UNRESOLVED_SOURCE, "no recorded source for this location")
     path = target["path"]
     size, hashes = opened.source_blocks.get(path, (0, ()))
-    offset = _offset(params, size)
+    offset = block_offset(params, size)
     if offset == 0 or offset + BLOCK >= size:
         # Recheck the whole file at the end too, in case an earlier block changed.
         source = root.read(os.path.join(root.real, path), preview=True)
@@ -349,7 +349,7 @@ def block(root: Root, item: Item, params: Record) -> Record:
     """A caller can choose only an item and a bounded block, never a filename."""
     assert isinstance(item, LogItem)
     path, size, digest = item.detail["origin"], item.row["size"], item.row["sha256"]
-    offset = _offset(params, size)
+    offset = block_offset(params, size)
     if offset and offset + BLOCK >= size:
         # A previously delivered block can change without affecting the final block.
         log = root.read(os.path.join(root.real, path), missing=INCOMPLETE, limit=LOG_LIMIT, preview=True)

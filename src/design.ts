@@ -1,8 +1,60 @@
 // Read-only instance details. Keep the original type spelling alongside its evaluated bounds.
-import { isObject, Json } from './protocol';
+import { DetailResult, isObject, Json, ServiceError } from './protocol';
+import { verifiedBytes } from './records';
 import { Translate } from './text';
 
 type Fields = { [key: string]: Json };
+
+/** Request blocks only when a single instance does not fit the ordinary detail response. */
+export async function readDesignDetail(
+  runId: string, itemId: string, path: string,
+  read: (offset?: number) => Promise<DetailResult>, current: () => boolean,
+): Promise<DetailResult | undefined> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof ServiceError) || error.code !== 'LIMIT_EXCEEDED' || error.body.path) {
+      throw error;
+    }
+  }
+  if (!current()) {
+    return undefined;
+  }
+  const first = await read(0);
+  if (!current() || first.runId !== runId || first.itemId !== itemId) {
+    return undefined;
+  }
+  if (first.changed) {
+    return first;
+  }
+  const block = first.designBlock;
+  if (!isObject(block) || typeof block.size !== 'number' || typeof block.sha256 !== 'string'
+      || !/^[a-f0-9]{64}$/.test(block.sha256)) {
+    return undefined;
+  }
+  const target = { design: true, itemId, path, size: block.size, sha256: block.sha256 } as const;
+  let changed: DetailResult | undefined;
+  const data = await verifiedBytes(target, runId, async (offset) => {
+    const part = offset ? await read(offset) : first;
+    if (part.changed && part.runId === runId && part.itemId === itemId) {
+      changed = part;
+    }
+    return part;
+  }, current);
+  if (!data || !current()) {
+    return changed;
+  }
+  try {
+    const detail = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data));
+    if (detail.runId === runId && detail.itemId === itemId && detail.origin === first.origin
+        && Array.isArray(detail.ports) && Array.isArray(detail.parameters)) {
+      return detail;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 
 function records(value: unknown): Fields[] {
   return Array.isArray(value) ? value.filter(isObject) : [];

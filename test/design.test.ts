@@ -1,14 +1,60 @@
 import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { designLines } from '../src/design';
+import { designLines, readDesignDetail } from '../src/design';
 import { detailDocument, runFields } from '../src/format';
+import { DetailResult, ServiceError } from '../src/protocol';
 import { viewOf } from '../src/runs';
 import { plain } from '../src/text';
 
 const path = 'docs/example/design.json';
 const { tool, instances } = JSON.parse(readFileSync(path, 'utf8'));
 const design = { kind: 'design', path, rootName: 'fixtures', opened: { total: 4, tool } };
+
+test('T40 only a frame limit starts a second request for an instance', async () => {
+  const detail = { runId: 'r1', itemId: 'p3', origin: 'instances[2]', ...instances[2] };
+  const current = () => true;
+  assert.equal(await readDesignDetail('r1', 'p3', path, async () => detail, current), detail);
+  for (const error of [ServiceError.of('TIMEOUT', 'timeout'), ServiceError.of('LIMIT_EXCEEDED', 'file', { path })]) {
+    let calls = 0;
+    await assert.rejects(readDesignDetail('r1', 'p3', path, async () => { calls++; throw error; }, current), error);
+    assert.equal(calls, 1);
+  }
+});
+
+test('T13 and T40 verify the complete design before decoding a split character or showing ports', async () => {
+  const ids = { runId: 'r1', itemId: 'p3', origin: 'instances[2]' };
+  const detail = { ...ids, ...instances[2], name: '階層😀' };
+  const bytes = Buffer.from(JSON.stringify(detail));
+  const split = bytes.indexOf('😀') + 1;
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const read = async (offset?: number): Promise<DetailResult> => {
+    if (offset === undefined) {
+      throw ServiceError.of('LIMIT_EXCEEDED', 'frame');
+    }
+    assert.ok(offset === 0 || offset === split);
+    const data = bytes.subarray(offset, offset === 0 ? split : undefined);
+    return { ...ids, designBlock: { path, offset, size: bytes.length, sha256: digest,
+      base64: data.toString('base64'), next: offset === 0 ? split : null } };
+  };
+  const run = (last: (part: DetailResult) => DetailResult, current = () => true) =>
+    readDesignDetail('r1', 'p3', path, async (offset) => {
+      const response = await read(offset);
+      return offset === split ? last(response) : response;
+    }, current);
+  assert.deepEqual(await run((part) => part), detail);
+  const changed = { ...ids, changed: { path, reason: 'changed' } };
+  assert.deepEqual(await run(() => changed), changed);
+  for (const update of [{ path: 'other' }, { offset: 0 }, { next: split }, { sha256: '0'.repeat(64) },
+    { size: bytes.length + 1 }, { base64: Buffer.alloc(bytes.length - split).toString('base64') }]) {
+    assert.equal(await run((part) => ({ ...part, designBlock: { ...part.designBlock as object, ...update } })), undefined);
+  }
+  assert.equal(await run((part) => ({ ...part, itemId: 'p4' })), undefined);
+  assert.equal(await run((part) => ({ ...part, runId: 'r2' })), undefined);
+  let active = true;
+  assert.equal(await run((part) => { active = false; return part; }, () => active), undefined);
+});
 
 test('T13: static designs identify the tool and never show a verification verdict', () => {
   assert.equal(viewOf('design'), 'design');

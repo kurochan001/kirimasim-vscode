@@ -1,9 +1,13 @@
 """IO-05: saved static designs, hierarchy and declared shapes (T13, T40)."""
 
+import base64
 import copy
+import hashlib
 import json
+from unittest.mock import patch
 
-from support import EXAMPLE, ReaderCase
+from support import EXAMPLE, ReaderCase, write_json
+from kirimasim_reader.records import BLOCK
 
 
 class DesignTests(ReaderCase):
@@ -80,6 +84,106 @@ class DesignTests(ReaderCase):
         self.assertEqual(item["location"]["file"], "command:ignored")
         self.put("d.json", {})
         self.assertIn("changed", self.ok("results.detail", runId=run, itemId="p3"))
+
+    def test_large_design_detail_in_verified_blocks(self):
+        leaf = self.doc["instances"][2]
+        port = leaf["ports"][0]
+        leaf["ports"] = [dict(port, index=i, name=f"port{i}") for i in range(4096)]
+        leaf["parameters"].append(dict(kind="value", name="S", override="none", local=True,
+                                       constType="string", value="測定😀" * 16000))
+        self.doc["instances"][0]["parameters"] = [dict(leaf["parameters"][-1], value="a" * BLOCK)]
+        write_json(self.root / "wide.json", self.doc, compact=True)
+        run = self.ok("results.open", path="wide.json")["runId"]
+        ref = {"runId": run, "itemId": "p3"}
+        self.fails("LIMIT_EXCEEDED", "results.detail", **ref)
+        data = bytearray()
+        digest = None
+        while True:
+            reply = self.ok("results.detail", **ref, designBlock=True, offset=len(data))
+            block = reply["designBlock"]
+            self.assertEqual((reply["runId"], reply["itemId"], block["offset"]), (run, "p3", len(data)))
+            self.assertNotIn("ports", reply)
+            digest = digest or block["sha256"]
+            self.assertEqual(block["sha256"], digest)
+            part = base64.b64decode(block["base64"], validate=True)
+            self.assertTrue(0 < len(part) <= BLOCK)
+            data.extend(part)
+            if block["next"] is None:
+                break
+            self.assertEqual(block["next"], len(data))
+            # A second large instance evicts the first encoding. Both can still resume.
+            other = self.ok("results.detail", runId=run, itemId="p1", designBlock=True)
+            self.assertEqual(other["designBlock"]["next"], BLOCK)
+            self.assertNotEqual(other["designBlock"]["sha256"], digest)
+        self.assertEqual(block["size"], len(data))
+        self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+        detail = json.loads(data)
+        self.assertEqual(detail, self.service.detail(ref))
+        self.assertEqual([p["index"] for p in detail["ports"]], list(range(4096)))
+        self.assertEqual(detail["ports"][-1]["type"]["packed"], [{"left": "31", "right": "16"}])
+        self.assertEqual(detail["parameters"][1]["value"], {"bin": "10xz"})
+        self.assertEqual(detail["parameters"][-1]["value"], "測定😀" * 16000)
+        tail = self.ok("results.detail", runId=run, itemId="p1", designBlock=True, offset=BLOCK)
+        self.assertIsNone(tail["designBlock"]["next"])
+        self.assertEqual(tail["designBlock"]["sha256"], other["designBlock"]["sha256"])
+
+        self.ok("results.detail", **ref, designBlock=True, offset=0)
+        self.put("wide.json", {})
+        changed = self.ok("results.detail", **ref, designBlock=True, offset=BLOCK)
+        self.assertIn("changed", changed)
+        self.assertNotIn("designBlock", changed)
+        self.assertNotIn("ports", changed)
+        self.ok("results.close", runId=run)
+        self.fails("STALE_REFERENCE", "results.detail", **ref, designBlock=True, offset=BLOCK)
+
+    def test_design_blocks_recheck_the_whole_file_at_the_ends_only(self):
+        # One parameter can span several frames by itself.
+        value = self.doc["instances"][2]["parameters"][1]["value"]
+        value["bin"] = "10xz" * BLOCK
+        path = self.root / "mask.json"
+        write_json(path, self.doc, compact=True)
+        run = self.ok("results.open", path="mask.json")["runId"]
+        ref = {"runId": run, "itemId": "p3", "designBlock": True}
+        root = self.service.root
+        with patch.object(root, "read", wraps=root.read) as read:
+            for i in range(5):
+                block = self.ok("results.detail", **ref, offset=i * BLOCK)["designBlock"]
+                self.assertEqual(block["next"], None if i == 4 else (i + 1) * BLOCK)
+                self.assertEqual(read.call_count, 2 if i == 4 else 1)
+
+        self.ok("results.detail", **ref, offset=0)
+        self.assertNotIn("changed", self.ok("results.detail", **ref, offset=BLOCK))
+        value["bin"] = "00xz" + value["bin"][4:]
+        write_json(path, self.doc, compact=True)
+        last = self.ok("results.detail", **ref, offset=4 * BLOCK)
+        self.assertIn("changed", last)
+        self.assertNotIn("designBlock", last)
+
+    def test_design_blocks_require_an_instance_and_a_valid_offset(self):
+        run = self.ok("results.open", path="docs/example/design.json")["runId"]
+        ref = {"runId": run, "itemId": "p3", "designBlock": True}
+        for extra in ({"offset": False}, {"offset": -BLOCK}, {"offset": 1}, {"offset": BLOCK},
+                      {"definition": True}, {"log": True}, {"path": "other"}, {"designBlock": 1}):
+            with self.subTest(extra=extra):
+                self.fails("INVALID_INPUT", "results.detail", **(ref | extra))
+        formal = self.ok("results.open", path="docs/example/report.json")["runId"]
+        self.fails("INVALID_INPUT", "results.detail", runId=formal, itemId="p1", designBlock=True)
+
+    def test_design_replacement_during_a_block_check_withholds_the_payload(self):
+        path = self.put("design.json", self.doc)
+        run = self.ok("results.open", path=path)["runId"]
+        read = self.service.root.read
+
+        def replace(*args, **kwargs):
+            file = read(*args, **kwargs)
+            (self.root / path).rename(self.root / "previous.json")
+            self.put(path, {})
+            return file
+
+        with patch.object(self.service.root, "read", side_effect=replace):
+            response = self.ok("results.detail", runId=run, itemId="p3", designBlock=True)
+        self.assertIn("changed", response)
+        self.assertNotIn("designBlock", response)
 
     def test_quarantine(self):
         for code, change in [

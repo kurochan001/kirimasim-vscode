@@ -4,6 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
+import { readDesignDetail } from './design';
 import { detailDocument } from './format';
 import { DetailResult, isObject, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
@@ -282,7 +283,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     if (logPreview && opened.kind !== 'execution' && (!attempt || opened.kind !== 'regression')) {
       return expired();
     }
-    let detail: DetailResult;
+    let detail: DetailResult | undefined;
     try {
       if (logPreview && opened.kind === 'execution') {
         const stream = streams(opened).find((s) => s.itemId === itemId);
@@ -298,7 +299,15 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
           return block;
         }, () => !stale() && entry.state === 'open' && !this.dirtySources(entry).length, t);
       }
-      detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId, ...(logPreview ? { log: true } : {}) });
+      if (opened.kind === 'design' && isObject(opened.result) && typeof opened.result.path === 'string') {
+        const runId = entry.runId;
+        detail = await readDesignDetail(runId, itemId, opened.result.path,
+          (offset) => client.request<DetailResult>('results.detail', { runId, itemId,
+            ...(offset === undefined ? {} : { designBlock: true, offset }) }),
+          () => !stale() && entry.state === 'open');
+      } else {
+        detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId, ...(logPreview ? { log: true } : {}) });
+      }
     } catch (error) {
       if (logPreview && !stale() && entry.state === 'open' && error instanceof ServiceError
           && ['STALE_REFERENCE', 'INCOMPLETE', 'REFUSED', 'LIMIT_EXCEEDED'].includes(error.code)) {
@@ -319,8 +328,11 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     if (unavailable) {
       return unavailable;
     }
-    if (detail.changed && entry.state === 'open') {
+    if (detail?.changed && entry.state === 'open') {
       this.invalidate(entry, detail.changed.reason);
+    }
+    if (!detail || (opened.kind === 'design' && !Array.isArray(detail.ports))) {
+      return t('The design details could not be verified. Reopen the result and try again.');
     }
     const extra: string[] = [];
     const dirty = this.dirtySources(entry);

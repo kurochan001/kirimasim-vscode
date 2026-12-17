@@ -33,6 +33,15 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
+    if (mode === 'trusted') {
+      // Create the large design before any workspace file watchers start.
+      const sample = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/design.json'), 'utf8'));
+      const leaf = sample.instances[2];
+      const ports = Array.from({ length: 4096 }, (_, index) => ({ ...leaf.ports[0], index, name: 'pin' + index }));
+      ports[2048] = { index: 2048, kind: 'null' };
+      sample.instances = ['first', 'second'].map((name) => ({ ...leaf, path: name, ports }));
+      writeFileSync(path.join(tmp, 'a', 'wide.json'), JSON.stringify(sample), { flag: 'wx' });
+    }
     for (const [name, text] of [
       ['wrap-23', 'synthetic log\ntoken=private-value\n[label](command:kirimasim.cancelRun)\n'],
       ['wrap-23-wave', 'rerun only\n'],

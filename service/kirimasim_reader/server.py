@@ -23,7 +23,7 @@ from .errors import (
     UNSUPPORTED_SCHEMA,
     ReaderError,
 )
-from .model import Opened
+from .model import Item, Opened
 from .paths import DEFAULT_MAX_FILE_BYTES, Root
 from .runs import Store
 
@@ -226,6 +226,11 @@ class Service:
         run = self.store.get(params.get("runId"))
         item_id = params.get("itemId")
         out: dict[str, Any] = {"runId": run.run_id, "itemId": item_id}
+        if "designBlock" in params:
+            if (not isinstance(run.opened, design.Design) or params["designBlock"] is not True
+                    or params.keys() - {"runId", "itemId", "designBlock", "offset"}):
+                raise ReaderError(INVALID_INPUT, "expected a design detail block request", field="designBlock")
+            return self._design_block(run.opened, self.store.item(run, item_id), params)
         if run.opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True:
             out["origin"] = "first_error"
             changed = self._changed(run.opened)
@@ -260,8 +265,32 @@ class Service:
             out["changed"] = changed
         return out
 
+    def _design_block(self, opened: design.Design, item: Item, params: dict[str, Any]) -> dict[str, Any]:
+        out = {"runId": params["runId"], "itemId": params["itemId"], "origin": item.detail["origin"]}
+        payload = opened.encode_detail(item, params)
+        size = len(payload.data)
+        offset = records.block_offset(params, size)
+        end = offset + records.BLOCK
+        # Hash the inputs at both ends. In between, verify their file identities
+        # and timestamps without reading the entire design for every block.
+        changed = None
+        if offset == 0 or end >= size or not payload.versions:
+            changed = self._changed(opened, versions=payload.versions)
+        # A replacement during the hash check can leave the old descriptor readable.
+        changed = changed or self._changed_paths(opened, payload.versions)
+        if changed:
+            opened.encoded = None
+            return {**out, "changed": changed}
+        if end < size:
+            opened.encoded = payload
+        elif opened.encoded is payload:
+            opened.encoded = None
+        block = records.encode_block(opened.summary["result"]["path"], size, payload.digest, offset,
+                                     payload.data[offset:end])
+        return {**out, "designBlock": block}
+
     def _changed_paths(self, opened: Opened, versions: dict[str, os.stat_result] | None = None) -> dict[str, str] | None:
-        """Check link targets and any file versions just read during the current request."""
+        """Check link targets and the file versions recorded for this read."""
         for reference, target in opened.aliases.items():
             try:
                 current = self.root.rel(self.root.resolve(reference))
