@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -127,6 +128,30 @@ def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
     return items
 
 
+def _check_branches(site: dict[int, tuple[str, str, str]]) -> None:
+    """Several decisions can share the source position of a macro invocation."""
+    last = max(site)
+    _, _, at = site[last]
+    if last >= len(site):
+        raise c.inconsistent(at + ".ordinal", f"missing branch ordinal at the position of {at}")
+    # A folded decision cannot supply the missing half of a measured pair.
+    by_reason: dict[str, Counter[str]] = defaultdict(Counter)
+    for arm, reason, _ in site.values():
+        if arm:
+            by_reason[reason][arm] += 1
+    for arms in by_reason.values():
+        if arms["true"] != arms["false"]:
+            raise c.inconsistent(at + ".arm", f"unpaired true and false arms at the position of {at}")
+        # Every case has a default (possibly implicit). Only cases with item N
+        # can also have item N+1. Check multiplicities without assuming row order.
+        limit = arms["default"]
+        for index in range(len(arms.keys() - {"true", "false", "default"})):
+            count = arms[str(index)]
+            if not 0 < count <= limit:
+                raise c.inconsistent(at + ".arm", f"invalid case arms at the position of {at}")
+            limit = count
+
+
 def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
     if "code" not in doc:
         return []
@@ -138,20 +163,23 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
         info["note"] = f"{info['note']}. {note}" if "note" in info else note
         return []
     kinds = c.strings(body, "kinds", "code")
+    if kinds not in (["line"], ["branch"], ["line", "branch"]):
+        raise c.inconsistent("code.kinds", "invalid code-1 instrumentation selection")
     info["codeKinds"] = kinds
     # Count sites per selected kind. A missing kind has no measured zeroes.
-    counts = {kind: {"executed": 0, "zero": 0, "unmeasured": 0} for kind in ("line", "branch") if kind in kinds}
+    counts = {kind: {"executed": 0, "zero": 0, "unmeasured": 0} for kind in kinds}
     info["codeCounts"] = counts
     c.strings(body, "scopes", "code")
     items: list[Item] = []
-    seen = set()
+    lines = set()
+    branches = {}
     for table in ("points", "unmeasured"):
         rows = c.array(body, table, "code")
         for i, value in enumerate(rows):
             at = f"code.{table}[{i}]"
             row = c.obj(value, at)
             kind = c.text(row, "kind", at)
-            if kind not in ("line", "branch") or kind not in kinds:
+            if kind not in kinds:
                 raise c.inconsistent(at + ".kind", "unknown or unselected code instrumentation kind")
             instance = c.text(row, "instance", at, empty=True)
             source = _position(row, at)
@@ -159,10 +187,6 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
             arm = c.text(row, "arm", at, empty=True)
             if kind == "line" and arm:
                 raise c.inconsistent(at + ".arm", "a line cannot have a branch arm")
-            identity = (kind, instance, tuple(source), ordinal)
-            if identity in seen:
-                raise c.inconsistent(at, "duplicate code point")
-            seen.add(identity)
             fields = {"kind": kind, "instance": instance, "name": instance, "source": source,
                       "ordinal": ordinal, "arm": arm}
             if table == "points":
@@ -174,7 +198,27 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
                 if "count" in row:
                     raise c.inconsistent(at, "an unmeasured code point cannot have a count")
                 fields.update(reason=c.text(row, "reason", at), status="unmeasured")
+            reason = fields.get("reason", "")
+            if (not instance) != (reason == "no-instance"):
+                raise c.inconsistent(at + ".instance", "only no-instance rows have an empty instance path")
+            if kind == "branch":
+                if reason not in ("", "loop", "constant-folded", "no-instance"):
+                    raise c.inconsistent(at + ".reason", "invalid unmeasured branch reason")
+                if (arm and reason == "loop") or (not arm and reason not in ("loop", "no-instance")):
+                    raise c.inconsistent(at + ".arm", "only an unmeasured loop has an empty branch arm")
+                site = branches.setdefault((instance, tuple(source)), {})
+                number = int(ordinal)
+                if number in site:
+                    raise c.inconsistent(at, "duplicate code point")
+                site[number] = (arm, reason, at)
+            else:
+                identity = (instance, tuple(source), ordinal)
+                if identity in lines:
+                    raise c.inconsistent(at, "duplicate code point")
+                lines.add(identity)
             counts[kind][fields["status"]] += 1
             items.append(_item(fields, "code", provenance, at))
             rows[i] = None
+    for site in branches.values():
+        _check_branches(site)
     return items

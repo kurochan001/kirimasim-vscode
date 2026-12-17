@@ -150,6 +150,8 @@ For `functional-1`, each constructed instance must account for all `items` (cove
 
 Missing rows cause `INTEGRITY_ERROR` on a standalone open or U0 scan preview, even with a matching digest. A simulation instead reports `COVERAGE_UNREADABLE` and marks only that file `unreadable`. No measurements from it enter the lists or counts.
 
+For `code-1`, `kinds` selects `line`, `branch` or both in that order. At each instance and source triple, branch ordinals start at zero and span both measured and unmeasured rows. Rows may arrive out of order. Check measured arms and each unmeasured reason separately. Every `true` needs a `false`. A `case` contributes consecutive decimal item numbers from zero and a `default`, even when implicit. Several decisions can share a macro invocation. At that position, item 0 can occur at most as often as `default`, and each successive item at most as often as its predecessor. A loop has an empty arm and no count. A row outside an instance has an empty instance path and reason `no-instance`. These checks cannot detect a missing decision that leaves no gap or unmatched arms.
+
 Within this schema the reader checks `definitions` and `code.definitions` independently. An unsupported functional definition suppresses directives and bins. An unsupported code definition suppresses line and branch points. `coverage[i].note` names all unsupported definitions in that file. Required fields and the rows of each supported section still undergo validation. A malformed supported row invalidates the file.
 
 | Location | Meaning and notes |

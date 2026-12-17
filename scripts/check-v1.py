@@ -211,6 +211,23 @@ def check(binary: Path, root: Path) -> None:
     require(response.get("error", {}).get("code") == "INTEGRITY_ERROR", "accepted missing zero-hit bins")
     print("T14 counted both groups and rejected a copy without zero-hit bins")
 
+    # Two implicit else arms, a loop and a case with an implicit default all
+    # share the source position of this macro call. The loop is ordinal 2.
+    (root / "decisions.sv").write_text(
+        "module demo;\n  bit [1:0] v; integer k;\n"
+        "  `define DECISIONS if (v) k=1; repeat (1) k++; if (v) k=3; case (v) 1:k=1; 2,3:k=4; endcase\n"
+        "  initial begin\n    `DECISIONS\n    $finish;\n  end\nendmodule\n", encoding="utf-8")
+    run("--state=4", "--top=demo", "--result=run/decisions-result.json", "--coverage=decisions.json",
+        "--code-coverage=branch", "decisions.sv")
+    decisions = reader.open({"path": "run/decisions-result.json"})
+    require(decisions["coverage"][0].get("codeCounts") == {"branch": {"executed": 3, "zero": 4, "unmeasured": 1}},
+            "lost repeated decisions or counted an unmeasured loop as a miss")
+    rows = reader.list({"runId": decisions["runId"], "view": "code"})["items"]
+    require(all(row["source"] == [0, 5, 5] for row in rows)
+            and [row["arm"] for row in sorted(rows, key=lambda row: int(row["ordinal"]))]
+            == ["true", "false", "", "true", "false", "0", "1", "default"], "incorrect macro branch arms")
+    print("T14 checked eight branch rows at one macro call, including the unmeasured loop")
+
     # T14/T18: the two statements share a line. The diagnostic points at the
     # macro invocation after a tab, Japanese characters and a non-BMP character.
     (root / "diag.svh").write_text('`define FAIL $error("byte position")\n', encoding="utf-8")

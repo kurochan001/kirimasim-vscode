@@ -494,6 +494,12 @@ On 2026-12-17 the working tree based on `e0022c4` passed `./check.sh` (228 Pytho
 
 Dropping zero-hit rows from a temporary copy previously reduced the number of bins below threshold from 13 to 0. The [coverage checks](docs/acceptance.md#bin-and-code-coverage-t14) now reject that copy. In a Japanese VS Code profile on macOS, the simulation with one broken file retained 4 functional rows and 13 code rows. Restoring the file and explicitly reopening cleared the warning and showed 8 and 26 rows.
 
+### Incomplete branch coverage (T14)
+
+On 2026-12-17 the working tree based on `bee4ae8` passed `./check.sh` (230 Python tests, 73 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and both stop cases.
+
+The reader previously accepted copies with every false arm or every default removed. In a Japanese macOS profile the [macro test](docs/acceptance.md#bin-and-code-coverage-t14) showed 3 executed arms, 4 with zero hits and 1 unmeasured loop. Removing the implicit default and updating the recorded SHA-256 left exit 0 visible with a warning and no counts from that file. The intact run kept all eight rows. In a separate reader check, we listed the false arms at 25,000 positions before all their true arms. The reader counted 50,000 rows and rejected a copy missing the last false arm.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

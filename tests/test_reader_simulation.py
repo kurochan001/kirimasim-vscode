@@ -367,6 +367,45 @@ class SimulationTests(ReaderCase):
         self.assertEqual(opened["viewCounts"]["bins"], 8)
         self.assertEqual([entry["binCounts"]["covered"] for entry in opened["coverage"]], [1, 1])
 
+    def test_t14_repeated_decisions_at_one_macro_position(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        code = cov["code"]
+        branch = code["points"][4]
+        arms = ["true", "false", "true", "false", "0", "1", "default", "0", "default", "default"]
+        code["points"] = [dict(branch, ordinal=i, arm=arm, count=i) for i, arm in enumerate(arms)]
+        code["points"].reverse()
+        skipped = {key: value for key, value in branch.items() if key != "count"}
+        code["unmeasured"] = [dict(skipped, ordinal=10, arm="", reason="loop"),
+                              dict(skipped, ordinal=11, arm="true", reason="constant-folded"),
+                              dict(skipped, ordinal=12, arm="false", reason="constant-folded")]
+        opened = self.ok("results.open", path=self.put("macro.json", cov))
+        self.assertEqual(opened["coverage"][0]["codeCounts"]["branch"],
+                         {"executed": 9, "zero": 1, "unmeasured": 3})
+        for missing in (1, 4, 6, 12):
+            with self.subTest(ordinal=missing):
+                broken = {table: [r for r in code[table] if r["ordinal"] != missing]
+                          for table in ("points", "unmeasured")}
+                bad = cov | {"code": code | broken}
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.put("missing.json", bad))
+
+    def test_t14_branch_arms_are_checked_per_instance_and_measurement_status(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        code = cov["code"]
+        branch = code["points"][4]
+        skipped = {key: value for key, value in branch.items() if key != "count"}
+        code["unmeasured"] = [dict(skipped, ordinal=i, arm=arm, instance="", reason="no-instance")
+                              for i, arm in enumerate(("true", "false", ""))]
+        for arms in (["0", "2", "default"], ["0", "1"], ["00", "default"], ["true"], ["false"]):
+            with self.subTest(arms=arms):
+                code["points"] = [dict(branch, ordinal=i, arm=arm) for i, arm in enumerate(arms)]
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.put("arms.json", cov))
+        code["points"] = [branch, dict(branch, ordinal=1, arm="false")]
+        complete = self.ok("results.open", path=self.put("package.json", cov))
+        self.assertEqual(complete["coverage"][0]["codeCounts"]["branch"]["unmeasured"], 3)
+        code["points"].pop()
+        code["unmeasured"].append(dict(skipped, ordinal=1, arm="false", reason="constant-folded"))
+        self.fails("INTEGRITY_ERROR", "results.open", path=self.put("folded.json", cov))
+
     def test_t14_malformed_rows_and_duplicates(self):
         for code, change in [
             ("INVALID_INPUT", lambda d: d["code"]["points"][0].update(count=True)),
@@ -375,6 +414,12 @@ class SimulationTests(ReaderCase):
             ("INVALID_INPUT", lambda d: d["points"][0].update(instance=[0, 0, True, 0, 0])),
             ("INTEGRITY_ERROR", lambda d: d["code"]["unmeasured"][0].update(count=0)),
             ("INTEGRITY_ERROR", lambda d: d["code"]["points"][5].update(ordinal=0)),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["points"][5].update(arm="true")),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["points"][5].update(arm="")),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["points"][5].update(instance="another")),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["points"][5].update(source=[0, 24, 10])),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["kinds"].append("toggle")),
+            ("INTEGRITY_ERROR", lambda d: d["code"]["kinds"].append("line")),
             ("INTEGRITY_ERROR", lambda d: d["points"][1].update(bin=0)),
             ("INTEGRITY_ERROR", lambda d: d["points"][0].update(at_least=0)),
             ("INTEGRITY_ERROR", lambda d: d["unmeasured"][0].update(hits=0)),
