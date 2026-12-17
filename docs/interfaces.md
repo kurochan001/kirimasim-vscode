@@ -38,6 +38,8 @@ From `kirimasim.result/1`, read `tool`, `stage`, `exit_code`, `args`, `seed`, `f
 
 Relative paths in `files.waveforms` and `files.coverage` are resolved from the directory of the run. If the base cannot be recovered uniquely from the history alone, ask the user to choose. Never match by the last component of a file name alone. Keep the decimal string of `end.time.steps` and its precision.
 
+The reader recognizes a V1 `runs/<id>/result.json` by its location and the fixed `--state=4`, `--top=`, `--result=` and `--coverage=` argument prefix. The output options must name the original pair in that directory. Each `files.coverage` entry must then name `runs/<id>/coverage.json` relative to the workspace root without symbolic links. For a different reference, working directory or link to another file inside the root, return `COVERAGE_PATH_MISMATCH`, state `unexpected` and `expectedPath` before reading that file. An empty list is valid. Other simulation results still support multiple coverage files.
+
 For results with `files.coverage_sha256` ([kirimasim #280](https://github.com/kurochan001/kirimasim/issues/280), checked at `00e538d1f030`), pair entries by index with `files.coverage`. Compare each 64-digit lowercase hexadecimal SHA-256 with the exact bytes to be parsed, including the final newline. Keep the simulation summary and any unaffected measurements.
 
 | Recorded hash | Reader response |

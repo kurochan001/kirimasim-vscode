@@ -68,6 +68,15 @@ def result_base(args: list[str], result_real: str, root: Root) -> str | None:
     return base
 
 
+def _run_coverage(result: str, args: list[str]) -> str | None:
+    """Recognize the V1 output pair even on a direct reopen without a process record."""
+    directory, _, filename = result.rpartition("/")
+    if filename != "result.json" or not records.RESULT_LOCATION.fullmatch(result) or len(args) < 4:
+        return None
+    prefix, _ = records.simulator_args("simulation", args[1].removeprefix("--top="), [], directory, False)
+    return directory + "/coverage.json" if args[:len(prefix)] == prefix else None
+
+
 def coverage_hashes(files: dict[str, Any]) -> list[Any] | None:
     """A missing array is a legacy result. A malformed one cannot establish file order."""
     hashes = check.array(files, "coverage_sha256", "files", optional=True)
@@ -228,6 +237,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
 
     views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
     coverage_out = []
+    run_output = _run_coverage(source.rel, args)
     read_coverage_paths: set[str] = set()
     try:
         hashes = coverage_hashes(files)
@@ -255,7 +265,13 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         else:
             try:
                 links: dict[str, str] = {}
-                real = root.resolve(ref, base=base, field=field, aliases=links)
+                redirected = run_output is not None and (ref != run_output or base != root.real)
+                real = None if redirected else root.resolve(ref, base=base, field=field, aliases=links)
+                if real is None or (run_output and links):
+                    reason = f"expected {run_output} without symbolic links"
+                    entry.update(state="unexpected", expectedPath=run_output, reason=reason)
+                    warnings.append(_note("COVERAGE_PATH_MISMATCH", reason, field=field, expectedPath=run_output))
+                    continue
                 if real in read_coverage_paths:
                     # The same file under another spelling: its points are not counted twice.
                     raise ReaderError(INVALID_INPUT, f"{ref} is {root.rel(real)} again; it is read once",

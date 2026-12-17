@@ -223,6 +223,56 @@ class RecordTests(ReaderCase):
         write_json(self.completion, self.status)
         return rtl
 
+    def test_t14_fixed_coverage_output_cannot_be_redirected_even_with_a_matching_digest(self):
+        self.simulation_error()
+        result = self.plan["result"]
+        expected = self.rel + "/coverage.json"
+        other = "docs/example/coverage.json"
+        digest = sha(self.root / other)
+        for hashed in (True, False):
+            with self.subTest(hashed=hashed):
+                files = self.doc["files"] = {"waveforms": [], "coverage": [other]}
+                if hashed:
+                    files["coverage_sha256"] = [digest]
+                write_json(self.root / result, self.doc)
+                checksum = sha(self.root / result)
+                write_json(self.completion, self.status | {"resultSha256": checksum})
+                for options in ({"expectedSha256": checksum, "cwd": "."}, {"fromExecution": self.open()["runId"]}, {}):
+                    with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                        run = self.ok("results.open", path=result, **options)
+                        self.assertFalse(any(call.args[0].endswith(other) for call in read.call_args_list))
+                    self.assertEqual(run["firstErrorSource"]["line"], "2")
+                    self.assertEqual(run["exitCode"], 2)
+                    self.assertEqual(run["total"], 0)
+                    self.assertEqual(run["warnings"][0]["code"], "COVERAGE_PATH_MISMATCH")
+                    self.assertEqual(run["coverage"][0]["expectedPath"], expected)
+                    self.assertNotIn(other, run["watchedPaths"])
+
+    def test_t14_wrong_base_or_link_never_substitutes_for_a_valid_run_output(self):
+        self.simulation_error()
+        result = self.plan["result"]
+        expected = self.rel + "/coverage.json"
+        other = "docs/example/coverage.json"
+        digest = sha(self.root / other)
+        self.doc["files"].update(coverage=[expected, other], coverage_sha256=[digest, digest])
+        write_json(self.root / result, self.doc)
+        copy = self.root / "copy" / expected
+        copy.parent.mkdir(parents=True)
+        shutil.copyfile(self.root / other, copy)
+        (self.root / expected).symlink_to(copy)
+        for cwd in (".", "copy"):
+            with self.subTest(cwd=cwd):
+                with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                    run = self.ok("results.open", path=result, cwd=cwd)
+                    self.assertFalse(any(call.args[0].endswith("coverage.json") for call in read.call_args_list))
+                self.assertEqual([c["state"] for c in run["coverage"]], ["unexpected", "unexpected"])
+        (self.root / expected).unlink()
+        shutil.copyfile(copy, self.root / expected)
+        run = self.ok("results.open", path=result)
+        self.assertEqual([c["state"] for c in run["coverage"]], ["loaded", "unexpected"])
+        self.assertTrue(run["coverage"][0]["verified"])
+        self.assertEqual(run["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+
     def test_t18_first_error_in_a_nonzero_run_is_not_a_measurement_or_an_implicit_read(self):
         rtl = self.simulation_error()
         with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:

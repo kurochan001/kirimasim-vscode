@@ -85,6 +85,7 @@ export function issueLines(issues: unknown, t: Translate): string[] {
   }
   return issues.filter(isObject).map((i) => {
     const message = i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
+      : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
       : i.code === 'COVERAGE_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
       : str(i.message);
     return t('- {0}: {1}', str(i.code), message);
@@ -388,6 +389,8 @@ export function runFields(run: RunView, t: Translate): RunField[] {
           : t('Association unverified, read SHA-256 {0}', digest);
       } else if (c.state === 'mismatch') {
         status = t('Counts withheld. Expected SHA-256 {0}, read {1}.', str(c.expectedSha256), str(c.sha256));
+      } else if (c.state === 'unexpected') {
+        status = t('Counts withheld. Expected {0} without symbolic links.', str(c.expectedPath));
       } else if (c.state === 'invalid') {
         status = t('Counts withheld. The recorded SHA-256 is invalid.');
       }

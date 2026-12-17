@@ -227,7 +227,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         children = await this.pageNodes(entry, 'all');
       }
       if (withheld) {
-        children.unshift({ type: 'message', icon: 'warning', label: t('Coverage counts were withheld. Check the file hashes in Runs.') });
+        children.unshift({ type: 'message', icon: 'warning', label: t('Coverage counts were withheld. Check the file hashes and paths in Runs.') });
       }
       return children;
     }
@@ -461,7 +461,8 @@ export function memberText(member: Member): string {
 }
 
 function coverageWithheld(entry: RunEntry): boolean {
-  return entry.opened?.warnings.some((w) => w.code === 'COVERAGE_HASH_MISMATCH' || w.code === 'COVERAGE_HASH_INVALID') ?? false;
+  return entry.opened?.warnings.some((w) => w.code === 'COVERAGE_HASH_MISMATCH' || w.code === 'COVERAGE_HASH_INVALID'
+    || w.code === 'COVERAGE_PATH_MISMATCH') ?? false;
 }
 
 function runDescription(entry: RunEntry): string {

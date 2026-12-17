@@ -821,6 +821,37 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T14 withhold a different coverage path even when both hashes match', async () => {
+    const dir = 'runs/' + 'c'.repeat(32);
+    const result = dir + '/result.json';
+    const expected = dir + '/coverage.json';
+    const other = 'docs/example/coverage.json';
+    const sim = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle-result.json'))).toString());
+    sim.args = ['--state=4', '--top=demo', '--result=' + result, '--coverage=' + expected, './test/fixtures/design.sv'];
+    sim.files.coverage = [other];
+    sim.files.coverage_sha256 = [createHash('sha256').update(await vscode.workspace.fs.readFile(uri(other))).digest('hex')];
+    const bytes = Buffer.from(JSON.stringify(sim));
+    await vscode.workspace.fs.createDirectory(uri(dir));
+    await vscode.workspace.fs.writeFile(uri(result), bytes);
+    await api.openCompleted(uri(result), createHash('sha256').update(bytes).digest('hex'), 0, folder);
+    const entry = api.registry.all().at(-1);
+    assert.equal(entry?.path, result);
+    assert.equal(entry?.opened?.observedExitCode, 0);
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run && entry);
+    for (const reopen of [false, true]) {
+      if (reopen) {
+        await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+      }
+      assert.equal(entry.opened?.exitCode, 0);
+      assert.equal(entry.opened?.total, 0);
+      assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes(expected)));
+      const [warning] = await children(api.coverage, run);
+      assert.ok(warning.type === 'message' && warning.label.includes('paths'));
+    }
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T37 inspect from disk or save and review again without overwriting a prior run', async () => {
     const name = '設計 $d; [0] #1.sv';
     const source = uri(name);

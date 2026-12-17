@@ -308,6 +308,12 @@ An inspection could previously link a different hierarchy even with a valid comp
 
 In disposable VS Code profiles with scripted dialog choices and the real simulator on both hosts, we selected `top$1`, `other` and `top$1` in sequence from the same source. The three records reopened with five, one and five instances, respectively. The input and result hashes matched, including for the escaped array elements. The [top and depth mismatch checks](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) withheld both links and kept the logs readable. The hierarchy alone cannot identify the RTL used to produce it.
 
+### Checking the coverage output path (T14)
+
+On 2026-12-17 the working tree based on `1c9b546` passed `./check.sh` (164 Python tests, 58 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The check also passed with Python 3.14.7 on macOS. [check-v1.py](scripts/check-v1.py) with `--check-stop` passed with the same two simulator builds as above.
+
+Previously a matching digest could associate another run's measurements with a V1 result. On each host we ran [coverage.sv](test/fixtures/coverage.sv) with both presets. Each run had four bins. Only the instrumented run had 13 code rows. We exchanged the references and their hashes in the temporary results and updated both completion hashes as in [T14](docs/acceptance.md#bin-and-code-coverage-t14). Opening automatically, directly and through history retained `finish` and withheld all redirected measurements. The reader checks the output location and contents. These checks cannot authenticate a replacement of the entire run.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.
