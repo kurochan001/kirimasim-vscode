@@ -2,15 +2,50 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-2026年12月17日 · Claude Code 向け
-
-最初に [仕様書](docs/spec.ja.md)、[入出力仕様](docs/interfaces.ja.md)、[受け入れ試験](docs/acceptance.ja.md) を確認してください。仕様案 0.2 にはシミュレーション、フォーマル、UNR の固定データと [Python の検査](tests/test_examples.py) があります。読取サービスと拡張機能は実装中です。[進捗](#進捗)を見てください。
-
 ## 2026年12月17日の V1 引き継ぎ
 
-**確認済みの実装は `9f2d0e7` です。** `6221d99` から分岐した `development/v1-design-and-runs` にローカルで保存しました。VSIX の作成と Marketplace への公開は行っていません。既存のサンプル13ファイルは変更せず、フォーマル計画、設計、カバレッジ、回帰結果の計5ファイルを追加しました。
+**再開地点は `main` です。次の受け入れ試験は Windows 11・WSL2 の T21 です。** V1 の主要機能はソースから試せます。WSL2 での複数ルートの確認が残るため、V0・V1 の全環境での受け入れは未完了です。VSIX の配布と Marketplace への公開は行っていません。
 
-[ソースからのビルド](README.ja.md#ビルドと試験)は `npm ci`、`./check.sh`、`npm run test:vscode` の順に実行します。動作を試すには、信頼済みの一時ワークスペースに [design.sv](test/fixtures/design.sv) をコピーし、トップ `demo` で[設計を解析](README.ja.md#kirimasim-を実行するv1)します。4インスタンスを確認し、新しい `runs/<id>/` を **Runs** で開き直して、照合済みの結果を表示します。保存済みの回帰結果は回帰テストを実行せずに閲覧できます。
+`development/v1-design-and-runs` は `eb02a64` でマージ済みです。確認した `origin/main` は `6a8381c` です。実装を検証した `9f2d0e7` 以降の差分は文書と画像だけです。`e58ad6c` で英日各7枚の[画面キャプチャ](docs/images)を、`6a8381c` で[シミュレーションの実行手順](README.ja.md#kirimasim-を実行するv1)と [FAQ](docs/faq.ja.md) を追加しました。
+
+### 再開時の動作確認
+
+[ビルド環境](README.ja.md#ビルドと試験)は Python 3.12 以上、Node.js 21 以上、npm、デスクトップ版 VS Code 1.90 以上です。リポジトリのルートで実行します。
+
+```bash
+git status --short --branch
+npm ci
+./check.sh
+npm run test:vscode
+```
+
+**Run Extension**（F5）で開いたウィンドウに、サンプルをコピーした信頼済みの一時フォルダーを追加します。保存済みの結果は CLI なしで開けます。シミュレーションと設計解析には、拡張ホストのユーザー設定 `kirimasim.executablePath` または `PATH` で信頼できる kirimasim を指定します。
+
+| 確認項目 | 操作と期待結果 | 主な実装 |
+|---|---|---|
+| 保存済みの結果（V0） | [同梱の例](README.ja.md#同梱の例で確認できること)で `cp_10` を確認します。シミュレーションは4試行で成功0回、U0 は MISS、フォーマルはサンプル2で COVERED です。 | [コマンド](src/extension.ts)・[比較](src/compare.ts)・[読取サービス](service/kirimasim_reader/server.py) |
+| シミュレーション、停止、実行記録（T12・T37） | コマンドパレットの **Kirimasim: シミュレーションを実行…** で [timing.sv](test/fixtures/timing.sv)、トップ `top`、計測の1番目を選び、確認画面で **実行** を押します。専用の Sim ボタンはありません。12 ns で終了、終了コード 0、タイミング違反2件です。[実行記録](README.ja.md#実行記録を確認するv1)から結果とログを開き直せます。 | [起動と停止](src/jobs.ts)・[実行サービス](service/kirimasim_reader/execution.py)・[記録](service/kirimasim_reader/records.py) |
+| 設計階層と計測（T13・T14・T40） | [design.sv](test/fixtures/design.sv) をトップ `demo` で解析すると4インスタンスです。[coverage.json](docs/example/coverage.json) を開くと、[coverage.sv の24行目](test/fixtures/coverage.sv#L24-L25)の分岐は true が1回、false が0回です。 | [設計](service/kirimasim_reader/design.py)・[計測](service/kirimasim_reader/measurements.py) |
+| フォーマル検証と U0（T38） | [gate.sv](test/fixtures/unr/gate.sv) では深さ3で両方の cover に到達します。[U0 スキャン](README.ja.md#unr-計画をスキャンするv1)には波形・コード計測なしの別実行を使います。HIT と MISS が各1件、到達性はどちらも NOT_RUN です。 | [フォーマル](service/kirimasim_reader/formal.py)・[スキャン](service/kirimasim_reader/scan.py) |
+| 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。拡張機能は回帰テストを起動しません。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
+
+### 残作業と判定基準
+
+1. **WSL2 で T21 を確認する。** Windows 11 から WSL2 に接続し、拡張機能と Python が WSL 側で動いていることを確認します。WSL 側の一時フォルダー `a` と `b` に [report.json](docs/example/report.json) をコピーし、コピーだけの `top` をそれぞれ `remote_a`、`remote_b` に変更します。Windows 側にも同名のファイルを置き、`fsm` のままにします。
+2. **ルートの分離を判定する。** 同じ WSL ウィンドウで両ルートを開き、**結果を開く…** で2つのレポートを読みます。**Kirimasim: ログを表示** で[ルート別のサービス](src/services.ts)が起動したことを確認します。`remote_a` と `remote_b` が表示され、ルートをまたぐ比較が拒否され、`b` を外した後も `a` の `cp_10` を開ければ合格です。コミット、Windows・WSL・VS Code・Python の版、各確認結果をこの資料の英日両方に記録します。[既存の SSH 試験](#v0-の完了判定と残作業)はループバック接続です。
+3. **CI の全4件を確認する。** [`6a8381c` の CI](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50057973737) は3件が成功し、[macOS 26・Python 3.12](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50057973737/job/154321043974) はランナーを確保できず、試験開始前にキャンセルされました。次の [CI](.github/workflows/ci.yml) でこの組み合わせの結果も確認してください。VS Code 内の試験は別途実行します。
+
+**連携上の制限**　RTL への移動は照合できた位置に限ります。ソース表が必要な T09・T18・T32 の一部は未対応です。座標の単位は [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) で追跡中です。古い結果にハッシュがない場合、対応は未確認です。Surfer 連携は [V2 の予定](docs/spec.ja.md#7-実装順と完了条件)です。
+
+### 検証記録
+
+`6a8381c` で macOS arm64、Python 3.12.14、Node.js 26.13.1 の `./check.sh` が通りました（Python 250件、TypeScript 81件、日本語訳419件とパッケージキー42件）。kirimasim 0.6.2（`3d3d350c480e`）でも下記の実行試験が通りました。`KIRIMASIM` は信頼できる実行ファイルの絶対パスです。
+
+```bash
+python3 scripts/check-v1.py "$KIRIMASIM" --check-stop --check-toggle --check-timing
+```
+
+以下は `9f2d0e7` の確認記録です。[Ubuntu 24.04.5・VS Code 1.90.0](#終了コードが-0-のシミュレーションの警告t07t26run-03) でもデスクトップ試験64件が通りました。同梱の例は既存の13ファイルを維持し、フォーマル計画、設計、カバレッジ、回帰結果の計5ファイルを追加しました。
 
 | macOS arm64 での最終確認 | 結果 |
 |---|---|
@@ -19,9 +54,9 @@
 | Native と InFormal で深さ3の[フォーマル検証](scripts/check-formal.py) | 両方式で COVERED、FAILED、INCONCLUSIVE、INCONSISTENT の終了コードが順に 0、1、4、2。全8レポートを再表示。今回の macOS 版 Native 0.1.0 の SHA-256 は `b09f3bd22d9abfc800cdfd3ee80213d6f0ced3dafe897527cc5551c8a3b3d5a6` |
 | kirimasim-unr `ac8f5778` の [U0 スキャン](scripts/check-unr.py) | 波形・コード計測付きの入力と変更済みカバレッジを起動前に拒否。通常実行は HIT 1件、MISS 1件、NOT_RUN 2件 |
 
-**次の確認項目は [Windows 11・WSL2 の T21](#v0-の完了判定と残作業) です。** 同じ相対パスを持つ2ルートでリモート側のファイルを識別し、一方を外した後も他方を使えることを確認します。別途、[Ubuntu 24.04.5 の VS Code 1.90.0](#終了コードが-0-のシミュレーションの警告t07t26run-03) でも同じ64件が通りました。先に実施した [Remote SSH 試験](#remote-ssh-での-v1-実行t12t21t35t37)はループバック接続です。任意の RTL への移動にはソース対応表が必要で、現状は照合できた位置に限り移動できます。座標の扱いは [#279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) を参照してください。
+---
 
-以下に当初の計画と開発段階ごとの検証記録を残します。
+ここからは当初の計画と検証履歴です。各段階の判断は[進捗](#進捗)、[入出力仕様](docs/interfaces.ja.md)、[受け入れ試験一覧](docs/acceptance.ja.md#2-試験一覧)を参照してください。
 
 ## 最初の作業
 

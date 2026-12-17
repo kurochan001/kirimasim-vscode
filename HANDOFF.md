@@ -2,15 +2,50 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-2026-12-17 · For Claude Code
-
-Start by reading the [specification](docs/spec.md), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md). Draft specification 0.2 comes with fixed simulation, formal and UNR data and a [Python check](tests/test_examples.py). The reader service and the extension are being implemented; see [Progress](#progress).
-
 ## V1 handoff for 2026-12-17
 
-**Start here.** The tested code is `9f2d0e7` on `development/v1-design-and-runs`, based on `6221d99`. The branch is local. No VSIX or Marketplace release was made. The original 13 example files are unchanged. Five new files cover the formal plan, design, coverage and regression.
+**Resume on `main`. The next acceptance test is T21 on Windows 11 with WSL2.** The main V1 features run from source. Acceptance across the V0 and V1 environments is still open pending the WSL2 check with multiple workspace folders. There is no VSIX or Marketplace release.
 
-[Build from source](README.md#building-and-testing) with `npm ci`, then run `./check.sh` and `npm run test:vscode`. In a trusted disposable workspace, [inspect](README.md#running-kirimasim-v1) a copy of [design.sv](test/fixtures/design.sv) with top `demo`. Expect four instances. Reopen the new `runs/<id>/` in **Runs** and follow its checked result link. Saved regression results can be viewed without launching a regression.
+`development/v1-design-and-runs` was merged in `eb02a64`. The reviewed `origin/main` was `6a8381c`. Only documentation and images changed after the tested implementation at `9f2d0e7`. Commit `e58ad6c` added seven [screenshots](docs/images) per language. Commit `6a8381c` added [simulation instructions](README.md#running-kirimasim-v1) and a [FAQ entry](docs/faq.md).
+
+### Check the working setup
+
+The [build](README.md#building-and-testing) needs Python 3.12+, Node.js 21+, npm and desktop VS Code 1.90+. Run these commands from the repository root.
+
+```bash
+git status --short --branch
+npm ci
+./check.sh
+npm run test:vscode
+```
+
+Launch **Run Extension** with F5. Add a trusted temporary folder containing copies of the sample files to the new window. Saved results open without a CLI. For simulation and inspection, select a trusted kirimasim via the extension host's user setting `kirimasim.executablePath` or its `PATH`.
+
+| Check | Action and expected result | Main implementation |
+|---|---|---|
+| Saved results (V0) | Check `cp_10` in the [bundled example](README.md#what-the-bundled-example-shows). Expect zero successes in four simulation attempts, a U0 MISS and a formal COVERED verdict at sample 2. | [Commands](src/extension.ts) · [Comparison](src/compare.ts) · [Reader](service/kirimasim_reader/server.py) |
+| Simulation, cancellation and records (T12, T37) | In the Command Palette, choose **Kirimasim: Run Simulation…**, [timing.sv](test/fixtures/timing.sv), top `top` and the first preset. Click **Run** in the confirmation dialog. There is no dedicated Sim button. Expect a finish at 12 ns, exit 0 and two timing violations. Reopen the result and logs from the [run record](README.md#reviewing-a-run-v1). | [Launch and stop](src/jobs.ts) · [Runner](service/kirimasim_reader/execution.py) · [Records](service/kirimasim_reader/records.py) |
+| Hierarchy and measurements (T13, T14, T40) | Inspect [design.sv](test/fixtures/design.sv) with top `demo` for four instances. In [coverage.json](docs/example/coverage.json), the branch on [line 24 of coverage.sv](test/fixtures/coverage.sv#L24-L25) has one true hit and zero false hits. | [Design](service/kirimasim_reader/design.py) · [Measurements](service/kirimasim_reader/measurements.py) |
+| Formal verification and U0 (T38) | Both covers in [gate.sv](test/fixtures/unr/gate.sv) are reachable at depth 3. For the [U0 scan](README.md#scanning-a-unr-plan-v1), use a separate simulation without waveforms or code coverage. Expect one HIT, one MISS and two NOT_RUN reachability verdicts. | [Formal](service/kirimasim_reader/formal.py) · [Scan](service/kirimasim_reader/scan.py) |
+| Saved regression (T15, T36) | Open the [saved example](docs/example/regression). For `wrap` at seed 23, the first attempt is a known failure and the diagnostic rerun passed. The extension does not launch regressions. | [Reader](service/kirimasim_reader/regression.py) · [Views](src/views.ts) |
+
+### Open checks and pass criteria
+
+1. **Set up T21 on WSL2.** Connect from Windows 11 to WSL2 and verify that the extension and Python run in WSL. Copy [report.json](docs/example/report.json) into temporary WSL folders `a` and `b`. Change `top` only in those copies to `remote_a` and `remote_b` respectively. Keep Windows copies with the same names and the original `fsm` top.
+2. **Verify isolation.** Open both roots in one WSL window and read both reports with **Open Results…**. Use **Kirimasim: Show Log** to verify that [each root started its own service](src/services.ts). Check that `remote_a` and `remote_b` appear, a cross-root comparison is refused and `cp_10` in `a` still opens after removing `b`. Record the commit, Windows, WSL, VS Code and Python versions and each outcome in both handoffs. The [previous SSH check](#v0-completion-and-remaining-work) used loopback.
+3. **Check all four CI jobs.** Three jobs passed in the [run for `6a8381c`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50057973737). The [macOS 26 and Python 3.12 job](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50057973737/job/154321043974) was cancelled before testing because no runner picked it up. Check that combination in the next [CI run](.github/workflows/ci.yml). Run the VS Code suite separately.
+
+**Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 still need a source table. Track column units in [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) and coverage hashes in [#280](https://github.com/kurochan001/kirimasim/issues/280). The association remains unverified for older results without a hash. Surfer integration is [planned for V2](docs/spec.md#7-implementation-order-and-completion-criteria).
+
+### Verification record
+
+At `6a8381c`, `./check.sh` passed on macOS arm64 with Python 3.12.14 and Node.js 26.13.1 (250 Python tests, 81 TypeScript tests and translations for 419 messages and 42 package keys). The check below also passed with kirimasim 0.6.2 (`3d3d350c480e`). Set `KIRIMASIM` to the absolute path of a trusted executable.
+
+```bash
+python3 scripts/check-v1.py "$KIRIMASIM" --check-stop --check-toggle --check-timing
+```
+
+The table records the checks at `9f2d0e7`. All 64 desktop checks also passed on [Ubuntu 24.04.5 with VS Code 1.90.0](#simulation-issues-at-exit-zero-t07-t26-and-run-03). The original 13 example files are unchanged. Five new files cover the formal plan, design, coverage and regression.
 
 | Final check on macOS arm64 | Result |
 |---|---|
@@ -19,9 +54,9 @@ Start by reading the [specification](docs/spec.md), the [interfaces](docs/interf
 | [Formal checks](scripts/check-formal.py) with Native and InFormal at depth 3 | Each checker returned COVERED, FAILED, INCONCLUSIVE and INCONSISTENT with exits 0, 1, 4 and 2. All eight reports reopened. The macOS Native 0.1.0 binary for this run had SHA-256 `b09f3bd22d9abfc800cdfd3ee80213d6f0ced3dafe897527cc5551c8a3b3d5a6` |
 | [U0 scan](scripts/check-unr.py) with kirimasim-unr `ac8f5778` | Rejected instrumented input and modified coverage before launch. The plain simulation yielded one HIT, one MISS and two NOT_RUN verdicts |
 
-**Next verification.** [T21 on Windows 11 with WSL2](#v0-completion-and-remaining-work) remains open. Use two roots with matching paths, verify the remote file identities, remove one root and check that the other still works. The same 64 desktop checks passed separately on [Ubuntu 24.04.5 with VS Code 1.90.0](#simulation-issues-at-exit-zero-t07-t26-and-run-03). Earlier [Remote SSH checks](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37) used loopback. General RTL navigation still needs a source table. Only verified locations support navigation. See [#279](https://github.com/kurochan001/kirimasim/issues/279) for coordinates and [#280](https://github.com/kurochan001/kirimasim/issues/280) for coverage hashes.
+---
 
-The original plan and the evidence for each development step follow.
+The original plan and development history follow. See [Progress](#progress), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md#2-list-of-tests) for the evidence behind each stage.
 
 ## First work
 

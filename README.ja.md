@@ -358,7 +358,7 @@ Remote SSH が再接続している間も、リモート側の実行サービス
 | [用語集](docs/glossary.ja.md) | 段階、VS Code、通信、来歴、シミュレーション、フォーマル検証、UNR、回帰テストの言葉 |
 | [FAQ](docs/faq.ja.md) | 判定の読み方、入力ファイル、環境と安全、開発への参加 |
 | [図](docs/diagrams/README.ja.md) | 資料で使う SVG の図の一覧と、保守のしかた |
-| [開発引き継ぎ](HANDOFF.ja.md) | 最初に実装する範囲と完了条件、V0 の進捗と試験の状況 |
+| [開発引き継ぎ](HANDOFF.ja.md) | V0・V1 の進捗、開発の再開手順、検証結果、WSL2 での残りの確認項目 |
 
 ## kirimasim シリーズ
 

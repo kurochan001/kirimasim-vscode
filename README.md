@@ -358,7 +358,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
 | [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
-| [Development handoff](HANDOFF.md) | The scope implemented first, its completion criteria, the progress of V0 and its test status |
+| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development, verification results and the remaining WSL2 check |
 
 ## The kirimasim series
 
