@@ -49,6 +49,8 @@ For results with `files.coverage_sha256` ([kirimasim #280](https://github.com/ku
 | Differs | `COVERAGE_HASH_MISMATCH`, state `mismatch`, `expectedSha256` and observed `sha256`. Skip this file before parsing |
 | Invalid | `COVERAGE_HASH_INVALID`, state `invalid`. Skip the affected entry, or all entries if the field is not an array of the required length |
 
+For a simulation with several coverage references, keep the zero-based `files.coverage` index in **Runs**, measurement labels and the comparison picker. Use `file` from a `results.list` item or `provenance.coverage.path` from `results.detail`. Look up that path in the `coverage` array returned by `results.open`, matching the `path` field of a `loaded` entry. Display its recorded `reference`, which can be relative to the run directory. Missing and duplicate entries keep their positions. The index is independent of the source file number in a measurement's coordinates.
+
 Within one result, the reader tracks the resolved path and the device and inode of each regular file it opens for coverage. A repeated path or file is skipped before reading its bytes. The `unreadable` entry and `COVERAGE_UNREADABLE` warning both carry `duplicateOf`, the first field name (for example `files.coverage[0]`). This also applies when the first read found a hash mismatch. Independent files with identical bytes retain their own measurements.
 
 U0 preflight rejects invalid or mismatched hashes. Its preview returns `coverageVerified` for the simulation association. The UNR manifest separately identifies the bytes read at scan time. Matching those hashes in UI-09 cannot establish what an older simulator wrote.

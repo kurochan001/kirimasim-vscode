@@ -609,7 +609,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       void warn(t('This run was closed or opened again. Open the item again from the view.'));
       return;
     }
-    const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
+    const d = describeItem(node.kind, node.item, node.entry.opened);
     const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`, logPreview);
     if (logPreview) {
       if (node.entry.opened?.kind === 'regression' && typeof node.item.logPath === 'string') {
@@ -780,7 +780,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       choices.push({ label: `${entry.path} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
       const kind = entry.opened?.kind === 'formal' ? 'formal' : entry.opened?.kind === 'unr' ? 'unr' : 'coverage';
       for (const item of items) {
-        const d = describeItem(kind, item, entry.opened?.depth);
+        const d = describeItem(kind, item, entry.opened);
         choices.push({ label: d.label, description: d.description,
           key: { runKey: entry.key, itemId: item.itemId, runId: entry.runId, connection: entry.connection } });
       }

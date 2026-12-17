@@ -1098,6 +1098,77 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T14 and T24 distinguish equal measurements from different files through filtering and comparison', async () => {
+    const read = async (name: string) => JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/' + name))).toString());
+    const result = 'multi/results/result.json';
+    const names = ['a/coverage.json', 'missing.json', 'b/coverage.json'];
+    const sim = await read('runs/example/idle-result.json');
+    const data = await read('coverage.json');
+    data.directives = (await read('runs/example/idle.json')).directives;
+    const bytes = Buffer.from(JSON.stringify(data));
+    for (const name of [names[0], names[2]]) {
+      const target = uri('multi/' + name);
+      await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(target, '..'));
+      await vscode.workspace.fs.writeFile(target, bytes);
+    }
+    sim.args = ['--result=results/result.json'];
+    sim.files.coverage = names;
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    sim.files.coverage_sha256 = names.map(() => digest);
+    await vscode.workspace.fs.createDirectory(uri('multi/results'));
+    await vscode.workspace.fs.writeFile(uri(result), Buffer.from(JSON.stringify(sim)));
+    const entry = await api.open(uri(result));
+    assert.ok(entry?.opened);
+    const view = api.coverage;
+    const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const groups = (await children(view, run)).filter((n) => n.type === 'group');
+    assert.equal(groups.length, 3);
+    const items = async (group: Node, count: number) => until('expected measurement rows', async () => {
+      const rows = (await children(view, group)).filter((n) => n.type === 'item');
+      return rows.length === count ? rows : undefined;
+    });
+    const check = (row: Node, index: number) => {
+      const item = view.getTreeItem(row);
+      assert.ok(String(item.label).startsWith('[' + index + '] '), String(item.label));
+      assert.ok(String(item.description).endsWith(' · ' + names[index]));
+      const reference = `files.coverage[${index}] · ${names[index]}`;
+      assert.ok(item.accessibilityInformation?.label.includes(reference));
+      assert.ok(String(item.tooltip).includes(reference));
+    };
+    for (const [i, count] of [4, 8, 26].entries()) {
+      const rows = await items(groups[i], count);
+      check(rows[0], 0);
+      check(rows[count / 2], 2);
+    }
+    view.setFilter({ kind: 'branch' });
+    const arms = await items(groups[2], 4);
+    check(arms[1], 0);
+    check(arms[3], 2);
+    const detail = await showDetails(arms[3]);
+    assert.ok(detail.getText().includes('files.coverage[2] · b/coverage.json'));
+    assert.match(detail.getText(), /multi\/b\/coverage\.json#code\.points\[5\]/);
+    view.setFilter({});
+    const selected = (await items(groups[0], 4))[2];
+    const standalone = await api.open(uri('multi/' + names[0]));
+    assert.ok(standalone?.opened);
+    const single = (await children(view)).find((n) => n.type === 'run' && n.entry === standalone);
+    assert.ok(single);
+    const first = (await children(view, single)).find((n) => n.type === 'group' && n.group === 'coverage');
+    assert.ok(first);
+    const [other] = await items(first, 2);
+    assert.equal(view.getTreeItem(other).label, 'tb.dut.cp_10');
+    await api.compareKeys([{ runKey: entry.key, itemId: selected.item.itemId }, { runKey: standalone.key, itemId: other.item.itemId }]);
+    const [section] = api.comparison.getChildren();
+    const [pair] = api.comparison.getChildren(section);
+    assert.equal(pair?.type, 'row');
+    const [member] = api.comparison.getChildren(pair);
+    assert.ok(String(api.comparison.getTreeItem(member).label).includes('files.coverage[2] · b/coverage.json'));
+    await vscode.commands.executeCommand('kirimasim.clearComparison');
+    await vscode.commands.executeCommand('kirimasim.closeResults', single);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T14 count coverage once across hard links and equivalent file names', async () => {
     const result = 'aliases/result.json';
     const first = 'aliases/Café.json';
@@ -1126,9 +1197,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(run);
     const rows = api.runs.getChildren(run);
     const fields = Object.fromEntries(rows.flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
-    assert.match(fields['Coverage ' + hard], /Same file as files\.coverage\[0\]/);
-    assert.match(fields['Coverage ' + variant], shared ? /Same file/ : /Matches the simulation result/);
-    assert.match(fields['Coverage ' + copy], /Matches the simulation result/);
+    assert.match(fields['Coverage [1] ' + hard], /Same file as files\.coverage\[0\]/);
+    assert.match(fields['Coverage [2] ' + variant], shared ? /Same file/ : /Matches the simulation result/);
+    assert.match(fields['Coverage [3] ' + copy], /Matches the simulation result/);
     assert.ok(rows.some((n) => n.type === 'message' && n.label.includes('files.coverage[1] · Same file')));
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });

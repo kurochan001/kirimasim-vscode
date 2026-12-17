@@ -258,6 +258,8 @@ For a simulation launched here, **Runs** expects `coverage.json` beside `result.
 
 When you open a simulation result, **Runs** shows whether each coverage file matches the SHA-256 recorded by the simulator. A mismatch or an invalid digest hides the affected counts and blocks U0 scan. Restore the original bytes, including line endings, then choose **Reopen Results** in **Runs**. Older results without `files.coverage_sha256` remain readable and the association is marked unverified.
 
+When a saved simulation lists several coverage files, **Coverage / UNR** shows the reference index before each measurement and the recorded path after its counts. For example, `[2]` identifies the third entry in `files.coverage`. Look up the same index in **Runs**. The number stays the same if an earlier file is missing or you filter the list. In **Compare Results…**, type part of the path to find cover statements from that file.
+
 If a result lists the same coverage file more than once, **Runs** points to the first reference, such as `files.coverage[0]`. A hard link or a different spelling of the same file adds no measurements. Separate copies count independently, even when their hashes match.
 
 ## Viewing a saved regression (V1)

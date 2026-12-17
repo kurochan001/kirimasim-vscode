@@ -228,6 +228,38 @@ function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
   return rows;
 }
 
+interface CoverageFile {
+  index: number;
+  reference: string;
+}
+
+// The reader keeps the original reference order, including missing and duplicate files.
+// Index each opened list once so paging and the comparison picker need no per-row scan.
+const coverageFiles = new WeakMap<unknown[], Map<string, CoverageFile>>();
+
+export function coverageFile(opened: Fields | undefined, item: Fields): CoverageFile | undefined {
+  const files = opened?.coverage;
+  if (!Array.isArray(files) || files.length < 2) {
+    return;
+  }
+  const provenance = isObject(item.provenance) ? item.provenance.coverage : undefined;
+  const path = item.file ?? (isObject(provenance) ? provenance.path : undefined);
+  if (typeof path !== 'string') {
+    return;
+  }
+  let byPath = coverageFiles.get(files);
+  if (!byPath) {
+    byPath = new Map();
+    for (const [index, file] of files.entries()) {
+      if (isObject(file) && file.state === 'loaded' && typeof file.path === 'string') {
+        byPath.set(file.path, { index, reference: logText(str(file.reference)) });
+      }
+    }
+    coverageFiles.set(files, byPath);
+  }
+  return byPath.get(path);
+}
+
 /** A measurement carries its published identity even when it has no count. */
 export function measurementLabel(item: Record<string, unknown>, t: Translate): string {
   if (item.category === 'bins') {
@@ -255,14 +287,20 @@ export function measurementStatus(item: Record<string, unknown>, t: Translate): 
 
 type RunField = [label: string, value: string, action?: 'firstError'];
 
+function coverageName(file: Fields, index: number, files: unknown[]): string {
+  const reference = logText(str(file.reference));
+  return files.length > 1 ? `[${index}] ${reference}` : reference;
+}
+
 /** Counts of sites in each file. Keep missing instrumentation and unmeasured rows out of the zero count. */
-function measurementFields(files: Fields[], t: Translate): RunField[] {
+function measurementFields(files: unknown[], t: Translate): RunField[] {
   const rows: RunField[] = [];
-  for (const file of files) {
-    if (file.state !== 'loaded') {
+  for (const [index, file] of files.entries()) {
+    if (!isObject(file) || file.state !== 'loaded') {
       continue;
     }
-    const label = (name: string) => files.length > 1 ? [name, logText(str(file.reference))].join(' · ') : name;
+    const suffix = files.length > 1 ? ' · ' + coverageName(file, index, files) : '';
+    const label = (name: string) => name + suffix;
     const bins = file.binCounts;
     if (typeof file.definitions === 'string' && file.definitions !== 'functional-1') {
       rows.push([label(t('Functional coverage')), t('Unsupported functional definitions ({0})', logText(file.definitions))]);
@@ -290,6 +328,7 @@ function measurementFields(files: Fields[], t: Translate): RunField[] {
 /** Field rows of a run. Keep actions independent of the translated label. */
 export function runFields(run: RunView, t: Translate): RunField[] {
   const o = run.opened;
+  const coverage: unknown[] = Array.isArray(o.coverage) ? o.coverage : [];
   const rows: RunField[] = [
     [t('Workspace folder'), run.rootName],
     [t('Input'), run.path],
@@ -411,7 +450,10 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     rows.push([t('Waveforms'), waves.length ? waves.join(', ') : t('none')]);
     const base = isObject(o.base) ? o.base : undefined;
     rows.push([t('Working directory of the run'), base ? t('{0} (from {1})', str(base.path), str(base.from)) : t('not known')]);
-    for (const c of Array.isArray(o.coverage) ? o.coverage.filter(isObject) : []) {
+    for (const [index, c] of coverage.entries()) {
+      if (!isObject(c)) {
+        continue;
+      }
       let status = str(c.reason);
       if (c.state === 'loaded') {
         const digest = str(c.sha256).slice(0, 12);
@@ -426,7 +468,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
       } else if (c.state === 'unreadable' && typeof c.duplicateOf === 'string') {
         status = duplicateCoverage(c.duplicateOf, t);
       }
-      rows.push([t('Coverage {0}', str(c.reference)), status]);
+      rows.push([t('Coverage {0}', coverageName(c, index, coverage)), status]);
     }
   } else if (run.kind === 'unr') {
     const sc = isObject(o.scanCounts) ? o.scanCounts : {};
@@ -453,7 +495,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     if (o.coveragePartial) {
       rows.push([t('Coverage'), t('Partial measurements')]);
     }
-    rows.push(...measurementFields(Array.isArray(o.coverage) ? o.coverage.filter(isObject) : [], t));
+    rows.push(...measurementFields(coverage, t));
   }
   return rows;
 }
@@ -552,6 +594,10 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   if (p) {
     lines.push('', t('Provenance:'));
     if (run.kind === 'simulation' && isObject(p.coverage)) {
+      const file = coverageFile(run.opened, detail);
+      if (file) {
+        lines.push(`files.coverage[${file.index}] · ${file.reference}`);
+      }
       lines.push(coverageAssociation(p.coverage.verified === true, t));
     }
     for (const [name, value] of Object.entries(p)) {

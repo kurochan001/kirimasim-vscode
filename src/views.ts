@@ -4,7 +4,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
-import { attemptLabel, attemptStatus, exitDisagrees, measurementLabel, measurementStatus, noteLines, regressionState, runFields } from './format';
+import { attemptLabel, attemptStatus, coverageFile, exitDisagrees, measurementLabel, measurementStatus, noteLines, regressionState, runFields } from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
 import { processState, streams } from './records';
@@ -62,8 +62,22 @@ function issuesText(item: ListItem): string[] {
   return (item.issues ?? []).map((i) => `${i.code}: ${i.message}`);
 }
 
-/** How an item reads in a list. `depth` is the run's, shown with bounded verdicts (IO-03). */
-export function describeItem(kind: string, item: ListItem, depth?: unknown): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
+/** Keep the reference index visible even when the path is clipped in the sidebar. */
+function coverageDescription(item: ListItem, opened: Record<string, unknown> | undefined,
+  label: string, description: string, icon: vscode.ThemeIcon) {
+  const file = coverageFile(opened, item);
+  if (!file) {
+    return { label, description, icon, text: `${label}: ${description}` };
+  }
+  return {
+    label: `[${file.index}] ${label}`,
+    description: `${description} · ${file.reference}`,
+    icon,
+    text: `${label}: ${description} · files.coverage[${file.index}] · ${file.reference}`,
+  };
+}
+
+export function describeItem(kind: string, item: ListItem, opened?: Record<string, unknown>): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
   if (kind === 'regression') {
     const label = attemptLabel(item, t);
     const description = attemptStatus(item, t);
@@ -79,7 +93,7 @@ export function describeItem(kind: string, item: ListItem, depth?: unknown): { l
       : item.status === 'default' ? themed('info')
         : item.status === 'covered' || item.status === 'executed' ? themed('circle-filled', PASS)
           : themed('circle-large-outline', WARN);
-    return { label, description, icon, text: `${label}: ${description}` };
+    return coverageDescription(item, opened, label, description, icon);
   }
   if (kind === 'design') {
     const label = str(item.label);
@@ -89,6 +103,7 @@ export function describeItem(kind: string, item: ListItem, depth?: unknown): { l
     return { label, description, icon, text: `${str(item.name)}: ${description}` };
   }
   if (kind === 'formal') {
+    const depth = opened?.depth;
     const status = str(item.status);
     const parts = [status];
     if (item.sample !== undefined) {
@@ -134,7 +149,7 @@ export function describeItem(kind: string, item: ListItem, depth?: unknown): { l
   const hit = sequence ? item.matches !== '0' : item.successes !== '0';
   const icon = item.issues?.length ? themed('warning', WARN) : hit ? themed('pass', PASS)
     : item.attempts === '0' ? themed('circle-slash', QUIET) : themed('circle-large-outline', WARN);
-  return { label: name, description, icon, text: `${name}: ${description}` };
+  return coverageDescription(item, opened, name, description, icon);
 }
 
 interface PageState {
@@ -485,7 +500,7 @@ export class ComparisonProvider implements vscode.TreeDataProvider<Node> {
 
 export function memberText(member: Member): string {
   const kind = member.runKind === 'unr' ? 'unr' : member.runKind === 'formal' ? 'formal' : 'coverage';
-  const d = describeItem(kind, member.detail as ListItem, member.run.depth);
+  const d = describeItem(kind, member.detail as ListItem, member.run);
   return `${member.runLabel}: ${d.text}`;
 }
 
@@ -615,7 +630,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       return item;
     }
     case 'item': {
-      const d = describeItem(node.kind, node.item, node.entry.opened?.depth);
+      const d = describeItem(node.kind, node.item, node.entry.opened);
       const expandable = node.kind === 'design' && node.item.children;
       const item = new vscode.TreeItem(d.label, expandable ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
       item.id = `${viewId}/${node.entry.key}/${node.connection}/${node.runId}/${node.item.itemId}`;

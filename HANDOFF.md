@@ -424,6 +424,12 @@ On 2026-12-17 the working tree based on `d7055fb` passed `./check.sh` (201 Pytho
 
 In a temporary Japanese VS Code profile on macOS, both names of a copy of [design.sv](test/fixtures/design.sv) had unsaved edits. **Run from Disk** with kirimasim 0.6.2 (`00e538d1f030`) left both editors dirty, recorded the original input hash and opened four instances. After reverting both edits we could open the checked definition again. The [CLI check](scripts/check-v1.py) with `--check-stop` passed too. The link check uses file system metadata at review time and does not lock either name.
 
+### Identifying measurements from multiple coverage files (T14 and T24)
+
+On 2026-12-17 the working tree based on `c49cf5c` passed `./check.sh` (201 Python tests, 69 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. Before the fix, identical points in separate files had the same visible and accessible labels. The [desktop test](docs/acceptance.md#bin-and-code-coverage-t14) now checks the original reference index, the recorded path and the workspace-relative origin after filtering.
+
+On macOS, a Japanese VS Code profile showed 8 bins and 26 code points from two copies of the output of [coverage.sv](test/fixtures/coverage.sv) with kirimasim 0.6.2 (`00e538d1f030`). We used a temporary result with a missing file between the two references. The [CLI check](scripts/check-v1.py) with `--check-stop` passed. In a separate test with synthetic cover statements, Ubuntu's high contrast comparison picker narrowed six choices to two when we typed `example/b/coverage.json`. Selecting `tb.dut.cp_10` retained `files.coverage[2]` in the comparison on both hosts.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

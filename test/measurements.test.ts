@@ -1,7 +1,23 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { detailDocument, measurementLabel, measurementStatus, noteLines, runFields } from '../src/format';
+import { coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields } from '../src/format';
 import { plain } from '../src/text';
+
+test('T14 multi-file labels follow loaded paths and keep the original reference index', () => {
+  const a = { state: 'loaded', path: 'work/a/run.json', reference: 'a/run.json', sha256: 'abc' };
+  const b = { ...a, path: 'work/b/run.json', reference: 'b/token=secret' };
+  const coverage = [{ ...a, state: 'mismatch' }, a, { ...a, state: 'unreadable' }, b];
+  const opened = { coverage };
+  assert.deepEqual(coverageFile(opened, { file: a.path }), { index: 1, reference: a.reference });
+  assert.deepEqual(coverageFile(opened, { provenance: { coverage: { path: b.path } } }),
+    { index: 3, reference: 'b/token=***' });
+  assert.equal(coverageFile(opened, { file: 'run.json' }), undefined);
+  assert.equal(coverageFile(opened, {}), undefined);
+  assert.equal(coverageFile({ coverage: [a] }, { file: a.path }), undefined);
+  assert.equal(coverageFile({ coverage: [...coverage].reverse() }, { file: b.path })?.index, 0);
+  const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'demo', path: 'result.json', opened }, plain));
+  assert.ok(fields['Coverage [3] b/token=***']);
+});
 
 test('T14 Runs separates missing code, selected kinds, empty measurements and unsupported definitions by file', () => {
   const file = { state: 'loaded', definitions: 'functional-1' };
@@ -18,14 +34,14 @@ test('T14 Runs separates missing code, selected kinds, empty measurements and un
     ],
   };
   const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
-  assert.equal(fields['Functional bins · plain.json'], 'Threshold met 1 · below threshold 1 · default 1 · unmeasured 1');
-  assert.equal(fields['Code coverage · plain.json'], 'No code section in this file');
-  assert.equal(fields['Branch arms · arms.json'], 'Executed 0 · zero count 1 · unmeasured 1');
-  assert.equal(fields['Line points · arms.json'], undefined);
-  assert.equal(fields['Line points · empty.json'], 'Executed 0 · zero count 0 · unmeasured 0');
-  assert.match(fields['Coverage future.json'], /Association unverified/);
-  assert.equal(fields['Code coverage · future.json'], 'Unsupported code definitions (code-99)');
-  assert.equal(fields['Code coverage · changed.json'], undefined);
+  assert.equal(fields['Functional bins · [0] plain.json'], 'Threshold met 1 · below threshold 1 · default 1 · unmeasured 1');
+  assert.equal(fields['Code coverage · [0] plain.json'], 'No code section in this file');
+  assert.equal(fields['Branch arms · [1] arms.json'], 'Executed 0 · zero count 1 · unmeasured 1');
+  assert.equal(fields['Line points · [1] arms.json'], undefined);
+  assert.equal(fields['Line points · [2] empty.json'], 'Executed 0 · zero count 0 · unmeasured 0');
+  assert.match(fields['Coverage [3] future.json'], /Association unverified/);
+  assert.equal(fields['Code coverage · [3] future.json'], 'Unsupported code definitions (code-99)');
+  assert.equal(fields['Code coverage · [4] changed.json'], undefined);
   assert.equal(fields['Code coverage'], undefined);
 });
 
@@ -38,13 +54,14 @@ test('T14 Runs identifies unsupported functional definitions independently of co
     { ...file, reference: 'absent.json' },
   ] };
   const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
-  for (const name of ['lines.json', 'both.json', 'absent.json']) {
-    assert.equal(fields['Functional coverage · ' + name], 'Unsupported functional definitions (functional-99)');
-    assert.match(fields['Coverage ' + name], /Association unverified/);
+  for (const [index, name] of ['lines.json', 'both.json', 'absent.json'].entries()) {
+    const reference = `[${index}] ${name}`;
+    assert.equal(fields['Functional coverage · ' + reference], 'Unsupported functional definitions (functional-99)');
+    assert.match(fields['Coverage ' + reference], /Association unverified/);
   }
-  assert.equal(fields['Line points · lines.json'], 'Executed 9 · zero count 1 · unmeasured 1');
-  assert.equal(fields['Code coverage · both.json'], 'Unsupported code definitions (code-99)');
-  assert.equal(fields['Code coverage · absent.json'], 'No code section in this file');
+  assert.equal(fields['Line points · [0] lines.json'], 'Executed 9 · zero count 1 · unmeasured 1');
+  assert.equal(fields['Code coverage · [1] both.json'], 'Unsupported code definitions (code-99)');
+  assert.equal(fields['Code coverage · [2] absent.json'], 'No code section in this file');
 });
 
 test('T14: partial runs retain the exact count and branch identity', () => {
@@ -81,14 +98,14 @@ test('T14 distinguish a simulator digest from the hash computed when opening an 
       { code: 'COVERAGE_UNREADABLE', field: 'files.coverage[5]', duplicateOf: 'files.coverage[1]' }],
   } };
   const fields = Object.fromEntries(runFields(run, plain));
-  assert.match(fields['Coverage a'], /Association unverified/);
-  assert.match(fields['Coverage b'], /Matches the simulation result/);
-  assert.ok(fields['Coverage c'].includes(`Expected SHA-256 ${prefix}a, read ${prefix}b`));
-  assert.match(fields['Coverage d'], /invalid/);
-  assert.ok(fields['Coverage e'].includes('runs/example/coverage.json without symbolic links'));
-  assert.ok(noteLines(run.opened, plain)[1].includes(fields['Coverage e']));
-  assert.match(fields['Coverage f'], /Same file as files\.coverage\[1\]/);
-  assert.ok(noteLines(run.opened, plain)[2].includes('files.coverage[5] · ' + fields['Coverage f']));
+  assert.match(fields['Coverage [0] a'], /Association unverified/);
+  assert.match(fields['Coverage [1] b'], /Matches the simulation result/);
+  assert.ok(fields['Coverage [2] c'].includes(`Expected SHA-256 ${prefix}a, read ${prefix}b`));
+  assert.match(fields['Coverage [3] d'], /invalid/);
+  assert.ok(fields['Coverage [4] e'].includes('runs/example/coverage.json without symbolic links'));
+  assert.ok(noteLines(run.opened, plain)[1].includes(fields['Coverage [4] e']));
+  assert.match(fields['Coverage [5] f'], /Same file as files\.coverage\[1\]/);
+  assert.ok(noteLines(run.opened, plain)[2].includes('files.coverage[5] · ' + fields['Coverage [5] f']));
   assert.match(noteLines(run.opened, plain)[0], /files.coverage_sha256\[3\]/);
   const item = { provenance: { coverage: { verified: false } } };
   assert.match(detailDocument(run, item, plain), /association is unverified/);
