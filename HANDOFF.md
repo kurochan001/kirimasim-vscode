@@ -430,6 +430,12 @@ On 2026-12-17 the working tree based on `c49cf5c` passed `./check.sh` (201 Pytho
 
 On macOS, a Japanese VS Code profile showed 8 bins and 26 code points from two copies of the output of [coverage.sv](test/fixtures/coverage.sv) with kirimasim 0.6.2 (`00e538d1f030`). We used a temporary result with a missing file between the two references. The [CLI check](scripts/check-v1.py) with `--check-stop` passed. In a separate test with synthetic cover statements, Ubuntu's high contrast comparison picker narrowed six choices to two when we typed `example/b/coverage.json`. Selecting `tb.dut.cp_10` retained `files.coverage[2]` in the comparison on both hosts.
 
+### Verifying the captured inspection (T13, T32 and T40)
+
+On 2026-12-17 the working tree based on `bf79002` passed `./check.sh` (204 Python tests, 70 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [desktop suite](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) changes a complete design before the tool exits. The runner tests include a valid JSON document missing only its final newline at the capture limit.
+
+On macOS we ran kirimasim 0.6.2 (`00e538d1f030`) on a temporary copy of [design.sv](test/fixtures/design.sv) and removed one of four instances from the JSON between capture and collection. The original runner accepted the edited hierarchy and verified the inputs. With the fix, a Japanese VS Code profile showed exit code 0, a warning and a verified log. Direct opening showed three instances without navigation. A fresh inspection restored four instances and opened the definition of `demo` on line 16. The edited copy remained unchanged. The [CLI check](scripts/check-v1.py) with `--check-stop` passed.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

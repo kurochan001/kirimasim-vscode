@@ -548,6 +548,9 @@ function runDescription(entry: RunEntry): string {
   if (o.inputMismatch) {
     parts.push(t('Input mismatch'));
   }
+  if (o.designChanged) {
+    parts.push(t('Design output unverified'));
+  }
   if (exitDisagrees(o.kind, o)) {
     parts.push(t('Exit code mismatch'));
   }
@@ -582,7 +585,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.contextValue = `run.${entry.state}`;
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
         : entry.state === 'changed' || coverageWithheld(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
-          || (entry.opened?.kind === 'regression' && entry.opened.partial)
+          || entry.opened?.designChanged || (entry.opened?.kind === 'regression' && entry.opened.partial)
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)

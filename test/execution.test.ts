@@ -148,6 +148,18 @@ function simulate(...responses: Array<Partial<Snapshot> | Error>) {
   return { job, calls };
 }
 
+test('T13 a changed or truncated inspection cannot supply a design', async () => {
+  const changed = { state: 'finished', exitCode: 0, designChanged: true } as const;
+  const truncated: Partial<Snapshot> = { state: 'finished', exitCode: 0, truncated: ['design.json'] };
+  assert.equal((await simulate(changed).job.run(() => undefined)).designChanged, true);
+  assert.equal((await simulate(truncated).job.run(() => undefined)).state, 'finished');
+  for (const invalid of [{ ...changed, result: plan.result }, { ...changed, resultSha256: 'a'.repeat(64) },
+    { ...changed, sourcesVerified: true }, { ...changed, version: '1' }, { ...changed, ...truncated },
+    { ...truncated, result: plan.result }, { ...truncated, sourcesVerified: true }]) {
+    assert.equal((await simulate(invalid).job.run(() => undefined)).state, 'endUnconfirmed');
+  }
+});
+
 test('T12 only a run that never launched can report an output conflict', async () => {
   const conflict = { state: 'failedToStart', outputConflict: true } as const;
   const { job } = simulate(conflict);

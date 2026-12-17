@@ -208,14 +208,14 @@ def _group_gone(pid: int) -> bool:
 
 
 def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
-             inspect: bool, file_limit: int) -> Record:
+             inspect: bool, file_limit: int) -> tuple[Record, str | None]:
     """The sole owner of poll/wait/signal. Never signal a group after reaping its leader."""
     deadline = time.monotonic() + timeout
     kill_at = end_by = None
     reason = None
     truncated = set()
     stdout = "design.json" if inspect else "stdout.log"
-    hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log") if name.endswith(".log")}
+    hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log")}
     assert process.stdout is not None and process.stderr is not None
     with selectors.DefaultSelector() as io, process.stdout, process.stderr, \
             _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
@@ -237,9 +237,11 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                     end_by = now + END_WAIT
             elif process.poll() is not None:
                 if not io.get_map() and _group_gone(process.pid):
+                    # inspect writes its design to stdout. Keep the capture digest separate from logs.
+                    design_sha256 = hashes.pop(stdout).hexdigest() if inspect else None
                     return {"state": "cancelled" if reason else "finished", "exitCode": process.returncode,
                             "stopReason": reason, "truncated": sorted(truncated),
-                            "logSha256": {name: digest.hexdigest() for name, digest in hashes.items()}}
+                            "logSha256": {name: digest.hexdigest() for name, digest in hashes.items()}}, design_sha256
                 if end_by is None:
                     end_by = now + END_WAIT
             elif reason is None and (pending := stop_reason(now >= deadline)):
@@ -253,7 +255,7 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                 kill_at = time.monotonic() + STOP_GRACE
             if end_by is not None and now >= end_by:
                 return {"state": "endUnconfirmed", "exitCode": process.returncode, "stopReason": reason,
-                        "truncated": sorted(truncated)}
+                        "truncated": sorted(truncated)}, None
             if not io.get_map():
                 time.sleep(0.025)
             for key, _ in io.select(0.025) if io.get_map() else ():
@@ -269,8 +271,7 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                     captured = data[:left]
                     if target.write(captured) != len(captured):
                         raise OSError("partial run output write")
-                    if name in hashes:
-                        hashes[name].update(captured)
+                    hashes[name].update(captured)
 
 
 class Execution:
@@ -381,15 +382,15 @@ class Execution:
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            start_new_session=True)
                 self._update(state="running")
-            result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"], plan["kind"] == "inspect",
-                              self.root.max_file_bytes)
+            result, design_sha256 = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"],
+                                             plan["kind"] == "inspect", self.root.max_file_bytes)
             if result["state"] == "finished" and "design.json" not in result["truncated"]:
                 if not _owns_output(self.root, folder, plan["output"], written):
                     result["recordError"] = True
                     return
                 # Keep the observed exit independent of anything learned from the result file.
                 candidate = result.copy()
-                self._artifact(plan, candidate)
+                self._artifact(plan, candidate, design_sha256)
                 collected = candidate
         except (OSError, ValueError, subprocess.SubprocessError):
             if process is not None:
@@ -417,13 +418,20 @@ class Execution:
                     self.snapshot["recordError"] = True
                 os.close(folder)
 
-    def _artifact(self, plan: Record, result: Record) -> None:
+    def _artifact(self, plan: Record, result: Record, design_sha256: str | None) -> None:
         """Extract the recorded tool version without an extra unconfirmed CLI invocation."""
+        inspection = plan["kind"] == "inspect"
         try:
-            path = self.root.resolve(plan["result"])
-            if self.root.rel(path) != plan["result"]:
-                return
-            file = self.root.read(path)
+            # All planned destinations are fixed paths below runs/<id>. Open without following links.
+            file = self.root.read(os.path.join(self.root.real, plan["result"]), preview=inspection)
+        except ReaderError:
+            if inspection:
+                result["designChanged"] = True
+            return
+        if inspection and file.sha256 != design_sha256:
+            result["designChanged"] = True
+            return
+        try:
             doc = strictjson.loads(file.data)
         except ReaderError:
             return

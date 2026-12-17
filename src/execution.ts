@@ -24,9 +24,11 @@ export interface Snapshot {
   truncated?: string[];
   result?: string;
   resultSha256?: string;
+  designChanged?: boolean;
   outputConflict?: boolean;
   recordError?: boolean;
   sourcesVerified?: boolean;
+  version?: string;
   inputMismatch?: boolean;
   exitMismatch?: boolean;
 }
@@ -130,6 +132,22 @@ export async function review(
   return undefined;
 }
 
+/** A partial or unverified capture cannot supply a design for automatic opening. */
+function consistentDesign(snapshot: Snapshot, kind: Kind): boolean {
+  if ((snapshot.designChanged !== undefined && typeof snapshot.designChanged !== 'boolean')
+      || (snapshot.truncated !== undefined && !Array.isArray(snapshot.truncated))) {
+    return false;
+  }
+  const truncated = snapshot.truncated?.includes('design.json');
+  if (!snapshot.designChanged && !truncated) {
+    return true;
+  }
+  return kind === 'inspect' && snapshot.result === undefined && snapshot.resultSha256 === undefined
+    && snapshot.sourcesVerified === undefined && snapshot.version === undefined
+    && snapshot.inputMismatch === undefined && snapshot.exitMismatch === undefined
+    && (!snapshot.designChanged || (!truncated && snapshot.state === 'finished' && Number.isInteger(snapshot.exitCode)));
+}
+
 function consistentStop(snapshot: Snapshot, ran: boolean, pending: Snapshot['stopReason']): boolean {
   const { state, stopReason } = snapshot;
   if (pending && (state === 'stopping' || state === 'cancelled') && stopReason !== pending) {
@@ -184,7 +202,8 @@ export class Job {
         return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
       }
       if (next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < last
-          || (next.seq === last && next.state !== lastState) || !consistentStop(next, ran, pending)) {
+          || (next.seq === last && next.state !== lastState) || !consistentDesign(next, this.plan.kind)
+          || !consistentStop(next, ran, pending)) {
         return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
       }
       ran ||= next.state === 'running';

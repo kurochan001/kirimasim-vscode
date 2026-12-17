@@ -137,6 +137,10 @@ export function outputConflictWarning(t: Translate): string {
   return t('The output location changed or is already in use. Start a new run to use a fresh directory.');
 }
 
+export function designChangedWarning(t: Translate): string {
+  return t('Could not verify design.json against the inspection output. Run Inspect Design again.');
+}
+
 export function exitWarning(kind: unknown, t: Translate): string {
   return kind === 'formal' ? t('The process exit code disagrees with the formal verdict. Check the report and logs.')
     : t('The process exit code disagrees with the result file. Check the result and logs.');
@@ -370,6 +374,9 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     }
     if (o.outputConflict) {
       rows.push([t('Warning'), outputConflictWarning(t)]);
+    }
+    if (o.designChanged) {
+      rows.push([t('Warning'), designChangedWarning(t)]);
     }
     if (o.completionMissing) {
       rows.push([t('Completion record'), t('Missing. Reopen to check again. No process will be stopped or restarted.')]);

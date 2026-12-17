@@ -238,6 +238,8 @@ The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --d
 
 Select an instance as usual even if it has thousands of ports. The extension retrieves large details in blocks and displays them together after verification. If the design changes during transfer, choose **Reopen Results**, then select the instance again. The size limit for `design.json` still applies.
 
+If **Runs** says **Design output unverified**, the extension could not confirm that `design.json` still contained the exact output from `inspect`. The exit code and available logs stay visible. Choose **Inspect Design…** again to get a new result with source navigation. If the warning says `design.json` was truncated, check `kirimasim.maxFileMegabytes` before retrying.
+
 When opening an inspection through **Runs**, the extension checks the recorded command and the selected top. A different top or an extra root hides the result link. You can still read `stderr.log` and open `design.json` directly to inspect the hierarchy. A partial export can also be opened directly.
 
 To open the definition, run **Inspect Design…** on [design.sv](test/fixtures/design.sv) with top `demo`. In **Design**, right-click `\child.0` and choose **Go to Source**. A read-only tab opens at line 5 of the inspected input. The same action works after reopening the generated `runs/<id>/design.json` with both execution records in place.

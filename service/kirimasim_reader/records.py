@@ -117,6 +117,17 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
                  and not {"version", "sourcesVerified", "inputMismatch", "exitMismatch"}.intersection(doc),
                  "outputConflict")
         summary["outputConflict"] = True
+    truncated = check.strings(doc, "truncated", optional=True) or []
+    changed = "designChanged" in doc and check.boolean(doc, "designChanged")
+    if changed or "design.json" in truncated:
+        # Direct design opens also use this check before trusting source locations.
+        metadata = {"result", "resultSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch"}
+        _require(summary["operation"] == "inspect" and metadata.isdisjoint(doc),
+                 "designChanged" if changed else "truncated")
+    if changed:
+        _require(state == "finished" and "design.json" not in truncated, "designChanged")
+        summary["designChanged"] = True
+    summary["truncated"] = truncated
     summary.update(state=state, ended=_timestamp(doc, "ended"), recordedExitCode=code, stopReason=reason)
     if "version" in doc:
         summary["version"] = check.text(doc, "version", empty=True)[:128]
@@ -280,7 +291,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     streams = ("stderr.log",) if inspection else ("stdout.log", "stderr.log")
     if summary.get("cancelledBeforeLaunch") or summary.get("outputConflict"):
         streams = ()
-    truncated = check.strings(completion, "truncated", optional=True) or []
+    truncated = summary.get("truncated", [])
     _require(set(truncated) <= set(streams) | ({"design.json"} if inspection else set()), "truncated")
     hashes = check.obj(completion.get("logSha256", {}), "logSha256")
     _require(set(hashes) <= set(streams), "logSha256")

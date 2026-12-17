@@ -40,8 +40,9 @@ elif args[0] == "inspect":
     if top == "rewrite":
         Path(args[2]).write_text("changed during inspection")
     name = "another" if top == "wrong_top" else top
-    print(json.dumps({"schema": "kirimasim.introspect/1", "tool": {"version":"0.6.2","name":"kirimasim","slang":"demo"},
-                      "instances": [{"path": name, "definition": name, "kind": "module", "ports": [], "parameters": []}]}))
+    doc = {"schema": "kirimasim.introspect/1", "tool": {"version":"0.6.2","name":"kirimasim","slang":"demo"},
+           "instances": [{"path": name, "definition": name, "kind": "module", "ports": [], "parameters": []}]}
+    print(json.dumps(doc).ljust(1024 * 1024 if top == "padded" else 0))
 else:
     path = next(a.split("=", 1)[1] for a in args if a.startswith("--result="))
     doc = {"schema":"kirimasim.result/1","tool":{"version":"0.6.2"},"args":args}
@@ -260,11 +261,11 @@ class ExecutionTests(ReaderCase):
         job, ref, folder = self.prepare(top="wrong_exit")
         collect = job._artifact
 
-        def replace(plan, result):
+        def replace(plan, result, design_sha256):
             request = folder / "request.json"
             request.rename(folder / "original")
             request.write_bytes((folder / "original").read_bytes())
-            collect(plan, result)
+            collect(plan, result, design_sha256)
 
         with patch.object(job, "_artifact", replace):
             job.start(ref)
@@ -342,8 +343,69 @@ class ExecutionTests(ReaderCase):
         result = self.done(job, ref)
         self.assertEqual(result["exitCode"], 0)
         self.assertTrue(result["sourcesVerified"])
+        self.assertEqual(result["resultSha256"], sha(folder / "design.json"))
+        self.assertEqual(set(result["logSha256"]), {"stderr.log"})
         self.assertEqual(self.ok("results.open", path=result["result"])["kind"], "design")
         self.assertIn("stderr is separate", (folder / "stderr.log").read_text())
+
+    def test_t13_check_inspect_stdout_before_associating_a_saved_design(self):
+        monitor = execution._monitor
+        for change in ("same top", "newline", "deleted", "link"):
+            with self.subTest(change=change):
+                job, ref, folder = self.prepare(kind="inspect")
+                design = folder / "design.json"
+
+                def alter(*args):
+                    result = monitor(*args)
+                    data = design.read_bytes()
+                    if change == "same top":
+                        design.write_bytes(data.replace(b'"0.6.2"', b'"0.6.3"'))
+                    elif change == "newline":
+                        design.write_bytes(data.rstrip(b"\n"))
+                    else:
+                        design.rename(folder / "original")
+                        if change == "link":
+                            design.symlink_to("original")
+                    return result
+
+                with patch.object(execution, "_monitor", side_effect=alter):
+                    job.start(ref)
+                    end = self.done(job, ref)
+                self.assertEqual((end["state"], end["exitCode"]), ("finished", 0))
+                self.assertTrue(end.get("designChanged"))
+                self.assertFalse({"version", "result", "resultSha256", "sourcesVerified", "inputMismatch"}.intersection(end))
+                self.assertEqual(json.loads((folder / "completion.json").read_bytes()), end)
+                record = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+                self.assertTrue(record["designChanged"])
+                self.assertEqual(record["recordedExitCode"], 0)
+                self.assertNotIn("artifact", record)
+                self.assertTrue(record["streams"][0]["verified"])
+                if change == "same top":
+                    standalone = self.ok("results.open", path=design.relative_to(self.root).as_posix())
+                    self.assertEqual(standalone["tool"]["version"], "0.6.3")
+                    self.assertNotIn(self.files[0], standalone.get("watchedPaths", []))
+
+    def test_t13_even_a_missing_final_newline_is_a_truncated_design(self):
+        for cut in (False, True):
+            with self.subTest(cut=cut):
+                job, ref, folder = self.prepare(kind="inspect", top="padded")
+                job.root.max_file_bytes = 1024 * 1024 if cut else 1024 * 1024 + 1
+                job.start(ref)
+                end = self.done(job, ref)
+                design = folder / "design.json"
+                self.assertEqual(design.stat().st_size, job.root.max_file_bytes)
+                self.assertEqual(json.loads(design.read_bytes())["instances"][0]["path"], "padded")
+                self.assertEqual(end["truncated"], ["design.json"] if cut else [])
+                self.assertNotIn("designChanged", end)
+                record = self.ok("results.open", path=folder.relative_to(self.root).as_posix())
+                self.assertEqual(record["truncated"], end["truncated"])
+                self.assertTrue(record["streams"][0]["verified"])
+                if cut:
+                    self.assertNotIn("artifact", record)
+                    self.assertNotIn("sourcesVerified", end)
+                else:
+                    self.assertEqual(record["artifact"]["sha256"], sha(design))
+                    self.assertTrue(end["sourcesVerified"])
 
     def test_source_change_during_inspection_leaves_a_readable_design_without_navigation(self):
         job, ref, folder = self.prepare(kind="inspect", top="rewrite")
@@ -439,11 +501,11 @@ class ExecutionTests(ReaderCase):
         pending = threading.Event()
         release = threading.Event()
 
-        def hold_result(plan, result):
+        def hold_result(plan, result, design_sha256):
             pending.set()
             if not release.wait(5):
                 raise OSError("test did not release result")
-            collect(plan, result)
+            collect(plan, result, design_sha256)
 
         with patch.object(job, "_artifact", hold_result):
             job.start(ref)

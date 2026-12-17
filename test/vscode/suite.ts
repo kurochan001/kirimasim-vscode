@@ -1921,6 +1921,59 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(direct?.opened?.recordedExitCode, undefined);
   });
 
+  await step('T13 and T32 withhold a changed design even when the top and exit code match', async () => {
+    const source = uri('pending-inspect.sv');
+    await vscode.workspace.fs.writeFile(source, Buffer.from('module demo; endmodule\n'));
+    const expected = await vscode.workspace.fs.readFile(uri('docs/example/design.json'));
+    let directory: string | undefined;
+    const opened: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async (output) => { opened.push(output); }, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'demo',
+      showQuickPick: async () => undefined,
+      showWarningMessage: async (_, options, ...buttons) => {
+        directory = options.detail?.match(/New output directory  (runs\/[a-f0-9]{32})/)?.[1];
+        return buttons[0];
+      },
+    });
+    const pending = jobs.launch('inspect');
+    try {
+      const output = await until('full inspection before tool exit', async () => {
+        if (directory) {
+          const file = uri(directory + '/design.json');
+          const stat = await vscode.workspace.fs.stat(file).then((s) => s, () => undefined);
+          if (stat?.size === expected.length) {
+            return file;
+          }
+        }
+        return undefined;
+      });
+      const changed = Buffer.concat([expected, Buffer.from('\n')]);
+      await vscode.workspace.fs.writeFile(output, changed);
+      await vscode.workspace.fs.writeFile(uri('release-inspect'), Buffer.alloc(0));
+      await pending;
+      assert.deepEqual(opened, []);
+      assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(output)), changed);
+      const entry = await api.open(vscode.Uri.joinPath(output, '..'));
+      assert.ok(entry?.opened?.designChanged);
+      assert.equal(entry.opened.recordedExitCode, 0);
+      const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+      assert.ok(run);
+      assert.match(api.runs.getTreeItem(run).accessibilityInformation?.label ?? '', /Finished.*Design output unverified/);
+      const rows = api.runs.getChildren(run);
+      assert.ok(rows.some((n) => n.type === 'field' && n.value.includes('Could not verify design.json')));
+      const actions = rows.filter((n) => n.type === 'output');
+      assert.equal(actions.length, 1);
+      assert.match(actions[0].label, /stderr\.log/);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', actions[0]);
+      assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /inspection written/);
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    } finally {
+      jobs.dispose();
+      await pending;
+    }
+  });
+
   await step('T13, UI-04 and T32: verify the inspected top and revoke stale definitions', async () => {
     const source = uri('test/fixtures/design.sv');
     const original = await vscode.workspace.fs.readFile(source);

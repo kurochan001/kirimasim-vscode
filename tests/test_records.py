@@ -378,6 +378,32 @@ class RecordTests(ReaderCase):
         rtl.symlink_to(copy)
         self.fails("REFUSED", "results.detail", **ref)
 
+    def test_t13_changed_or_truncated_inspection_cannot_grant_navigation(self):
+        self.inspection()
+        for flag in ({"designChanged": True}, {"truncated": ["design.json"]}):
+            with self.subTest(flag=flag):
+                write_json(self.completion, self.status | flag)
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+                direct = self.ok("results.open", path=self.plan["result"])
+                self.assertFalse(any("definitionSource" in row for row in self.all_items(direct["runId"], "design")))
+        changed = {k: v for k, v in self.status.items() if k not in ("result", "resultSha256", "version", "sourcesVerified")}
+        changed["designChanged"] = True
+        for update in ({"state": "cancelled", "stopReason": "requested"}, {"version": "0.6.2"},
+                       {"sourcesVerified": True}, {"inputMismatch": True}, {"truncated": ["design.json"]}):
+            with self.subTest(update=update):
+                write_json(self.completion, changed | update)
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+        write_json(self.completion, changed | {"designChanged": 1})
+        self.fails("INVALID_INPUT", "results.open", path=self.rel)
+        write_json(self.completion, changed | {"truncated": ["stderr.log"]})
+        record = self.open()
+        self.assertTrue(record["designChanged"])
+        self.assertTrue(record["streams"][0]["truncated"])
+        self.assertTrue(record["streams"][0]["verified"])
+        self.simulation_error()
+        write_json(self.completion, changed | {"requestSha256": sha(self.request)})
+        self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
+
     def test_no_completion_means_unconfirmed_and_late_record_requires_reload(self):
         self.completion.unlink()
         with patch("os.killpg") as stop:

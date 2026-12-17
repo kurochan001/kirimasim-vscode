@@ -17,6 +17,14 @@ if args[0] == "inspect":
     assert args[1] == "--top=demo"
     assert args[-2:] == ["--depth=all", "--format=json"]
     sys.stdout.buffer.write((example / "design.json").read_bytes())
+    if args[2] == "./pending-inspect.sv":
+        sys.stdout.buffer.flush()
+        print("inspection written", file=sys.stderr, flush=True)
+        deadline = time.monotonic() + 30
+        while not Path("release-inspect").exists():
+            if time.monotonic() >= deadline:
+                sys.exit(2)
+            time.sleep(0.05)
     sys.exit(0)
 
 

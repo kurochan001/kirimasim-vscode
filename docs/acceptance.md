@@ -55,6 +55,8 @@ Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `de
 
 For T13, the CLI check also selects `top$1` from a file with multiple top candidates. Its four array elements have labels from `g[0].\u.x [0]` to `g[1].\u.x [1]`. Check those labels after reopening the record.
 
+For T13 and T32, the [desktop suite](../test/vscode/suite.ts) appends a newline to the captured `design.json` before the test tool exits. Expect exit code 0 and **Design output unverified** in **Runs**. The verified `stderr.log` must open. The design must stay closed and have no result link. The [runner tests](../tests/test_execution.py) also remove the file, replace it with a symbolic link or change the version without changing the top. A separate test checks the file size limit. If only the last newline is lost, the JSON still parses but the run must report truncation and withhold the design.
+
 In a disposable inspection of `demo`, change `top` and the corresponding argument in `request.json` to `other` and `--top=other`. Update `requestSha256` in `completion.json` and leave `design.json` untouched. Selecting the result must remove its link, keep the verified log accessible and add no design. Opening the JSON directly should still show four instances without source navigation. In another copy, change only `--depth=all` to `--depth=1` and update the request hash. Expect no result link when opening the record.
 
 ### Bin and code coverage (T14)

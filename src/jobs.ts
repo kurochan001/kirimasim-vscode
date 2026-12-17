@@ -7,7 +7,7 @@ import { ServiceClient } from './client';
 import { Backend, canSaveEdits, Choice, Edit, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
-import { coverageAssociation, exitWarning, outputConflictWarning } from './format';
+import { coverageAssociation, designChangedWarning, exitWarning, outputConflictWarning } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks } from './text';
 
@@ -292,7 +292,9 @@ export class Jobs implements vscode.Disposable {
     if (result.exitMismatch) {
       parts.push(exitWarning(plan.kind, t));
     }
-    if (result.inputMismatch) {
+    if (result.designChanged) {
+      parts.push(designChangedWarning(t));
+    } else if (result.inputMismatch) {
       const mismatch: Record<Kind, string> = {
         inspect: t('The design hierarchy does not match the confirmed top. The result was left unopened.'),
         formal: t('The report does not match the confirmed checker, top or depth. The result was left unopened.'),
@@ -300,7 +302,7 @@ export class Jobs implements vscode.Disposable {
         scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
       };
       parts.push(mismatch[plan.kind]);
-    } else if (result.state === 'finished' && !result.result && !result.recordError) {
+    } else if (result.state === 'finished' && !result.result && !result.recordError && !result.truncated?.includes('design.json')) {
       parts.push(t('No readable result. Check stderr.log.'));
     }
     const message = noLinks(parts.join(' · '));
