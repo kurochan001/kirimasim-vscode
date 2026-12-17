@@ -454,6 +454,12 @@ On 2026-12-17 the working tree based on `19856e3` passed `./check.sh` (209 Pytho
 
 In a temporary Japanese macOS profile, a missing interpreter produced **Failed to start**. With kirimasim 0.6.2 (`00e538d1f030`), occupying `stderr.log` just before capture produced **End unconfirmed** and `LOG_CAPTURE_FAILED`. Neither record offered or watched unrelated files. In a separate inspection we limited a write to seven bytes. The reader verified those bytes and withheld a replacement of the same length. The [CLI check](scripts/check-v1.py) with `--check-stop` passed. With the group check forced to fail after disconnect, both manual and timed stops kept the original reason, exit code −15 and both verified logs. See the [protocol](docs/interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) for older records without hashes.
 
+### Run inputs changing during a log or source preview (T13, T18, T32 and T37)
+
+On 2026-12-17 the working tree based on `ded0555` passed `./check.sh` (212 Python tests, 72 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed on macOS with Python 3.14.7. The [record tests](docs/acceptance.md#reproducing-t12-and-t37) previously returned preview bytes even when the completion arrived or a related input was replaced during the read.
+
+In a disposable Japanese profile on macOS we opened a saved inspection from kirimasim 0.6.2. A test wrapper replaced `completion.json` with an identical copy during the 185-byte log read. The service identified the changed path and withheld the block. The pinned preview expired. Reopening restored access without another inspection.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

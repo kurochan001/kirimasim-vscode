@@ -231,39 +231,35 @@ class Service:
                     or params.keys() - {"runId", "itemId", "designBlock", "offset"}):
                 raise ReaderError(INVALID_INPUT, "expected a design detail block request", field="designBlock")
             return self._design_block(run.opened, self.store.item(run, item_id), params)
-        if run.opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True:
-            out["origin"] = "first_error"
-            changed = self._changed(run.opened)
-            if changed is not None:
-                return {**out, "changed": changed}
-            target = run.opened.summary.get("firstErrorSource")
-            out["firstErrorSource"] = records.source_block(self.root, run.opened, target, params)
-            return out
-        item = self.store.item(run, item_id)
-        attempt_log = run.opened.kind == "regression" and params.get("log") is True
+        opened = run.opened
+        first_error = opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True
+        item = None if first_error else self.store.item(run, item_id)
+        preview = first_error or params.get("definition") is True or params.get("log") is True
         versions: dict[str, os.stat_result] = {}
-        changed = self._changed(run.opened, versions=versions if attempt_log else None)
-        if changed is None:
-            if params.get("definition") is True:
-                target = item.row.get("definitionSource") if run.opened.kind == "design" else None
-                out["definitionSource"] = records.source_block(self.root, run.opened, target, params)
-                out["origin"] = item.detail["origin"]
-            elif params.get("log") is True:
-                if run.opened.kind == "execution":
-                    out["log"] = records.block(self.root, item, params)
-                else:
-                    log = regression.preview_log(self.root, run.opened, item)
-                    # The log can stay unchanged while its plan or attempt is replaced.
-                    if changed := self._changed_paths(run.opened, versions):
-                        return {**out, "changed": changed}
-                    out["log"] = log
-                out["origin"] = item.detail["origin"]
+        if changed := self._changed(opened, versions=versions if preview else None):
+            if item is None:
+                out["origin"] = "first_error"
             else:
-                out.update(item.detail)
+                out.update({k: v for k, v in item.detail.items() if k not in item.evidence})
+            return {**out, "changed": changed}
+        if item is None:
+            field = "firstErrorSource"
+            data = records.source_block(self.root, opened, opened.summary.get(field), params)
+        elif params.get("definition") is True:
+            field = "definitionSource"
+            target = item.row.get(field) if opened.kind == "design" else None
+            data = records.source_block(self.root, opened, target, params)
+        elif params.get("log") is True:
+            field = "log"
+            data = (records.block(self.root, item, params) if opened.kind == "execution"
+                    else regression.preview_log(self.root, opened, item))
         else:
-            out.update({k: v for k, v in item.detail.items() if k not in item.evidence})
-            out["changed"] = changed
-        return out
+            return {**out, **item.detail}
+        # The preview itself can be unchanged while its request, result or completion is replaced.
+        out["origin"] = "first_error" if item is None else item.detail["origin"]
+        if changed := self._changed_paths(opened, versions):
+            return {**out, "changed": changed}
+        return {**out, field: data}
 
     def _design_block(self, opened: design.Design, item: Item, params: dict[str, Any]) -> dict[str, Any]:
         out = {"runId": params["runId"], "itemId": params["itemId"], "origin": item.detail["origin"]}
@@ -291,6 +287,13 @@ class Service:
 
     def _changed_paths(self, opened: Opened, versions: dict[str, os.stat_result] | None = None) -> dict[str, str] | None:
         """Check link targets and the file versions recorded for this read."""
+        if opened.kind == "execution" and opened.summary.get("completionMissing"):
+            rel = opened.summary["directory"] + "/completion.json"
+            try:
+                self.root.check_version(os.path.join(self.root.real, rel), None, field="completion.json")
+            except ReaderError as exc:
+                reason = "a completion record appeared" if exc.code == STALE_REFERENCE else exc.message
+                return {"path": rel, "reason": reason}
         for reference, target in opened.aliases.items():
             try:
                 current = self.root.rel(self.root.resolve(reference))
@@ -308,15 +311,6 @@ class Service:
 
     def _changed(self, opened: Opened, *, versions: dict[str, os.stat_result] | None = None) -> dict[str, Any] | None:
         """Check the inputs again just before evidence is used (RUN-05)."""
-        if opened.kind == "execution" and opened.summary.get("completionMissing"):
-            rel = opened.summary["directory"] + "/completion.json"
-            try:
-                self.root.read(os.path.join(self.root.real, rel), missing=INCOMPLETE, limit=records.RECORD_LIMIT)
-            except ReaderError as exc:
-                if exc.code != INCOMPLETE:
-                    return {"path": rel, "reason": exc.message}
-            else:
-                return {"path": rel, "reason": "a completion record appeared"}
         if changed := self._changed_paths(opened):
             return changed
         for source in opened.sources:

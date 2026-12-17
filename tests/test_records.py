@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import shutil
+from contextlib import contextmanager
 from unittest.mock import patch
 
 from support import ReaderCase, sha, write_json
@@ -37,6 +38,28 @@ class RecordTests(ReaderCase):
 
     def open(self):
         return self.ok("results.open", path=self.rel)
+
+    @contextmanager
+    def replace_during_read(self, reading, target, replacement, *, partial=False):
+        """Replace one input while another file's descriptor is still open."""
+        method = "pread" if partial else "read"
+        read = getattr(os, method)
+        before = reading.stat()
+        fired = False
+
+        def replace(fd, *args):
+            nonlocal fired
+            data = read(fd, *args)
+            if not fired and data and os.path.samestat(os.fstat(fd), before):
+                fired = True
+                other = target.with_suffix(".new")
+                other.write_bytes(replacement)
+                other.replace(target)
+            return data
+
+        with patch.object(os, method, side_effect=replace):
+            yield
+        self.assertTrue(fired, f"did not read {reading.name}")
 
     def test_directory_or_record_uses_reader_only_and_exposes_no_raw_arguments(self):
         with patch("subprocess.Popen") as launch, patch("os.killpg") as stop:
@@ -172,21 +195,51 @@ class RecordTests(ReaderCase):
                 if offset:
                     self.ok("results.detail", **request)
                 original = path.read_bytes()
-                read = getattr(os, method)
-
-                def replace(fd, *args):
-                    data = read(fd, *args)
-                    if data and os.path.samestat(os.fstat(fd), path.stat()):
-                        other = path.with_suffix(".new")
-                        other.write_bytes(b"x" * len(original))
-                        other.replace(path)
-                    return data
-
-                with patch.object(os, method, side_effect=replace):
+                with self.replace_during_read(path, path, b"x" * len(original), partial=method == "pread"):
                     error = self.fails("STALE_REFERENCE", "results.detail", offset=offset, **request)
                 self.assertEqual(error["path"], path.relative_to(self.root).as_posix())
                 path.write_bytes(original)
                 self.ok("results.detail", offset=offset, **request)
+
+    def test_t32_record_replaced_while_reading_a_log_block(self):
+        self.log.write_bytes(b"a" * BLOCK + b"b" * BLOCK + b"c")
+        write_json(self.completion, self.status | {"logSha256": {"stderr.log": sha(self.log)}})
+        ref = dict(runId=self.open()["runId"], itemId="p1", log=True)
+        for offset, target in ((0, self.request), (BLOCK, self.completion), (2 * BLOCK, self.request)):
+            with self.subTest(offset=offset):
+                original = target.read_bytes()
+                with self.replace_during_read(self.log, target, original, partial=offset < 2 * BLOCK):
+                    detail = self.ok("results.detail", **ref, offset=offset)
+                self.assertNotIn("log", detail.keys())
+                self.assertEqual(detail["changed"]["path"], self.rel + "/" + target.name)
+                # A new read checks the bytes again and can accept the identical replacement.
+                self.assertIn("log", self.ok("results.detail", **ref, offset=offset))
+
+    def test_t37_completion_arriving_during_log_read_withholds_the_log(self):
+        completion = self.completion.read_bytes()
+        self.completion.unlink()
+        run = self.open()
+        self.assertTrue(run["completionMissing"])
+        with self.replace_during_read(self.log, self.completion, completion, partial=True):
+            detail = self.ok("results.detail", runId=run["runId"], itemId="p1", log=True)
+        self.assertNotIn("log", detail)
+        self.assertEqual(detail["changed"]["path"], self.rel + "/completion.json")
+        self.assertTrue(self.open()["streams"][0]["verified"])
+
+    def test_t13_t18_recheck_saved_inputs_after_reading_rtl(self):
+        for action, field in (("definition", "definitionSource"), ("source", "firstErrorSource")):
+            with self.subTest(action=action):
+                rtl = self.inspection() if action == "definition" else self.simulation_error()
+                opened = self.ok("results.open", path=self.plan["result"])
+                ref = {"runId": opened["runId"], "itemId": "p1" if action == "definition" else "firstError", action: True}
+                for target in (self.request, self.completion, self.root / self.plan["result"]):
+                    original = target.read_bytes()
+                    with self.replace_during_read(rtl, target, original + b" "):
+                        detail = self.ok("results.detail", **ref)
+                    self.assertNotIn(field, detail)
+                    self.assertEqual(detail["changed"]["path"], self.rel + "/" + target.name)
+                    target.write_bytes(original)
+                    self.assertIn(field, self.ok("results.detail", **ref))
 
     def test_t32_source_limit_error_identifies_the_affected_input(self):
         rtl = self.simulation_error()

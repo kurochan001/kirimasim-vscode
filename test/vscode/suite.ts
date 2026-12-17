@@ -2377,6 +2377,27 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(entry.state, 'open');
     assert.notEqual(entry.runId, snapshot.runId);
     assert.equal(actions().length, 3);
+    const restored = await showRunLog(run, 'stdout.log');
+    await vscode.commands.executeCommand('workbench.action.keepEditor');
+    const stderr = actions().find((n) => n.label.includes('stderr.log'));
+    assert.ok(stderr?.streamId);
+    try {
+      // A completion can arrive or change during the read, before any file event.
+      reader.request = async <T>(method: string, params: Parameters<typeof request>[1]) => {
+        assert.equal(method, 'results.detail');
+        assert.equal(params.itemId, stderr.streamId);
+        assert.equal(params.log, true);
+        return { runId: entry.runId, itemId: stderr.streamId,
+          changed: { path: directory + '/completion.json', reason: 'Completion changed during preview' } } as T;
+      };
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', stderr);
+      assert.equal(entry.state, 'changed');
+      assert.equal(entry.note, 'Completion changed during preview');
+      assert.equal(actions().length, 0);
+      await until('revoke the other log of the same execution', () => restored.getText().includes('Reopen the run'));
+    } finally {
+      reader.request = request;
+    }
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
