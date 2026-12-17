@@ -532,6 +532,12 @@ On 2026-12-17 the working tree based on `8c33766` passed `./check.sh` (236 Pytho
 
 In a Japanese macOS profile we [reopened the inspection](docs/acceptance.md#saved-hierarchy-t13-and-t40) with recorded exit 0. We saw two parts for each concatenation, both slices, the interface array binding and all three override sources. The reader previously accepted the eight-bit port with only three bits of parts left. It now quarantined the copy at `instances[4].ports[0].parts` and kept the original open and unchanged.
 
+### Hard links in saved logs (T12, T32, T37 and T38)
+
+On 2026-12-17 the working tree based on `9e411a3` passed `./check.sh` (243 Python tests, 76 TypeScript tests and translations) and both VS Code modes on the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed both stop cases and [both formal checkers](scripts/check-formal.py) agreed on four verdicts.
+
+Without a completion record, the reader used to display a hard link to `request.json` as a log, including the command arguments. In Japanese VS Code on macOS we [tested a copy](docs/acceptance.md#reproducing-t12-and-t37) of an inspection from kirimasim 0.6.2 (`00e538d1f030`). Runs named both files and hid the log. Restoring the separate log and completion recovered verified standard error, recorded exit 0 and four instances. With [kirimasim-unr](docs/acceptance.md#reproducing-t38) at `ac8f5778` we repeated the conflict for the manifest and each of the three outputs. Standard output stayed available. After restoration both logs verified, all files matched the originals and the scan still showed one HIT and one MISS.
+
 ## Boundaries and future work
 
 - The initial version concentrates on viewing existing reports. Starting the service never runs simulation, formal verification or UNR analysis.

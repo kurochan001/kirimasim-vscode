@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from . import check, formal, strictjson
-from .errors import INCOMPLETE, INVALID_INPUT, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
+from . import check, formal, strictjson, unr
+from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes, Root, is_child_path
+from .paths import FileBytes, LinkCheck, Root, is_child_path
 
 Record = dict[str, Any]
 LOG_LIMIT = 8 * 1024 * 1024
@@ -28,6 +28,7 @@ TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 @dataclass(slots=True)
 class LogItem(Item):
     blocks: tuple[bytes, ...] = ()
+    check_links: LinkCheck | None = None
 
 
 @dataclass
@@ -277,6 +278,18 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
     return paths, records
 
 
+def _log_links(root: Root, path: str, other_names: tuple[str, ...]) -> LinkCheck:
+    """Compare only fixed run-local names, without opening the other files."""
+    base = os.path.join(root.real, os.path.dirname(path))
+
+    def check_links(info: os.stat_result) -> None:
+        for name in other_names:
+            if root.matches_file(os.path.join(base, name), info):
+                raise ReaderError(REFUSED, "log shares a file with another run entry", path=path, sharedWith=name)
+
+    return check_links
+
+
 def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionRecord:
     """A missing completion is not evidence of either a live job or an ended one."""
     summary, request, completion, sources = _metadata(root, directory)
@@ -313,14 +326,25 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     if not include_logs:
         # Rechecking a linked result needs the two records, never the log contents.
         return ExecutionRecord("execution", summary, {}, sources=sources, scan_request=scan_request)
+    reserved = ("request.json", "completion.json", request["result"].removeprefix(directory + "/"))
+    if summary["operation"] == "simulation":
+        reserved += ("coverage.json", "waves.vcd")
+    elif summary["operation"] == "scan":
+        reserved += tuple("scan/" + name for name in unr.OUTPUTS)
     items: list[Item] = []
     for name in streams:
         path = directory + "/" + name
         watches.append(path)
+        # A recorded digest can identify one stream even if the other name
+        # now points to it. An unverified stream has no such evidence.
+        others = () if name in hashes else tuple(other for other in streams if other != name)
+        check_links = _log_links(root, path, reserved + others)
         try:
-            log = root.read(os.path.join(base, name), missing=INCOMPLETE, limit=LOG_LIMIT)
+            log = root.read(os.path.join(base, name), missing=INCOMPLETE, limit=LOG_LIMIT, check_links=check_links)
         except ReaderError as exc:
-            if exc.code != INCOMPLETE or name in hashes:
+            if "sharedWith" in exc.extra:
+                warnings.append({"code": "LOG_SHARED", "message": name, "sharedWith": exc.extra["sharedWith"]})
+            elif exc.code != INCOMPLETE or name in hashes:
                 warnings.append({"code": "LOG_UNAVAILABLE", "message": f"{name} ({exc.code})"})
             continue
         if name in hashes and hashes[name] != log.sha256:
@@ -328,7 +352,8 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
             continue
         row = {"name": name, "size": len(log.data), "truncated": name in truncated,
                "verified": name in hashes, "sha256": log.sha256}
-        items.append(LogItem(row=row, detail={"origin": log.rel, **row}, blocks=block_hashes(log.data)))
+        items.append(LogItem(row=row, detail={"origin": log.rel, **row}, blocks=block_hashes(log.data),
+                             check_links=check_links))
         del log
     summary.update(observedExitCode=None, watchedPaths=watches, truncated=truncated,
                    streams=[{"itemId": f"p{i}", **item.row} for i, item in enumerate(items, 1)])
@@ -376,16 +401,19 @@ def block(root: Root, item: Item, params: Record) -> Record:
     offset = block_offset(params, size)
     if offset and offset + BLOCK >= size:
         # A previously delivered block can change without affecting the final block.
-        log = root.read(os.path.join(root.real, path), missing=INCOMPLETE, limit=LOG_LIMIT, preview=True)
+        log = root.read(os.path.join(root.real, path), missing=INCOMPLETE, limit=LOG_LIMIT, preview=True,
+                        check_links=item.check_links)
         if len(log.data) != size or log.sha256 != digest:
             raise ReaderError(STALE_REFERENCE, "file changed after opening", path=path)
         return encode_block(path, size, digest, offset, log.data[offset:])
-    return verified_block(root, path, size, digest, item.blocks, offset)
+    return verified_block(root, path, size, digest, item.blocks, offset, check_links=item.check_links)
 
 
-def verified_block(root: Root, path: str, size: int, digest: str, hashes: tuple[bytes, ...], offset: int) -> Record:
+def verified_block(root: Root, path: str, size: int, digest: str, hashes: tuple[bytes, ...], offset: int,
+                   *, check_links: LinkCheck | None = None) -> Record:
     """Reopen through the no-follow walk and verify the bytes in this IPC frame."""
-    data = root.read_block(os.path.join(root.real, path), offset=offset, length=BLOCK, size=size)
+    data = root.read_block(os.path.join(root.real, path), offset=offset, length=BLOCK, size=size,
+                           check_links=check_links)
     if hashlib.sha256(data).digest() != hashes[offset // BLOCK]:
         raise ReaderError(STALE_REFERENCE, "file changed after opening", path=path)
     return encode_block(path, size, digest, offset, data)

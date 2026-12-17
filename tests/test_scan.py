@@ -183,6 +183,21 @@ class ScanTests(ReaderCase):
             prefix = os.path.join(self.service.root.real, preview["output"]) + "/"
             self.assertTrue(all(call.args[0].startswith(prefix) for call in read.call_args_list))
 
+    def test_t38_scan_outputs_cannot_double_as_logs(self):
+        preview = self.preview()
+        end = self.launch(preview)
+        folder = self.root / preview["output"]
+        log = folder / "stderr.log"
+        (folder / "completion.json").unlink()
+        for name in ("manifest.json", "points.json", "report.json", "review-candidates.json"):
+            with self.subTest(name=name):
+                log.unlink()
+                log.hardlink_to((self.root / end["result"]).with_name(name))
+                record = self.ok("results.open", path=preview["output"])
+                self.assertEqual([s["name"] for s in record["streams"]], ["stdout.log"])
+                self.assertEqual(record["warnings"], [
+                    {"code": "LOG_SHARED", "message": "stderr.log", "sharedWith": "scan/" + name}])
+
     def test_invalid_saved_scan_request_withholds_the_link_but_keeps_logs(self):
         preview = self.preview()
         end = self.launch(preview)

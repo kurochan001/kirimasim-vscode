@@ -19,6 +19,7 @@ from .errors import INCOMPLETE, INVALID_INPUT, LIMIT_EXCEEDED, REFUSED, STALE_RE
 
 DEFAULT_MAX_FILE_BYTES = 64 * 1024 * 1024
 ReadFiles = dict[str | tuple[int, int], str]
+LinkCheck = Callable[[os.stat_result], None]
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
 
 
@@ -177,10 +178,15 @@ class Root:
 
     @contextmanager
     def _preview(self, real: str, field: str | None, missing: str,
-                 maximum: int) -> Iterator[tuple[int, os.stat_result]]:
+                 maximum: int, check_links: LinkCheck | None = None) -> Iterator[tuple[int, os.stat_result]]:
         """Keep the descriptor open while confirming the path still names the file just read."""
         with self._regular(real, field, missing, maximum) as (fd, before):
+            if check_links and before.st_nlink > 1:
+                check_links(before)
             yield fd, before
+            # A link can appear or its parent directory can move during the read.
+            if check_links and (current := os.fstat(fd)).st_nlink > 1:
+                check_links(current)
             # A rename can leave fd readable even when its bytes still match the recorded digest.
             with self._regular(real, field, missing, maximum) as (_, after):
                 if not same_version(before, after):
@@ -197,36 +203,33 @@ class Root:
             if before is not None or exc.code != INCOMPLETE:
                 raise
 
-    def read_block(self, real: str, *, offset: int, length: int, size: int) -> bytes:
+    def read_block(self, real: str, *, offset: int, length: int, size: int,
+                   check_links: LinkCheck | None = None) -> bytes:
         """A block of a previously measured file. The caller verifies the block digest."""
-        with self._preview(real, None, INCOMPLETE, self.max_file_bytes) as (fd, actual):
+        with self._preview(real, None, INCOMPLETE, self.max_file_bytes, check_links) as (fd, actual):
             if actual.st_size != size:
                 raise ReaderError(STALE_REFERENCE, "file size changed after opening", path=self.rel(real))
             return os.pread(fd, length, offset)
 
-    def read_prefix(self, real: str, *, length: int, field: str,
-                    check_links: Callable[[os.stat_result], None]) -> tuple[bytes, bool]:
+    def read_prefix(self, real: str, *, length: int, field: str, check_links: LinkCheck) -> tuple[bytes, bool]:
         """Bound a preview read while applying the normal limit to the entire file."""
-        with self._preview(real, field, INCOMPLETE, self.max_file_bytes) as (fd, before):
-            if before.st_nlink > 1:
-                check_links(before)
+        with self._preview(real, field, INCOMPLETE, self.max_file_bytes, check_links) as (fd, before):
             size = before.st_size
             count = min(size, length)
             data = os.pread(fd, count, 0)
             if len(data) != count:
                 raise ReaderError(STALE_REFERENCE, "short read during preview", path=self.rel(real), field=field)
-            if before.st_nlink > 1:
-                # A directory containing an existing link can move during the read.
-                check_links(before)
             return data, size > count
 
     def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,
-             limit: int | None = None, seen: ReadFiles | None = None, preview: bool = False) -> FileBytes:
+             limit: int | None = None, seen: ReadFiles | None = None, preview: bool = False,
+             check_links: LinkCheck | None = None) -> FileBytes:
         """Read a regular file inside the root, once, and hash exactly the bytes read."""
         rel = self.rel(real)
         maximum = self.max_file_bytes if limit is None else min(limit, self.max_file_bytes)
-        opener = self._preview if preview else self._regular
-        with opener(real, field, missing, maximum) as (fd, info):
+        opened = (self._preview(real, field, missing, maximum, check_links) if preview or check_links
+                  else self._regular(real, field, missing, maximum))
+        with opened as (fd, info):
             if seen is not None:
                 # Match both a replacement at the same path and other names for the open file.
                 identity = info.st_dev, info.st_ino

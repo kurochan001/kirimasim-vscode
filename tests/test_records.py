@@ -498,6 +498,118 @@ class RecordTests(ReaderCase):
                 write_json(self.completion, status | update)
                 self.fails("INTEGRITY_ERROR", "results.open", path=self.rel)
 
+    def test_t12_execution_logs_cannot_be_records_or_results(self):
+        self.log.unlink()
+        self.completion.unlink()
+        self.log.hardlink_to(self.request)
+        opened = self.open()
+        self.assertTrue(opened["completionMissing"])
+        self.assertEqual(opened["streams"], [])
+        self.assertEqual(opened["warnings"], [
+            {"code": "LOG_SHARED", "message": "stderr.log", "sharedWith": "request.json"}])
+        self.assertNotIn("missing-tool", json.dumps(opened))
+        self.log.unlink()
+        for source in (self.completion, self.design):
+            with self.subTest(name=source.name):
+                write_json(self.completion, self.status | {"logSha256": {}})
+                self.log.hardlink_to(source)
+                opened = self.open()
+                self.assertEqual(opened["streams"], [])
+                self.assertEqual(opened["warnings"][0]["sharedWith"], source.name)
+                self.assertEqual(opened["artifact"]["path"], self.plan["result"])
+                self.assertEqual(opened["recordedExitCode"], 0)
+                self.log.unlink()
+        # A separate file with the same bytes or an unrelated extra link is allowed.
+        self.log.write_bytes(self.design.read_bytes())
+        (self.folder / "backup.log").hardlink_to(self.log)
+        self.assertFalse(self.open()["streams"][0]["verified"])
+
+    def test_t37_shared_stream_needs_its_own_digest(self):
+        self.simulation_error()
+        other = self.folder / "stdout.log"
+        other.hardlink_to(self.log)
+        self.completion.unlink()
+        missing = self.open()
+        self.assertEqual(missing["streams"], [])
+        self.assertEqual([(w["message"], w["sharedWith"]) for w in missing["warnings"]],
+                         [("stdout.log", "stderr.log"), ("stderr.log", "stdout.log")])
+        write_json(self.completion, self.status)
+        one = self.open()
+        self.assertEqual([s["name"] for s in one["streams"]], ["stderr.log"])
+        self.assertTrue(one["streams"][0]["verified"])
+        self.assertEqual(one["warnings"][0]["sharedWith"], "stderr.log")
+        self.assertIn("log", self.ok("results.detail", runId=one["runId"], itemId="p1", log=True))
+        hashes = {"stdout.log": sha(other), "stderr.log": sha(self.log)}
+        write_json(self.completion, self.status | {"logSha256": hashes})
+        both = self.open()
+        self.assertEqual([s["name"] for s in both["streams"] if s["verified"]], ["stdout.log", "stderr.log"])
+        self.assertEqual(both["warnings"], [])
+
+    def test_t32_recheck_execution_log_links_for_each_block(self):
+        self.completion.unlink()
+        self.log.write_bytes(b"a" * (2 * BLOCK + 7))
+        saved = self.open()
+        ref = dict(runId=saved["runId"], itemId="p1", log=True)
+        original = self.design.read_bytes()
+        for offset in (0, BLOCK, 2 * BLOCK):
+            with self.subTest(offset=offset):
+                self.design.unlink()
+                self.design.hardlink_to(self.log)
+                error = self.fails("REFUSED", "results.detail", offset=offset, **ref)
+                self.assertEqual(error["path"], self.rel + "/stderr.log")
+                self.assertEqual(error["sharedWith"], "design.json")
+                self.design.unlink()
+                self.design.write_bytes(original)
+                self.assertIn("log", self.ok("results.detail", offset=offset, **ref))
+
+    def test_t12_reserved_simulation_files_are_never_log_previews(self):
+        self.simulation_error()
+        for name in ("coverage.json", "waves.vcd"):
+            with self.subTest(name=name):
+                other = self.folder / name
+                other.hardlink_to(self.log)
+                record = self.open()
+                self.assertEqual(record["streams"], [])
+                self.assertEqual(record["warnings"][0]["sharedWith"], name)
+                other.unlink()
+                self.assertTrue(self.open()["streams"][0]["verified"])
+
+    def test_t32_a_single_link_can_become_shared_during_indexing(self):
+        self.completion.unlink()
+        self.design.unlink()
+        self.assertEqual(self.log.stat().st_nlink, 1)
+        read = os.read
+
+        def link_during_read(fd, count):
+            data = read(fd, count)
+            if data and os.path.samestat(os.fstat(fd), self.log.stat()):
+                self.design.hardlink_to(self.log)
+            return data
+
+        with patch("os.read", side_effect=link_during_read):
+            record = self.open()
+        self.assertEqual(record["streams"], [])
+        self.assertEqual(record["warnings"][0]["sharedWith"], "design.json")
+
+    def test_t32_report_directory_moves_during_log_preview(self):
+        self.completion.unlink()
+        self.plan.update(kind="formal", backend="native", depth=3, result=self.rel + "/native/report.json")
+        write_json(self.request, self.plan)
+        staging = self.folder / "staging"
+        staging.mkdir()
+        (staging / "report.json").hardlink_to(self.log)
+        saved = self.open()
+        read = os.pread
+
+        def move_directory(fd, count, offset):
+            data = read(fd, count, offset)
+            staging.rename(self.folder / "native")
+            return data
+
+        with patch("os.pread", side_effect=move_directory):
+            error = self.fails("REFUSED", "results.detail", runId=saved["runId"], itemId="p1", log=True)
+        self.assertEqual(error["sharedWith"], "native/report.json")
+
     def test_t37_only_named_logs_are_available_after_a_capture_error(self):
         self.plan.update(kind="simulation", result=self.rel + "/result.json")
         write_json(self.request, self.plan)

@@ -2499,6 +2499,40 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T12 and T37 a missing completion cannot turn the request into a log', async () => {
+    const runId = 'f'.repeat(32);
+    const output = 'runs/' + runId;
+    const directory = uri(output);
+    const request = uri(output + '/request.json');
+    const stderr = uri(output + '/stderr.log');
+    const data = Buffer.from(JSON.stringify({ runId, output, started: '2026-12-17T06:00:00+00:00',
+      kind: 'simulation', top: 'demo', result: output + '/result.json', args: ['private-argument'],
+      sources: { 'demo.sv': 'c'.repeat(64) }, executableSha256: 'b'.repeat(64) }));
+    await vscode.workspace.fs.createDirectory(directory);
+    await vscode.workspace.fs.writeFile(request, data);
+    await vscode.workspace.fs.writeFile(uri(output + '/stdout.log'), Buffer.from('partial output'));
+    linkSync(request.fsPath, stderr.fsPath);
+    const entry = await api.open(directory);
+    assert.equal(entry?.opened?.state, 'endUnconfirmed');
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const rows = api.runs.getChildren(run);
+    assert.ok(rows.some((n) => n.type === 'message' && n.label.includes('Cannot show stderr.log')
+      && n.label.includes('request.json')));
+    assert.ok(!rows.some((n) => n.type === 'output' && n.label.includes('stderr.log')));
+    assert.doesNotMatch(JSON.stringify(entry.opened), /private-argument/);
+    const log = await showRunLog(run, 'stdout.log');
+    assert.match(log.getText(), /partial output/);
+    unlinkSync(stderr.fsPath);
+    writeFileSync(stderr.fsPath, 'restored diagnostic');
+    await until('restored diagnostic', () => entry.state === 'changed');
+    const restored = await showRunLog(run, 'stderr.log');
+    assert.match(restored.getText(), /no hash[\s\S]*restored diagnostic/);
+    assert.doesNotMatch(restored.getText(), /private-argument/);
+    assert.ok(Buffer.from(await vscode.workspace.fs.readFile(request)).equals(data));
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T32 a failed direct record check revokes output even before a file event', async () => {
     const formal = api.registry.all().find((e) => e.path.startsWith('runs/') && e.opened?.backend === 'native');
     assert.ok(formal);

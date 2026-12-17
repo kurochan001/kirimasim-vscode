@@ -175,10 +175,12 @@ test('UI-08 distinguish a changed log from an unavailable one in Runs', () => {
     { code: 'LOG_CHANGED', message: 'stdout.log' },
     { code: 'LOG_UNAVAILABLE', message: 'stderr.log (INCOMPLETE)' },
     { code: 'LOG_CAPTURE_FAILED', message: 'log capture could not start' },
+    { code: 'LOG_SHARED', message: 'stdout.log', sharedWith: 'stderr.log' },
   ] }, plain);
   assert.match(warnings[0], /SHA-256 of stdout\.log differs from the completion record/);
   assert.match(warnings[1], /Could not read stderr\.log \(INCOMPLETE\)/);
   assert.match(warnings[2], /Log capture could not start/);
+  assert.match(warnings[3], /Cannot show stdout\.log because it shares a file with stderr\.log/);
 });
 
 test('UI-01 recorded status is separate from a live exit or a verdict', () => {
