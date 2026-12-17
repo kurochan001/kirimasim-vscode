@@ -6,6 +6,23 @@
 
 最初に [仕様書](docs/spec.ja.md)、[入出力仕様](docs/interfaces.ja.md)、[受け入れ試験](docs/acceptance.ja.md) を確認してください。仕様案 0.2 にはシミュレーション、フォーマル、UNR の固定データと [Python の検査](tests/test_examples.py) があります。読取サービスと拡張機能は実装中です。[進捗](#進捗)を見てください。
 
+## 2026年12月17日の V1 引き継ぎ
+
+**確認済みの実装は `9f2d0e7` です。** `6221d99` から分岐した `development/v1-design-and-runs` にローカルで保存しました。VSIX の作成と Marketplace への公開は行っていません。既存のサンプル13ファイルは変更せず、フォーマル計画、設計、カバレッジ、回帰結果の計5ファイルを追加しました。
+
+[ソースからのビルド](README.ja.md#ビルドと試験)は `npm ci`、`./check.sh`、`npm run test:vscode` の順に実行します。動作を試すには、信頼済みの一時ワークスペースに [design.sv](test/fixtures/design.sv) をコピーし、トップ `demo` で[設計を解析](README.ja.md#kirimasim-を実行するv1)します。4インスタンスを確認し、新しい `runs/<id>/` を **Runs** で開き直して、照合済みの結果を表示します。保存済みの回帰結果は回帰テストを実行せずに閲覧できます。
+
+| macOS arm64 での最終確認 | 結果 |
+|---|---|
+| `9f2d0e7` のアーカイブを新規展開し、ロックファイルからオフラインで npm パッケージを導入。Python 3.12.14、Node.js 26.13.1、VS Code 1.151.0 | Python 250件、TypeScript 81件、メッセージ419件とパッケージキー42件の日本語訳検査に合格。信頼済み63件、制限モード1件も合格。サンプル18ファイルのハッシュはすべて試験前後で一致 |
+| kirimasim 0.6.2（`00e538d1f030`）の[シミュレーションと設計解析](scripts/check-v1.py)に `--check-stop --check-toggle --check-timing` を指定 | 手動停止と時間制限による停止、両ログのハッシュ、4,096ポートの設計、トグル計測併用時の行・分岐、終了コード 0 でのタイミング違反2件を確認 |
+| Native と InFormal で深さ3の[フォーマル検証](scripts/check-formal.py) | 両方式で COVERED、FAILED、INCONCLUSIVE、INCONSISTENT の終了コードが順に 0、1、4、2。全8レポートを再表示。今回の macOS 版 Native 0.1.0 の SHA-256 は `b09f3bd22d9abfc800cdfd3ee80213d6f0ced3dafe897527cc5551c8a3b3d5a6` |
+| kirimasim-unr `ac8f5778` の [U0 スキャン](scripts/check-unr.py) | 波形・コード計測付きの入力と変更済みカバレッジを起動前に拒否。通常実行は HIT 1件、MISS 1件、NOT_RUN 2件 |
+
+**次の確認項目は [Windows 11・WSL2 の T21](#v0-の完了判定と残作業) です。** 同じ相対パスを持つ2ルートでリモート側のファイルを識別し、一方を外した後も他方を使えることを確認します。別途、[Ubuntu 24.04.5 の VS Code 1.90.0](#終了コードが-0-のシミュレーションの警告t07t26run-03) でも同じ64件が通りました。先に実施した [Remote SSH 試験](#remote-ssh-での-v1-実行t12t21t35t37)はループバック接続です。任意の RTL への移動にはソース対応表が必要で、現状は照合できた位置に限り移動できます。座標の扱いは [#279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) を参照してください。
+
+以下に当初の計画と開発段階ごとの検証記録を残します。
+
 ## 最初の作業
 
 V0 の最初の目標は、`kirimasim.openResults` から[フォーマル例](docs/example/report.json)を開き、全体の未決着と `cp_10` の到達例を一緒に表示することです。回路図や検証器を用意せずに始められます。

@@ -6,6 +6,23 @@
 
 Start by reading the [specification](docs/spec.md), the [interfaces](docs/interfaces.md) and the [acceptance tests](docs/acceptance.md). Draft specification 0.2 comes with fixed simulation, formal and UNR data and a [Python check](tests/test_examples.py). The reader service and the extension are being implemented; see [Progress](#progress).
 
+## V1 handoff for 2026-12-17
+
+**Start here.** The tested code is `9f2d0e7` on `development/v1-design-and-runs`, based on `6221d99`. The branch is local. No VSIX or Marketplace release was made. The original 13 example files are unchanged. Five new files cover the formal plan, design, coverage and regression.
+
+[Build from source](README.md#building-and-testing) with `npm ci`, then run `./check.sh` and `npm run test:vscode`. In a trusted disposable workspace, [inspect](README.md#running-kirimasim-v1) a copy of [design.sv](test/fixtures/design.sv) with top `demo`. Expect four instances. Reopen the new `runs/<id>/` in **Runs** and follow its checked result link. Saved regression results can be viewed without launching a regression.
+
+| Final check on macOS arm64 | Result |
+|---|---|
+| Fresh archive of `9f2d0e7`, offline npm install from the lockfile, Python 3.12.14, Node.js 26.13.1, VS Code 1.151.0 | 250 Python tests, 81 TypeScript tests and Japanese translations for 419 messages and 42 package keys passed. VS Code passed 63 checks in a trusted workspace and one in Restricted Mode. All 18 example files retained their hashes |
+| [Simulation and inspection](scripts/check-v1.py) with `--check-stop --check-toggle --check-timing`, kirimasim 0.6.2 (`00e538d1f030`) | Verified manual and timed stops with both log hashes, the 4,096-port design, mixed line and branch data with toggle enabled and two timing violations at exit 0 |
+| [Formal checks](scripts/check-formal.py) with Native and InFormal at depth 3 | Each checker returned COVERED, FAILED, INCONCLUSIVE and INCONSISTENT with exits 0, 1, 4 and 2. All eight reports reopened. The macOS Native 0.1.0 binary for this run had SHA-256 `b09f3bd22d9abfc800cdfd3ee80213d6f0ced3dafe897527cc5551c8a3b3d5a6` |
+| [U0 scan](scripts/check-unr.py) with kirimasim-unr `ac8f5778` | Rejected instrumented input and modified coverage before launch. The plain simulation yielded one HIT, one MISS and two NOT_RUN verdicts |
+
+**Next verification.** [T21 on Windows 11 with WSL2](#v0-completion-and-remaining-work) remains open. Use two roots with matching paths, verify the remote file identities, remove one root and check that the other still works. The same 64 desktop checks passed separately on [Ubuntu 24.04.5 with VS Code 1.90.0](#simulation-issues-at-exit-zero-t07-t26-and-run-03). Earlier [Remote SSH checks](#v1-runs-over-remote-ssh-t12-t21-t35-and-t37) used loopback. General RTL navigation still needs a source table. Only verified locations support navigation. See [#279](https://github.com/kurochan001/kirimasim/issues/279) for coordinates and [#280](https://github.com/kurochan001/kirimasim/issues/280) for coverage hashes.
+
+The original plan and the evidence for each development step follow.
+
 ## First work
 
 The first goal of V0 is to open the [formal example](docs/example/report.json) with `kirimasim.openResults` and show the overall undecided result together with the witness of `cp_10`. This can be started without a schematic or a checker.
