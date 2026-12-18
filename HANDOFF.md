@@ -8,6 +8,8 @@
 
 `development/v1-design-and-runs` was merged in `eb02a64`. The reviewed `origin/main` was `6a8381c`. Only documentation and images changed after the tested implementation at `9f2d0e7`. Commit `e58ad6c` added seven [screenshots](docs/images) per language. Commit `6a8381c` added [simulation instructions](README.md#running-kirimasim-v1) and a [FAQ entry](docs/faq.md).
 
+A review of `aaa409e` on 2026-12-18 fixed per-folder settings, item menus, log masking and CI. See [the changes and what remains to be checked](#per-folder-limits-item-menus-and-log-masking-env-02-env-09-t21-t34-and-t35).
+
 ### Check the working setup
 
 The [build](README.md#building-and-testing) needs Python 3.12+, Node.js 21+, npm and desktop VS Code 1.90+. Run these commands from the repository root.
@@ -33,7 +35,8 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 
 1. **Set up T21 on WSL2.** Connect from Windows 11 to WSL2 and verify that the extension and Python run in WSL. Copy [report.json](docs/example/report.json) into temporary WSL folders `a` and `b`. Change `top` only in those copies to `remote_a` and `remote_b` respectively. Keep Windows copies with the same names and the original `fsm` top.
 2. **Verify isolation.** Open both roots in one WSL window and read both reports with **Open Results…**. Use **Kirimasim: Show Log** to verify that [each root started its own service](src/services.ts). Check that `remote_a` and `remote_b` appear, a cross-root comparison is refused and `cp_10` in `a` still opens after removing `b`. Record the commit, Windows, WSL, VS Code and Python versions and each outcome in both handoffs. The [previous SSH check](#v0-completion-and-remaining-work) used loopback.
-3. **Check all four CI jobs.** Three jobs passed in the [run for `6a8381c`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50057973737). The [macOS 26 and Python 3.12 job](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50057973737/job/154321043974) was cancelled before testing because no runner picked it up. Check that combination in the next [CI run](.github/workflows/ci.yml). Run the VS Code suite separately.
+3. **Check both CI jobs.** In the runs for `6a8381c` and `aaa409e`, GitHub never assigned a runner to the macOS job with Python 3.12 and cancelled it before any test. [CI](.github/workflows/ci.yml) now checks both Python versions in one job per OS. If the macOS job is cancelled without a runner, rerun it. Run the VS Code suite separately.
+4. **Repeat the desktop suite for the review of 2026-12-18.** [Those changes](#per-folder-limits-item-menus-and-log-masking-env-02-env-09-t21-t34-and-t35) passed in a browser workbench on Linux. Run `npm run test:vscode` on the two desktop hosts.
 
 **Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 still need a source table. Track column units in [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) and coverage hashes in [#280](https://github.com/kurochan001/kirimasim/issues/280). The association remains unverified for older results without a hash. Surfer integration is [planned for V2](docs/spec.md#7-implementation-order-and-completion-criteria).
 
@@ -633,6 +636,24 @@ In a temporary Japanese VS Code profile on macOS, we edited a hard link in a nes
 On 2026-12-17 the working tree based on `07df684` passed `./check.sh` (250 Python tests, 81 TypeScript tests and translations) and 64 VS Code checks across both modes on each of the [two desktop hosts](#v1-desktop-checks-on-two-hosts). The checks also passed with Python 3.14.7 on macOS. The [CLI check](scripts/check-v1.py) passed with kirimasim 0.6.2 (`00e538d1f030`) and `--check-timing --check-stop --check-toggle`.
 
 The simulation row previously showed only `finish` and the time for a warning without `first_error`. In Japanese VS Code on macOS we ran [timing.sv](test/fixtures/timing.sv) and five temporary designs with information, a warning, an error, a failed assertion or both a warning and a failed assertion. All six returned 0. In **Runs** and **Coverage / UNR**, the labels, tooltips and accessible names agreed on each automatic open and after reopening through the record. The timing case finished at 12 ns with two violations and no `$warning` or `$error`. The [unknown assertion count](docs/acceptance.md#bin-and-code-coverage-t14) used an edited copy.
+
+### Per-folder limits, item menus and log masking (ENV-02, ENV-09, T21, T34 and T35)
+
+On 2026-12-18 the working tree based on `aaa409e` passed `./check.sh` (250 Python tests, 89 TypeScript tests and translations for 419 messages and 42 package keys) on Ubuntu 24.04.5 x86_64 with Python 3.13.18 and Node.js 22.23.5. A review of the whole repository found these faults.
+
+| Before | Now |
+|---|---|
+| `maxFileMegabytes`, `requestTimeoutSeconds` and `runTimeoutSeconds` had the default scope `window`. VS Code ignored a value set for one folder of a multi-root workspace | The scope is `resource`. Changing the file limit of one root leaves the other reader connected |
+| A higher `requestTimeoutSeconds` had no effect on an open reader, even after `TIMEOUT` | The client reads the setting for each request |
+| **Show Details** and **Go to Source** appeared on items of other extensions with a `contextValue` starting with `item` | Each menu condition names the Kirimasim views |
+| Log previews showed the values of fields such as `AWS_SECRET_ACCESS_KEY` and `accessToken`, and passwords in URLs | These values are masked. Signals such as `token_valid = 1` stay readable |
+| The Japanese heading of the trace table did not line up with its rows | The heading is the field name `sample` in every language. The Japanese screenshots still show the old heading |
+| A fraction or a string in a numeric setting could stop the reader at startup | The extension keeps the value inside the declared range |
+| Read from the code, native Windows would have quarantined every result as unreadable | The extension refuses to start the reader and points to WSL2. This message has not been tried on Windows |
+
+[The manifest test](test/manifest.test.ts) checks scopes, commands and menu conditions. The new tests for the first five rows failed on the previous code.
+
+Desktop VS Code was not available on this host. The unchanged [runner](test/vscode/run.ts) started code-server 4.117.0 (VS Code 1.117.0) with headless Chrome through `VSCODE_BINARY`. Ten of twelve trusted runs passed all 64 checks, and the Restricted Mode check passed. Each of the other two runs stopped at one step, T40 or T12 and T37, when the creation event of a file written just before opening arrived late. The same suite without the new step had also failed intermittently on the previous code, at the diagnostic rerun step of T15 and T36. That step now reopens the regression after a late event. No simulator or checker was run in this review.
 
 ## Boundaries and future work
 

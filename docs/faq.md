@@ -142,6 +142,7 @@ V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. See the [test
 | WSL2 opened from Windows 11 | A target, not tried yet |
 | Remote SSH | T21 passed from macOS to Ubuntu 24.04 with VS Code 1.151.0 |
 | VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
+| Native Windows, without WSL2 | Not supported. The reader depends on POSIX directory handling, so the extension asks you to open the folder in WSL2 |
 | Browser only, virtual workspaces | Out of scope. A virtual folder is never read |
 
 ### On WSL or an SSH host, where does the extension run?

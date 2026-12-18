@@ -86,10 +86,10 @@ npm run test:vscode    # the tests that need VS Code, trusted and in Restricted 
 | Command | What it does | Needs |
 | --- | --- | --- |
 | `npm ci` | Installs the development packages listed under [License](#license) | Node.js and npm |
-| `./check.sh` | Runs the Python tests of the fixed data, the readers and the protocol, then `npm test` when `node_modules` exists. `PYTHON` chooses the interpreter | Python 3.12 or later |
+| `./check.sh` | Runs the Python tests of the fixed data, the readers and the protocol, then `npm test`. Without `node_modules` it checks only the Python side and says so. `PYTHON` chooses the interpreter | Python 3.12 or later |
 | `npm test` | Compiles the TypeScript code, tests the client and the comparison, and checks that every message has a Japanese translation | `npm ci` |
 | `npm run test:vscode` | Starts the installed VS Code with a new profile, opens two temporary copies of `docs/example` as two workspace folders, and runs [the suite](test/vscode/suite.ts) trusted and in Restricted Mode. It does not download VS Code | VS Code. Set `VSCODE_BINARY` if it is not in its usual place |
-| [CI](.github/workflows/ci.yml) | Runs `check.sh` on every push, on Ubuntu 24.04 and macOS 26 with Python 3.12 and 3.14. It does not run the suite inside VS Code | — |
+| [CI](.github/workflows/ci.yml) | Runs `check.sh` on every push and on pull requests from forks. One job each on Ubuntu 24.04 and macOS 26 checks Python 3.12 and then 3.14. It does not run the suite inside VS Code | — |
 
 To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
 
@@ -111,9 +111,9 @@ The figure and the table below show where the code of V0 lives.
 | [`service/`](service) | The reader service: strict JSON, references confined to the root, the formal, simulation and UNR readers, and IPC-01 |
 | [`src/`](src) | The extension: the service client, the Runs, Formal, Coverage / UNR and Comparison views, details, and the UI-09 comparison |
 | [`tests/`](tests) | Python tests of the fixed data, the readers and the protocol |
-| [`test/`](test) | TypeScript tests of the client and the comparison, and the suite that runs inside VS Code |
+| [`test/`](test) | TypeScript tests of the client, the comparison, the displayed text and the manifest, and the suite that runs inside VS Code |
 | [`l10n/`](l10n), `package.nls*.json` | Japanese translations of the messages and of the contributions |
-| [`scripts/`](scripts) | The translation check that `npm test` runs |
+| [`scripts/`](scripts) | The translation check that `npm test` runs, the opt-in checks with real tools (`check-v1.py`, `check-formal.py` and `check-unr.py`) and the reader benchmark |
 | [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
 | [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md), the screenshots in [`docs/images/`](docs/images) and the [bundled example](docs/example) |
 | [`media/`](media) | The activity bar icon, which is provisional |
@@ -141,9 +141,11 @@ Show Details, Go to Source, Reopen Results, Open as Text and the filter of Cover
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `kirimasim.pythonPath` | empty | Python 3.12 or later that runs the reader service. Empty means `python3` on the `PATH`. Ignored in Restricted Mode |
-| `kirimasim.requestTimeoutSeconds` | 30 | How long to wait for each answer, from 1 to 600 seconds. An expired request is released as `TIMEOUT` |
+| `kirimasim.requestTimeoutSeconds` | 30 | How long to wait for each answer, from 1 to 600 seconds. An expired request is released as `TIMEOUT`. A change applies from the next request |
 | `kirimasim.pageSize` | 100 | Items read per page, from 1 to 500 |
 | `kirimasim.maxFileMegabytes` | 64 | The largest result file read, from 1 to 4096 MiB. A larger file gets `LIMIT_EXCEEDED` |
+
+In a workspace with several folders, you can set `kirimasim.maxFileMegabytes`, `kirimasim.requestTimeoutSeconds` and `kirimasim.runTimeoutSeconds` separately for each folder.
 
 Changing `kirimasim.maxFileMegabytes` disconnects readers using the previous limit and clears comparisons involving their results. Choose **Reopen Results** in **Runs** to read a file with the new limit. A running tool keeps its original limit. If `design.json` was already truncated, run **Inspect Design…** again to produce a complete file.
 
@@ -234,7 +236,7 @@ In the [U0 scan example](#scanning-a-unr-plan-v1), select **Open stdout.log**. T
 
 If a log is a hard link to a record or a result file in the same run, **Runs** names both files and hides the log. When `stdout.log` and `stderr.log` point to one file, you can open each stream whose own recorded hash matches. Restore the original files separately and choose **Reopen Results**.
 
-The log header flags truncated output and missing log hashes. The viewer masks common credential assignments. Other sensitive text may remain, and the files on disk retain the original bytes. Keep both the files and displayed text private.
+The log header flags truncated output and missing log hashes. The viewer masks common credential assignments, including longer field names such as `AWS_SECRET_ACCESS_KEY`, and passwords in URLs. Other sensitive text may remain, and the files on disk retain the original bytes. Keep both the files and displayed text private.
 
 ## Running formal verification (V1)
 
@@ -344,7 +346,7 @@ Two attempts can share a directory even when their paths differ in case or Unico
 
 If **Preview Attempt Log** reports a shared file, check whether `output.log` is a hard link to another attempt’s log, `regression.json` or `results.jsonl`. The verdicts stay visible. Restore each attempt’s original log as a separate file and preview it again.
 
-Editing or replacing a log expires its previews. If the reader detects a change during a read, it also withholds the new preview. Other attempts stay available. Once the file is stable and you have saved or reverted any edits, choose **Preview Attempt Log** again. If either regression input changes, reopen the regression. Common credential assignments are masked for display. Other private information may remain. Recorded commands are for display only.
+Editing or replacing a log expires its previews. If the reader detects a change during a read, it also withholds the new preview. Other attempts stay available. Once the file is stable and you have saved or reverted any edits, choose **Preview Attempt Log** again. If either regression input changes, reopen the regression. Common credential assignments and passwords in URLs are masked for display. Other private information may remain. Recorded commands are for display only.
 
 ## Documents
 

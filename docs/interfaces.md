@@ -421,7 +421,7 @@ The V0 implementation and its tests use these limits.
 | Waiting for an answer | 30 seconds | The setting `kirimasim.requestTimeoutSeconds`, 1 to 600 | `TIMEOUT`, and the request is released |
 | Log kept | Not limited by the extension | — | — |
 
-The file limit is fixed for the lifetime of a service process. When `kirimasim.maxFileMegabytes` changes, close only readers whose effective limit has changed. The next open starts a new reader and negotiates `hello`. Existing entries need an explicit reopen. Dedicated runner connections remain independent.
+The file limit is fixed for the lifetime of a service process. When `kirimasim.maxFileMegabytes` changes, close only readers whose effective limit has changed. The next open starts a new reader and negotiates `hello`. Existing entries need an explicit reopen. Dedicated runner connections remain independent. The deadline is different: the extension reads `kirimasim.requestTimeoutSeconds` for each request, so a change applies to the next request on an open connection.
 
 ## 5. Mapping sources, signals and time
 
