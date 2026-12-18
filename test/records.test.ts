@@ -134,6 +134,21 @@ test('ENV-09 conceal common credentials and prevent command links in text logs',
   assert.match(text, /key timing\n測定値 = 7/);
 });
 
+test('ENV-09 conceal credentials named by a longer field or held in a URL', () => {
+  const secrets = ['AWS_SECRET_ACCESS_KEY=fake1', 'aws_secret_access_key = fake2', 'export DEPLOY_SECRET_KEY="fake3"',
+    '{"accessToken": "fake4"}', 'clientSecret: fake5', 'credentials=fake6', 'passphrase=fake7',
+    'https_proxy=http://user:fake8@proxy.example:8080', 'cloning https://x:fake9@git.example/ip.git'];
+  const text = logText(secrets.join('\n'));
+  assert.doesNotMatch(text, /fake/);
+  assert.equal(text.split('\n').length, secrets.length);
+  assert.match(text, /^AWS_SECRET_ACCESS_KEY=\*\*\*$/m);
+  assert.match(text, /http:\/\/user:\*\*\*@proxy\.example:8080/);
+  // Signals, times and ordinary URLs in a simulation log keep their text.
+  const plainLines = ['tb.dut.token_valid = 1 at 40 ns', 'secret_state: 3', 'tokens=5', 'monkey=1', 'key = 8',
+    'the accessToken was refreshed', 'https://example.com:8080/a@b', 'top.sv:12:3: error: unknown module'].join('\n');
+  assert.equal(logText(plainLines), plainLines);
+});
+
 test('IO-01 live and historical exit codes are compared separately with results', () => {
   const fields = (kind: string, opened: Record<string, unknown>) =>
     Object.fromEntries(runFields({ kind, path: 'run', rootName: 'a', opened }, plain));

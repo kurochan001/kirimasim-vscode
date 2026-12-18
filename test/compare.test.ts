@@ -159,6 +159,13 @@ test('names keep escaped identifiers whole', () => {
   assert.equal(leaf('tb.\\x.y '), '\\x.y');
 });
 
+test('UI-02: the trace table is the same in every language, so its columns line up', () => {
+  const trace = members['formal:cp_10'].detail.trace;
+  const table = traceTable(trace, () => 'サンプル');
+  assert.deepEqual(table, traceTable(trace, plain));
+  assert.equal(new Set(table.map((line) => line.length)).size, 1);
+});
+
 test('the trace table shows samples, not times', () => {
   const detail = members['formal:cp_10'].detail;
   const table = traceTable(detail.trace, plain);

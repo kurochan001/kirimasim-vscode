@@ -59,9 +59,15 @@ export function streams(o: OpenResult): Stream[] {
     && typeof s.size === 'number' && Number.isSafeInteger(s.size) && s.size >= 0 && s.size <= 8 * 1024 * 1024);
 }
 
+// Names that a field can end with, such as AWS_SECRET_ACCESS_KEY or accessToken. These need an explicit
+// = or :, because a word in an ordinary message can end the same way.
+const CREDENTIAL_FIELD = /\b([\w-]{0,64}(?:password|passwd|passphrase|secret|token|credentials?|(?:access|secret|private|api)[-_]?key))(["']?[ \t]{0,8}[:=])[^\r\n]*/gi;
+// The password in the user information of a URL. Keep the host, which explains the message.
+const URL_PASSWORD = /\b([a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,256}:)[^\s/@]{1,256}@/gi;
+
 /** Keep only the first field name on lines with common credential assignments. */
 export function logText(text: string): string {
-  return noLinks(text.replace(/\b((?:[\w-]{0,64}[-_])?(?:authorization|auth|password|passwd|secret|token|api[-_]?key|private[-_]?key|credential|bearer))["']?(?:[:=]|[ \t])[^\r\n]*/gi,
+  return noLinks(text.replace(URL_PASSWORD, '$1***@').replace(CREDENTIAL_FIELD, '$1=***').replace(/\b((?:[\w-]{0,64}[-_])?(?:authorization|auth|password|passwd|secret|token|api[-_]?key|private[-_]?key|credential|bearer))["']?(?:[:=]|[ \t])[^\r\n]*/gi,
     '$1=***').replace(/command:/gi, (prefix) => prefix.slice(0, -1) + '\u200b:'));
 }
 

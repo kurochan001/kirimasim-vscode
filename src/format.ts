@@ -45,14 +45,18 @@ function pad(text: string, width: number, right = false): string {
   return right ? fill + text : text + fill;
 }
 
-/** The native checker's trace as a table of samples. Rows are samples, never times (MAP-03). */
+/**
+ * The native checker's trace as a table of samples. Rows are samples, never times (MAP-03).
+ * Keep the heading as the field name. A translated one cannot line up with the rows, as the width
+ * of a full-width character depends on the editor font.
+ */
 export function traceTable(trace: unknown, t: Translate): string[] {
   if (!Array.isArray(trace) || !trace.length || !trace.every(isObject)) {
     return [t('(no trace)')];
   }
   const rows = trace as Array<{ [name: string]: unknown }>;
   const names = Object.keys(rows[0]);
-  const header = [t('sample'), ...names];
+  const header = ['sample', ...names];
   const body = rows.map((row, index) => [String(index), ...names.map((n) => str(row[n]))]);
   const widths = header.map((h, i) => Math.max([...h].length, ...body.map((r) => [...r[i]].length)));
   const line = (cells: string[]) => cells.map((c, i) => pad(c, widths[i], true)).join(' | ');
