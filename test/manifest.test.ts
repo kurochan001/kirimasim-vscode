@@ -1,0 +1,58 @@
+// package.json against the source. VS Code ignores a wrong scope or a loose menu condition without an error.
+
+import { strict as assert } from 'node:assert';
+import { readdirSync, readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import { boundedInteger, boundedNumber } from '../src/settings';
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const manifest = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const contributes = manifest.contributes;
+const source = readdirSync(path.join(ROOT, 'src')).map((name) => readFileSync(path.join(ROOT, 'src', name), 'utf8')).join('\n');
+const settings: Record<string, { scope?: string }> = contributes.configuration.properties;
+
+test('every command in the manifest has a handler, and every handler but Load more is in the manifest', () => {
+  const declared = contributes.commands.map((c: { command: string }) => c.command).sort();
+  const registered = [...source.matchAll(/\bregister\('(kirimasim\.\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(registered.filter((id) => id !== 'kirimasim.loadMore').sort(), declared);
+});
+
+test('ENV-02: settings read for a folder can be set for that folder', () => {
+  // The default scope, window, is ignored in the settings of a folder in a multi-root workspace.
+  for (const name of ['runTimeoutSeconds', 'requestTimeoutSeconds', 'maxFileMegabytes']) {
+    assert.equal(settings[`kirimasim.${name}`].scope, 'resource', name);
+  }
+  assert.equal(settings['kirimasim.pythonPath'].scope, 'machine-overridable');
+});
+
+test('ENV-03: a workspace cannot choose an executable, and Restricted Mode ignores each path', () => {
+  const paths = Object.keys(settings).filter((name) => name.endsWith('Path')).sort();
+  assert.deepEqual([...manifest.capabilities.untrustedWorkspaces.restrictedConfigurations].sort(), paths);
+  for (const name of paths.filter((p) => p !== 'kirimasim.pythonPath')) {
+    assert.equal(settings[name].scope, 'machine', name);
+  }
+});
+
+test('item actions appear only in the views of this extension', () => {
+  // view/item/context applies to the trees of every extension. Each alternative must name our view.
+  for (const { command, when } of contributes.menus['view/item/context'] as Array<{ command: string; when: string }>) {
+    for (const alternative of when.split('||')) {
+      assert.match(alternative, /\bview (?:== kirimasim\.|=~ \/\^kirimasim\\\.)/, `${command}: ${when}`);
+    }
+  }
+  const views = contributes.views.kirimasim.map((v: { id: string }) => v.id);
+  const when = contributes.menus['view/item/context'].find((m: { command: string }) => m.command === 'kirimasim.goToSource').when;
+  const pattern = new RegExp(/view =~ \/(.+?)\/ /.exec(when)![1]);
+  assert.deepEqual(views.filter((id: string) => pattern.test(id)), ['kirimasim.formal', 'kirimasim.coverage', 'kirimasim.design']);
+});
+
+test('a number outside its declared range never reaches the reader', () => {
+  assert.equal(boundedInteger(1.9, 64, 1, 4096), 1);
+  assert.equal(boundedInteger(0, 64, 1, 4096), 1);
+  assert.equal(boundedInteger(1e9, 64, 1, 4096), 4096);
+  for (const value of [undefined, null, '128', NaN, Infinity, {}]) {
+    assert.equal(boundedInteger(value, 64, 1, 4096), 64);
+  }
+  assert.equal(boundedNumber(1.5, 30, 1, 600), 1.5);
+});

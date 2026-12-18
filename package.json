@@ -299,7 +299,7 @@
         },
         {
           "command": "kirimasim.showDetails",
-          "when": "viewItem =~ /^item/",
+          "when": "view =~ /^kirimasim\\./ && viewItem =~ /^item/",
           "group": "inline@1"
         },
         {
@@ -309,7 +309,7 @@
         },
         {
           "command": "kirimasim.goToSource",
-          "when": "(view != kirimasim.regression && viewItem =~ /^item/) || (view == kirimasim.runs && viewItem == firstError)",
+          "when": "(view =~ /^kirimasim\\.(formal|coverage|design)$/ && viewItem =~ /^item/) || (view == kirimasim.runs && viewItem == firstError)",
           "group": "navigation@2"
         }
       ],
@@ -361,6 +361,7 @@
         },
         "kirimasim.runTimeoutSeconds": {
           "type": "integer",
+          "scope": "resource",
           "default": 600,
           "minimum": 1,
           "maximum": 86400,
@@ -368,6 +369,7 @@
         },
         "kirimasim.requestTimeoutSeconds": {
           "type": "number",
+          "scope": "resource",
           "default": 30,
           "minimum": 1,
           "maximum": 600,
@@ -382,6 +384,7 @@
         },
         "kirimasim.maxFileMegabytes": {
           "type": "integer",
+          "scope": "resource",
           "default": 64,
           "minimum": 1,
           "maximum": 4096,

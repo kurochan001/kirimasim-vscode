@@ -117,6 +117,22 @@ test('T34: a deadline releases the request; its late answer is ignored', async (
   }
 });
 
+test('T34: a raised time limit applies to the next request on the same connection', async () => {
+  let limit = 10_000;
+  const c = fake('slow', { timeoutMs: () => limit });
+  try {
+    await c.start();
+    limit = 300;
+    const error = await rejects(c.request('results.list', {}), 'TIMEOUT');
+    assert.match(error.message, /within 0\.3 s/);
+    limit = 5_000;
+    assert.deepEqual(await c.request('results.list', {}), { late: false });
+    assert.equal(c.closed, undefined);
+  } finally {
+    c.dispose();
+  }
+});
+
 test('T34: a late open releases the unused run exactly once on the same connection', async () => {
   const c = fake('late-open');
   try {

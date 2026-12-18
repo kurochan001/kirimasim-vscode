@@ -456,6 +456,25 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await assert.rejects(api.compareKeys(both), { code: 'INVALID_INPUT' });
   });
 
+  await step('ENV-02 the file limit of one root leaves the other root connected', async () => {
+    const other = vscode.workspace.workspaceFolders?.[1];
+    assert.ok(other);
+    const mine = api.services.current(folder.uri.toString());
+    assert.ok(mine && api.services.current(other.uri.toString()));
+    const config = vscode.workspace.getConfiguration('kirimasim', other.uri);
+    // VS Code refuses this target for a setting with the default scope, window.
+    const limit = (value?: number) => config.update('maxFileMegabytes', value, vscode.ConfigurationTarget.WorkspaceFolder);
+    try {
+      await limit(1);
+      await until('the other reader closed', () => (api.services.current(other.uri.toString()) ? undefined : true));
+      assert.equal((await api.services.get(other)).maxFileBytes, 1024 * 1024);
+      assert.equal(api.services.current(folder.uri.toString()), mine);
+      assert.equal(mine.maxFileBytes, 64 * 1024 * 1024);
+    } finally {
+      await limit(undefined);
+    }
+  });
+
   await step('T35 removing a root while reading releases only that root', async () => {
     const other = vscode.workspace.workspaceFolders?.[1];
     assert.ok(other);
@@ -643,15 +662,18 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const entry = await api.open(folder);
     assert.ok(entry?.opened);
     const [run] = await children(api.regression);
-    const reload = async (data: Uint8Array, count: number) => {
-      await vscode.workspace.fs.writeFile(file, data);
-      await until('changed diagnostic selection', () => entry.state === 'changed');
+    const reopen = async (count: number) => {
       await vscode.commands.executeCommand('kirimasim.reopenResults', run);
       const [, group] = await children(api.regression, run);
       return until('diagnostic attempts', async () => {
         const list = await children(api.regression, group);
         return list.length === count ? list : undefined;
       });
+    };
+    const reload = async (data: Uint8Array, count: number) => {
+      await vscode.workspace.fs.writeFile(file, data);
+      await until('changed diagnostic selection', () => entry.state === 'changed');
+      return reopen(count);
     };
     const [pass, retry] = await reload(Buffer.from([rows[1], rows[3], ''].join('\n')), 2);
     assert.deepEqual(entry.opened.counts, { pass: 2 });
@@ -664,8 +686,17 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal((item.iconPath as vscode.ThemeIcon).id, 'warning');
     assert.match(item.accessibilityInformation?.label ?? '', /pass · diagnostic rerun · Original result not loaded/);
     assert.match((await showDetails(retry)).getText(), /Original result not loaded/);
-    await vscode.commands.executeCommand('kirimasim.openRegressionLog', retry);
-    const text = vscode.window.activeTextEditor?.document.getText() ?? '';
+    let attempt = retry;
+    const text = await until('the diagnostic log', async () => {
+      if (entry.state === 'changed') {
+        // A second notification for the write above can arrive late and expire the preview.
+        [, attempt] = await reopen(2);
+      }
+      await vscode.commands.executeCommand('kirimasim.openRegressionLog', attempt);
+      const doc = vscode.window.activeTextEditor?.document;
+      const log = new URLSearchParams(doc?.uri.query).get('log') === '1' ? doc?.getText() : undefined;
+      return log?.includes('rerun only') ? log : undefined;
+    });
     assert.match(text, /This log belongs to a diagnostic rerun/);
     assert.match(text, /rerun only/);
     const restored = await reload(original, 4);

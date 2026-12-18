@@ -8,6 +8,7 @@ import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
+import { boundedInteger } from './settings';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
@@ -97,7 +98,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       comparison.set(undefined, t('The comparison was cleared because the connection to the reader service was lost.'));
     }
   });
-  const pageSize = () => Math.min(500, Math.max(1, vscode.workspace.getConfiguration('kirimasim').get<number>('pageSize') ?? 100));
+  const pageSize = () => boundedInteger(vscode.workspace.getConfiguration('kirimasim').get<number>('pageSize'), 100, 1, 500);
   const runs = new RunsProvider(registry);
   const formal = new ItemsProvider('kirimasim.formal', ['formal'], registry, services, pageSize);
   const coverage = new ItemsProvider('kirimasim.coverage', ['coverage', 'unr'], registry, services, pageSize);

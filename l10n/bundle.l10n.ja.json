@@ -154,6 +154,7 @@
   "Missing replay results": "再実行の結果に不足あり",
   "Missing. Reopen to check again. No process will be stopped or restarted.": "未作成です。開き直すと再確認できます。プロセスの停止や再実行は行いません。",
   "Multiple unsaved documents refer to one input. Dismiss to resolve the edits before saving.": "同じ入力ファイルを開いている複数の文書に未保存の編集があります。保存するには、この画面を閉じて編集内容を整理してください。",
+  "Native Windows is not supported. Open the folder in WSL2 to use Kirimasim.": "Windows 上での直接の実行には対応していません。Kirimasim を使うには、フォルダーを WSL2 で開いてください。",
   "New output directory  {0}": "新規出力ディレクトリ  {0}",
   "No checked inspection input matches this definition. See the reported location in Details.": "この定義に対応する解析時の入力を確認できません。報告された位置は詳細で確認できます。",
   "No code section in this file": "このファイルには code 欄がありません",

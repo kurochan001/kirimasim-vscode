@@ -25,7 +25,8 @@ export interface ClientOptions {
   maxFileBytes?: number;
   /** Defined only for a dedicated execution connection. Empty selects the tool for this run kind from PATH. */
   runner?: string;
-  timeoutMs: number;
+  /** A function is read for each request, so a changed setting needs no new connection. */
+  timeoutMs: number | (() => number);
   log?: (line: string) => void;
   spawn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess;
 }
@@ -159,8 +160,13 @@ export class ServiceClient {
     return hello;
   }
 
+  private deadline(): number {
+    const { timeoutMs } = this.options;
+    return typeof timeoutMs === 'function' ? timeoutMs() : timeoutMs;
+  }
+
   /** Send one request. Over-limit requests are refused here, and nothing is left pending. */
-  request<T>(method: string, params: { [key: string]: Json }, timeoutMs = this.options.timeoutMs): Promise<T> {
+  request<T>(method: string, params: { [key: string]: Json }, timeoutMs = this.deadline()): Promise<T> {
     if (this.closeReason) {
       return Promise.reject(this.closeReason);
     }

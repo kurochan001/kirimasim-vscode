@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import { ServiceClient } from './client';
 import type { RunRequest } from './execution';
 import { CLIENT_CODES, logCode, ServiceError } from './protocol';
+import { boundedInteger, boundedNumber } from './settings';
 
 export const MAX_FRAME_BYTES = 1024 * 1024;
 
@@ -22,7 +23,7 @@ export function rootKey(folder: vscode.WorkspaceFolder): string {
 }
 
 function fileLimit(config: vscode.WorkspaceConfiguration): number {
-  return Math.max(1, config.get<number>('maxFileMegabytes') ?? 64) * 1024 * 1024;
+  return boundedInteger(config.get<number>('maxFileMegabytes'), 64, 1, 4096) * 1024 * 1024;
 }
 
 // This only filters candidates for the file system check. Uppercasing after
@@ -102,6 +103,11 @@ export class Services implements vscode.Disposable {
       throw ServiceError.of(CLIENT_CODES.unavailable,
         vscode.l10n.t('{0} is not a folder of files on this host.', folder.name));
     }
+    if (process.platform === 'win32') {
+      // The reader needs directory descriptors (ENV-06). Without this check every file would look faulty.
+      throw ServiceError.of(CLIENT_CODES.unavailable,
+        vscode.l10n.t('Native Windows is not supported. Open the folder in WSL2 to use Kirimasim.'));
+    }
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const python = config.get<string>('pythonPath')?.trim() || 'python3';
     return new ServiceClient({
@@ -110,7 +116,9 @@ export class Services implements vscode.Disposable {
       root,
       maxFrameBytes: MAX_FRAME_BYTES,
       maxFileBytes: fileLimit(config),
-      timeoutMs: Math.max(1, config.get<number>('requestTimeoutSeconds') ?? 30) * 1000,
+      // Read again for each request. After a TIMEOUT a higher limit applies without a new connection.
+      timeoutMs: () => boundedNumber(vscode.workspace.getConfiguration('kirimasim', folder.uri)
+        .get<number>('requestTimeoutSeconds'), 30, 1, 600) * 1000,
       log: (line) => this.log.info(line),
     });
   }
