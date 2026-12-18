@@ -98,7 +98,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-On 2026-12-17 the integration suite passed on macOS 27.2.1 (arm64, VS Code 1.151.0) and Ubuntu 24.04 (arm64, VS Code 1.90.0 under Xvfb). CI runs the checks outside VS Code. See [test results and remaining work](HANDOFF.md#progress) for the exact environments, the performance measurements and the optional V1 check.
+On 2026-12-17 the integration suite passed on macOS 27.2.1 (arm64, VS Code 1.151.0) and Ubuntu 24.04 (arm64, VS Code 1.90.0 under Xvfb). CI runs the checks outside VS Code. The development history gives the [exact environments](docs/history.md#v0-implementation), the [performance measurements and the optional V1 check](docs/history.md#performance-and-the-v1-cli-check). The [handoff](HANDOFF.md#progress) lists the remaining work.
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
@@ -360,7 +360,8 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
 | [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
-| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development, verification results and the remaining WSL2 check |
+| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development and the remaining WSL2 check |
+| [Development history](docs/history.md) | The original plan and the verification record of each change |
 
 ## The kirimasim series
 

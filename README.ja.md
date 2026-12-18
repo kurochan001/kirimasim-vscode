@@ -98,7 +98,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-2026年12月17日、macOS 27.2.1（arm64、VS Code 1.151.0）と Ubuntu 24.04（arm64、Xvfb 上の VS Code 1.90.0）で統合試験が通りました。CI では VS Code の外で動く試験を実行しています。詳しい環境、性能測定、任意の V1 連携試験は[開発引き継ぎ](HANDOFF.ja.md#進捗)にあります。
+2026年12月17日、macOS 27.2.1（arm64、VS Code 1.151.0）と Ubuntu 24.04（arm64、Xvfb 上の VS Code 1.90.0）で統合試験が通りました。CI では VS Code の外で動く試験を実行しています。開発履歴に[詳しい環境](docs/history.ja.md#v0-の実装)と[性能測定、任意の V1 連携試験](docs/history.ja.md#性能と-v1-の-cli-連携試験)があります。残作業は[開発引き継ぎ](HANDOFF.ja.md#進捗)を参照してください。
 
 **不具合を報告するとき**　[同梱の例](docs/example)や自作のダミーデータで再現し、手順、期待した結果と実際の結果、OS とツールのバージョンをお知らせください。画面やログを共有する前に、パス、引数、設計名が写っていないか確認してください。公開の Issue やプルリクエストには、非公開の RTL、認証情報、実案件の波形や結果ファイルを添付しないでください。
 
@@ -360,7 +360,8 @@ Remote SSH が再接続している間も、リモート側の実行サービス
 | [用語集](docs/glossary.ja.md) | 段階、VS Code、通信、来歴、シミュレーション、フォーマル検証、UNR、回帰テストの言葉 |
 | [FAQ](docs/faq.ja.md) | 判定の読み方、入力ファイル、環境と安全、開発への参加 |
 | [図](docs/diagrams/README.ja.md) | 資料で使う SVG の図の一覧と、保守のしかた |
-| [開発引き継ぎ](HANDOFF.ja.md) | V0・V1 の進捗、開発の再開手順、検証結果、WSL2 での残りの確認項目 |
+| [開発引き継ぎ](HANDOFF.ja.md) | V0・V1 の進捗、開発の再開手順、WSL2 での残りの確認項目 |
+| [開発履歴](docs/history.ja.md) | 当初の計画と、変更ごとの検証記録 |
 
 ## kirimasim シリーズ
 

@@ -16,6 +16,6 @@ kirimasim-vscode の仕様を説明する図です。SVG ファイルそのも�
 | [V1 の実行の状態](run-states.ja.svg) | V1 の実行の状態と移り方 | [仕様書第5節](../spec.ja.md#5-実行と保存) |
 | [段階](roadmap.ja.svg) | V0〜V4 と、それぞれが依存するもの | [README](../../README.ja.md#開発の状況)、[仕様書第7節](../spec.ja.md#7-実装順と完了条件) |
 | [関連リポジトリ](related-repositories.ja.svg) | 拡張機能がシリーズの各リポジトリから読むファイル | [README](../../README.ja.md#kirimasim-シリーズ) |
-| [V0 のコードが動く場所](v0-code-map.ja.svg) | 拡張機能と読取サービスのファイルと、その間の接続 | [README](../../README.ja.md#ビルドと試験)、[開発引き継ぎ](../../HANDOFF.ja.md#進捗) |
+| [V0 のコードが動く場所](v0-code-map.ja.svg) | 拡張機能と読取サービスのファイルと、その間の接続 | [README](../../README.ja.md#ビルドと試験)、[開発履歴](../history.ja.md#v0-の実装) |
 
 `.svg` と `.ja.svg` は同じコミットでそろえて直します。両方の言語でレイアウト、つながり、`viewBox` を同じに保ち、各ファイルの `<desc>` を資料の画像の代替テキストと同じ文にします。この2点は `tests/test_examples.py` が検査します。編集後は、日本語フォントの代替表示も含め、ブラウザーで文字と線の表示を確かめます。
