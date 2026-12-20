@@ -4,11 +4,11 @@
 
 ## New UVM Project · 2026-12-20
 
-The independent [UVM plan and operator guide](docs/uvm.md) cover the U0 contract consumer, U2 Project view and U3 integration checks. V0–V4 and the UNR plans are unchanged. The [template](https://github.com/kurochan001/kirimasim-uvm-template) owns U1 and the contract. Test against a trusted local Git clone. The [initial contract checks](docs/history.md#new-uvm-project-u0-u2-u3) used `c2036e2`. The [illustrated walkthrough and latest desktop checks](docs/history.md#uvm-project-walkthrough) used `78a6571`.
+The independent [UVM plan and operator guide](docs/uvm.md) cover the U0 contract consumer, U2 Project view and U3 integration checks. V0–V4 and the UNR plans are unchanged. The [template](https://github.com/kurochan001/kirimasim-uvm-template) owns U1 and the contract. Test against a trusted local Git clone. The [initial contract checks](docs/history.md#new-uvm-project-u0-u2-u3) used `c2036e2`. The [illustrated walkthrough](docs/history.md#uvm-project-walkthrough) used `78a6571`.
 
 Start at [the Project controller](src/projects.ts), [dedicated helper](service/kirimasim_reader/uvm.py) and [response checks](service/kirimasim_reader/uvm_contract.py). No template code runs on activation. Keep the two approvals and the required `--expect-plan-id`. The schema and examples in [the fixture](test/fixtures/uvm/NOTICE) are pinned for tests. Compare any update with the upstream compatibility rules.
 
-Repeat [the U3 checks](docs/acceptance.md#uvm-project-integration) on Linux desktop, Windows 11 with WSL2 and Remote SSH. On macOS the helper refused a changed Git revision before publication. See [the U3 results](docs/history.md#new-uvm-project-u0-u2-u3). Template acquisition, the wizard, DUT-specific generation, inspect, smoke tests, regression and sign-off are future work.
+[Multi-root navigation and U3 desktop checks](docs/history.md#uvm-projects-in-multiple-roots-t21-t35) passed on macOS and Ubuntu 24.04 with `78a6571`. Repeat [the U3 checks](docs/acceptance.md#uvm-project-integration) on Windows 11 with WSL2 and Remote SSH. On macOS the helper refused a changed Git revision before publication. See [the U3 results](docs/history.md#new-uvm-project-u0-u2-u3). Template acquisition, the wizard, DUT-specific generation, inspect, smoke tests, regression and sign-off are future work.
 
 ## V1 and V2 handoff for 2026-12-20
 

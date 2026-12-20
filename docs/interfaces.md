@@ -260,7 +260,7 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | Success | Exit 0 and exactly the expected `preview` or `created`, with an empty errors array. Check the selected name, absolute output, template name and 40 or 64 lowercase hex revision, positive file count, nonnegative directory count and `sha256:` plus 64 lowercase hex digits |
 | Error | Exit 1, 2 or 3 consistent with the first error. Preserve all field errors. `TEMPLATE_CHANGED` invalidates the plan. Never retry automatically |
 | On creation | Match project, template, plan ID, counts and all three entry points to the preview. Warnings may change. Check the regular files without following links and parse `project.toml` with schema `kirimasim-uvm-template.project/1`, role `project` and the requested name |
-| On navigation | Use only `entryPoints.readme`, `specification` and `guide` relative to the project. The last project's document paths are remembered with a host and location hash. Check them on display and again on click. Opening an existing project only requires its marker, with no dependency on the template |
+| On navigation | Use only `entryPoints.readme`, `specification` and `guide` relative to the project. Keep one set of links per workspace folder in memory. Only the most recently created project persists across windows as relative document paths and a hash of the host and project location. Check root ownership and file paths on display and again on click. Opening an existing project only requires its marker, with no dependency on the template |
 
 ## 4. Proposed internal protocol between the extension and the Python service
 

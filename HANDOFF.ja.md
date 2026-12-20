@@ -4,11 +4,11 @@
 
 ## New UVM Project · 2026年12月20日
 
-独立した [UVM 計画と操作手順](docs/uvm.ja.md)に、U0 の契約受け入れ、U2 のプロジェクトビュー、U3 の結合試験をまとめました。V0〜V4 と UNR の計画は維持します。U1 と契約の正本は[テンプレート側](https://github.com/kurochan001/kirimasim-uvm-template)です。信頼できるローカルの Git クローンを使用してください。[最初の契約試験](docs/history.ja.md#new-uvm-projectu0u2u3)では `c2036e2`、[操作例の撮影と直近のデスクトップ試験](docs/history.ja.md#uvm-プロジェクトの操作例)では `78a6571` を使いました。
+独立した [UVM 計画と操作手順](docs/uvm.ja.md)に、U0 の契約受け入れ、U2 のプロジェクトビュー、U3 の結合試験をまとめました。V0〜V4 と UNR の計画は維持します。U1 と契約の正本は[テンプレート側](https://github.com/kurochan001/kirimasim-uvm-template)です。信頼できるローカルの Git クローンを使用してください。[最初の契約試験](docs/history.ja.md#new-uvm-projectu0u2u3)では `c2036e2`、[操作例の撮影](docs/history.ja.md#uvm-プロジェクトの操作例)では `78a6571` を使いました。
 
 実装は[画面制御](src/projects.ts)、[専用サービス](service/kirimasim_reader/uvm.py)、[応答検査](service/kirimasim_reader/uvm_contract.py)を参照してください。拡張機能の起動時にテンプレートのコードは実行しません。2回の承認と `--expect-plan-id` を維持してください。[試験データ](test/fixtures/uvm/NOTICE)のスキーマと例はリビジョンを固定しています。更新時は連携先の互換性規則と照合します。
 
-[U3 の試験](docs/acceptance.ja.md#uvm-プロジェクト連携)を Linux デスクトップ、Windows 11＋WSL2、Remote SSH で再実施してください。macOS では Git リビジョンの変更を検出し、出力前に停止することを確認しました。[U3 の試験結果](docs/history.ja.md#new-uvm-projectu0u2u3)を参照してください。テンプレートの取得、ウィザード、DUT 別生成、inspect、スモークテスト、回帰、サインオフ連携は今後の作業です。
+macOS と Ubuntu 24.04 で[複数ルートの資料表示と U3 のデスクトップ試験](docs/history.ja.md#複数ルートの-uvm-案件t21t35)が通りました。実テンプレートは `78a6571` です。[U3 の試験](docs/acceptance.ja.md#uvm-プロジェクト連携)を Windows 11＋WSL2 と Remote SSH で再実施してください。macOS では Git リビジョンの変更を検出し、出力前に停止することを確認しました。[U3 の試験結果](docs/history.ja.md#new-uvm-projectu0u2u3)を参照してください。テンプレートの取得、ウィザード、DUT 別生成、inspect、スモークテスト、回帰、サインオフ連携は今後の作業です。
 
 ## 2026年12月20日の V1・V2 引き継ぎ
 

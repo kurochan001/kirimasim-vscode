@@ -5,6 +5,101 @@ import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { ProjectDialogs, Projects } from '../../src/projects';
 
+type ChangeFolders = (start: number, remove: number, ...add: { uri: vscode.Uri }[]) => Promise<void>;
+
+function testMemory() {
+  const values = new Map<string, unknown>();
+  return {
+    values,
+    get: <T>(key: string, fallback?: T) => (values.get(key) ?? fallback) as T,
+    update: async (key: string, value: unknown) => { values.set(key, value); },
+  };
+}
+
+export async function checkProjectRoots(api: Api, changeFolders: ChangeFolders): Promise<void> {
+  const [a, b] = vscode.workspace.workspaceFolders!;
+  const template = vscode.Uri.joinPath(b.uri, '../ひな 形');
+  const data = testMemory();
+  let target = a;
+  let name = 'shared_dma';
+  let approvals = 0;
+  const messages: string[] = [];
+  const controller = new Projects(api.services, data, { info: () => undefined }, {
+    showInputBox: async () => name,
+    showOpenDialog: async o => [o.openLabel === 'Select Template Path' ? template : target.uri],
+    showQuickPick: async items => 'folder' in items[0] ? items[target.index] : items[0],
+    showWarningMessage: async (_, _options, ...actions) => {
+      assert.ok(++approvals <= 6, 'no extra preview or creation');
+      return actions[0];
+    },
+    openFolder: async () => undefined,
+    notify: message => { messages.push(message); },
+  }, data);
+  const readmes = () => controller.getChildren().filter(t => t.label === 'README');
+  const activeDocument = () => vscode.window.activeTextEditor?.document.uri.toString();
+  let visible = 0;
+  const subscription = controller.onDidChangeTreeData(() => { visible = readmes().length; });
+  try {
+    await controller.create();
+    const [original] = readmes();
+    assert.ok(original, messages.join('\n'));
+    target = b;
+    await controller.create();
+    assert.equal(controller.getChildren().length, 10, messages.join('\n'));
+    const [first, second] = readmes();
+    assert.equal(first, original);
+    assert.equal(controller.getTreeItem(first).description, 'a / shared_dma');
+    assert.equal(controller.getTreeItem(second).description, 'b / shared_dma');
+    for (const [topic, folder] of [[first, a], [second, b]] as const) {
+      const readme = vscode.Uri.joinPath(folder.uri, name, 'README.md');
+      assert.equal(controller.getTreeItem(topic).tooltip, readme.fsPath);
+      await controller.document(topic);
+      assert.equal(activeDocument(), readme.toString());
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    }
+
+    name = 'next_dma';
+    await controller.create();
+    assert.equal(controller.getChildren().length, 10);
+    assert.equal(readmes()[0], original);
+    const current = readmes()[1];
+    assert.notEqual(current, second);
+    assert.equal(controller.getTreeItem(second).command, undefined);
+    await controller.document(second);
+    assert.equal(activeDocument(), undefined, 'a replaced link must be inert');
+    await changeFolders(1, 1);
+    assert.equal(visible, 1);
+    assert.deepEqual(readmes(), [original]);
+    await controller.document(original);
+    assert.equal(activeDocument(), vscode.Uri.joinPath(a.uri, 'shared_dma', 'README.md').toString());
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await changeFolders(1, 0, { uri: b.uri });
+    await controller.document(current);
+    assert.equal(activeDocument(), undefined, 'removing and adding a root must retire old actions');
+    assert.deepEqual(readmes(), [original]);
+
+    // Adding the generated project itself restores the last guide without running the template again.
+    const project = vscode.Uri.joinPath(b.uri, name);
+    await changeFolders(2, 0, { uri: project });
+    assert.equal(visible, 2);
+    const restored = readmes()[1];
+    assert.ok(restored && restored !== current);
+    assert.equal(api.services.current(project.toString()), undefined);
+    await controller.document(restored);
+    assert.equal(activeDocument(), vscode.Uri.joinPath(project, 'README.md').toString());
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await changeFolders(2, 1);
+    assert.equal(visible, 1);
+    assert.deepEqual(readmes(), [original]);
+    assert.equal(approvals, 6);
+  } finally {
+    subscription.dispose();
+    controller.dispose();
+    if (vscode.workspace.workspaceFolders?.length === 3) { await changeFolders(2, 1); }
+    if (vscode.workspace.workspaceFolders?.length === 1) { await changeFolders(1, 0, { uri: b.uri }); }
+  }
+}
+
 export async function checkProjects(api: Api): Promise<void> {
   const [a, b] = vscode.workspace.workspaceFolders!;
   const location = vscode.Uri.joinPath(b.uri, "検証 ' space");
@@ -18,9 +113,7 @@ export async function checkProjects(api: Api): Promise<void> {
   const config = vscode.workspace.getConfiguration('kirimasim');
   const workspace = vscode.ConfigurationTarget.Workspace;
   const user = vscode.ConfigurationTarget.Global;
-  const memory = new Map<string, unknown>();
-  const data = { get: (key: string) => memory.get(key) as never,
-    update: async (key: string, value: unknown) => { memory.set(key, value); } };
+  const data = testMemory();
   const output = vscode.Uri.joinPath(location, 'my_dma');
   const messages: string[] = [];
   const logs: string[] = [];
@@ -47,7 +140,7 @@ export async function checkProjects(api: Api): Promise<void> {
         chooseTemplate++;
         return [template];
       }
-      if (memory.size && root === b) {
+      if (data.values.size && root === b) {
         assert.equal(o.defaultUri?.fsPath, location.fsPath);
       }
       return [location];
@@ -151,7 +244,7 @@ export async function checkProjects(api: Api): Promise<void> {
       assert.equal(opened[2]?.fsPath, project.fsPath, messages.at(-1));
       assert.ok(!existsSync(path.join(project.fsPath, '.git')));
       // Carry the test Memento across the disposable desktop launches.
-      writeFileSync(path.join(b.uri.fsPath, '..', 'recent.json'), JSON.stringify(memory.get('uvm.lastProject')));
+      writeFileSync(path.join(b.uri.fsPath, '..', 'recent.json'), JSON.stringify(data.values.get('uvm.lastProject')));
       await controller.document(controller.getChildren()[0]);
       assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, vscode.Uri.joinPath(project, 'README.md').fsPath);
       await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
@@ -181,8 +274,6 @@ export async function checkProjects(api: Api): Promise<void> {
     await config.update('pythonPath', '/missing/uvm-python', user);
     await controller.create();
     assert.ok(messages.at(-1)?.includes('pythonPath'), messages.at(-1));
-    controller.release(b.uri.toString());
-    assert.equal(controller.getChildren().length, 0);
   } finally {
     controller.dispose();
     await config.update('pythonPath', undefined, user);

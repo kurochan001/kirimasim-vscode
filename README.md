@@ -60,7 +60,7 @@ Use **Kirimasim → Project → New UVM Project** or the Command Palette to crea
 
 *Choose the parent folder for **Location**. Check the path ending in `/my_dma` on the first row, then select **Review Preview Command**.*
 
-Confirm the preview command first. Then check the revision, file count, warnings and destination before choosing **Create Project**. Git initialization defaults to off and opening a new window defaults to on. **Open UVM Project** recognizes existing projects by `project.toml`.
+Confirm the preview command first. Then check the revision, file count, warnings and destination before choosing **Create Project**. Git initialization defaults to off and opening a new window defaults to on. **Open UVM Project** recognizes existing projects by `project.toml`. In a multi-root workspace, **Project** keeps the latest document links for each workspace folder.
 
 See the [illustrated guide](docs/uvm.md), [first documents](docs/uvm.md#getting-started), [troubleshooting](docs/uvm.md#troubleshooting), [U0–U9 plan](docs/uvm.md#uvm-integration-plan) and [integration checks](docs/acceptance.md#uvm-project-integration). This version creates the project and links to its documents. Running UVM tests from the GUI is planned for U8.
 
@@ -193,7 +193,7 @@ What moves an opened run between open, changed, disconnected and quarantined is 
 
 ## Running kirimasim (V1)
 
-Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. Tested with kirimasim 0.6.2. Opening saved files requires no CLI.
+Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. The [V1 checks](scripts/check-v1.py) passed with kirimasim 0.6.2 and 0.7.0. Opening saved files requires no CLI.
 
 ### Run the sample simulation
 

@@ -841,7 +841,6 @@ export function activate(context: vscode.ExtensionContext): Api {
         // ENV-08: release only the removed root: its service, watchers, runs and comparison.
         const key = rootKey(folder);
         jobs.release(key);
-        projects.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);

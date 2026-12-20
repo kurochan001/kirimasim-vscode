@@ -20,7 +20,7 @@ Use **desktop VS Code**, Python 3.12 or later, Git and a trusted [kirimasim-uvm-
 | Windows 11 with WSL2 | In the Linux distribution opened in VS Code | Remote settings for that distribution |
 | Remote SSH | On the connected host | Remote settings for that host |
 
-The UVM workflow has been tested on macOS. Linux desktop, WSL2 and Remote SSH still need [UVM integration checks](acceptance.md#uvm-project-integration). A native Windows folder, a virtual workspace or a window without a folder cannot be used for creation.
+The [UVM integration checks](acceptance.md#uvm-project-integration) passed on macOS and Ubuntu 24.04 with a virtual display (Xvfb). WSL2 and Remote SSH remain untested for UVM. A native Windows folder, a virtual workspace or a window without a folder cannot be used for creation.
 
 **Optional settings.** Leave the template path empty to choose the clone on first use. Python defaults to `python3` on the workspace host's PATH. Set an absolute path if that command selects an older Python. Replace these example paths with your own. Project commands ignore workspace and folder overrides.
 
@@ -70,7 +70,9 @@ Use **Cancel** on the progress notification to stop a running preview or creatio
 
 ## Getting Started
 
-In the creating window, **Project** now lists the available documents. The name next to each link identifies the project. When you open the most recently created project as a trusted workspace folder on the same host, the extension can restore its links.
+In the window where you created the project, **Project** lists the documents for the latest project in each workspace folder. If you create `shared_dma` in both `a` and `b`, look for `a / shared_dma` and `b / shared_dma`. Hover over a link to check the full file path. Creating another project in `b` or removing `b` leaves the links for `a` in place.
+
+Only the most recently created project can restore its links across windows. On the same host, open the generated folder itself or add it as a workspace folder. The links appear once the workspace is trusted. Restoring them does not run the template.
 
 ![The five Project links for my_dma. Selecting Prepare the verification item table opens the heading Step 4 in building.md.](images/uvm-guide.png)
 

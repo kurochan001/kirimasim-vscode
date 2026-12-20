@@ -22,7 +22,7 @@ type Outcome = { status: 'running' } | { status: 'cancelled'; timeout?: boolean;
   | { status: 'failed'; reason: string; schema?: string } | { status: 'error'; errors: Note[]; warnings: Note[] }
   | (Plan & { status: 'preview'; token: string }) | (Plan & { status: 'created'; stopRequested: boolean });
 type Form = { name: string; location: vscode.Uri; template: string; copyright: string; gitInit: boolean; newWindow: boolean };
-type Topic = { label: string; file: string; step?: number };
+type Topic = { root: string; label: string; file: string; step?: number };
 type Guide = { folder: Folder; uri: vscode.Uri; topics: Topic[] };
 type Memory = Pick<vscode.Memento, 'get' | 'update'>;
 type Option = keyof Form | 'preview';
@@ -111,50 +111,78 @@ export class Projects implements vscode.TreeDataProvider<Topic>, vscode.Disposab
   readonly onDidChangeTreeData = this.change.event;
   private readonly active = new Map<ServiceClient, string>();
   private readonly reserved = new Set<string>();
-  private guide?: Guide;
+  private readonly guides = new Map<string, Guide>();
+  private readonly listeners: vscode.Disposable[];
 
   constructor(private readonly services: Services, private readonly memory: Memory,
     private readonly log: Pick<vscode.LogOutputChannel, 'info'>, private readonly ui: ProjectDialogs = dialogs,
     private readonly recent?: Memory) {
-    const last = recent?.get<{ key: string; points: Points }>('uvm.lastProject');
-    if (last && vscode.workspace.isTrusted) {
-      for (const folder of vscode.workspace.workspaceFolders ?? []) {
-        try {
-          if (folderPath(folder) && projectKey(folder.uri) === last.key && available(folder, folder.uri, 'project.toml')) {
-            this.showGuide(folder, folder.uri, last.points);
-            break;
-          }
-        } catch { /* A missing root cannot restore a guide. */ }
-      }
+    this.listeners = [
+      vscode.workspace.onDidChangeWorkspaceFolders(({ removed, added }) => {
+        const hadGuides = this.guides.size > 0;
+        for (const folder of removed) { this.release(rootKey(folder)); }
+        this.restore(added);
+        // A nested folder can take ownership of a project or its documents.
+        if (hadGuides || this.guides.size) { this.change.fire(); }
+      }),
+      vscode.workspace.onDidGrantWorkspaceTrust(() => {
+        this.restore(vscode.workspace.workspaceFolders);
+        if (this.guides.size) { this.change.fire(); }
+      }),
+    ];
+    this.restore(vscode.workspace.workspaceFolders);
+  }
+
+  // Only the last created project is remembered across windows. Restoring its links
+  // never starts a helper or displaces an active guide in a different root.
+  private restore(folders: readonly Folder[] = []): void {
+    if (!vscode.workspace.isTrusted || !folders.length) { return; }
+    const last = this.recent?.get<{ key: string; points: Points }>('uvm.lastProject');
+    if (!last) { return; }
+    for (const folder of folders) {
+      try {
+        if (folderPath(folder) && projectKey(folder.uri) === last.key && available(folder, folder.uri, 'project.toml')) {
+          this.setGuide(folder, folder.uri, last.points);
+          return;
+        }
+      } catch { /* A missing root cannot restore a guide. */ }
     }
   }
 
-  private showGuide(folder: Folder, uri: vscode.Uri, points: Points): void {
-    this.guide = { folder, uri, topics: [
-      { label: 'README', file: points.readme },
-      { label: t('DUT specification (Word)'), file: points.specification },
-      { label: t('Build the verification environment'), file: points.guide },
-      { label: t('Write the verification plan'), file: points.guide, step: 5 },
-      { label: t('Prepare the verification item table'), file: points.guide, step: 4 },
-    ] };
-    this.change.fire();
+  private setGuide(folder: Folder, uri: vscode.Uri, points: Points): void {
+    const root = rootKey(folder);
+    this.guides.set(root, { folder, uri, topics: [
+      { root, label: 'README', file: points.readme },
+      { root, label: t('DUT specification (Word)'), file: points.specification },
+      { root, label: t('Build the verification environment'), file: points.guide },
+      { root, label: t('Write the verification plan'), file: points.guide, step: 5 },
+      { root, label: t('Prepare the verification item table'), file: points.guide, step: 4 },
+    ] });
   }
 
   getChildren(): Topic[] {
-    const guide = this.guide;
-    return guide?.topics.filter(topic => available(guide.folder, guide.uri, topic.file)) ?? [];
+    return (vscode.workspace.workspaceFolders ?? []).flatMap(folder => {
+      const guide = this.guides.get(rootKey(folder));
+      return guide?.topics.filter(topic => available(folder, guide.uri, topic.file)) ?? [];
+    });
   }
 
   getTreeItem(topic: Topic): vscode.TreeItem {
     const item = new vscode.TreeItem(topic.label);
     item.iconPath = new vscode.ThemeIcon('book');
-    item.description = this.guide && path.basename(this.guide.uri.path);
-    item.command = { command: 'kirimasim.openUvmDocument', title: topic.label, arguments: [topic] };
+    const guide = this.guides.get(topic.root);
+    if (guide?.topics.includes(topic)) {
+      const project = path.basename(guide.uri.path);
+      item.description = this.guides.size > 1 && guide.uri.toString() !== topic.root
+        ? `${guide.folder.name} / ${project}` : project;
+      item.tooltip = vscode.Uri.joinPath(guide.uri, topic.file).fsPath;
+      item.command = { command: 'kirimasim.openUvmDocument', title: topic.label, arguments: [topic] };
+    }
     return item;
   }
 
   async document(topic: Topic): Promise<void> {
-    const group = this.guide;
+    const group = topic && this.guides.get(topic.root);
     if (!group?.topics.includes(topic) || !belongs(group.folder, group.uri)) {
       return;
     }
@@ -365,7 +393,8 @@ export class Projects implements vscode.TreeDataProvider<Topic>, vscode.Disposab
           const project = vscode.Uri.joinPath(form.location, form.name);
           if (!belongs(folder, project) || client.closed || realpathSync.native(project.fsPath) !== plan.output) { return; }
           const points = result.entryPoints;
-          this.showGuide(folder, project, points);
+          this.setGuide(folder, project, points);
+          this.change.fire();
           await this.recent?.update('uvm.lastProject', { key: projectKey(project), points });
           await this.memory.update(key, location);
           // Removing a User setting must not silently turn that value into a remembered selection.
@@ -410,18 +439,17 @@ export class Projects implements vscode.TreeDataProvider<Topic>, vscode.Disposab
     }
   }
 
-  release(key: string): void {
+  private release(key: string): void {
     for (const [client, owner] of this.active) {
       if (owner === key) { client.dispose(); }
     }
-    if (this.guide && rootKey(this.guide.folder) === key) {
-      this.guide = undefined;
-      this.change.fire();
-    }
+    this.guides.delete(key);
   }
 
   dispose(): void {
+    for (const listener of this.listeners) { listener.dispose(); }
     for (const client of this.active.keys()) { client.dispose(); }
+    this.guides.clear();
     this.change.dispose();
   }
 }

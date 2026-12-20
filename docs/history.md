@@ -611,3 +611,18 @@ On 2026-12-20, we used the extension at `3ad7f33` and [template revision `78a657
 The CLI integration check passed. The desktop suite passed 70 checks including the real template, a separate window on the generated project and Restricted Mode. `./check.sh` passed 284 Python tests, 93 TypeScript tests and the translation checks.
 
 For the [timing diagram](../README.md#reading-the-timing-violations), we ran [timing.sv](../test/fixtures/timing.sv) with all three simulation presets using kirimasim 0.6.2 (`18f613a5e677`). All three finished at 12 ns with exit code 0 and two timing violations. The VCD has a 1 ps tick, data changes at ticks 4000 and 10000, and rising clock edges at ticks 5000 and 11000.
+
+### UVM projects in multiple roots (T21, T35)
+
+On 2026-12-20 we started from `2263ad1`. In a workspace with two roots, creating `b/shared_dma` replaced the links for `a/shared_dma` even though both projects existed. The [desktop regression test](../test/vscode/projects.ts) reproduced this with a stand-in CLI. With the fix, both sets of five links appeared and each README opened at the expected path. Replacing the second project and removing its root left the first usable. Adding the last generated folder itself restored its links without another preview or creation.
+
+| Desktop on arm64 | VS Code | Python | Node.js | Results |
+| --- | --- | --- | --- | --- |
+| macOS 27.2.1 | 1.151.0 | 3.14.7 | 26.13.1 | 284 Python, 93 TypeScript and 71 desktop checks passed |
+| Ubuntu 24.04.5 in an offline container with Xvfb | 1.90.0 | 3.12.3 | 24.12.0 | Same checks passed |
+
+Both runs of `./check.sh` verified 508 messages and 51 package keys in Japanese. Both desktop suites used [template `78a6571addd3654e99273e132e74ce52552499f8`](https://github.com/kurochan001/kirimasim-uvm-template/tree/78a6571addd3654e99273e132e74ce52552499f8) for the separate U3 case. Scripted dialogs approved creation, and a second VS Code window opened the generated folder and README. Restricted Mode was tested separately. On Ubuntu, [the CLI check](../scripts/check-uvm.py) verified the preview (259 files, 47 subdirectories), refusal of a different plan ID, the marker, Word file, empty Git repository and refusal of an existing destination.
+
+On Ubuntu, VS Code logged `Unexpected SIGPIPE` before and after the fix. The trusted extension host exited with code 0. The cause remains undetermined. UVM on WSL2 and Remote SSH, and opening Word in the system application, remain untested.
+
+On macOS, [the V1 checks](../scripts/check-v1.py) passed with kirimasim 0.7.0 (`954ba4bb6bd9`) and `--check-stop --check-toggle --check-timing`. They covered inspection of 4,096 ports, reopening results, rejection of changed coverage, two timing violations at exit 0 and both log hashes after manual and timed stops. The Windows 11 and WSL2 part of T21 remains open.
