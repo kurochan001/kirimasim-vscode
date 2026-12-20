@@ -6,7 +6,7 @@
 
 Answers to common questions. The grounds are in the specification; where this FAQ disagrees with it, the specification holds. The [glossary](glossary.md) explains the terms.
 
-[In general](#in-general) · [Reading the display and verdicts](#reading-the-display-and-verdicts) · [Input files](#input-files) · [Environments and safety](#environments-and-safety) · [Contributing](#contributing)
+[In general](#in-general) · [UVM projects](#uvm-projects) · [Reading the display and verdicts](#reading-the-display-and-verdicts) · [Input files](#input-files) · [Environments and safety](#environments-and-safety) · [Contributing](#contributing)
 
 ## In general
 
@@ -21,6 +21,10 @@ V0 opens saved simulation results, results of both formal methods and UNR U0 sca
 ### Where is the button to start a simulation?
 
 Open a trusted folder and click **▶** in the **Runs** title bar of the Kirimasim sidebar. You can also open the Command Palette and choose **Kirimasim: Run Simulation…**. After you select the sources, enter the top module name and choose the measurements, the confirmation dialog shows the **Run** button. See the [sample steps and results screenshot](../README.md#running-kirimasim-v1).
+
+### Why is there no waveform after the sample run?
+
+The first measurement preset is for a run without a waveform. Choose the [VCD or FST preset](../README.md#run-options-and-cancellation) for a new run, then open the waveform from its `result.json`. See [the two setup violations](../README.md#reading-the-timing-violations) for the clock edges to check.
 
 ### Does it replace the CLIs of kirimasim and the checkers?
 
@@ -37,6 +41,24 @@ Because source editing, search, diffs, the terminal and remote connections can b
 ### Why put a Python service in between?
 
 To keep checking results apart from the display code. Values that could lose precision, such as counters, seeds and time in steps, are checked as integers on the Python side and passed to the views as decimal strings. In V1 the service also starts and stops processes. It also makes it easier to delegate to the Python service that P14 of the main project proposes, once that is available. Communication goes over standard input and output, and no listening port is opened.
+
+## UVM projects
+
+### Which folder should I select?
+
+For **New UVM Project**, choose the existing parent as **Location** and the Git clone as **Template Path**. For **Open UVM Project**, choose the generated folder containing `project.toml`. The [folder diagram](uvm.md#before-you-start) shows all three for `my_dma`.
+
+### Why do I need two confirmations?
+
+**Run Preview** executes Python from the selected template. Review its origin first. **Create Project** writes the proposed files. A [plan ID](glossary.md#uvm-projects) ties creation to the proposal. If the template changes or the operation stops, [check the destination before retrying](uvm.md#troubleshooting).
+
+### Where did the two project buttons go?
+
+After creation, [the first documents](uvm.md#getting-started) replace the welcome buttons. Hover over the **Project** heading to find the new-folder and open-folder icons. Both commands also remain in the Command Palette.
+
+### Does the Runs button start a UVM regression?
+
+The **▶** button runs a simulation from selected source files. Creating a project does not start any tests. Running UVM smoke tests and regressions from the GUI is planned for [U8](uvm.md#uvm-integration-plan).
 
 ## Reading the display and verdicts
 

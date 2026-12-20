@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" viewBox="0 0 1000 372">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">my_dma を作成するときに選ぶ 2 つのフォルダー</title>
+  <desc id="desc">テンプレートの場所は既存のクローン /tools/kirimasim-uvm-template、保存場所は信頼済みの親フォルダー /work/verification。プロジェクト名を my_dma にすると /work/verification/my_dma が新しく作られます。開き直すときはこの新規フォルダーを選びます。</desc>
+  <style>
+    text {font-family:system-ui,"Hiragino Sans","Noto Sans CJK JP",sans-serif;fill:#163048}
+    .title {font-size:23px;font-weight:700}
+    .label {font-size:18px;font-weight:700;fill:#205d95}
+    .new {fill:#00675c}
+    .body {font-size:16px}
+    .path {font:600 18px ui-monospace,Menlo,Consolas,monospace}
+    .file {font:16px ui-monospace,Menlo,Consolas,monospace}
+    .tree {fill:none;stroke:#6b849d;stroke-width:2}
+  </style>
+  <rect width="1000" height="372" fill="#fff"/>
+  <text x="24" y="38" class="title">my_dma を作成するときに選ぶ 2 つのフォルダー</text>
+  <rect x="24" y="62" width="430" height="282" rx="12" fill="#f1f6fc" stroke="#87a6c6"/>
+  <rect x="478" y="62" width="498" height="282" rx="12" fill="#f1f6fc" stroke="#87a6c6"/>
+  <g id="template">
+    <text x="46" y="97" class="label">テンプレートの場所 · 既存のクローン</text>
+    <path d="M47 119h11l4 5h14v17H47z" fill="#346b9f"/>
+    <text x="88" y="138" class="path">/tools/kirimasim-uvm-template</text>
+    <path class="tree" d="M61 150v99h17M61 173h17M61 211h17"/>
+    <text x="88" y="178" class="file">.git/</text>
+    <text x="88" y="216" class="file">scripts/dv.py</text>
+    <text x="88" y="254" class="file">schemas/create-1.schema.json</text>
+    <path d="M46 276H432" stroke="#c2d4e7"/>
+    <text x="46" y="302" class="body">クローンのルートを選びます。プレビューでも</text>
+    <text x="46" y="325" class="body">この中の Python コードを実行します。</text>
+  </g>
+  <g id="location">
+    <text x="500" y="97" class="label">保存場所 · 既存の親フォルダー</text>
+    <path d="M501 119h11l4 5h14v17h-29z" fill="#346b9f"/>
+    <text x="542" y="138" class="path">/work/verification</text>
+    <path class="tree" d="M515 150v57h23"/>
+    <rect x="538" y="163" width="416" height="161" rx="9" fill="#e2f6f0" stroke="#228273" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="558" y="192" class="label new">新規フォルダー · プロジェクト名</text>
+    <path d="M559 210h11l4 5h14v17h-29z" fill="#117963"/>
+    <text x="600" y="229" class="path">my_dma/</text>
+    <path d="M573 240v16h17" class="tree"/>
+    <text x="600" y="261" class="file">project.toml</text>
+    <text x="558" y="300" class="body new">「UVM プロジェクトを開く」ではここを選択。</text>
+  </g>
+</svg>

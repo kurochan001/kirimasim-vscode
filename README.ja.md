@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [FSM の波形と回路図](#fsm-の波形と回路図) · [固定データを検査する](#固定データを検査する) · [ビルドと試験](#ビルドと試験) · [V0 の使い方](#v0-の使い方) · [シミュレーションを実行する](#kirimasim-を実行するv1) · [波形を開く](#surfer-で波形を開くv2) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
+[目的別の使い方](#目的別の使い方) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
 [![拡張機能は V2 試作版](https://img.shields.io/badge/extension-V2%20preview-875400)](#開発の状況)
@@ -12,11 +12,25 @@
 [![対象は Linux・macOS・WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.ja.md#1-目的と設計判断)
 [![ライセンス：Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調べる拡張機能の設計資料と、V0・V1 の機能、V2 の波形表示の試作版を収めています。たとえば、未達の cover を選び、その RTL を開き、到達する入力列が既に見つかっているか確認する一連の操作を目指します。
+kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し、シミュレーションを実行したり保存済みの結果を比較したりできる拡張機能です。たとえば、シミュレーションで未達だった cover を選び、フォーマル検証で到達する入力列が見つかったかを確認できます。
 
-シミュレーション、フォーマル検証、UNR の結果を、同じ設計のものだと確かめられた範囲でだけ並べます。足りない来歴や証拠を推測で補わず、未決着の結果を証明済みとは表示しません。保存済みの結果は読み取り専用です。確認して開始した CLI は実行ごとに新規ディレクトリに出力します。[シミュレータ本体の kirimasim](https://github.com/kurochan001/kirimasim) · [要求・動作仕様書](docs/spec.ja.md)
+シミュレーション、フォーマル検証、UNR の結果を、同じ設計のものだと確かめられた範囲でだけ並べます。足りない来歴や証拠を推測で補わず、未決着の結果を証明済みとは表示しません。保存済みの結果は読み取り専用です。シミュレーションや検証を実行するたびに新しいディレクトリに出力します。[シミュレータ本体の kirimasim](https://github.com/kurochan001/kirimasim) · [要求・動作仕様書](docs/spec.ja.md)
 
-言葉の意味は[用語集](docs/glossary.ja.md)に、よくある疑問への答えは [FAQ](docs/faq.ja.md) にあります。
+## 目的別の使い方
+
+[ソースからビルド](#ビルドと試験)したら、**F5** で **Run Extension** を起動します。新しく開いた VS Code のウィンドウで、アクティビティバーの **Kirimasim** を開くか、コマンドパレットで `Kirimasim` を検索します。信頼済みのワークスペースと Python 3.12 以降を使います。
+
+| やりたいこと | 最初の操作 | 用意するもの |
+| --- | --- | --- |
+| [同梱の例を開く](#最初の利用場面) | **Runs → 結果を開く** | F5 で開くフォルダーの [`report.json`](docs/example/report.json)。シミュレーターは不要です |
+| [未達点を比較](#同梱の例で確認できること) | **比較 → 結果を比較** | [同じルートで開いた 3 件の結果](#v0-の使い方) |
+| [UVM 案件を作る](#new-uvm-project) | **プロジェクト → UVM プロジェクトを新規作成** | Git、テンプレートのクローン、親フォルダー |
+| [シミュレーション](#サンプルでシミュレーションを実行する) | **Runs → ▶ シミュレーションを実行…** | kirimasim、[`timing.sv`](test/fixtures/timing.sv)、トップ名 `top` |
+| [波形を見る](#surfer-で波形を開くv2) | **Runs → result.json → 波形を Surfer で開く…** | VCD または FST を記録した実行とローカルの Surfer |
+| [フォーマル検証](#フォーマル検証を実行するv1) | **フォーマル検証を実行…** | 単独で検証できる DUT 1 ファイルと対応する検証器 |
+| [UNR スキャン](#unr-計画をスキャンするv1) | **UNR 計画をスキャン（U0）…** | kirimasim-unr と、シミュレーションの入力に対応する計画 |
+
+[FSM の波形と回路図](#fsm-の波形と回路図)、[設計階層](#保存した設計階層を表示するv1)、[カバレッジ](#カバレッジを表示するv1)、[回帰結果](#保存した回帰結果を表示するv1)にも画面例があります。言葉の意味は[用語集](docs/glossary.ja.md)で確認できます。
 
 ![同梱の例を開いた Kirimasim のビューを表示した VS Code。Runs ビューには report.json（フォーマル、fsm、INCONCLUSIVE）、idle-result.json（シミュレーション、finish 40 ns）、scan（UNR の scan、終了値 0）が並ぶ。Formal ビューには assert がなく、cp_10 はサンプル2で COVERED、cp_11 は深さ3まで NOT_REACHED。Coverage / UNR ビューでは tb.dut.cp_10 と tb.dut.cp_11 がともに試行4・成功0で、scan の測定点 state_10 と state_11 は MISS、到達性 NOT_RUN。エディターには cp_10 の読み取り専用の詳細があり、種類 cover、判定 COVERED、サンプル2と、en、hi、lo のサンプル0〜2を表にした trace を示す。](docs/images/v0-formal.ja.png)
 
@@ -40,11 +54,15 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 
 ## New UVM Project
 
-**Kirimasim → プロジェクト → UVM プロジェクトを新規作成**またはコマンドパレットから検証プロジェクトを作成できます。信頼済みの親フォルダーを開き、`my_dma` などの名前と保存場所を指定します。ワークスペースホスト上に Python 3.12 以降と Git を用意し、信頼できる[テンプレートのクローン](https://github.com/kurochan001/kirimasim-uvm-template)を初回に選ぶか、ユーザー設定の `kirimasim.uvmTemplate.path` に指定してください。
+**Kirimasim → プロジェクト → UVM プロジェクトを新規作成** またはコマンドパレットから検証プロジェクトを作成できます。信頼済みの親フォルダーを開き、`my_dma` などの名前と保存場所を指定します。ワークスペースホスト上に Python 3.12 以降と Git を用意し、信頼できる[テンプレートのクローン](https://github.com/kurochan001/kirimasim-uvm-template)を初回に選ぶか、ユーザー設定の `kirimasim.uvmTemplate.path` に指定してください。
 
-最初にプレビューの実行を承認します。次にリビジョン、ファイル数、警告、出力先を確認して**プロジェクトを作成**を押します。既定では Git 初期化はオフ、新しいウィンドウで開く設定はオンです。**UVM プロジェクトを開く**では `project.toml` で既存案件を識別します。
+![Kirimasim のプロジェクトビューに新規作成と開くボタンが並びます。プロジェクト名が my_dma のとき、先頭行の出力先は末尾が verification/my_dma です。Git 初期化はオフ、新しいウィンドウで開く設定はオンです。](docs/images/uvm-project.ja.png)
 
-[操作手順と独立した U0〜U9 計画](docs/uvm.ja.md)、[結合試験](docs/acceptance.ja.md#uvm-プロジェクト連携)を参照してください。今回は雛形の作成と資料の案内までです。UVM テストの GUI 実行は U8 で計画しています。
+*保存場所には親フォルダーを選びます。先頭行のパスが `/my_dma` で終わることを確かめ、**プレビュー用のコマンドを確認** を選びます。*
+
+最初にプレビューの実行を承認します。次にリビジョン、ファイル数、警告、出力先を確認して **プロジェクトを作成** を押します。既定では Git 初期化はオフ、新しいウィンドウで開く設定はオンです。**UVM プロジェクトを開く**では `project.toml` で既存案件を識別します。
+
+[図解付きの手順](docs/uvm.ja.md)、[最初に読む資料](docs/uvm.ja.md#最初に読む資料)、[困ったとき](docs/uvm.ja.md#困ったとき)、[U0〜U9 計画](docs/uvm.ja.md#uvm-連携計画)、[結合試験](docs/acceptance.ja.md#uvm-プロジェクト連携)を参照してください。今回は雛形の作成と資料の案内までです。UVM テストの GUI 実行は U8 で計画しています。
 
 ## 最初の利用場面
 
@@ -52,7 +70,7 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 2. シミュレーションの未達点と、検証器が見つけた到達例を並べます。
 3. 記録されていれば、元のソース座標を確認します。V0 の入力にはソース表がないため、**ソースへ移動** では RTL を開けない理由を表示します。
 
-その後、実行・停止、階層とカバレッジ、回帰結果、Surfer による波形表示、回路図とソースの連動へ広げます。コマンドラインからの検証は引き続き単独で実行できます。
+この手順を[同梱の FSM](#同梱の例で確認できること)で試せます。拡張機能を起動せずに[固定データを検査する](#固定データを検査する)こともできます。
 
 ## 同梱の例で確認できること
 
@@ -120,18 +138,18 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
 
 **不具合を報告するとき**　[同梱の例](docs/example)や自作のダミーデータで再現し、手順、期待した結果と実際の結果、OS とツールのバージョンをお知らせください。画面やログを共有する前に、パス、引数、設計名が写っていないか確認してください。公開の Issue やプルリクエストには、非公開の RTL、認証情報、実案件の波形や結果ファイルを添付しないでください。
 
-V0 のコードの置き場所を、次の図と表に示します。
+次の図は V0 の構成です。表では、実行や UVM 連携を含む現在のコードと資料の場所を示します。
 
 ![VS Code のウィンドウには、Runs、Formal、Coverage / UNR、比較の4つのツリー表示、trace をサンプルの表で示す読み取り専用の詳細タブ、コマンドと設定がある。拡張機能ホストで動く src/ の TypeScript は、コマンド、信頼の確認、ファイルの監視、RUN-05 を受け持つ extension.ts、ツリーの項目、詳細、trace の表を作る views.ts、details.ts、format.ts、UI-09 の compare.ts と names.ts、ルートごとの開いた実行を持つ runs.ts、信頼したルートごとに必要なときにサービスを1つ起動する services.ts、IPC-01 の接続を受け持つ client.ts、framing.ts、generation.ts。接続は待受ポートを使わず、標準入出力で1行1件の JSON を、フォルダーを --root にした python3 -I -B service/main.py とやり取りする。Python 3.12 標準ライブラリの読取サービスでは、main.py が古い Python を拒否し、server.py、runs.py、errors.py が hello、results の各メソッド、上限、カーソルを扱い、strictjson.py と check.py が JSON を厳密に読み、読取器の formal.py、simulation.py、unr.py が概要、ビュー、項目の詳細を返し、paths.py がすべての読み込みをルートの中に限って外へのリンクを拒む。ワークスペースフォルダーの結果ファイルは読むだけ。](docs/diagrams/v0-code-map.ja.svg)
 
 | パス | 内容 |
 | --- | --- |
-| [`service/`](service) | 読取サービス。厳密な JSON、ルート内に限った参照、フォーマル・シミュレーション・UNR の読み取り、IPC-01 |
-| [`src/`](src) | 拡張機能。サービスのクライアント、Runs・Formal・Coverage / UNR・比較のビュー、詳細、UI-09 の比較 |
+| [`service/`](service) | Python の読取処理、パスと応答の検査、実行と UVM プロジェクトのサービス、IPC-01 |
+| [`src/`](src) | VS Code のコマンド、ビュー、サービスのクライアント、実行制御、[UVM プロジェクト操作](src/projects.ts) |
 | [`tests/`](tests) | 固定データ、読み取り、通信の Python の試験 |
 | [`test/`](test) | クライアント、比較、表示する文、マニフェストの TypeScript の試験と、VS Code の中で動く試験 |
 | [`l10n/`](l10n)、`package.nls*.json` | メッセージと拡張機能の登録項目の日本語訳 |
-| [`scripts/`](scripts) | `npm test` が実行する翻訳の検査、実際のツールを使う任意の試験（`check-v1.py`、`check-formal.py`、`check-unr.py`）、読取サービスの性能測定 |
+| [`scripts/`](scripts) | `npm test` が実行する翻訳の検査、実際のツールを使う任意の試験（`check-v1.py`、`check-formal.py`、`check-unr.py`、`check-waveforms.py`、[`check-uvm.py`](scripts/check-uvm.py)）、読取サービスの性能測定 |
 | [`check.sh`](check.sh)、[`.github/workflows/`](.github/workflows) | push の前に実行する検査と CI |
 | [`docs/`](docs) | 資料、[図](docs/diagrams/README.ja.md)、[`docs/images/`](docs/images) の画面写真、[同梱の例](docs/example) |
 | [`media/`](media) | アクティビティバーのアイコン（仮） |
@@ -193,12 +211,24 @@ V0 はファイルを読むだけです。**Kirimasim: 結果を開く…** で�
 
 ![Runs には 12 ns で終了したシミュレーションのタイミング違反が2件表示され、エディターでは timing.sv のセットアップ時間の検査行が選択されている。](docs/images/v1-simulation.ja.png)
 
+### タイミング違反の読み方
+
+![timing.sv では data が 4 ns と 10 ns に変化し、各 1 ns 後の 5 ns と 11 ns に clk が立ち上がります。どちらも直前の 3 ns は data を一定に保つ条件に違反します。シミュレーションは 12 ns で終了します。](docs/diagrams/timing-setup.ja.svg)
+
+色を付けた区間は 2 ns と 8 ns から始まります。赤い丸は、その区間内で `data` が変化した箇所です。両方の立ち上がりを [Surfer](#surfer-で波形を開くv2) で確認するには、手順 5 で波形を出力する項目を選びます。この例は 1 tick が 1 ps なので、最初の立ち上がりに合わせるならカーソル位置に **5000**、次の立ち上がりなら **11000** を入力します。
+
 ### 実行時の選択肢と停止方法
 
 - **ソース**　同じワークスペースフォルダーにある、シンボリックリンクを経由しない通常の `.sv`・`.v` ファイルを1つ以上選びます。複数ある場合は読み込み順を決めてから、トップモジュール名を単純識別子で入力します。
-- **計測内容**　2番目は VCD、3番目は FST で波形を出力し、どちらも行・分岐カバレッジを取得します。[U0 スキャン](docs/interfaces.ja.md#3-cli-起動の仕様案)に使う場合は1番目を選んでください。
+- **計測内容**　下の表から選びます。UNR スキャンと波形の両方が必要なら、シミュレーションを 2 回に分け、出力を別々に保管します。
 - **静的な階層の確認**　コマンドパレットで **Kirimasim: 設計を解析…** を選びます。[design.sv](test/fixtures/design.sv) ならトップは `demo` です。計測内容の選択はありません。
 - **未保存の編集**　確認画面で **保存して再確認** または **ディスク上の内容で実行** を選べる場合があります。入力や実行ファイルが変わると確認は無効になります。
+
+| 手順 5 の選択肢 | 追加の計測 | 次に開くもの |
+| --- | --- | --- |
+| 1 · 4 状態シミュレーションとカバレッジ | 波形なし | [UNR U0 スキャン](#unr-計画をスキャンするv1)に使う同じ実行の `result.json` と `coverage.json` |
+| 2 · VCD | 行・分岐カバレッジと `waves.vcd` | [Surfer](#surfer-で波形を開くv2) または[カバレッジ](#カバレッジを表示するv1) |
+| 3 · FST | 行・分岐カバレッジと `waves.fst` | [Surfer](#surfer-で波形を開くv2) または[カバレッジ](#カバレッジを表示するv1) |
 
 進捗通知または **Kirimasim: 実行を停止…** から停止できます。トップ、ワークスペースフォルダー名、出力先の一部で絞り込めます。同じトップの実行が複数あれば、出力先のパス全体を確かめてから選んでください。`kirimasim.runTimeoutSeconds` の既定値は600秒（1〜86400秒）です。制限時間になると実行サービスが停止処理を始め、プロセスグループの終了を待つ間は進捗通知に **制限時間に達しました** と表示します。接続が切れた場合は終了未確認になることがあります。自動再実行はしません。
 
@@ -397,6 +427,7 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 
 | 資料 | 読みどころ |
 | --- | --- |
+| [UVM プロジェクトの操作手順](docs/uvm.ja.md) | フォルダーの選択、プレビュー、作成、開き直し、独立した U0〜U9 計画 |
 | [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |
 | [入出力・連携仕様](docs/interfaces.ja.md) | 参照した版、JSON の読み方、Python サービスとの通信、信号と時刻の対応 |
 | [受け入れ試験](docs/acceptance.ja.md) | FSM の例、正常系と異常系、WSL・SSH での試験 |
@@ -419,6 +450,7 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) | slang と Z3 による独自の検証器です。判定と、レポート内の `trace` を読みます |
 | [kirimasim-formal-tests](https://github.com/kurochan001/kirimasim-formal-tests) | 2つの検証器に共通の仕様と試験です。フォーマルの結果の形式はこれに従います |
 | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | 未達のカバレッジ点を分類するツールです。V0 で U0 の `scan` の出力を読みます |
+| [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | [New UVM Project](#new-uvm-project) から使う `dv.py create` と `create/1` 契約の正本です |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | 回帰テストのツールです。V1 から保存された回帰結果を読みます |
 
 [本体 P13 の波形連携計画](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 の統合デバッグ提案](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) を参照しています。各リポジトリの参照した版は[入出力仕様第1節](docs/interfaces.ja.md#1-参照した版)にあります。

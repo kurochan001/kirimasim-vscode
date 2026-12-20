@@ -6,7 +6,7 @@
 
 Short explanations of the terms used in the documents of this extension. The exact definitions are in the [specification](spec.md) and the [interfaces](interfaces.md); where this glossary disagrees with them, the specification holds. Examples are taken from the bundled [formal example](example/report.json), [simulation result](example/runs/example/idle-result.json) and [UNR scan](example/scan/report.json).
 
-[Position and stages](#position-and-stages) · [VS Code terms](#vs-code-terms) · [Reader service and protocol](#reader-service-and-protocol) · [Handling results](#handling-results) · [Simulation and coverage](#simulation-and-coverage) · [Formal verification](#formal-verification) · [UNR](#unr) · [Regression tests](#regression-tests) · [Future integration](#future-integration) · [Requirement and test IDs](#requirement-and-test-ids)
+[Position and stages](#position-and-stages) · [VS Code terms](#vs-code-terms) · [UVM projects](#uvm-projects) · [Reader service and protocol](#reader-service-and-protocol) · [Handling results](#handling-results) · [Simulation and coverage](#simulation-and-coverage) · [Formal verification](#formal-verification) · [UNR](#unr) · [Regression tests](#regression-tests) · [Future integration](#future-integration) · [Requirement and test IDs](#requirement-and-test-ids)
 
 ## Position and stages
 
@@ -20,20 +20,31 @@ Short explanations of the terms used in the documents of this extension. The exa
 | V0–V4 | The proposed development stages of this repository. V0 views and compares saved results; V1 adds running and stopping, hierarchy, coverage and regression; V2 integrates Surfer; V3 adds schematics; V4 traces paused values |
 | P13, P14 | Plans of the main project. P13 is the waveform integration with Surfer, and its plan is approved. P14 is the integrated debugging proposal. M0–M5 of P14 are a separate plan from V0–V4 |
 | P8, P9, P12 | Plans of the main project that V1 and V4 build on. P8 is design introspection with `inspect`, whose static part is M1. P9 is the control protocol for paused runs. P12 is line and branch coverage, in M1 and M2 |
-| U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension shows only stages that the publisher has implemented and that were confirmed with example inputs |
+| UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
+| UVM U0–U9 | [Project integration stages](uvm.md#uvm-integration-plan). U0 defines the CLI and JSON contract, U1 provides the generator, U2 adds the VS Code commands and U3 tests the two together |
+| UNR U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension shows only stages that the publisher has implemented and that were confirmed with example inputs |
 
 ## VS Code terms
 
 | Term | Meaning |
 |---|---|
 | Workspace Extension | An extension that runs on the workspace side, including WSL and SSH hosts. The `package.json` of this extension sets `extensionKind` to `["workspace"]`, so that processing happens in the same environment as the files and tools |
-| Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with the views Runs, Formal, Coverage / UNR and Comparison |
+| Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with views including Project, Runs, Formal, Coverage / UNR and Comparison |
 | Tree View | VS Code's standard tree list. All four views of V0 are built with it |
 | Webview | A panel in which the extension draws HTML. The only initial candidate is the schematic, with a CSP and checks of messages |
 | Workspace Trust, Restricted Mode | VS Code opens untrusted folders in Restricted Mode. There, this extension allows only its description and text display, and starts neither the service nor external tools |
 | Root (workspace folder) | One folder added to the workspace. Settings, the service and caches are kept per root. Files that a result may refer to are limited to allowed roots |
 | Remote (WSL2, Remote SSH) | A setup in which the files and tools are in another environment. The scheme and authority of URIs are kept, and remote paths are never replaced with local ones |
 | Virtual workspace | A file system that cannot be handled as real files on the same host. Only text viewing is allowed |
+
+## UVM projects
+
+| Term | Meaning |
+| --- | --- |
+| Template Revision | Git commit that supplies the source files for the project. The preview reports it so you can check which revision will be used |
+| `planId` | Identifier for the proposed creation. The extension passes it back with `--expect-plan-id` so the CLI can reject a changed plan |
+| `entryPoints` | Paths within the project returned by the template for the README, Word specification and guide. The extension checks these before showing links |
+| `project.toml` | Project metadata. [Open UVM Project](uvm.md#open-an-existing-project) checks the schema, role and name without running project code |
 
 ## Reader service and protocol
 

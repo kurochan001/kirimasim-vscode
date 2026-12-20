@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" viewBox="0 0 1000 386">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">timing.sv でセットアップ時間の違反が 2 件になる理由</title>
+  <desc id="desc">timing.sv では data が 4 ns と 10 ns に変化し、各 1 ns 後の 5 ns と 11 ns に clk が立ち上がります。どちらも直前の 3 ns は data を一定に保つ条件に違反します。シミュレーションは 12 ns で終了します。</desc>
+  <style>
+    text {font-family:system-ui,"Hiragino Sans","Noto Sans CJK JP",sans-serif;fill:#18354b}
+    .title {font-size:23px;font-weight:700}
+    .note {font-size:16px}
+    .signal {font:600 17px ui-monospace,Menlo,Consolas,monospace}
+    .measure {font-size:16px;font-weight:650;text-anchor:middle}
+    .warn {fill:#a03716}
+    .tick {font-size:15px;text-anchor:middle}
+    .trace {fill:none;stroke-width:3.5;stroke-linejoin:round}
+    .interval {fill:none;stroke-width:2}
+  </style>
+  <rect width="1000" height="386" fill="#fff"/>
+  <text x="24" y="37" class="title">timing.sv でセットアップ時間の違反が 2 件になる理由</text>
+  <text x="24" y="69" class="note">clk の立ち上がり前 3 ns は data を一定に保つ必要があります。</text>
+  <text x="962" y="69" text-anchor="end" class="signal">$setup(data, posedge clk, 3)</text>
+  <rect x="282" y="123" width="204" height="171" fill="#fff1dd"/>
+  <rect x="690" y="123" width="204" height="171" fill="#fff1dd"/>
+  <path d="M146 123V300 M214 123V300 M282 123V300 M350 123V300 M418 123V300 M486 123V300 M554 123V300 M622 123V300 M690 123V300 M758 123V300 M826 123V300 M894 123V300 M962 123V300" stroke="#ccd7e3" stroke-dasharray="4 4"/>
+  <path d="M146 294H962" stroke="#75899e"/>
+  <g class="measure">
+    <text x="384" y="101">必要な時間  3 ns</text>
+    <text x="792" y="101">必要な時間  3 ns</text>
+  </g>
+  <path class="interval" d="M282 121v-9h204v9M690 121v-9h204v9" stroke="#83581d"/>
+  <path d="M486 121V294 M894 121V294" stroke="#106b67" stroke-width="2" stroke-dasharray="5 4"/>
+  <path d="M418 135V294 M826 135V294" stroke="#ad3e17" stroke-width="2" stroke-dasharray="5 4"/>
+  <text class="signal" x="24" y="165">top.clk</text>
+  <path class="trace" d="M146 179H486V141H554V179H894V141H962" stroke="#006b65"/>
+  <text class="signal" x="24" y="258">top.data</text>
+  <path class="trace" d="M146 272H418V234H826V272H962" stroke="#275b9e"/>
+  <g fill="#a03716" stroke="#fff" stroke-width="1.5">
+    <circle cx="418" cy="253" r="6"/><circle cx="826" cy="253" r="6"/>
+  </g>
+  <path class="interval" d="M418 218v-7h68v7M826 218v-7h68v7" stroke="#a03716"/>
+  <text x="452" y="204" class="measure warn">1 ns</text>
+  <text x="860" y="204" class="measure warn">1 ns</text>
+  <text x="24" y="318" class="note">時刻 (ns)</text>
+  <g class="tick">
+    <text x="146" y="318">0</text>
+    <text x="214" y="318">1</text>
+    <text x="282" y="318">2</text>
+    <text x="350" y="318">3</text>
+    <text x="418" y="318">4</text>
+    <text x="486" y="318">5</text>
+    <text x="554" y="318">6</text>
+    <text x="622" y="318">7</text>
+    <text x="690" y="318">8</text>
+    <text x="758" y="318">9</text>
+    <text x="826" y="318">10</text>
+    <text x="894" y="318">11</text>
+    <text x="962" y="318">12</text>
+  </g>
+  <rect x="24" y="338" width="952" height="36" rx="6" fill="#f0f5fb"/>
+  <text x="500" y="362" class="measure">2 回とも 2 ns 足りません。12 ns で finish になっても、違反は記録されます。</text>
+</svg>

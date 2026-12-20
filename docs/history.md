@@ -603,3 +603,11 @@ On 2026-12-20 the working tree based on `5e87b68` passed [the project checks](ac
 - With network access denied to the CLI test, the real preview reported 260 files and 47 directories. Applying the plan produced a valid Word package and project marker. Git 2.55.0 initialized an empty repository on request. A collision left a sentinel intact. Missing Git gave `TOOL_MISSING` and Python 3.9.6 exited before the helper could launch a tool.
 - For B-05 a disposable fixture used the template's existing Git objects with read-only access. Switching its HEAD from `b8b57bccc9cb78861a8806e5b9dbcd1c1525b310` to `c2036e2` between the two service calls gave `TEMPLATE_CHANGED` and left the parent empty. A new preview and approval succeeded. Cancellation and late publication were exercised with the stand-in.
 - Linux desktop, WSL2 and Remote SSH UVM trials remain open. The offline check covered the CLI, and opening Word in the system application was not tested.
+
+### UVM project walkthrough
+
+On 2026-12-20, we used the extension at `3ad7f33` and [template revision `78a6571addd3654e99273e132e74ce52552499f8`](https://github.com/kurochan001/kirimasim-uvm-template/tree/78a6571addd3654e99273e132e74ce52552499f8) on macOS arm64. The [guide](uvm.md) shows the Project buttons and options, the lower part of the creation dialog and the generated guide at Step 4. We captured both languages in VS Code 1.151.0 using disposable profiles and a temporary workspace. After capturing the defaults, we turned off **Open in New Window**. Both runs produced identical project files. The CLI preview reported 259 files in 47 subdirectories.
+
+The CLI integration check passed. The desktop suite passed 70 checks including the real template, a separate window on the generated project and Restricted Mode. `./check.sh` passed 284 Python tests, 93 TypeScript tests and the translation checks.
+
+For the [timing diagram](../README.md#reading-the-timing-violations), we ran [timing.sv](../test/fixtures/timing.sv) with all three simulation presets using kirimasim 0.6.2 (`18f613a5e677`). All three finished at 12 ns with exit code 0 and two timing violations. The VCD has a 1 ps tick, data changes at ticks 4000 and 10000, and rising clock edges at ticks 5000 and 11000.

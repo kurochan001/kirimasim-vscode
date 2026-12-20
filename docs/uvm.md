@@ -2,45 +2,106 @@
 
 [日本語](uvm.ja.md) · [README](../README.md) · [Requirements](spec.md#uvm-projects) · [Interfaces](interfaces.md#uvm-create1) · [Acceptance](acceptance.md#uvm-project-integration)
 
+Create `my_dma` from a local template, check the proposed output, then open the generated guide. You can do this without a simulator or a network connection. If you already have a project, skip to [reopening it](#open-an-existing-project).
+
+[Preparation](#before-you-start) · [Create](#create-and-open) · [First documents](#getting-started) · [Troubleshooting](#troubleshooting) · [U0–U9](#uvm-integration-plan)
+
 ## Before you start
 
-Open a trusted **parent folder** in desktop VS Code. For example, open `/work/verification` and create `my_dma` below it. Keep the template in a separate Git clone such as `/tools/kirimasim-uvm-template`. No simulator, waveform viewer or network connection is needed to create the project.
+If you are [running from source](../README.md#building-and-testing), press **F5** to launch **Run Extension**. The new window opens `docs/example`. In **that window**, use **File → Add Folder to Workspace…** to add a separate parent folder you trust, such as `/work/verification`. Select this root when prompted. Leave `my_dma` for the extension to create.
 
-Use Python 3.12 or later and Git on the workspace host. Install a trusted [template](https://github.com/kurochan001/kirimasim-uvm-template) with `scripts/dv.py create` and `schemas/create-1.schema.json`. The generator reads committed files from Git. Review the code in the working tree too, since that is the Python code you run. The extension never downloads or updates a template.
+![Choose the existing clone /tools/kirimasim-uvm-template as Template Path and the trusted parent /work/verification as Location. With Project Name my_dma, creation adds /work/verification/my_dma. Select this new folder to reopen the project.](diagrams/uvm-folders.svg)
 
-In **User Settings** on that host, you can set the following paths. Use **Remote** settings in a WSL2 or Remote SSH window. The default Python is `python3` on the host PATH. Leave the template path blank to select the clone in the form. Project commands ignore paths in workspace and folder settings.
+Use **desktop VS Code**, Python 3.12 or later, Git and a trusted [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) Git clone with `scripts/dv.py create` and `schemas/create-1.schema.json`. The generator reads project files from the Git commit. Review the working tree as well, since the preview executes its Python code. The extension never downloads or updates a template.
+
+| Window | Where to put Python, Git, the clone and the destination | Where to set paths |
+| --- | --- | --- |
+| Local Linux or macOS | On the machine running VS Code | User settings |
+| Windows 11 with WSL2 | In the Linux distribution opened in VS Code | Remote settings for that distribution |
+| Remote SSH | On the connected host | Remote settings for that host |
+
+The UVM workflow has been tested on macOS. Linux desktop, WSL2 and Remote SSH still need [UVM integration checks](acceptance.md#uvm-project-integration). A native Windows folder, a virtual workspace or a window without a folder cannot be used for creation.
+
+**Optional settings.** Leave the template path empty to choose the clone on first use. Python defaults to `python3` on the workspace host's PATH. Set an absolute path if that command selects an older Python. Replace these example paths with your own. Project commands ignore workspace and folder overrides.
 
 ```json
 {
   "kirimasim.uvmTemplate.path": "/tools/kirimasim-uvm-template",
-  "kirimasim.pythonPath": "/usr/bin/python3"
+  "kirimasim.pythonPath": "/opt/python/bin/python3"
 }
 ```
 
 ## Create and open
 
-1. In **Kirimasim → Project**, choose **New UVM Project**. The same command is in the Command Palette. In a multi-root window, choose the root first.
-2. Enter **Project Name** such as `my_dma` and choose the existing **Location** inside that root. Start with a lowercase ASCII letter, then use lowercase letters, digits or underscores. The template checks additional restrictions. Select **Template Path** if prompted. After success, the location is remembered per root and the selected clone is reused in this workspace when no user path is set.
-3. To accept the defaults, select **Review Preview Command**. To change an option, select its row first. **Copyright** is an optional single line. **Initialize Git Repository** defaults to off. Turn it on for a new repository if the project's checks will need Git. The generator does not stage, commit or push. **Open in New Window** defaults to on.
-4. Verify the host, workspace, template, interpreter, script and arguments before choosing **Run Preview**. Even the preview executes code from the clone. Close the dialog to cancel.
-5. Read **Template Revision**, the output, file and directory counts, warnings and options. The revision comes from the template and is read-only. Select **Create Project** only if these match your intent. If the plan changes, review a new preview. If the destination exists, change the name or location.
-6. During either call, use **Cancel** on the progress notification. Wait for the outcome. If publication finished first, the project remains available. After a lost connection or forced stop inspect the location before retrying. The extension never deletes the output or leftover temporary folders.
+### 1. Choose a name and location
 
-To revisit a project, choose **Open UVM Project** and select its directory in the chosen root. The extension reads `project.toml` and opens the folder in a new window. A template or an unrelated folder is refused. Opening a folder grants no trust and starts no simulation, regression or setup.
+In the Activity Bar, open **Kirimasim → Project → New UVM Project**. You can also run **Kirimasim: New UVM Project** from the Command Palette. If several workspace folders are open, choose one. Enter the name, pick the existing parent, then select the clone if prompted.
+
+![The Kirimasim Project view shows New UVM Project and Open UVM Project. With my_dma selected, the first row shows the destination ending in verification/my_dma. Git initialization is off and opening a new window is on.](images/uvm-project.png)
+
+*The screenshot uses a temporary workspace. The first row shows the full destination. Select any other row to edit it or toggle its value.*
+
+| Setting | Example or default | What to check |
+| --- | --- | --- |
+| Project Name | `my_dma` | Match `[a-z][a-z0-9_]*`. Start with a lowercase ASCII letter. Avoid `MyDMA`, `2dma` and `my-dma`. The template also checks reserved names |
+| Location | `/work/verification` | Choose an existing folder in the selected root, outside the clone and without symlinks. The extension appends `/my_dma` |
+| Template Path | `/tools/kirimasim-uvm-template` | Select the clone root containing `scripts/` and `schemas/` |
+| Copyright | Empty | If supplied, use a single line without backquotes |
+| Initialize Git Repository | Off | Enable this to create an empty Git repository in the new project. Nothing is staged, committed or pushed |
+| Open in New Window | On | Turn it off to stay in the parent window, as in the confirmation below |
+| Template Revision | Read-only | Appears after the preview. It identifies the template commit used to prepare the project |
+
+After successful creation, the folder picker starts at the last location for that root. With no user path set, the extension can reuse a clone selected in this workspace.
+
+### 2. Review the two confirmations
+
+Select **Review Preview Command**. Check the following before accepting each dialog. Closing either dialog cancels the operation.
+
+| Button | Check before clicking | What happens |
+| --- | --- | --- |
+| **Run Preview** | Host, workspace folder, clone, Python, script path, script SHA-256 and arguments | Runs the clone's `dv.py create --json` to calculate the plan. The project folder is created only after the next confirmation |
+| **Create Project** | Project name, absolute destination, revision, counts, options and warnings | Runs the approved command with `--apply --expect-plan-id` and the returned plan ID. A different plan requires another preview |
+
+![Bottom of the creation dialog with template revision 78a6571, 259 files, 47 subdirectories, both switches off, no warnings, the plan ID, Cancel and Create Project.](images/uvm-preview.png)
+
+*Lower part of the second dialog. The [tested revision](history.md#uvm-project-walkthrough) produced 259 files in 47 subdirectories. Counts can change between revisions. In this example we switched off **Open in New Window** to keep the parent in view.*
+
+Use **Cancel** on the progress notification to stop a running preview or creation. Wait for the outcome. If creation finished first, the project remains available. The extension never deletes existing files or leftover temporary folders.
 
 ## Getting Started
 
-The Project view in the creating window links to the following files. It can restore the last project's links in a trusted window opened on that project. Links are checked against the generated files. The two title buttons remain available.
+In the creating window, **Project** now lists the available documents. The name next to each link identifies the project. When you open the most recently created project as a trusted workspace folder on the same host, the extension can restore its links.
 
-| Action | Where to start |
+![The five Project links for my_dma. Selecting Prepare the verification item table opens the heading Step 4 in building.md.](images/uvm-guide.png)
+
+| Action in Project | Example for `my_dma` | What to do |
+| --- | --- | --- |
+| README | `README.md` | Check the setup instructions |
+| DUT specification (Word) | `docs/dut/my_dma_spec.docx` | Fill in the specification. Locally this opens the system application. A remote window reveals the file in Explorer |
+| Build the verification environment | `docs/guide/building.md` | Follow the guide from the beginning |
+| Prepare the verification item table | Step 4 of the guide | List the checks derived from the DUT specification |
+| Write the verification plan | Step 5 of the guide | Plan how to verify those items |
+
+The screenshot shows the English guide. For the Japanese version, follow **日本語** at the top of the guide or open `docs/guide/building.ja.md` in the generated project. Look for 段階 4 or 段階 5.
+
+These paths are examples. The extension uses the files reported by the template and checks that each one exists. If a heading changes, use the guide's table of contents. The last two commands open instructions. Generating a plan or workbook is a separate task.
+
+## Open an existing project
+
+Choose **Kirimasim → Project → Open UVM Project** and select `/work/verification/my_dma` inside the chosen workspace root. Select the folder containing `project.toml`. The extension checks the project schema, name and `role = "project"`, then opens a new window. The template itself cannot be opened as a project.
+
+When the welcome buttons have been replaced by links, point to the **Project** title and use the folder icon, or run **Kirimasim: Open UVM Project** from the Command Palette. Opening the folder grants no trust and starts no simulation, regression or setup.
+
+## Troubleshooting
+
+| Symptom | Next step |
 | --- | --- |
-| README | Review the generated project instructions |
-| DUT specification (Word) | Fill in the specification. On a local host the command opens the system application. On a remote host it reveals the file in Explorer |
-| Build the verification environment | Follow the guide returned by the template |
-| Write the verification plan | Step 5 of that guide |
-| Prepare the verification item table | Step 4 of that guide |
-
-If a step heading changes, open the guide and use its table of contents. The project view does not generate a plan or a workbook.
+| The command is disabled or only a trust message appears | Open a real folder on a supported host. Review its contents before granting trust |
+| Python or Git is missing | Check `python3 --version` and `git --version` in a terminal on the workspace host. Check the Python path in the first dialog |
+| The template or schema is rejected | Check the clone root, Git metadata and support for `kirimasim-uvm-template.create/1`. A ZIP export lacks the Git history |
+| The destination exists or is in use | If this is your project, reopen it. Otherwise choose another name or parent. Do not delete the existing folder to retry |
+| `TEMPLATE_CHANGED` | Check what changed in the clone, request another preview and review the revision and destination again |
+| Creation timed out or the connection was lost | Inspect the destination before retrying. If creation finished, use **Open UVM Project**. Preserve partial output for inspection |
 
 ## UVM integration plan
 

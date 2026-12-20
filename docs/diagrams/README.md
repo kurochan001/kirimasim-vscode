@@ -2,10 +2,12 @@
 
 [日本語](README.ja.md) · [README](../../README.md) · [Specification](../spec.md) · [Interfaces](../interfaces.md)
 
-These diagrams explain the specification of kirimasim-vscode. The SVG files are the editable sources. They use text, paths and shapes, with their own styles and a white background, so they display without a Mermaid renderer, external fonts or scripts. Figures about V0 follow what is implemented; the others show what the specification proposes for later stages. Where a figure and its text differ, the text holds.
+These diagrams explain the specification of kirimasim-vscode. The SVG files are the editable sources. They use text, paths and shapes, with their own styles and a white background, so they display without a Mermaid renderer, external fonts or scripts. The operator guides illustrate working features. The roadmap also covers proposed stages. Where a figure and its text differ, the text holds.
 
 | Diagram | What it shows | Used in |
 |---|---|---|
+| [UVM folders](uvm-folders.svg) | The clone, the existing parent and the new folder to reopen | [UVM setup](../uvm.md#before-you-start) |
+| [Setup violations](timing-setup.svg) | The two data changes inside the 3 ns setup intervals in `timing.sv` | [Sample simulation](../../README.md#reading-the-timing-violations) |
 | [New UVM Project](uvm-project.svg) | Workspace host, preview, approved creation and verified documents | [UVM requirements](../spec.md#uvm-projects) |
 | [The example FSM](fsm-example.svg) | The states of the UNR example, the witness of cp_10, and what each saved result says about cp_10 and cp_11 | [README](../../README.md#what-the-bundled-example-shows), [specification section 2](../spec.md#2-usage-example-and-the-expected-judgment) |
 | [Samples and replay time](samples-and-time.svg) | The `trace` rows of the cp_10 witness, and when sample 2 may be linked to 25 ns | [Interfaces MAP-03](../interfaces.md#5-mapping-sources-signals-and-time), [acceptance tests section 1](../acceptance.md#1-checking-the-first-view), [FAQ](../faq.md#how-many-ns-is-sample-2) |

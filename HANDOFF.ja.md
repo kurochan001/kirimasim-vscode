@@ -4,7 +4,7 @@
 
 ## New UVM Project · 2026年12月20日
 
-独立した [UVM 計画と操作手順](docs/uvm.ja.md)に、U0 の契約受け入れ、U2 のプロジェクトビュー、U3 の結合試験をまとめました。V0〜V4 と UNR の計画は維持します。U1 と契約の正本は[テンプレート側](https://github.com/kurochan001/kirimasim-uvm-template)です。信頼できるローカルの Git クローンを使用してください。試験したリビジョンは `c2036e273670b5ef156a6b8e0b79f19397642d74` です。
+独立した [UVM 計画と操作手順](docs/uvm.ja.md)に、U0 の契約受け入れ、U2 のプロジェクトビュー、U3 の結合試験をまとめました。V0〜V4 と UNR の計画は維持します。U1 と契約の正本は[テンプレート側](https://github.com/kurochan001/kirimasim-uvm-template)です。信頼できるローカルの Git クローンを使用してください。[最初の契約試験](docs/history.ja.md#new-uvm-projectu0u2u3)では `c2036e2`、[操作例の撮影と直近のデスクトップ試験](docs/history.ja.md#uvm-プロジェクトの操作例)では `78a6571` を使いました。
 
 実装は[画面制御](src/projects.ts)、[専用サービス](service/kirimasim_reader/uvm.py)、[応答検査](service/kirimasim_reader/uvm_contract.py)を参照してください。拡張機能の起動時にテンプレートのコードは実行しません。2回の承認と `--expect-plan-id` を維持してください。[試験データ](test/fixtures/uvm/NOTICE)のスキーマと例はリビジョンを固定しています。更新時は連携先の互換性規則と照合します。
 

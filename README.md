@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [FSM waveforms and schematic](#fsm-waveforms-and-schematic) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Run a simulation](#running-kirimasim-v1) · [Open a waveform](#opening-a-waveform-in-surfer-v2) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
+[Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V2 preview](https://img.shields.io/badge/extension-V2%20preview-875400)](#development-status)
@@ -12,11 +12,25 @@
 [![Target platforms: Linux, macOS and WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.md#1-purpose-and-design-decisions)
 [![License: Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and the V0 and V1 features plus a V2 waveform preview. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
+Use kirimasim-vscode to create a UVM verification project, run a simulation or compare saved results in VS Code. For example, select a cover point that simulation missed and check whether formal verification found a sequence of inputs that reaches it.
 
-The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. Saved results are read-only. Each confirmed CLI invocation writes to a fresh directory. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
+The extension checks that simulation, formal verification and UNR results come from the same design before comparing them. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. Saved results are read-only. Each simulation or verification run writes to a fresh directory. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
 
-The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) answers common questions.
+## Quick start
+
+[Build from source](#building-and-testing), then press **F5** to launch **Run Extension**. Work in the new VS Code window. Open **Kirimasim** in the Activity Bar or search for `Kirimasim` in the Command Palette. Use a trusted workspace and Python 3.12 or later.
+
+| I want to… | Start here | What to have ready |
+| --- | --- | --- |
+| [Explore the bundled example](#first-use-case) | **Runs → Open Results** | [`report.json`](docs/example/report.json) in the folder opened by F5. No simulator required |
+| [Compare a miss with a witness](#what-the-bundled-example-shows) | **Comparison → Compare Results** | [Open the simulation, formal and scan results](#using-v0) in the same workspace folder |
+| [Create a UVM project](#new-uvm-project) | **Project → New UVM Project** | Git, a trusted template clone and a parent folder |
+| [Run a simulation](#run-the-sample-simulation) | **Runs → ▶ Run Simulation…** | kirimasim, [`timing.sv`](test/fixtures/timing.sv) and top `top` |
+| [See the waveform](#opening-a-waveform-in-surfer-v2) | **Runs → result.json → Open Waveform in Surfer…** | A VCD or FST run and local Surfer |
+| [Run formal verification](#running-formal-verification-v1) | **Run Formal Verification…** | One standalone DUT and a supported checker |
+| [Scan a UNR plan](#scanning-a-unr-plan-v1) | **Scan UNR Plan (U0)…** | kirimasim-unr and a plan with matching simulation inputs |
+
+For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hierarchy](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1), follow the linked examples. The [glossary](docs/glossary.md) explains the terms.
 
 ![VS Code with the Kirimasim view open on the bundled example. The Runs view lists report.json (formal, fsm, INCONCLUSIVE), idle-result.json (simulation, finish 40 ns) and scan (UNR scan, exit code 0). The Formal view shows no asserts, cp_10 COVERED at sample 2 and cp_11 NOT_REACHED within depth 3. The Coverage / UNR view shows tb.dut.cp_10 and tb.dut.cp_11 with 4 attempts and 0 successes each, and the scan points state_10 and state_11 as MISS with reachability NOT_RUN. The editor shows the read-only details of cp_10: kind cover, verdict COVERED, sample 2, and its trace as a table of samples 0 to 2 for en, hi and lo.](docs/images/v0-formal.png)
 
@@ -42,9 +56,13 @@ The completion criteria are in [section 7 of the specification](docs/spec.md#7-i
 
 Use **Kirimasim → Project → New UVM Project** or the Command Palette to create a verification project. Open a trusted parent folder, enter a name such as `my_dma`, and select its location. Select a trusted local [template clone](https://github.com/kurochan001/kirimasim-uvm-template) once or set `kirimasim.uvmTemplate.path` in User Settings on the workspace host. Python 3.12+ and Git are required.
 
+![The Kirimasim Project view shows New UVM Project and Open UVM Project. With my_dma selected, the first row shows the destination ending in verification/my_dma. Git initialization is off and opening a new window is on.](docs/images/uvm-project.png)
+
+*Choose the parent folder for **Location**. Check the path ending in `/my_dma` on the first row, then select **Review Preview Command**.*
+
 Confirm the preview command first. Then check the revision, file count, warnings and destination before choosing **Create Project**. Git initialization defaults to off and opening a new window defaults to on. **Open UVM Project** recognizes existing projects by `project.toml`.
 
-See the [step-by-step guide and separate U0–U9 plan](docs/uvm.md) and [integration checks](docs/acceptance.md#uvm-project-integration). This version creates the project and links to its documents. Running UVM tests from the GUI is planned for U8.
+See the [illustrated guide](docs/uvm.md), [first documents](docs/uvm.md#getting-started), [troubleshooting](docs/uvm.md#troubleshooting), [U0–U9 plan](docs/uvm.md#uvm-integration-plan) and [integration checks](docs/acceptance.md#uvm-project-integration). This version creates the project and links to its documents. Running UVM tests from the GUI is planned for U8.
 
 ## First use case
 
@@ -52,7 +70,7 @@ See the [step-by-step guide and separate U0–U9 plan](docs/uvm.md) and [integra
 2. Lay the points the simulation missed beside the witnesses the checkers found.
 3. Check the original source coordinates, if present. V0 inputs lack a source table, so **Go to Source** explains why the extension cannot open the RTL.
 
-After that, the scope extends to running and stopping, hierarchy and coverage, regression results, waveforms in Surfer, and linking schematics with the source. Verification from the command line can still be run on its own.
+Try this with [the bundled FSM](#what-the-bundled-example-shows). You can [check the fixed data](#checking-the-fixed-data) independently of the extension.
 
 ## What the bundled example shows
 
@@ -120,18 +138,18 @@ On 2026-12-17 the integration suite passed on macOS 27.2.1 (arm64, VS Code 1.151
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
-The figure and the table below show where the code of V0 lives.
+The diagram shows the V0 architecture. The table lists the current source and documentation, including execution and UVM integration.
 
 ![The VS Code window shows four tree views, Runs, Formal, Coverage / UNR and Comparison; read-only details tabs, with the trace as a table of samples; and the commands and settings. In the extension host, the TypeScript files in src/ are extension.ts for commands, trust checks, file watchers and RUN-05; views.ts, details.ts and format.ts for tree items, details and the trace table; compare.ts and names.ts for UI-09; runs.ts for the opened runs of each root; services.ts, which starts one service per trusted root on demand; and client.ts, framing.ts and generation.ts for the IPC-01 connection. The connection is JSON lines over standard input and output, without a listening port, to python3 -I -B service/main.py with the folder as --root. In the reader service, on the Python 3.12 standard library, main.py refuses an older Python; server.py, runs.py and errors.py handle hello, the results methods, limits and cursors; strictjson.py and check.py read JSON strictly; the readers formal.py, simulation.py and unr.py return summaries, views and item details; and paths.py keeps every read inside the root, with no links out. The workspace folder holds the result files, which are only read.](docs/diagrams/v0-code-map.svg)
 
 | Path | Contents |
 | --- | --- |
-| [`service/`](service) | The reader service: strict JSON, references confined to the root, the formal, simulation and UNR readers, and IPC-01 |
-| [`src/`](src) | The extension: the service client, the Runs, Formal, Coverage / UNR and Comparison views, details, and the UI-09 comparison |
+| [`service/`](service) | Python readers, path and response checks, execution and UVM project services, and IPC-01 |
+| [`src/`](src) | VS Code commands, views, service client, run controls and [UVM project actions](src/projects.ts) |
 | [`tests/`](tests) | Python tests of the fixed data, the readers and the protocol |
 | [`test/`](test) | TypeScript tests of the client, the comparison, the displayed text and the manifest, and the suite that runs inside VS Code |
 | [`l10n/`](l10n), `package.nls*.json` | Japanese translations of the messages and of the contributions |
-| [`scripts/`](scripts) | The translation check that `npm test` runs, the opt-in checks with real tools (`check-v1.py`, `check-formal.py` and `check-unr.py`) and the reader benchmark |
+| [`scripts/`](scripts) | The translation check that `npm test` runs, the opt-in checks with real tools (`check-v1.py`, `check-formal.py`, `check-unr.py`, `check-waveforms.py` and [`check-uvm.py`](scripts/check-uvm.py)) and the reader benchmark |
 | [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
 | [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md), the screenshots in [`docs/images/`](docs/images) and the [bundled example](docs/example) |
 | [`media/`](media) | The activity bar icon, which is provisional |
@@ -193,12 +211,24 @@ Expect `finish` at 12 ns, exit code 0 and **Timing violations 2**. At 4 ns and 1
 
 ![Runs shows two timing violations at the end of a 12 ns simulation. The editor highlights the setup check in timing.sv.](docs/images/v1-simulation.png)
 
+### Reading the timing violations
+
+![In timing.sv, data changes at 4 and 10 ns. The rising clock edges at 5 and 11 ns each follow just 1 ns later. Both changes fall within the required 3 ns of stable data, so both violate the setup check. The simulation finishes at 12 ns.](docs/diagrams/timing-setup.svg)
+
+The shaded intervals start at 2 ns and 8 ns. The red dots mark the changes to `data` inside those intervals. To inspect both edges in [Surfer](#opening-a-waveform-in-surfer-v2), choose a waveform preset in step 5. In this example each tick is 1 ps, so the two rising edges are at ticks **5000** and **11000**.
+
 ### Run options and cancellation
 
 - **Sources.** Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. For multiple files, choose their order before entering the top module name as a simple identifier.
-- **Measurements.** The second and third presets add line and branch coverage with a VCD or FST waveform, respectively. For a [U0 scan](docs/interfaces.md#3-proposed-cli-invocations), use the first preset.
+- **Measurements.** Choose a preset from the table below. If you need both a UNR scan and a waveform, run the simulation twice and keep the outputs separate.
 - **Static hierarchy.** Choose **Kirimasim: Inspect Design…** in the Command Palette. Try [design.sv](test/fixtures/design.sv) with top `demo`. The extension skips the measurement step.
 - **Unsaved edits.** The confirmation dialog can offer **Save and Review Again** or **Run from Disk**. Changed files or a changed executable invalidate the preview.
+
+| Step 5 preset | Extra measurements | What to open next |
+| --- | --- | --- |
+| 1 · Four-state simulation and coverage | No waveform | `result.json` and `coverage.json` for a matching [UNR U0 scan](#scanning-a-unr-plan-v1) |
+| 2 · VCD | Line and branch coverage, `waves.vcd` | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
+| 3 · FST | Line and branch coverage, `waves.fst` | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
 
 Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
 
@@ -397,6 +427,7 @@ Every document is in English and Japanese. The English version is authoritative;
 
 | Document | Contents |
 | --- | --- |
+| [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
 | [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |
 | [Interfaces and integration specification](docs/interfaces.md) | Versions referred to, how to read the JSON, the protocol with the Python service, mapping of signals and time |
 | [Acceptance tests](docs/acceptance.md) | The FSM example, normal and abnormal cases, tests on WSL and SSH |
@@ -419,6 +450,7 @@ This repository defines, as part of the kirimasim series, the proposal for the V
 | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) | A separate checker built on slang and Z3. The extension reads its verdicts and the `trace` inside its report |
 | [kirimasim-formal-tests](https://github.com/kurochan001/kirimasim-formal-tests) | The shared specification and tests of the two checkers. The format of formal results follows it |
 | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | A tool that classifies missed coverage points. V0 reads the output of its U0 `scan` |
+| [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | Owns `dv.py create` and the `create/1` contract for [New UVM Project](#new-uvm-project) |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | The regression tool. From V1 the extension reads saved regression results |
 
 The documents refer to the [P13 waveform integration plan](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md) and the [P14 integrated debugging proposal](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.md) of the main project. The versions referred to for each repository are listed in [section 1 of the interfaces](docs/interfaces.md#1-versions-referred-to).
