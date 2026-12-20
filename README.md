@@ -188,7 +188,7 @@ Expect `finish` at 12 ns, exit code 0 and **Timing violations 2**. At 4 ns and 1
 ### Run options and cancellation
 
 - **Sources.** Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. For multiple files, choose their order before entering the top module name as a simple identifier.
-- **Measurements.** The second preset also collects line and branch coverage and a VCD. For a [U0 scan](docs/interfaces.md#3-proposed-cli-invocations), use the first preset.
+- **Measurements.** The second and third presets add line and branch coverage with a VCD or FST waveform, respectively. For a [U0 scan](docs/interfaces.md#3-proposed-cli-invocations), use the first preset.
 - **Static hierarchy.** Choose **Kirimasim: Inspect Design…** in the Command Palette. Try [design.sv](test/fixtures/design.sv) with top `demo`. The extension skips the measurement step.
 - **Unsaved edits.** The confirmation dialog can offer **Save and Review Again** or **Run from Disk**. Changed files or a changed executable invalidate the preview.
 
@@ -200,7 +200,7 @@ If you edited an input through a different hard link, the preview shows both nam
 
 When you save through a hard link in VS Code, **Runs** marks the affected run as changed if both names still refer to the same input. Use **Reopen Results** to read it again. If saving replaced only the other name, the original input remains unchanged.
 
-Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and `waves.vcd`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
+Each execution creates `runs/<id>/` in the workspace folder. Keep its request, completion record, logs, results and waveforms private. Inspect writes standard output to `design.json`. Simulation writes `stdout.log` and can produce `result.json`, `coverage.json` and either `waves.vcd` or `waves.fst`. Both capture `stderr.log`. Each log retains up to 8 MiB. Selected inputs and inspect JSON use the file limit. The CLI runs with the host user's permissions. Only run designs and tools you trust.
 
 If **Failed to start** reports that an input or executable changed before launch, check the files and start a new preview. The tool did not run. **View Run Record** shows the failed start without logs or a process exit code. A new confirmation uses a separate run directory.
 
@@ -252,8 +252,8 @@ The log header flags truncated output and missing log hashes. The viewer masks c
 
 Use a trusted local workspace on macOS or Linux. Install Surfer separately. In **User Settings**, set `kirimasim.surferPath` to the absolute path of a trusted executable, or leave it empty to search absolute directories on `PATH`. Simulation, formal verification and saved results work without Surfer.
 
-1. Follow [the sample simulation](#run-the-sample-simulation) with `timing.sv`, top `top`. In step 5 choose the **second** preset, **Also collect line and branch coverage and VCD (incompatible with U0 scan)**.
-2. In **Runs**, point to the simulation result `result.json` and choose **Open Waveform in Surfer…**. The file for this run is `runs/<id>/waves.vcd`. For older results, select the original working directory or a waveform if asked.
+1. Follow [the sample simulation](#run-the-sample-simulation) with `timing.sv`, top `top`. In step 5 choose the **second** preset for VCD or the **third** for FST. Both include line and branch coverage.
+2. In **Runs**, point to the simulation result `result.json` and choose **Open Waveform in Surfer…**. The file is `waves.vcd` or `waves.fst` under `runs/<id>/`. For older results, select the original working directory or a waveform if asked.
 3. Check the folder, file, size, executable and hashes. Choose **Open in Surfer** to open just the file. Dismiss the dialog to cancel.
 4. To display signals immediately, choose **Select Signals…** in step 3. Enter `top.clk, top.data`, then `5000` for the cursor or leave it empty. Review and confirm. In this example one tick is 1 ps, so 5000 ticks puts the cursor on the first rising edge at 5 ns. Check the timescale of your own file before entering a tick count.
 
@@ -263,7 +263,11 @@ Use a trusted local workspace on macOS or Linux. Install Surfer separately. In *
 
 You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time.
 
-**File checks.** Save any edits first. The file must be a nonempty regular file in the same workspace folder, without links, within `kirimasim.maxFileMegabytes` (64 MiB by default). A private temporary copy keeps the approved bytes stable until Surfer exits. A simulation result records the waveform path. If another run reused that path, the preview hash alone cannot prove which run wrote the file ([#314](https://github.com/kurochan001/kirimasim/issues/314)). Use a separate output directory per run.
+**File checks.** Save any edits first. The file must be a nonempty regular file in the same workspace folder, without links, within `kirimasim.maxFileMegabytes` (64 MiB by default). A private temporary copy keeps the approved bytes stable until Surfer exits.
+
+**Waveform at completion.** Keep `request.json` and `completion.json` with the result. New runs record the SHA-256 of the waveform the extension read when the simulator exited. **Runs** shows the first 12 digits and checks the full hash before offering to launch Surfer. If the file changed, restore the original or simulate again. The result and coverage remain readable.
+
+Older runs without this hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The simulator’s own result still records only the waveform path ([#314](https://github.com/kurochan001/kirimasim/issues/314)).
 
 **Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The optional Waveform Control Protocol (WCP) exchange uses a short-lived loopback connection to the new window. It never attaches to an existing session. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
 

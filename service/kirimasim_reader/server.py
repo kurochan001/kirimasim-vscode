@@ -162,7 +162,8 @@ class Service:
             opened.sources.extend(source for source in record.sources if source not in opened.sources)
         # Most runs already report their input files. A fork's VCDs and both
         # spellings of a linked input also need editor and file-system watches.
-        if record or opened.aliases or (opened.kind == "formal" and len(opened.sources) > 1):
+        if (record or opened.aliases or (opened.kind == "formal" and len(opened.sources) > 1)
+                or any(s.execution_record for s in opened.sources)):
             watched = set(opened.summary.get("watchedPaths", ()))
             opened.summary["watchedPaths"] = sorted(watched | {s.rel for s in opened.sources} | set(opened.aliases))
         run = self.store.add(opened)
@@ -350,6 +351,9 @@ class Service:
             refs = opened.summary["files"]["waveforms"]
             if not 0 <= index < len(refs):
                 raise ReaderError(INVALID_INPUT, "unknown waveform index", field="index")
+            digest = opened.summary.get("waveformSha256")
+            if "waveformSha256" in opened.summary and (digest is None or len(refs) != 1):
+                raise ReaderError(REFUSED, "the waveform completion record is unavailable", field="waveformSha256")
             rel = simulation.waveform_path(self.root, opened.summary, refs[index], params.get("cwd"))
         elif opened.kind == "formal" and params.keys() == {"runId", "itemId"}:
             item = self.store.item(run, params["itemId"])

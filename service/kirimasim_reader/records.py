@@ -123,7 +123,7 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     if "inputsChanged" in doc and check.boolean(doc, "inputsChanged"):
         _require(state == "failedToStart" and not summary.get("outputConflict"), "inputsChanged")
         summary["inputsChanged"] = True
-    metadata = {"result", "resultSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch"}
+    metadata = {"result", "resultSha256", "waveformSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch"}
     if _before_launch(doc):
         _require(not doc.get("truncated") and not doc.get("logSha256") and metadata.isdisjoint(doc), "state")
     truncated = check.strings(doc, "truncated", optional=True) or []
@@ -199,6 +199,8 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
                 args = doc.get("args")
                 if summary["operation"] == "simulation":
                     summary["instrument"] = isinstance(args, list) and "--code-coverage=line,branch" in args
+                    if isinstance(args, list) and "--wave=" + directory + "/waves.fst" in args:
+                        summary["waveFormat"] = "fst"
                 if (args != expected_simulator_args(summary)
                         or any(not p.lower().endswith((".sv", ".v")) for p in doc["sources"])):
                     summary["inputMismatch"] = True
@@ -259,8 +261,17 @@ def _scan_request(doc: Record) -> Record:
     return {"args": args, "inputs": inputs, "sources": doc["sources"], "dut": dut}
 
 
-def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, instrument: bool) -> tuple[list[str], str]:
-    """The two fixed command shapes shared by the preview and record checks."""
+def planned_waveform(output: str, args: list[str]) -> str | None:
+    """Return only a single, fixed simulation output in the original run directory."""
+    waves = [arg.removeprefix("--wave=") for arg in args if arg.startswith("--wave=")]
+    if len(waves) == 1 and waves[0] in (output + "/waves.vcd", output + "/waves.fst"):
+        return waves[0]
+    return None
+
+
+def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, instrument: bool,
+                   wave_format: str = "vcd") -> tuple[list[str], str]:
+    """Fixed command shapes shared by the preview and record checks."""
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
     if kind == "inspect":
         args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json"]
@@ -269,7 +280,7 @@ def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, ins
         result = output + "/result.json"
         args = ["--state=4", "--top=" + top, "--result=" + result, "--coverage=" + output + "/coverage.json"]
         if instrument:
-            args += ["--code-coverage=line,branch", "--wave=" + output + "/waves.vcd"]
+            args += ["--code-coverage=line,branch", "--wave=" + output + "/waves." + wave_format]
         args += files
     return args, result
 
@@ -277,7 +288,7 @@ def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, ins
 def expected_simulator_args(fields: Record) -> list[str]:
     """Reconstruct the fixed argument list without returning request arguments to the editor."""
     args, _ = simulator_args(fields["operation"], fields["top"], fields["sourcePaths"], fields["directory"],
-                             fields.get("instrument", False))
+                             fields.get("instrument", False), fields.get("waveFormat", "vcd"))
     return args
 
 
@@ -359,7 +370,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
         return ExecutionRecord("execution", summary, {}, sources=sources, scan_request=scan_request)
     reserved = ("request.json", "completion.json", request["result"].removeprefix(directory + "/"))
     if summary["operation"] == "simulation":
-        reserved += ("coverage.json", "waves.vcd")
+        reserved += ("coverage.json", "waves.vcd", "waves.fst")
     elif summary["operation"] == "scan":
         reserved += tuple("scan/" + name for name in unr.OUTPUTS)
     items: list[Item] = []

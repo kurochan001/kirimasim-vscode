@@ -21,7 +21,7 @@ from typing import Any
 from . import check, design, formal, scan, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
-from .records import LOG_LIMIT, TERMINAL, formal_arguments, simulator_args
+from .records import LOG_LIMIT, TERMINAL, formal_arguments, planned_waveform, simulator_args
 
 Record = dict[str, Any]
 STOP_GRACE = 0.5
@@ -92,7 +92,7 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
     kind = check.text(params, "kind")
     allowed = {
         "inspect": {"sources", "top", "instrument"},
-        "simulation": {"sources", "top", "instrument"},
+        "simulation": {"sources", "top", "instrument", "waveFormat"},
         "scan": {"plan"},
         "formal": {"sources", "top", "depth", "backend"},
     }
@@ -164,8 +164,11 @@ def _simulator(inputs: LaunchInputs, params: Record, kind: str, output: str) -> 
     instrument = check.boolean(params, "instrument") if "instrument" in params else False
     if kind != "simulation" and instrument:
         raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
+    wave_format = params.get("waveFormat", "vcd")
+    if wave_format not in ("vcd", "fst") or ("waveFormat" in params and not instrument):
+        raise ReaderError(INVALID_INPUT, "choose vcd or fst with line and branch coverage", field="waveFormat")
     sources = _sources(inputs, params)
-    args, result = simulator_args(kind, top, sources, output, instrument)
+    args, result = simulator_args(kind, top, sources, output, instrument, wave_format)
     return {"top": top, "sources": sources, "args": args, "result": result}
 
 
@@ -222,8 +225,8 @@ def _outputs_available(folder: int, plan: Record) -> bool:
         names.append("stdout.log")
     if plan["kind"] == "simulation":
         names.append("coverage.json")
-        if any(arg.startswith("--wave=") for arg in plan["args"]):
-            names.append("waves.vcd")
+        if wave := planned_waveform(plan["output"], plan["args"]):
+            names.append(os.path.basename(wave))
     for name in names:
         try:
             os.stat(name, dir_fd=folder, follow_symlinks=False)
@@ -523,6 +526,16 @@ class Execution:
             if plan["kind"] in ("simulation", "scan") and strictjson.is_int(doc.get("exit_code")):
                 if result["exitCode"] != doc["exit_code"]:
                     result["exitMismatch"] = True
+            if plan["kind"] == "simulation" and (wave := planned_waveform(plan["output"], plan["args"])):
+                # Only the fixed, previewed destination can contribute a completion digest.
+                files = doc.get("files")
+                if isinstance(files, dict) and files.get("waveforms"):
+                    result["waveformSha256"] = None
+                    if files["waveforms"] == [wave]:
+                        try:
+                            result["waveformSha256"] = self.root.waveform_digest(os.path.join(self.root.real, wave))
+                        except ReaderError:
+                            pass  # The result, measurements and logs remain usable independently.
             if plan["kind"] == "formal":
                 if not formal.matches_request(plan, doc):
                     result["inputMismatch"] = True

@@ -48,6 +48,11 @@ shutil.copyfile(saved / "idle.json", coverage)
 doc = json.loads((saved / "idle-result.json").read_bytes())
 doc["args"] = args
 doc["files"]["coverage"] = [coverage]
+if any(arg.startswith("--wave=") for arg in args):
+    wave = option("--wave")
+    doc["files"]["waveforms"] = [wave]
+    if option("--top") != "missing_wave":
+        Path(wave).write_bytes(Path(wave).suffix.encode() + b"\n")
 if option("--top") == "error_demo":
     doc["reports"]["error"] = 1
     doc["first_error"] = {"kind": "error", "message": "byte position token=private",

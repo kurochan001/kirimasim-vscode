@@ -10,7 +10,9 @@
 
 A review of `aaa409e` on 2026-12-18 fixed per-folder settings, item menus, log masking and CI. See [the changes and what remains to be checked](docs/history.md#per-folder-limits-item-menus-and-log-masking-env-02-env-09-t21-t34-and-t35).
 
-The [V2 desktop preview](README.md#opening-a-waveform-in-surfer-v2) is available from source. Run the [manual checks for T16, T17 and T39](docs/acceptance.md#local-waveform-preview-t16-t17-t39) before claiming acceptance. Compare the cursor with the visible edge, test an existing unrelated window and check another desktop with Surfer installed. Replace the small [WCP adapter](service/kirimasim_reader/wcp.py) when P13 provides a compatible client. A formal sample still needs replay evidence before it can identify a time.
+V1 now checks simulation records and selected RTL before a U0 scan. The [V2 desktop preview](README.md#opening-a-waveform-in-surfer-v2) offers VCD and FST and checks the waveform against the extension’s completion hash. The [desktop check](docs/acceptance.md#local-waveform-preview-t16-t17-t39) uses trusted kirimasim and Surfer paths. On Linux, the FST cursor matched the first rising edge at 5 ns and the existing VCD window [stayed unchanged](docs/history.md#fst-output-and-waveform-checks-before-surfer-opens-t17-t39).
+
+For T16, a formal sample still needs replay evidence before it can identify a time. Replace the small [WCP adapter](service/kirimasim_reader/wcp.py) when P13 provides a compatible client.
 
 ### Check the working setup
 

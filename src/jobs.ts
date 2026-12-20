@@ -150,18 +150,19 @@ export class Jobs implements vscode.Disposable {
       }
       return this.execute(folder, { kind, top, sources, depth: Number(depth), backend: method.backend }, sources);
     }
-    let instrument = false;
-    if (kind === 'simulation') {
-      const preset = await this.dialogs.showQuickPick([
-        { label: t('Four-state simulation and coverage'), instrument: false },
-        { label: t('Also collect line and branch coverage and VCD (incompatible with U0 scan)'), instrument: true },
-      ], { title: t('Select measurements') });
-      if (!preset) {
-        return;
-      }
-      instrument = preset.instrument;
+    if (kind === 'inspect') {
+      return this.execute(folder, { kind, top, sources, instrument: false }, sources);
     }
-    return this.execute(folder, { kind, top, sources, instrument }, sources);
+    const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst' }> = [
+      { label: t('Four-state simulation and coverage') },
+      { label: t('Also collect line and branch coverage and VCD (incompatible with U0 scan)'), waveFormat: 'vcd' },
+      { label: t('Also collect line and branch coverage and FST (incompatible with U0 scan)'), waveFormat: 'fst' },
+    ];
+    const preset = await this.dialogs.showQuickPick(presets, { title: t('Select measurements') });
+    if (preset) {
+      const { waveFormat } = preset;
+      return this.execute(folder, { kind, top, sources, instrument: !!waveFormat, waveFormat }, sources);
+    }
   }
 
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,

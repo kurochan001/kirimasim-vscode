@@ -34,7 +34,7 @@ def exercise(connection, wave):
 
 
 wave = Path(sys.argv[-1])
-assert wave.parent.samefile(Path.cwd()) and wave.name == "wave.vcd"
+assert wave.parent.samefile(Path.cwd()) and wave.name in ("wave.vcd", "wave.fst")
 if len(sys.argv) == 4:
     assert sys.argv[1] == "--wcp-initiate"
     with socket.create_connection(("127.0.0.1", int(sys.argv[2])), timeout=5) as connection:

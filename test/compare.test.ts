@@ -217,6 +217,12 @@ test('IO-02: diagnostics, the first error and waveforms are shown as written', (
   assert.equal(sim.Diagnostics, '1 errors, - warnings');
   assert.equal(sim['First error'], 'elaboration: unknown module <m> · rtl/top.sv, line 12, UTF-8 byte column 3');
   assert.equal(sim.Waveforms, 'wave.vcd');
+  assert.equal(sim['Waveform at completion'], undefined);
+  const recorded = (waveformSha256: string | null) => Object.fromEntries(runFields({
+    kind: 'simulation', path: 'x', rootName: 'r', opened: { ...opened, waveformSha256 } as never,
+  }, plain));
+  assert.equal(recorded('1'.repeat(64))['Waveform at completion'], 'SHA-256 111111111111');
+  assert.match(recorded(null).Warning, /Cannot verify the waveform/);
   const lineOnly = { firstError: { file: 'pos.sv', line: 4 } };
   const fields = runFields({ kind: 'simulation', path: 'x', rootName: 'r', opened: lineOnly }, plain);
   assert.equal(Object.fromEntries(fields)['First error'], 'pos.sv, line 4');

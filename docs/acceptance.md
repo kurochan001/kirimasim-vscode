@@ -317,9 +317,13 @@ Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check
 
 ### Local waveform preview (T16, T17, T39)
 
+Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts four temporary Surfer windows. It checks the WCP responses and that the first process stays alive, then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
+
+In a disposable workspace, replace each waveform before opening its result. **Open Waveform in Surfer…** must warn without launching. Restore the original bytes and retry. A null or malformed digest in the completion record blocks the action. Older runs with no digest field still offer an unverified preview.
+
 1. Follow [the Surfer example](../README.md#opening-a-waveform-in-surfer-v2) with the second simulation preset. Cancel once and check that no window opens. Open the file alone, then separately add `top.clk` and `top.data` at tick 5000. Check the two signals and the cursor at the 5 ns edge in the viewer. Repeat with an unknown signal. A partial selection must report a warning.
 2. Set `kirimasim.surferPath` to an absent executable in a disposable profile. Check that the results stay usable. Restore the setting and confirm a new preview. Replace the waveform during another confirmation and expect no launch. In Restricted Mode or Remote SSH, direct invocation must start no viewer.
-3. Leave a different Surfer window open. Confirm that the selection targets a new window only. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
+3. Leave a VCD window open with only `top.data` at tick 10000. Repeat the two-signal selection at tick 5000 with FST from the third preset. Use **Shift+F** in Surfer 0.7.0 to fit the time range if needed. Expect the first rising clock edge with both signals high in the FST window and no change to the VCD window. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
 4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. T16 still needs the replay-based positive case. The preview does not implement shared connections or automatic reconnection.
 
 ## 3. Overall judgment

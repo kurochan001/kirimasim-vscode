@@ -8,7 +8,7 @@ import { CLIENT_CODES, ServiceError } from './protocol';
 export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
-  | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean }
+  | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean; waveFormat?: 'vcd' | 'fst' }
   | { kind: 'scan'; plan: string }
   | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
@@ -25,6 +25,7 @@ export interface Snapshot {
   logSha256?: Record<string, string>;
   result?: string;
   resultSha256?: string;
+  waveformSha256?: string | null;
   designChanged?: boolean;
   outputConflict?: boolean;
   inputsChanged?: boolean;
@@ -156,6 +157,12 @@ function consistentDesign(snapshot: Snapshot, kind: Kind): boolean {
 /** Check the live outcome before displaying progress or handing a result to the reader. */
 function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previous?: Snapshot): boolean {
   const { state, stopReason, exitCode, result, resultSha256 } = snapshot;
+  const wave = snapshot.waveformSha256;
+  if (wave !== undefined && (plan.kind !== 'simulation' || !result
+    || !plan.args.some((arg) => arg === '--wave=' + plan.output + '/waves.vcd' || arg === '--wave=' + plan.output + '/waves.fst')
+    || (wave !== null && (typeof wave !== 'string' || !/^[0-9a-f]{64}$/.test(wave))))) {
+    return false;
+  }
   if (exitCode != null && (!Number.isInteger(exitCode) || exitCode < -(2 ** 31) || exitCode >= 2 ** 31)) {
     return false;
   }

@@ -2,11 +2,13 @@
 
 import json
 import os
+import shutil
 import stat
 from pathlib import Path
 
-from support import ReaderCase, run_service, sha
+from support import ROOT, ReaderCase, run_service, sha, write_json
 from kirimasim_reader.errors import ReaderError
+from kirimasim_reader.execution import Execution
 from kirimasim_reader.viewer import Viewer
 
 
@@ -51,6 +53,76 @@ class WaveformTests(ReaderCase):
         self.fails("REFUSED", "results.waveform", runId=run, index=1)
         run = self.simulation([wave], result=result, args=args[:4] + ["./top.sv"])
         self.fails("REFUSED", "results.waveform", runId=run, index=0)
+
+    def recorded(self, fmt="vcd", top="top"):
+        simulator = self.root / "test simulator"
+        shutil.copyfile(ROOT / "test/fixtures/fake_kirimasim.py", simulator)
+        simulator.chmod(0o700)
+        (self.root / "test.sv").write_text("module top; endmodule\n")
+        job = Execution(self.service.root, str(simulator))
+        self.addCleanup(job.close)
+        plan = job.preview({"kind": "simulation", "top": top, "sources": ["test.sv"],
+                            "instrument": True, "waveFormat": fmt})
+        ref = {"runId": plan["runId"]}
+        job.start(ref)
+        job.worker.join(timeout=10)
+        end = job.status(ref)
+        self.assertEqual(end["state"], "finished")
+        return plan, end
+
+    def test_completion_hash_is_bound_on_live_direct_and_linked_reopen(self):
+        for fmt in ("vcd", "fst"):
+            plan, end = self.recorded(fmt)
+            wave = plan["output"] + "/waves." + fmt
+            digest = sha(self.root / wave)
+            self.assertIn("--wave=" + wave, plan["args"])
+            self.assertEqual(end["waveformSha256"], digest)
+            record = self.ok("results.open", path=plan["output"])
+            (self.root / wave).write_bytes(b"other run")
+            for ref in ({}, {"expectedSha256": end["resultSha256"]}, {"fromExecution": record["runId"]}):
+                result = self.ok("results.open", path=plan["result"], **ref)
+                self.assertIn(plan["output"] + "/completion.json", result["watchedPaths"])
+                expected = self.ok("results.waveform", runId=result["runId"], index=0)
+                self.assertEqual(expected, {"path": wave, "sha256": digest})
+                self.assertNotEqual(self.viewer.preview({"path": wave})["sha256"], digest)
+            (self.root / plan["output"] / "completion.json").unlink()
+            self.fails("STALE_REFERENCE", "results.waveform", runId=result["runId"], index=0)
+            direct = self.ok("results.open", path=plan["result"])
+            self.fails("REFUSED", "results.waveform", runId=direct["runId"], index=0)
+
+    def test_failed_or_malformed_wave_check_leaves_results_readable_and_legacy_is_unverified(self):
+        plan, end = self.recorded(top="missing_wave")
+        self.assertIsNone(end["waveformSha256"])
+        completion = self.root / plan["output"] / "completion.json"
+        for value in (None, "", True, "A" * 64):
+            write_json(completion, end | {"waveformSha256": value})
+            result = self.ok("results.open", path=plan["result"])
+            self.assertEqual(result["exitCode"], 0)
+            self.assertTrue(result["total"])
+            self.assertIsNone(result["waveformSha256"])
+            self.fails("REFUSED", "results.waveform", runId=result["runId"], index=0)
+        del end["waveformSha256"]
+        write_json(completion, end)
+        legacy = self.ok("results.open", path=plan["result"])
+        self.assertNotIn("waveformSha256", legacy)
+        self.assertIsNone(self.ok("results.waveform", runId=legacy["runId"], index=0)["sha256"])
+
+    def test_completion_hash_requires_bounded_stable_waveform(self):
+        root = self.service.root
+        directory = Path(root.real)
+        wave = directory / "large.fst"
+        wave.write_bytes(b"x" * ((1 << 20) + 31))
+        self.assertEqual(root.waveform_digest(str(wave)), sha(wave))
+        with self.replace_during_read(wave, wave, wave.read_bytes()):
+            with self.assertRaises(ReaderError):
+                root.waveform_digest(str(wave))
+        root.max_file_bytes = 1 << 20
+        (directory / "empty.fst").touch()
+        (directory / "link.fst").symlink_to(self.file)
+        (directory / "hard.fst").hardlink_to(self.file)
+        for path in (wave, directory / "empty.fst", directory / "link.fst", directory / "hard.fst"):
+            with self.subTest(path=path.name), self.assertRaises(ReaderError):
+                root.waveform_digest(str(path))
 
     def test_preview_only_accepts_bounded_local_regular_files(self):
         for name in ("a.fst", "b.GHW"):

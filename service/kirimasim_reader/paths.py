@@ -203,6 +203,21 @@ class Root:
             if before is not None or exc.code != INCOMPLETE:
                 raise
 
+    def waveform_digest(self, real: str) -> str:
+        """Hash a completed waveform in bounded chunks without retaining its contents."""
+        with self._preview(real, "waveform", INCOMPLETE, self.max_file_bytes) as (fd, info):
+            if not info.st_size or info.st_nlink != 1:
+                raise ReaderError(REFUSED, "expected a nonempty waveform with a single link", field="waveform")
+            digest = hashlib.sha256()
+            left = info.st_size
+            while left:
+                chunk = os.read(fd, min(left, 1 << 20))
+                if not chunk:
+                    raise ReaderError(STALE_REFERENCE, "waveform changed at completion", field="waveform")
+                digest.update(chunk)
+                left -= len(chunk)
+            return digest.hexdigest()
+
     def read_block(self, real: str, *, offset: int, length: int, size: int,
                    check_links: LinkCheck | None = None) -> bytes:
         """A block of a previously measured file. The caller verifies the block digest."""

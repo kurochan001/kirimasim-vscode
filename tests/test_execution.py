@@ -124,7 +124,9 @@ class ExecutionTests(ReaderCase):
         for delta in ({"kind": "shell"}, {"cmd": "echo demo"}, {"top": "-f"}, {"sources": []},
                       {"sources": ["../other.sv"]}, {"sources": self.files * 2},
                       {"sources": ["command:bad.sv"]}, {"output": "chosen"}, {"timeoutSeconds": True},
-                      {"kind": "inspect", "instrument": True}):
+                      {"kind": "inspect", "instrument": True}, {"kind": "inspect", "waveFormat": "vcd"},
+                      {"waveFormat": "fst"}, {"instrument": True, "waveFormat": "../other"},
+                      {"instrument": True, "waveFormat": None}):
             with self.subTest(change=delta), self.assertRaises(ReaderError):
                 job.preview(self.params | delta)
         ref = {"runId": job.preview(self.params)["runId"]}
@@ -223,11 +225,13 @@ class ExecutionTests(ReaderCase):
 
     def test_t12_occupied_output_after_reservation_never_launches(self):
         create = execution._new_file
-        for occupied in ("result.json", "coverage.json", "waves.vcd", "stdout.log", "stderr.log",
+        for occupied in ("result.json", "coverage.json", "waves.vcd", "waves.fst", "stdout.log", "stderr.log",
                          "completion.json", "request.json", "design.json", "native", "informal"):
             with self.subTest(occupied=occupied):
                 settings = {"instrument": True}
-                if occupied == "design.json":
+                if occupied == "waves.fst":
+                    settings["waveFormat"] = "fst"
+                elif occupied == "design.json":
                     settings = {"kind": "inspect"}
                 elif occupied in ("native", "informal"):
                     settings = {"kind": "formal", "backend": occupied, "depth": 10, "sources": self.files[:1]}

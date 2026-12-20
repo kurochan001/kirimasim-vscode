@@ -164,11 +164,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(run.type === 'run' && run.entry === sim);
     assert.equal(api.runs.getTreeItem(run).contextValue, 'run.waveform');
     const previews: string[] = [];
-    await openWaveform(api.services, api.registry, run, async (_, preview, verified) => {
-      previews.push(preview.path + ':' + verified);
+    await openWaveform(api.services, api.registry, run, async (_, preview, origin) => {
+      previews.push(preview.path + ':' + (origin ?? 'unverified'));
       return false;
     });
-    assert.deepEqual(previews, ['viewer/a 1.vcd:false']);
+    assert.deepEqual(previews, ['viewer/a 1.vcd:unverified']);
     assert.equal(launches(), '');
     await openWaveform(api.services, api.registry, run, async () => ({
       signals: ['top.clk', 'top.data'], tick: '9007199254740993',
@@ -178,11 +178,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const proof = await api.open(uri('viewer/report.json'));
     const property = await formalItem('cp_10');
     assert.equal(api.formal.getTreeItem(property).contextValue, 'item.waveform');
-    await openWaveform(api.services, api.registry, property, async (_, preview, verified) => {
-      previews.push(preview.path + ':' + verified);
+    await openWaveform(api.services, api.registry, property, async (_, preview, origin) => {
+      previews.push(preview.path + ':' + origin);
       return true;
     });
-    assert.equal(previews[1], 'viewer/work/fsm.cp_10.vcd:true');
+    assert.equal(previews[1], 'viewer/work/fsm.cp_10.vcd:formal');
     await until('the formal snapshot', () => launches() === 'simulation\nformal\n' || undefined);
     const file = uri('viewer/a 1.vcd');
     await openWaveform(api.services, api.registry, file, async () => {
@@ -1510,6 +1510,56 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(outputs.length, 1);
     } finally {
       jobs.dispose();
+    }
+  });
+
+  await step('V2 verify both waveform presets before offering Surfer', async () => {
+    const output = uri('../viewer.log').fsPath;
+    let expected = readFileSync(output, 'utf8');
+    for (const [preset, format] of [[1, 'vcd'], [2, 'fst']] as const) {
+      const results: vscode.Uri[] = [];
+      const jobs = new Jobs(api.services, async (file) => { results.push(file); }, {
+        showOpenDialog: async () => [uri('test/fixtures/unr/gate.sv')],
+        showInputBox: async () => 'gate',
+        showQuickPick: async (items) => items[preset],
+        showWarningMessage: async (_message, options) => {
+          assert.ok(options.detail?.includes('/waves.' + format));
+          return 'Run';
+        },
+      });
+      try {
+        await jobs.launch('simulation');
+        assert.equal(results.length, 1);
+        const wave = vscode.Uri.joinPath(results[0], '..', 'waves.' + format);
+        const bytes = readFileSync(wave.fsPath);
+        const digest = createHash('sha256').update(bytes).digest('hex');
+        writeFileSync(wave.fsPath, 'a different run');
+        const sim = await api.open(results[0]);
+        assert.equal(sim?.opened?.waveformSha256, digest);
+        const node = () => api.runs.getChildren().find((n) => n.type === 'run' && n.entry === sim);
+        const run = node();
+        assert.ok(run && sim);
+        let offered = false;
+        await openWaveform(api.services, api.registry, run, async () => { offered = true; return true; });
+        assert.equal(offered, false);
+        assert.equal(readFileSync(output, 'utf8'), expected);
+        writeFileSync(wave.fsPath, bytes);
+        await vscode.commands.executeCommand('kirimasim.reopenResults', run);
+        const restored = node();
+        assert.ok(restored && sim.state === 'open', sim.note);
+        await openWaveform(api.services, api.registry, restored, async (_, preview, origin) => {
+          assert.equal(origin, 'completion');
+          assert.equal(preview.sha256, digest);
+          offered = true;
+          return true;
+        });
+        assert.ok(offered, sim.note);
+        expected += bytes.toString();
+        await until('the checked ' + format + ' snapshot', () => readFileSync(output, 'utf8') === expected || undefined);
+        await vscode.commands.executeCommand('kirimasim.closeResults', restored);
+      } finally {
+        jobs.dispose();
+      }
     }
   });
 

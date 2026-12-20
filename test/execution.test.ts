@@ -165,6 +165,21 @@ test('T13 a changed or truncated inspection cannot supply a design', async () =>
   }
 });
 
+test('V2 a waveform digest belongs only to a finished simulation with a planned waveform', async () => {
+  const result = plan.output + '/result.json';
+  const status: Snapshot = { state: 'finished', seq: 1, runId: plan.runId, exitCode: 0,
+    result, resultSha256: '1'.repeat(64), waveformSha256: '2'.repeat(64) };
+  const simulateWave = (args: string[], s: Snapshot) => new Job({
+    ...plan, kind: 'simulation', args, result,
+  }, { async request<T>() { return s as T; } }).run(() => undefined);
+  const args = ['--wave=' + plan.output + '/waves.fst'];
+  assert.equal((await simulateWave(args, status)).state, 'finished');
+  assert.equal((await simulateWave(args, { ...status, waveformSha256: null })).state, 'finished');
+  assert.equal((await simulateWave(args, { ...status, waveformSha256: 'bad' })).state, 'endUnconfirmed');
+  assert.equal((await simulateWave([], status)).state, 'endUnconfirmed');
+  assert.equal((await simulateWave(['--wave=other.fst'], status)).state, 'endUnconfirmed');
+});
+
 test('T12 only a run that never launched can report an output conflict', async () => {
   const conflict = { state: 'failedToStart', outputConflict: true } as const;
   const { job } = simulate(conflict);

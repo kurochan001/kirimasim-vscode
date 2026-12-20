@@ -18,6 +18,7 @@ interface Evidence {
 
 interface Selection {
   folder: vscode.WorkspaceFolder;
+  origin?: 'formal' | 'completion';
   resolve(): Promise<Evidence>;
   current(): boolean;
 }
@@ -85,12 +86,13 @@ async function select(services: Services, registry: RunRegistry, target?: Node |
   } else {
     return;
   }
-  return { folder, current, resolve: () => reader.request<Evidence>('results.waveform', params) };
+  return { folder, current, origin: target.type === 'item' ? 'formal' : 'completion',
+    resolve: () => reader.request<Evidence>('results.waveform', params) };
 }
 
 type Focus = { signals: string[]; tick: string | null };
 
-async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, linked: boolean): Promise<boolean | Focus> {
+async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Selection['origin']): Promise<boolean | Focus> {
   const open = t('Open in Surfer');
   const select = t('Select Signals…');
   const detail = [
@@ -99,7 +101,8 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, linked: bo
     'SHA-256  ' + plan.sha256,
     t('Executable  {0}', quote(plan.executable)),
     'SHA-256  ' + plan.executableSha256,
-    linked ? t('The VCD matches the copy read with the formal report.')
+    origin === 'formal' ? t('The VCD matches the copy read with the formal report.')
+      : origin === 'completion' ? t('The waveform matches the bytes the extension read when the simulation ended.')
       : t('The hash identifies the current file. Its contents at simulation time are unverified.'),
     t('Surfer will open a temporary local copy. Close the viewer to remove it.'),
   ].join('\n');
@@ -164,10 +167,15 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
     try {
       await viewer.start();
       const plan = await viewer.request<Preview>('viewer.preview', { path: source });
-      if (!current() || plan.path !== source || (evidence.sha256 !== null && plan.sha256 !== evidence.sha256)) {
+      if (!current() || plan.path !== source) {
         return warn(stale());
       }
-      const choice = await approve(folder, plan, evidence.sha256 !== null);
+      if (evidence.sha256 !== null && plan.sha256 !== evidence.sha256) {
+        return warn(selection.origin === 'completion'
+          ? t('The waveform differs from the completion record. Restore the original file or run the simulation again.')
+          : stale());
+      }
+      const choice = await approve(folder, plan, evidence.sha256 === null ? undefined : selection.origin);
       if (!choice) {
         return;
       }
@@ -187,6 +195,9 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
       viewer.dispose();
     }
   } catch (error) {
+    if (error instanceof ServiceError && error.body.field === 'waveformSha256') {
+      return warn(t('Cannot verify the waveform at completion. Check the run records or run the simulation again.'));
+    }
     if (error instanceof ServiceError && error.body.field === 'executable') {
       return warn(t('Cannot use Surfer for {0}. Check kirimasim.surferPath in User Settings.', quote(source)));
     }

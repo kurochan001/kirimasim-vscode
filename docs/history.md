@@ -583,3 +583,13 @@ The two source hashes for the new `+drive` run match the [bundled manifest](exam
 On 2026-12-20 at `1a072af`, adding a newline to the DUT after simulation still allowed a scan preview. The runner now checks the selected sources at successful simulation completion. Preflight checks both records, the original inputs and the saved result before using the measurements. Standalone results and older records without a completion check show a warning.
 
 On macOS arm64, `./check.sh` passed 265 Python and 91 TypeScript tests. VS Code 1.151.0 passed 66 trusted checks and one in Restricted Mode. The real CLI checks with kirimasim 0.6.2 (`18f613a5e677`) and kirimasim-unr `ac8f5778` rejected changes to either RTL file and to coverage. The restored inputs gave one HIT, one MISS and two NOT_RUN verdicts. The V1 stop, toggle and timing checks passed. T21 on WSL2 remains open.
+
+### FST output and waveform checks before Surfer opens (T17, T39)
+
+On 2026-12-20 we added FST as the third measurement preset. The first two choices remain compatible with the existing U0 and VCD instructions. New runs record the SHA-256 of the waveform the extension read at completion. This check cannot establish which bytes the simulator wrote before the extension read them ([#314](https://github.com/kurochan001/kirimasim/issues/314)).
+
+On macOS arm64, `./check.sh` passed 268 Python and 92 TypeScript tests. VS Code 1.151.0 passed 67 trusted checks and one in Restricted Mode. With test executables, replacing either waveform blocked the launch before confirmation and restoring it allowed the viewer to open.
+
+The [desktop check](../scripts/check-waveforms.py) used kirimasim 0.6.2 (`18f613a5e677`) and Surfer 0.7.0. VCD and FST hashes matched immediately after execution, through the saved record and on opening the result directly. WCP acknowledged `top.clk`, `top.data` and tick 5000 in separate viewers. A missing signal produced an incomplete selection. The first process stayed alive and the temporary copies were removed on exit.
+
+On Ubuntu 24.04 under Xvfb we opened fresh VCD and FST files generated on macOS from [timing.sv](../test/fixtures/timing.sv) through the Python viewer in Surfer 0.7.0. The VCD window showed only `top.data` at 10000 ps. We opened the FST in a second window and used **Shift+F** to fit the time range. The cursor crossed the first rising clock edge at 5000 ps with `clk=1` and `data=1`. Comparing the first window before and after the second launch gave zero changed pixels at 1190 × 720.

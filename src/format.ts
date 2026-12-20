@@ -527,6 +527,11 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     const files = isObject(o.files) ? o.files : undefined;
     const waves = files && Array.isArray(files.waveforms) ? files.waveforms.map(str) : [];
     rows.push([t('Waveforms'), waves.length ? waves.join(', ') : t('none')]);
+    if (o.waveformSha256 === null) {
+      rows.push([t('Warning'), t('Cannot verify the waveform at completion. Check the run records or run the simulation again.')]);
+    } else if (typeof o.waveformSha256 === 'string') {
+      rows.push([t('Waveform at completion'), 'SHA-256 ' + o.waveformSha256.slice(0, 12)]);
+    }
     const base = isObject(o.base) ? o.base : undefined;
     rows.push([t('Working directory of the run'), base ? t('{0} (from {1})', str(base.path), str(base.from)) : t('not known')]);
     for (const [index, c] of coverage.entries()) {

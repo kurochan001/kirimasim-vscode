@@ -92,12 +92,31 @@ def waveform_path(root: Root, summary: dict[str, Any], ref: str, cwd: str | None
         raise ReaderError(REFUSED, "expected a relative waveform path")
     rel = os.path.normpath(os.path.join(base, ref))
     if _run_coverage(summary["result"]["path"], summary["args"]):
-        expected = os.path.join(os.path.dirname(summary["result"]["path"]), "waves.vcd")
-        if base != "." or ref != expected or "--wave=" + expected not in summary["args"]:
+        expected = records.planned_waveform(os.path.dirname(summary["result"]["path"]), summary["args"])
+        if base != "." or ref != expected:
             raise ReaderError(REFUSED, "unexpected waveform for this run")
     if root.rel(root.resolve(rel)) != rel:
         raise ReaderError(REFUSED, "expected a waveform without symbolic links")
     return rel
+
+
+def _attach_waveform(root: Root, summary: dict[str, Any], sources: list[Source]) -> None:
+    """Bind the completion digest without loading a waveform during result browsing."""
+    if not summary["files"]["waveforms"]:
+        return
+    try:
+        metadata = records.simulation_metadata(root, summary["result"], summary["args"])
+    except ReaderError:
+        # Never downgrade a broken pair to a standalone, unverified launch.
+        summary["waveformSha256"] = None
+        return
+    if not metadata:
+        return
+    _, _, completion, evidence = metadata
+    sources.extend(evidence)
+    if "waveformSha256" in completion:
+        digest = completion["waveformSha256"]
+        summary["waveformSha256"] = digest if isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest) else None
 
 
 def coverage_hashes(files: dict[str, Any]) -> list[Any] | None:
@@ -264,6 +283,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         base = result_base(args, source.real, root)
         base_from = "--result" if base else None
     summary["base"] = {"path": root.rel(base), "from": base_from} if base else None
+    _attach_waveform(root, summary, sources)
 
     views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
     coverage_out = []
@@ -345,7 +365,7 @@ def attach_first_error(root: Root, opened: Opened) -> None:
     if error.get("column"):
         target["column"] = str(error["column"])
     opened.summary["firstErrorSource"] = target
-    opened.sources.extend(metadata)
+    opened.sources.extend(s for s in metadata if s not in opened.sources)
     opened.summary["watchedPaths"] = sorted({path} | {s.rel for s in opened.sources})
 
 
