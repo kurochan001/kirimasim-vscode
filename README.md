@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Run a simulation](#running-kirimasim-v1) · [Open a waveform](#opening-a-waveform-in-surfer-v2) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
+[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [FSM waveforms and schematic](#fsm-waveforms-and-schematic) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Run a simulation](#running-kirimasim-v1) · [Open a waveform](#opening-a-waveform-in-surfer-v2) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V2 preview](https://img.shields.io/badge/extension-V2%20preview-875400)](#development-status)
@@ -60,6 +60,16 @@ In the [simulation](docs/example/runs/example/idle-result.json), `cp_10` has 4 a
 The [acceptance tests](docs/acceptance.md) describe the display when the three are laid side by side, and what happens when they cannot be confirmed to come from the same design.
 
 For a second comparison, open [drive](docs/example/runs/example/drive-result.json) alongside `idle` and `scan`. Select `tb.dut.cp_10` in both simulations and `state_10` in the scan. The simulations share a design, but only `idle` supplied the files for this scan. The comparison shows two confirmed pairs and flags the mismatch between `drive` and `scan`.
+
+### FSM waveforms and schematic
+
+**Surfer.** A fresh run of the [example RTL and testbench](https://github.com/kurochan001/kirimasim-unr/tree/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example) with `+drive` and VCD output shows how the FSM reaches the state that satisfies `cp_10`. With `en` high, `{hi, lo}` changes to `10` at 15 ns and returns to `00` at 25 ns. At the red cursor (20 ns), Surfer shows `hi=1` and `lo=0`.
+
+![Surfer shows tb.clk, tb.en, tb.dut.hi and tb.dut.lo from 0 to 40 ns. At 20 ns the values are 0, 1, 1 and 0.](docs/images/fsm-waveform.png)
+
+**External schematic.** In VS Code, compare the assignments on lines 7–8 of `fsm.sv` with the two blue flip-flops in the SVG preview. We generated the diagram with Yosys and [netlistsvg](https://github.com/nturley/netlistsvg), omitting the two `cover property` statements and exposing `hi` and `lo` as outputs for this diagram only. The extension’s own schematic view is planned for V3.
+
+![VS Code shows fsm.sv on the left and fsm.svg on the right. The upper flip-flop stores hi and the lower one stores lo. Both share clk and use en to select the next state.](docs/images/fsm-schematic.png)
 
 ## Checking the fixed data
 
@@ -246,6 +256,10 @@ Use a trusted local workspace on macOS or Linux. Install Surfer separately. In *
 2. In **Runs**, point to the simulation result `result.json` and choose **Open Waveform in Surfer…**. The file for this run is `runs/<id>/waves.vcd`. For older results, select the original working directory or a waveform if asked.
 3. Check the folder, file, size, executable and hashes. Choose **Open in Surfer** to open just the file. Dismiss the dialog to cancel.
 4. To display signals immediately, choose **Select Signals…** in step 3. Enter `top.clk, top.data`, then `5000` for the cursor or leave it empty. Review and confirm. In this example one tick is 1 ps, so 5000 ticks puts the cursor on the first rising edge at 5 ns. Check the timescale of your own file before entering a tick count.
+
+![Surfer shows top.data rising at 4000 ps and the red cursor on the first rising edge of top.clk at 5000 ps.](docs/images/v2-surfer.png)
+
+*In [timing.sv](test/fixtures/timing.sv), `top.data` rises just 1 ns before `top.clk`. The required setup time is 3 ns, so this is the first timing violation.*
 
 You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time.
 

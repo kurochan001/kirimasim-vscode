@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [固定データを検査する](#固定データを検査する) · [ビルドと試験](#ビルドと試験) · [V0 の使い方](#v0-の使い方) · [シミュレーションを実行する](#kirimasim-を実行するv1) · [波形を開く](#surfer-で波形を開くv2) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
+[開発の状況](#開発の状況) · [最初の利用場面](#最初の利用場面) · [同梱の例で確認できること](#同梱の例で確認できること) · [FSM の波形と回路図](#fsm-の波形と回路図) · [固定データを検査する](#固定データを検査する) · [ビルドと試験](#ビルドと試験) · [V0 の使い方](#v0-の使い方) · [シミュレーションを実行する](#kirimasim-を実行するv1) · [波形を開く](#surfer-で波形を開くv2) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [要求・動作仕様書](docs/spec.ja.md) · [入出力仕様](docs/interfaces.ja.md) · [受け入れ試験](docs/acceptance.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
 [![拡張機能は V2 試作版](https://img.shields.io/badge/extension-V2%20preview-875400)](#開発の状況)
@@ -60,6 +60,16 @@ kirimasim-vscode は、kirimasim シリーズの検証結果を VS Code で調�
 [受け入れ試験](docs/acceptance.ja.md)には、この3つを並べたときの表示と、同じ設計だと確認できない場合の扱いを記載しています。
 
 次に、`idle`、`scan` と一緒に [drive](docs/example/runs/example/drive-result.json) を開きます。両方のシミュレーションで `tb.dut.cp_10`、scan で `state_10` を選びます。2つのシミュレーションは同じ設計ですが、この scan の入力は `idle` だけです。比較画面には対応を確認できた2組が表示され、`drive` と `scan` の組は不一致になります。
+
+### FSM の波形と回路図
+
+**Surfer の波形**　[`fsm.sv` とテストベンチ](https://github.com/kurochan001/kirimasim-unr/tree/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example)を `+drive` と VCD 出力付きで再実行し、`cp_10` の条件を満たす様子を撮影しました。`en` が 1 のとき、`{hi, lo}` は 15 ns で `10` になり、25 ns で `00` に戻ります。赤いカーソルを置いた 20 ns では `hi=1`、`lo=0` と読み取れます。
+
+![Surfer で 0〜40 ns の tb.clk、tb.en、tb.dut.hi、tb.dut.lo を表示。20 ns での値は順に 0、1、1、0。](docs/images/fsm-waveform.png)
+
+**外部ツールで生成した回路図**　VS Code の左側にある `fsm.sv` の7〜8行目と、右側の SVG プレビューにある水色の2つのフリップフロップを見比べてください。回路図は Yosys と [netlistsvg](https://github.com/nturley/netlistsvg) で生成しました。作図時だけ2つの `cover property` 文を除き、`hi` と `lo` を出力として表示しています。拡張機能内での回路図表示は V3 で対応予定です。
+
+![VS Code で左に fsm.sv、右に fsm.svg を表示。上のフリップフロップが hi、下が lo を保持し、どちらも同じ clk で動作する。en で次の状態を選ぶ。](docs/images/fsm-schematic.png)
 
 ## 固定データを検査する
 
@@ -246,6 +256,10 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 2. **Runs** でシミュレーション結果の `result.json` にポインターを合わせ、**波形を Surfer で開く…** を選びます。この実行の波形は `runs/<id>/waves.vcd` です。過去の結果で選択画面が出たら、実行時の作業ディレクトリや対象の波形を指定します。
 3. フォルダー、ファイル、サイズ、実行ファイル、ハッシュを確認します。ファイルだけを開く場合は **Surfer で開く** を押します。ダイアログを閉じると中止します。
 4. 信号も表示したい場合は手順3で **信号を指定…** を選び、`top.clk, top.data` と入力します。カーソル位置には `5000` を入力するか、空欄にして、内容を確認してから開きます。この例では 1 tick が 1 ps なので、5000 tick は最初の立ち上がりの 5 ns に相当します。別の波形ではファイルの時間単位を確認してください。
+
+![Surfer で top.data が 4000 ps に立ち上がり、5000 ps の赤いカーソルが top.clk の最初の立ち上がりと重なっている。](docs/images/v2-surfer.png)
+
+*[timing.sv](test/fixtures/timing.sv) では、`top.data` が立ち上がってから `top.clk` が立ち上がるまでの時間は 1 ns です。必要なセットアップ時間の 3 ns に足りず、ここで最初のタイミング違反が発生します。*
 
 **Formal** で VCD を確認できた InFormal の項目からも開けます。エクスプローラーでローカルの VCD・FST・GHW を右クリックするか、コマンドパレットで **Kirimasim: 波形を Surfer で開く…** を選んで直接ファイルを指定することもできます。Native のトレースは引き続き詳細の表に表示します。フォーマルのサンプル番号だけから波形の時刻は求められません。
 

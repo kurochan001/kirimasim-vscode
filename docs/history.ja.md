@@ -571,3 +571,9 @@ macOS の日本語版 VS Code の一時プロファイルで、親プロジェ�
 - macOS arm64 と Ubuntu 24.04 arm64 で `./check.sh` が通りました（Python 262件、TypeScript 91件、日本語訳442件、パッケージキー44件）。macOS の VS Code 1.151.0 と Ubuntu の Xvfb 上の 1.90.0 で信頼済み65件、制限モード1件が通りました。デスクトップ試験では Surfer の代替プログラムを使い、9007199254740993 tick が丸められずに届くことも確認しました。
 - macOS で kirimasim 0.6.2（`18f613a5e677`）を使い、[timing.sv](../test/fixtures/timing.sv) から VCD と FST を生成しました。両方で Python サービスが Surfer 0.7.0 から2項目の ID と 5000 tick へのカーソル移動要求の応答を受け取りました。1信号だけ指定した場合の成功と、存在しない信号を含めた場合の一部欠落も確認しました。終了後に一時ファイルは削除されました。画面上の最終位置は目視確認できていません。GHW は試験用の模擬ファイルのみで確認しました。
 - 2回の試験で同じ VCD パスを使い、変化時刻を 2 tick から 5 tick に変えても両方の結果が同じパスを指すことを確認しました。プレビューには現在のハッシュと対応未確認の注意を表示します。出力時の波形の識別を [kirimasim #314](https://github.com/kurochan001/kirimasim/issues/314) で提案しました。
+
+### Surfer の波形と回路図の画面キャプチャ
+
+2026年12月20日に macOS の kirimasim 0.6.2（`18f613a5e677`）で2つの VCD を生成しました。Ubuntu 24.04 の Xvfb 上で `8195c21` の Python サービスを使い、信号とカーソル位置を指定して各ファイルを Surfer 0.7.0 で開きました。表示する時間範囲を調整し、[5000 ps での最初の立ち上がり](../README.ja.md#surfer-で波形を開くv2)と [20 ns での `hi=1`、`lo=0`](../README.ja.md#fsm-の波形と回路図)を画面で確認しました。
+
+`+drive` の再実行に使ったソース2件のハッシュは[同梱のマニフェスト](example/scan-drive/manifest.json)と一致しました。VS Code 1.90.0 で元の RTL と、Yosys と netlistsvg で別途生成した SVG を並べて撮影しました。合成用のコピーだけで cover 文を除き、2つの状態ビットを出力にしました。
