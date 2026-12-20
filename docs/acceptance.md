@@ -305,6 +305,8 @@ The desktop suite uses scripted choices and test executables. In a disposable In
 
 ### Reproducing T38
 
+For a successful simulation launched by the extension, append a newline to the DUT and then, separately, to the testbench. The preview must refuse both before starting the scanner. Restore the original bytes. Check that a missing request, a missing completion or a changed result also blocks scanning. With neither record, expect an unverified source warning. Replacing either record after confirmation must prevent launch.
+
 Use two trusted executables with `python3 -I -B scripts/check-unr.py /path/to/kirimasim /path/to/kirimasim-unr`. The script copies the [sample](../test/fixtures/unr) to a temporary directory, prints its input hashes and simulates it twice. The first preview must identify both `--wave` and `--code-coverage` and start no scanner. For the second run, if a coverage digest is present, adding a newline must block the preview before launch. Restore the original bytes, let the scanner create a fresh directory, reopen the manifest and show one HIT, one MISS, two NOT_RUN verdicts and zero candidates. Neither result file may change.
 
 [Automated cases](../tests/test_scan.py) also change one input at a time after confirmation, alter a manifest hash and try incompatible options, run states and paths. The desktop suite supplies scripted dialog responses and a test scanner in a disposable profile. It checks unsaved RTL, a second confirmation after saving, an edited coverage file that must stay unsaved, and opening the resulting manifest. The [manual procedure](../README.md#scanning-a-unr-plan-v1) uses real dialogs.

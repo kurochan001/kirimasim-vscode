@@ -15,7 +15,7 @@ from typing import Any
 from . import check, simulation, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .paths import FileBytes, Root, is_child_path, is_relative_path
-from .records import scan_arguments
+from .records import scan_arguments, simulation_metadata
 
 Record = dict[str, Any]
 
@@ -72,9 +72,11 @@ def _arguments(args: list[str]) -> tuple[dict[str, str], list[str]]:
     return options, sources
 
 
-def _simulation(root: Root, result: FileBytes, top: str, coverage: str, sources: list[str]) -> str | None:
+def _simulation(root: Root, result: FileBytes, top: str, coverage: str,
+                sources: list[str]) -> tuple[str | None, list[str]]:
     doc = _document(result, simulation.SCHEMA)
-    options, recorded = _arguments(check.strings(doc, "args"))
+    args = check.strings(doc, "args")
+    options, recorded = _arguments(args)
     _require(doc.get("stage") == "simulation" and check.integer(doc, "exit_code") == 0
              and check.obj(doc.get("end"), "end").get("reason") == "finish", "end", "a simulation that reached finish")
     reports = check.obj(doc.get("reports"), "reports")
@@ -109,7 +111,7 @@ def _simulation(root: Root, result: FileBytes, top: str, coverage: str, sources:
              "the coverage file recorded in args")
     _require([_resolve(root, arg, cwd, "args") for arg in recorded] == sources, "simulation.sources",
              "the same source files in recorded order")
-    return simulation.coverage_digest(simulation.coverage_hashes(files), 0)
+    return simulation.coverage_digest(simulation.coverage_hashes(files), 0), args
 
 
 def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes]) -> Record:
@@ -134,7 +136,7 @@ def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes
     coverage = _resolve(root, check.text(sim, "coverage", "simulation"), base, "simulation.coverage")
     _require(len(set([plan_file.real, result, coverage, *paths])) == len(paths) + 3, "plan", "distinct input paths")
     result_file = read(result, field="simulation.result")
-    expected = _simulation(root, result_file, top, coverage, paths)
+    expected, args = _simulation(root, result_file, top, coverage, paths)
     measurement = read(coverage, field="simulation.coverage")
     _require(expected is None or expected == measurement.sha256, "files.coverage_sha256[0]",
              "the exact coverage bytes recorded by the simulator")
@@ -144,10 +146,24 @@ def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes
     _require(bool(re.fullmatch("[a-f0-9]{64}", check.text(cov, "design"))), "design", "a coverage design hash")
     simulation.read_coverage(cov, measurement)
     sources = {root.rel(path): read(path, field="simulation.sources").sha256 for path in paths}
+    evidence: Record = {}
+    try:
+        metadata = simulation_metadata(root, {"path": result_file.rel, "sha256": result_file.sha256}, args, read=read)
+    except ReaderError as exc:
+        raise ReaderError(REFUSED, "check the original simulation request and completion",
+                          field="simulation.record") from exc
+    if metadata:
+        summary, request, _, files = metadata
+        _require(summary["recordedExitCode"] == 0 and not summary.get("exitMismatch")
+                 and request.get("cwd") == root.real, "simulation.record", "the original successful simulation")
+        _require(summary.get("sourcesVerified") is not False and request["sources"] == sources,
+                 "simulation.rtl", "the original simulation sources")
+        evidence.update(simulationRecords={f.rel: f.sha256 for f in files},
+                        simulationSourcesVerified=summary.get("sourcesVerified") is True)
     inputs = {key: {"path": file.rel, "sha256": file.sha256}
               for key, file in (("plan", plan_file), ("result", result_file), ("coverage", measurement))}
     return {"top": top, "sources": sources, "inputs": inputs, "dut": root.rel(dut),
-            "coverageVerified": expected is not None,
+            "coverageVerified": expected is not None, **evidence,
             "args": scan_arguments(plan, output), "result": output + "/scan/manifest.json"}
 
 

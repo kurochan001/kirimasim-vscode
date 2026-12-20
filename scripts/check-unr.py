@@ -72,6 +72,19 @@ def check(directory: Path, simulator: Path, scanner: Path) -> None:
             else:
                 raise RuntimeError("instrumented run was accepted")
         else:
+            for source in sources:
+                rtl = directory / source
+                before = rtl.read_bytes()
+                try:
+                    rtl.write_bytes(before + b"\n")
+                    scan.preview(params)
+                except ReaderError as exc:
+                    require(exc.field == "simulation.rtl", "unexpected RTL preflight failure")
+                else:
+                    raise RuntimeError("scan accepted RTL changed after simulation")
+                finally:
+                    rtl.write_bytes(before)
+            print("Rejected changes to the DUT and testbench before launch")
             measurement = directory / preview["output"] / "coverage.json"
             raw = measurement.read_bytes()
             has_hash = "coverage_sha256" in json.loads(original)["files"]
@@ -87,6 +100,7 @@ def check(directory: Path, simulator: Path, scanner: Path) -> None:
                 finally:
                     measurement.write_bytes(raw)
             checked = scan.preview(params)
+            require(checked["simulationSourcesVerified"], "simulation sources were not checked at completion")
             require(checked["coverageVerified"] == has_hash, "unexpected coverage verification state")
             status = run(scan, checked)
             require(measurement.read_bytes() == raw, "scan changed the coverage file")

@@ -577,3 +577,9 @@ On 2026-12-20 the extension gained [local waveform opening](../README.md#opening
 On 2026-12-20, kirimasim 0.6.2 (`18f613a5e677`) generated two VCDs on macOS. On Ubuntu 24.04 under Xvfb the Python viewer helper from `8195c21` opened each file in Surfer 0.7.0 and selected the signals and cursor. After adjusting the visible time range, we checked the [first rising edge at 5000 ps](../README.md#opening-a-waveform-in-surfer-v2) and [`hi=1`, `lo=0` at 20 ns](../README.md#fsm-waveforms-and-schematic) on screen.
 
 The two source hashes for the new `+drive` run match the [bundled manifest](example/scan-drive/manifest.json). The VS Code 1.90.0 screenshot pairs the original RTL with an external SVG from Yosys and netlistsvg. Only the synthesis copy omitted the covers and exposed the two state bits.
+
+### Check simulation sources before U0 scans (T38)
+
+On 2026-12-20 at `1a072af`, adding a newline to the DUT after simulation still allowed a scan preview. The runner now checks the selected sources at successful simulation completion. Preflight checks both records, the original inputs and the saved result before using the measurements. Standalone results and older records without a completion check show a warning.
+
+On macOS arm64, `./check.sh` passed 265 Python and 91 TypeScript tests. VS Code 1.151.0 passed 66 trusted checks and one in Restricted Mode. The real CLI checks with kirimasim 0.6.2 (`18f613a5e677`) and kirimasim-unr `ac8f5778` rejected changes to either RTL file and to coverage. The restored inputs gave one HIT, one MISS and two NOT_RUN verdicts. The V1 stop, toggle and timing checks passed. T21 on WSL2 remains open.

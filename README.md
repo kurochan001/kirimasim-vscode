@@ -301,7 +301,9 @@ To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` un
 
 If `runs/` is also open as a workspace folder, keep the plan and all sources in the original project. Use `result.json` and `coverage.json` from the same `runs/<id>/` directory. The preview lists unsaved edits to either file even when its editor belongs to the nested folder.
 
-A changed input invalidates confirmation. If the manifest describes different inputs, the extension warns and skips automatic opening. The source hashes record the files at scan time. They cannot establish the RTL contents at simulation time.
+Keep the simulation’s `request.json` and `completion.json` beside its result. The preview checks the selected RTL against that run. If you edited the DUT or testbench since simulation, run the simulation again and update both paths in the plan. If just one record is missing, restore it before scanning.
+
+With standalone results or older records that lack the final source check, the preview flags the RTL at simulation completion as unverified. The scan manifest identifies the files read at scan time. A changed input invalidates confirmation. If the manifest describes different inputs, the extension warns and skips automatic opening.
 
 ## Viewing a saved design (V1)
 

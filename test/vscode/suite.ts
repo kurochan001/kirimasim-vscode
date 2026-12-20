@@ -1460,6 +1460,59 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T38 bind a new simulation to its sources and keep nested records read-only', async () => {
+    const dut = uri('test/fixtures/unr/gate.sv');
+    const bench = uri('test/fixtures/unr/tb.sv');
+    const plan = uri('test/fixtures/unr/review.json');
+    const outputs: vscode.Uri[] = [];
+    const prompts: string[] = [];
+    const jobs = new Jobs(api.services, async (file) => { outputs.push(file); }, {
+      showOpenDialog: async () => outputs.length ? [plan] : [dut, bench],
+      showQuickPick: async (items) => items[0],
+      showInputBox: async () => 'tb',
+      showWarningMessage: async (_message, options, ...items) => {
+        if (!outputs.length) {
+          return 'Run';
+        }
+        prompts.push(options.detail ?? '');
+        assert.deepEqual(items, ['Run from Disk']);
+        return undefined;
+      },
+    });
+    try {
+      await jobs.launch('simulation');
+      assert.equal(outputs.length, 1);
+      const directory = vscode.Uri.joinPath(outputs[0], '..');
+      const base = '../../../runs/' + directory.path.split('/').at(-1);
+      const doc = JSON.parse(readFileSync(uri('test/fixtures/unr/plan.json').fsPath, 'utf8'));
+      Object.assign(doc.simulation, { result: base + '/result.json', coverage: base + '/coverage.json' });
+      writeFileSync(plan.fsPath, JSON.stringify(doc));
+      const original = readFileSync(bench.fsPath);
+      try {
+        appendFileSync(bench.fsPath, '\n');
+        await jobs.launch('scan');
+        assert.equal(prompts.length, 0);
+      } finally {
+        writeFileSync(bench.fsPath, original);
+      }
+      await changeFolders(1, 0, { uri: uri('runs'), name: 'simulation records' });
+      try {
+        const edited = await editDocument(vscode.Uri.joinPath(directory, 'completion.json'));
+        await jobs.launch('scan');
+        assert.equal(prompts.length, 1);
+        assert.match(prompts[0], /Selected RTL matches the simulation request/);
+        assert.match(prompts[0], /Unsaved edits in .*completion\.json/);
+        assert.ok(edited.isDirty);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+      } finally {
+        await changeFolders(1, 1);
+      }
+      assert.equal(outputs.length, 1);
+    } finally {
+      jobs.dispose();
+    }
+  });
+
   await step('T07 and T26 keep simulation warnings and assertion failures visible at exit zero', async () => {
     const input = await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle-result.json'));
     const sim = JSON.parse(Buffer.from(input).toString());

@@ -18,6 +18,8 @@ test('T38 include the plan and measurements in review and never save raw results
     coverage: { path: 'c.json', sha256: 'c' },
   } };
   assert.deepEqual(inputPaths(scan), ['a.v', 'p.json', 'r.json', 'c.json']);
+  assert.deepEqual(inputPaths({ ...scan, simulationRecords: { 'request.json': 'a', 'completion.json': 'b' } }),
+    ['a.v', 'p.json', 'r.json', 'c.json', 'request.json', 'completion.json']);
   const source = {}, result = {};
   const dirty = () => [{ name: 'a.v', document: source, version: 1, save: async () => assert.fail('unexpected save') },
     { name: 'r.json', document: result, version: 1 }];

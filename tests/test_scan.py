@@ -64,6 +64,90 @@ class ScanTests(ReaderCase):
             time.sleep(0.025)
         self.fail("scan did not finish")
 
+    def simulate(self):
+        simulator = self.root / "simulator"
+        shutil.copyfile(ROOT / "test/fixtures/fake_kirimasim.py", simulator)
+        simulator.chmod(0o700)
+        job = Execution(self.service.root, str(simulator))
+        self.addCleanup(job.close)
+        sources = [(self.directory / name).relative_to(self.root).as_posix() for name in self.sim["sources"]]
+        plan = job.preview({"kind": "simulation", "top": "tb", "sources": sources})
+        ref = {"runId": plan["runId"]}
+        job.start(ref)
+        job.worker.join(timeout=10)
+        self.assertIs(job.status(ref)["sourcesVerified"], True)
+        self.sim.update(result="../../" + plan["result"], coverage="../../" + plan["output"] + "/coverage.json")
+        write_json(self.plan_path, self.plan)
+        return self.root / plan["output"]
+
+    def test_t38_recheck_both_simulation_sources_and_the_original_result(self):
+        folder = self.simulate()
+        preview = self.preview()
+        self.assertTrue(preview["simulationSourcesVerified"])
+        self.assertEqual(preview["simulationRecords"], {
+            file.relative_to(self.root).as_posix(): sha(file) for file in (folder / "request.json", folder / "completion.json")
+        })
+        for file in (self.source, self.directory / "tb.sv", folder / "result.json", folder / "request.json"):
+            with self.subTest(file=file.name), self.assertRaises(ReaderError) as error:
+                original = file.read_bytes()
+                try:
+                    file.write_bytes(original + b"\n")
+                    self.preview()
+                finally:
+                    file.write_bytes(original)
+            self.assertEqual(error.exception.field, "simulation.rtl" if file.suffix == ".sv" else "simulation.record")
+        self.launch(self.preview())
+
+    def test_t38_distinguish_missing_legacy_and_failed_completion_checks(self):
+        folder = self.simulate()
+        request = folder / "request.json"
+        completion = folder / "completion.json"
+        status = json.loads(completion.read_bytes())
+        write_json(completion, status | {"sourcesVerified": False})
+        with self.assertRaises(ReaderError) as error:
+            self.preview()
+        self.assertEqual(error.exception.field, "simulation.rtl")
+        del status["sourcesVerified"]
+        write_json(completion, status)
+        self.assertFalse(self.preview()["simulationSourcesVerified"])
+        for file in (request, completion):
+            raw = file.read_bytes()
+            file.unlink()
+            with self.assertRaises(ReaderError) as error:
+                self.preview()
+            self.assertEqual(error.exception.field, "simulation.record")
+            file.write_bytes(raw)
+        checked = self.preview()
+        request.unlink()
+        completion.unlink()
+        with self.assertRaises(ReaderError) as error:
+            self.job.start({"runId": checked["runId"]})
+        self.assertEqual(error.exception.code, "STALE_REFERENCE")
+        self.assertFalse((self.root / checked["output"]).exists())
+        self.assertNotIn("simulationRecords", self.preview())
+
+    def test_t38_simulation_record_replaced_during_scan_start(self):
+        folder = self.simulate()
+        preview = self.preview()
+        create = execution._new_file
+
+        def replace(fd, name):
+            if name == "request.json":
+                target = folder / "completion.json"
+                replacement = folder / "replacement"
+                shutil.copyfile(target, replacement)
+                replacement.replace(target)
+            return create(fd, name)
+
+        with patch.object(execution, "_new_file", replace):
+            ref = {"runId": preview["runId"]}
+            self.job.start(ref)
+            self.job.worker.join(timeout=10)
+        status = self.job.status(ref)
+        self.assertEqual(status["state"], "failedToStart")
+        self.assertTrue(status["inputsChanged"])
+        self.assertFalse((self.root / preview["output"] / "scan").exists())
+
     def test_t38_input_changed_during_reservation_skips_scan(self):
         create = execution._new_file
         for target in (self.plan_path, self.result_path, self.coverage_path, self.source):

@@ -43,6 +43,8 @@ export interface Preview extends Snapshot {
   depth?: number;
   companion?: string;
   coverageVerified?: boolean;
+  simulationRecords?: Record<string, string>;
+  simulationSourcesVerified?: boolean;
   cwd: string;
   sources: Record<string, string>;
   inputs?: Record<'plan' | 'result' | 'coverage', { path: string; sha256: string }>;
@@ -54,7 +56,8 @@ export interface Preview extends Snapshot {
 
 /** Include indirect scan inputs in the same trust and editor checks as selected sources. */
 export function inputPaths(plan: Preview): string[] {
-  return [...Object.keys(plan.sources), ...Object.values(plan.inputs ?? {}).map((file) => file.path)];
+  return [...Object.keys(plan.sources), ...Object.values(plan.inputs ?? {}).map((file) => file.path),
+    ...Object.keys(plan.simulationRecords ?? {})];
 }
 
 export interface Edit {

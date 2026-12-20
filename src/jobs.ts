@@ -44,7 +44,9 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
       t('Simulation result  {0}', quote(plan.inputs.result.path)),
       t('Coverage file  {0}', quote(plan.inputs.coverage.path)),
-      coverageAssociation(plan.coverageVerified === true, t));
+      coverageAssociation(plan.coverageVerified === true, t),
+      plan.simulationSourcesVerified ? t('Selected RTL matches the simulation request and completion checks.')
+        : t('The RTL at simulation completion is unverified. Check the source versions before scanning.'));
   }
   if (dirty.length) {
     const names = new Set(dirty.map((f) => quote(f.name)));
@@ -59,7 +61,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     }
   }
   if (dirty.some((edit) => !edit.save && !edit.linkedAs)) {
-    detail.push(t('The extension cannot save edited results or coverage. Dismiss to review them in the editor.'));
+    detail.push(t('The extension cannot save edited results, coverage or run records. Dismiss to review them in the editor.'));
   }
   const choice = await dialogs.showWarningMessage(
     plan.kind === 'formal' ? t('Run bounded formal verification?')
@@ -164,12 +166,14 @@ export class Jobs implements vscode.Disposable {
 
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,
     paths: string[]): Promise<void> {
-    const select = (names: string[], inputs?: Preview['inputs']) => {
-      // Only the two preflighted measurements from one project run can span a nested runs folder.
+    const select = (names: string[], inputs?: Preview['inputs'], records?: Preview['simulationRecords']) => {
+      // Only the paired results and their fixed records can span a nested runs folder.
       const run = inputs && /^(runs\/[0-9a-f]{32})\/result\.json$/.exec(inputs.result.path)?.[1];
       const paired = !!run && inputs?.coverage.path === run + '/coverage.json';
       return names.map((name) => {
-        const readOnly = name === inputs?.result.path || name === inputs?.coverage.path;
+        const record = records && Object.hasOwn(records, name)
+          && (name === run + '/request.json' || name === run + '/completion.json');
+        const readOnly = name === inputs?.result.path || name === inputs?.coverage.path || !!record;
         return { name, uri: vscode.Uri.joinPath(folder.uri, name), readOnly, projectOutput: paired && readOnly };
       });
     };
@@ -210,7 +214,7 @@ export class Jobs implements vscode.Disposable {
       await client.start();
       const checked = await review(async () => {
         const plan = await client.request<Preview>('runs.preview', { ...request, timeoutSeconds });
-        selected = select(inputPaths(plan), plan.inputs);
+        selected = select(inputPaths(plan), plan.inputs, plan.simulationRecords);
         if (!current()) {
           warn(t('All inputs must belong to the same trusted workspace folder.'));
         }
@@ -247,6 +251,14 @@ export class Jobs implements vscode.Disposable {
         }
       }
     } catch (error) {
+      if (error instanceof ServiceError && error.body.field === 'simulation.rtl') {
+        warn(t('The RTL changed since simulation or could not be verified at completion. Run the simulation again before scanning.'));
+        return;
+      }
+      if (error instanceof ServiceError && error.body.field === 'simulation.record') {
+        warn(t('The simulation record is incomplete or inconsistent. Restore the original run or simulate again.'));
+        return;
+      }
       if (error instanceof ServiceError && error.body.field?.startsWith('files.coverage_sha256')) {
         warn(t('U0 scan requires the original coverage file. Check files.coverage_sha256 in the simulation result.'));
         return;

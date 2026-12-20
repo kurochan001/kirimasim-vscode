@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import check, design, formal, scan, strictjson, unr
-from .errors import INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
+from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
 from .records import LOG_LIMIT, TERMINAL, formal_arguments, simulator_args
 
@@ -39,11 +39,18 @@ class LaunchInputs:
     """Keep the versions hashed for this start private to the worker."""
 
     root: Root
-    files: dict[str, os.stat_result] = field(default_factory=dict)
+    files: dict[str, os.stat_result | None] = field(default_factory=dict)
     tools: dict[str, os.stat_result] = field(default_factory=dict)
 
-    def read(self, real: str, *, field: str) -> FileBytes:
-        file = self.root.read(real, field=field)
+    def read(self, real: str, *, field: str | None = None, missing: str = INVALID_INPUT,
+             limit: int | None = None) -> FileBytes:
+        try:
+            file = self.root.read(real, field=field, missing=missing, limit=limit)
+        except ReaderError as exc:
+            if exc.code == INCOMPLETE:
+                # A saved simulation can gain a record while the scanner is starting.
+                self.files[real] = None
+            raise
         self.files[real] = file.info
         return file
 
@@ -500,7 +507,8 @@ class Execution:
                 result["inputMismatch"] = True
                 return
             if ((plan["kind"] == "inspect" and result["exitCode"] == 0)
-                    or (plan["kind"] == "simulation" and isinstance(doc.get("first_error"), dict))):
+                    or (plan["kind"] == "simulation" and (result["exitCode"] == 0
+                                                          or isinstance(doc.get("first_error"), dict)))):
                 # The preview was checked again just before starting. Record whether
                 # the same regular input files still match at completion.
                 try:

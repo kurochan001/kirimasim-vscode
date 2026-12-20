@@ -6,7 +6,7 @@ import base64
 import hashlib
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -172,16 +172,20 @@ def _valid_formal_arguments(doc: Record) -> bool:
         doc["top"], doc["depth"], source, destination)
 
 
-def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[Source]]:
+Metadata = tuple[Record, Record, Record, list[Source]]
+
+
+def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | None = None) -> Metadata:
     """Read only the request and completion. Neither is a source of executable commands."""
     base = os.path.join(root.real, directory)
-    request = root.read(os.path.join(base, "request.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
+    read = read or root.read
+    request = read(os.path.join(base, "request.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
     doc = _record(request)
     summary = _request(doc, directory)
     sources = [Source.from_file(request, execution_record=True)]
     completion: Record = {}
     try:
-        file = root.read(os.path.join(base, "completion.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
+        file = read(os.path.join(base, "completion.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
     except ReaderError as exc:
         if exc.code != INCOMPLETE:
             raise
@@ -204,6 +208,33 @@ def _metadata(root: Root, directory: str) -> tuple[Record, Record, Record, list[
                 # Keep the process history and logs even when the command cannot be verified.
                 summary.pop("artifact")
     return summary, doc, completion, sources
+
+
+def simulation_metadata(root: Root, result: Record, args: list[str], *,
+                        read: Callable[..., FileBytes] | None = None) -> Metadata | None:
+    """Bind an exact extension output to both records, or identify a standalone result."""
+    location = RESULT_LOCATION.fullmatch(result["path"])
+    if not location or result["path"] != location[1] + "/result.json":
+        return None
+    read = read or root.read
+    try:
+        metadata = _metadata(root, location[1], read=read)
+    except ReaderError as exc:
+        if exc.code != INCOMPLETE:
+            raise
+        # A missing request is only acceptable if there is no completion either.
+        try:
+            read(os.path.join(root.real, location[1], "completion.json"), missing=INCOMPLETE, limit=RECORD_LIMIT)
+        except ReaderError as other:
+            if other.code == INCOMPLETE:
+                return None
+            raise
+        raise exc
+    summary, request, completion, _ = metadata
+    if (summary["operation"] != "simulation" or summary.get("artifact") != result
+            or "requestSha256" not in completion or request["args"] != args):
+        raise ReaderError(REFUSED, "the saved simulation does not match its execution record", field="simulation.record")
+    return metadata
 
 
 def scan_arguments(plan: str, output: str) -> list[str]:
