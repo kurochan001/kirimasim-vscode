@@ -1323,6 +1323,15 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.ok(fields().some((n) => n.type === 'field' && n.value.includes('does not match the confirmed inputs')));
       const log = await showRunLog(record, 'stderr.log');
       assert.match(log.getText(), /^stderr\.log/);
+      // A delayed creation event for the scan can arrive while testing the independent
+      // execution record. Recheck all four outputs and the original manifest hash.
+      if (run?.state === 'changed') {
+        const scan = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === run);
+        assert.ok(scan);
+        await vscode.commands.executeCommand('kirimasim.reopenResults', scan);
+        assert.equal(run.opened?.kind, 'unr');
+        assert.deepEqual(run.opened?.result, { path: run.path, sha256: results[0].hash });
+      }
       assert.equal(run?.state, 'open');
 
       // A nested workspace may contain this project's runs as well as unrelated files.
@@ -2380,9 +2389,23 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(saved?.opened?.exitMismatch, true);
     const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
     assert.ok(record);
-    const link = api.runs.getChildren(record).find((n) => n.type === 'output' && !n.streamId);
-    assert.ok(link);
-    await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
+    const follow = async () => {
+      const link = api.runs.getChildren(record).find((n) => n.type === 'output' && !n.streamId);
+      assert.ok(link);
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
+    };
+    await follow();
+    // If a late event expired the first action during the read, recheck
+    // the complete record and follow a fresh link before testing the exit codes.
+    if (saved?.state === 'changed' && api.registry.all().at(-1) === saved) {
+      const artifact = saved.opened?.artifact;
+      assert.ok(artifact);
+      await vscode.commands.executeCommand('kirimasim.reopenResults', record);
+      assert.equal(saved.opened?.exitMismatch, true);
+      assert.deepEqual(saved.opened?.artifact, artifact);
+      await follow();
+    }
+    assert.equal(api.registry.all().length, before + 3);
     const reopened = api.registry.all().at(-1);
     assert.equal(reopened?.opened?.kind, 'simulation');
     assert.equal(reopened?.opened?.exitCode, 0);

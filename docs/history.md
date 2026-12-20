@@ -559,3 +559,7 @@ Desktop VS Code was not available on this host. The unchanged [runner](../test/v
 On 2026-12-20, the Runs title gained a play button for the existing simulation command in trusted workspaces. The desktop runner now prepares the parameter and interrupted-run files before VS Code starts watching the folders. T40 and T12/T37 still check conflicting values, partial logs and hard links.
 
 Starting from `19292db`, `./check.sh` passed on macOS arm64 and Ubuntu 24.04 arm64 (250 Python tests, 90 TypeScript tests, 419 translated messages and 42 package keys). All 64 trusted and one Restricted Mode check passed in desktop VS Code 1.151.0 on macOS and twice in 1.90.0 on Ubuntu under Xvfb. T21 on Windows 11 with WSL2 remains open.
+
+### Delayed notifications during T38 and T12
+
+Repeated desktop checks on 2026-12-20 exposed two more races after a new run. A late creation event can invalidate a scan while the test checks its execution record, or expire the result action while the reader opens it. In those cases the test explicitly reopens the affected entry once, checks the original manifest hash or artifact and follows a fresh action. The extension still invalidates the original action. The real V1 check with kirimasim 0.6.2 (`18f613a5e677`) passed with `--check-stop --check-toggle --check-timing`.
