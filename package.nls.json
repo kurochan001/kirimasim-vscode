@@ -4,6 +4,8 @@
   "untrusted.description": "In Restricted Mode only the description and plain text viewing are available. The Python reader service, external tools and the configured Python path are not used.",
   "virtual.description": "Results are read only from folders of real files on the same host as the extension.",
   "container.title": "Kirimasim",
+  "command.openWaveform": "Open Waveform in Surfer…",
+  "config.surferPath": "Absolute path to a trusted local Surfer executable. Leave empty to search absolute directories on PATH.",
   "view.runs": "Runs",
   "view.formal": "Formal",
   "view.coverage": "Coverage / UNR",

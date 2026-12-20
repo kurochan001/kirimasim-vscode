@@ -2,13 +2,15 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## V1 handoff for 2026-12-20
+## V1 and V2 handoff for 2026-12-20
 
 **Resume on `main`. The next acceptance test is T21 on Windows 11 with WSL2.** The main V1 features run from source. Acceptance across the V0 and V1 environments is still open pending the WSL2 check with multiple workspace folders. There is no VSIX or Marketplace release.
 
 `development/v1-design-and-runs` was merged in `eb02a64`. The changes between `9f2d0e7` and `6a8381c` covered documentation and images. Commit `e58ad6c` added seven [screenshots](docs/images) per language. Commit `6a8381c` added [simulation instructions](README.md#running-kirimasim-v1) and a [FAQ entry](docs/faq.md).
 
 A review of `aaa409e` on 2026-12-18 fixed per-folder settings, item menus, log masking and CI. See [the changes and what remains to be checked](docs/history.md#per-folder-limits-item-menus-and-log-masking-env-02-env-09-t21-t34-and-t35).
+
+The [V2 desktop preview](README.md#opening-a-waveform-in-surfer-v2) is available from source. Run the [manual checks for T16, T17 and T39](docs/acceptance.md#local-waveform-preview-t16-t17-t39) before claiming acceptance. Compare the cursor with the visible edge, test an existing unrelated window and check another desktop with Surfer installed. Replace the small [WCP adapter](service/kirimasim_reader/wcp.py) when P13 provides a compatible client. A formal sample still needs replay evidence before it can identify a time.
 
 ### Check the working setup
 
@@ -38,7 +40,7 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 3. **Check both CI jobs.** In the runs for `6a8381c` and `aaa409e`, GitHub never assigned a runner to the macOS job with Python 3.12 and cancelled it before any test. [CI](.github/workflows/ci.yml) now checks both Python versions in one job per OS, and [both jobs passed at `1be311b`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648). If the macOS job is cancelled without a runner, rerun it. Run the VS Code suite separately.
 4. **Desktop retest complete.** The [Runs button and fixture changes](docs/history.md#runs-button-and-desktop-retest) passed on macOS and Ubuntu. Repeat the suite after changes to the views or file watchers.
 
-**Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 still need a source table. Track column units in [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) and coverage hashes in [#280](https://github.com/kurochan001/kirimasim/issues/280). The association remains unverified for older results without a hash. Surfer integration is [planned for V2](docs/spec.md#7-implementation-order-and-completion-criteria).
+**Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 still need a source table. Track column units in [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) and coverage hashes in [#280](https://github.com/kurochan001/kirimasim/issues/280). The association remains unverified for older results without a hash. The [V2 preview](README.md#opening-a-waveform-in-surfer-v2) opens local snapshots and optionally sends a one-way selection to a new Surfer window. Track simulation waveform identity in [#314](https://github.com/kurochan001/kirimasim/issues/314).
 
 ### Verification record
 

@@ -35,7 +35,7 @@ def _now() -> str:
 
 
 @dataclass
-class _LaunchInputs:
+class LaunchInputs:
     """Keep the versions hashed for this start private to the worker."""
 
     root: Root
@@ -63,7 +63,7 @@ class _LaunchInputs:
             return False
 
 
-def _executable(inputs: _LaunchInputs, configured: str, name: str) -> tuple[str, str]:
+def resolve_executable(inputs: LaunchInputs, configured: str, name: str) -> tuple[str, str]:
     if configured and not os.path.isabs(configured):
         raise ReaderError(INVALID_INPUT, "configure an absolute executable path", field="executable")
     search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
@@ -81,7 +81,7 @@ def _executable(inputs: _LaunchInputs, configured: str, name: str) -> tuple[str,
         raise ReaderError(UNAVAILABLE, "cannot read the selected executable", field="executable") from None
 
 
-def _plan(inputs: _LaunchInputs, configured: str, run_id: str, params: Record) -> Record:
+def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) -> Record:
     kind = check.text(params, "kind")
     allowed = {
         "inspect": {"sources", "top", "instrument"},
@@ -106,16 +106,16 @@ def _plan(inputs: _LaunchInputs, configured: str, run_id: str, params: Record) -
     else:
         command = _simulator(inputs, params, kind, output)
         name = "kirimasim"
-    binary, digest = _executable(inputs, configured, name)
+    binary, digest = resolve_executable(inputs, configured, name)
     if kind == "formal" and command["backend"] == "informal":
         # The fork starts the sibling of its own resolved executable, independently of PATH.
-        shell, fingerprint = _executable(inputs, os.path.join(os.path.dirname(binary), "informal"), "informal")
+        shell, fingerprint = resolve_executable(inputs, os.path.join(os.path.dirname(binary), "informal"), "informal")
         command.update(companion=shell, companionSha256=fingerprint)
     return {"runId": run_id, "kind": kind, "executable": binary, "executableSha256": digest,
             "cwd": inputs.root.real, "output": output, "timeoutSeconds": timeout, **command}
 
 
-def _sources(inputs: _LaunchInputs, params: Record) -> dict[str, str]:
+def _sources(inputs: LaunchInputs, params: Record) -> dict[str, str]:
     paths = check.strings(params, "sources")
     if not paths:
         raise ReaderError(INVALID_INPUT, "select at least one source", field="sources")
@@ -131,7 +131,7 @@ def _sources(inputs: _LaunchInputs, params: Record) -> dict[str, str]:
     return sources
 
 
-def _formal(inputs: _LaunchInputs, params: Record, output: str) -> Record:
+def _formal(inputs: LaunchInputs, params: Record, output: str) -> Record:
     backend = check.text(params, "backend")
     if backend not in formal.BACKENDS:
         raise ReaderError(INVALID_INPUT, "choose native or informal", field="backend")
@@ -150,7 +150,7 @@ def _formal(inputs: _LaunchInputs, params: Record, output: str) -> Record:
             "result": destination + "/report.json"}
 
 
-def _simulator(inputs: _LaunchInputs, params: Record, kind: str, output: str) -> Record:
+def _simulator(inputs: LaunchInputs, params: Record, kind: str, output: str) -> Record:
     top = check.text(params, "top")
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9$]*", top):
         raise ReaderError(INVALID_INPUT, "expected a simple top identifier", field="top")
@@ -333,7 +333,7 @@ class Execution:
         if self.worker:
             raise ReaderError(REFUSED, "use a new connection for a new run")
         self.plan = None
-        plan = _plan(_LaunchInputs(self.root), self.configured, secrets.token_hex(16), params)
+        plan = _plan(LaunchInputs(self.root), self.configured, secrets.token_hex(16), params)
         self.settings = params
         self.plan = plan
         self.snapshot = {"runId": plan["runId"], "state": "waiting", "seq": 0}
@@ -348,7 +348,7 @@ class Execution:
         plan = self._check(params)
         if self.worker or self.stop.is_set() or self.snapshot["state"] != "waiting":
             raise ReaderError(REFUSED, "this run cannot be started again")
-        inputs = _LaunchInputs(self.root)
+        inputs = LaunchInputs(self.root)
         if _plan(inputs, self.configured, plan["runId"], self.settings) != plan:
             raise ReaderError(STALE_REFERENCE, "inputs changed after preview, confirm a new preview")
         folder = _reserve(self.root, plan["runId"])
@@ -396,7 +396,7 @@ class Execution:
         if self.worker:
             self.worker.join()
 
-    def _run(self, plan: Record, folder: int, inputs: _LaunchInputs) -> None:
+    def _run(self, plan: Record, folder: int, inputs: LaunchInputs) -> None:
         process = None
         capture = _Capture()
         start = _now()

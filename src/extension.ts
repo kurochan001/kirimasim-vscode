@@ -12,6 +12,7 @@ import { boundedInteger } from './settings';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
+import { openWaveform } from './waveform';
 import { linkedOrigin, logText, matchesOrigin, streams } from './records';
 
 const t = vscode.l10n.t;
@@ -527,6 +528,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
   register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
   register('kirimasim.cancelRun', () => trusted() && jobs.cancel());
+  register('kirimasim.openWaveform', (target?: Node | vscode.Uri) =>
+    trusted() && openWaveform(services, registry, target));
 
   register('kirimasim.openResults', async (uri?: vscode.Uri) => {
     if (!trusted(uri instanceof vscode.Uri ? uri : undefined)) {

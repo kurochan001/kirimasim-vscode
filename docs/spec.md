@@ -62,7 +62,7 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 
 ### Command contract
 
-The extension implements the V0 and V1 commands. V2 and V3 identifiers are proposals. They are invoked from the Command Palette and from the context menus of the relevant views. When a precondition is missing, the reason is shown.
+The extension implements the V0 and V1 commands and a [local V2 waveform preview](../README.md#opening-a-waveform-in-surfer-v2). V3 identifiers are proposals. They are invoked from the Command Palette and from the context menus of the relevant views. When a precondition is missing, the reason is shown.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
@@ -75,7 +75,7 @@ The extension implements the V0 and V1 commands. V2 and V3 identifiers are propo
 | `kirimasim.runFormal` | V1 | Takes the top, depth, DUT and checker. When both methods are compared, the runs and their evidence are stored separately |
 | `kirimasim.scanUnr` | V1 | Runs `scan` with the given plan. A future `analyze` will be a separate operation |
 | `kirimasim.cancelRun` | V1 | Stops only the selected run, and only if this extension started it |
-| `kirimasim.openWaveform` | V2 | Opens the selected evidence and signals. A trace that has not been converted is shown as a table; V0 shows it in the details of the item |
+| `kirimasim.openWaveform` | V2 | Opens a local waveform or verified VCD in a new Surfer window. The user can send signal paths and a waveform tick through WCP. Inline traces stay in the details table |
 | `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
 
 V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.

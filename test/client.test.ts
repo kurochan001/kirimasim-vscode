@@ -69,7 +69,7 @@ test('T33: the documented pages through the real service', async () => {
   const c = client();
   try {
     const hello = await c.start();
-    assert.deepEqual(hello.capabilities, ['results.open', 'results.list', 'results.detail', 'results.close']);
+    assert.deepEqual(hello.capabilities, ['results.open', 'results.list', 'results.detail', 'results.close', 'results.waveform']);
     const opened = await c.request<OpenResult>('results.open', { path: 'docs/example/report.json' });
     assert.equal(opened.status, 'INCONCLUSIVE');
     const first = await c.request<ListResult>('results.list', { runId: opened.runId, view: 'formal', filter: {}, limit: 1 });

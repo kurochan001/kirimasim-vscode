@@ -4,6 +4,9 @@
 
 export type Translate = (message: string, ...args: Array<string | number | boolean>) => string;
 
+export const quote = (value: string) => JSON.stringify(value).replace(/[\u2028-\u202e\u2066-\u2069]/g,
+  (char) => '\\u' + char.charCodeAt(0).toString(16));
+
 export const plain: Translate = (message, ...args) =>
   message.replace(/\{(\d+)\}/g, (whole, index: string) => {
     const value = args[Number(index)];

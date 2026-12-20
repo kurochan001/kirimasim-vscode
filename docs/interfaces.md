@@ -242,7 +242,7 @@ The V1 U0 preflight checks the plan's file references relative to its directory 
 
 ## 4. Proposed internal protocol between the extension and the Python service
 
-**IPC-01**　This is this repository's proposal. The default reader implements `hello` and the `results` methods. A dedicated V1 runner offers `hello` and the `runs` methods. It is independent of the P9 control protocol and of WCP. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
+**IPC-01**　This is this repository's proposal. The default reader implements `hello` and the `results` methods. Dedicated V1 runner and V2 viewer connections offer `hello` and only their respective `runs` or `viewer` methods. The extension uses the same standard I/O protocol for all three. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
 
 | Method | Meaning |
 |---|---|
@@ -251,6 +251,9 @@ The V1 U0 preflight checks the plan's file references relative to its directory 
 | `results.list` | Queries by `runId`, target view, filter, `limit` and optional `cursor`. `next=null` when there is no next page |
 | `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID. If an input changed after opening, `changed` gives its path and the reason, and the evidence is left out |
 | `results.close` | Releases a viewing `runId` and its cursors, and returns `closed=true`. Kept apart from stopping jobs |
+| `results.waveform` | Resolves a simulation `index` or a formal `itemId` within the given `runId`. Accepts a user-selected `cwd` only for an unknown simulation base. Returns the root-relative path and the VCD hash from formal report opening, or a null hash for simulation. Rechecks the open result before and after confirmation |
+| `viewer.preview` | Checks a local `path` and the configured Surfer executable. Returns the file size, both paths and hashes, and a single-use token |
+| `viewer.open` | Consumes the token, rechecks both files and opens a private snapshot. Optional `focus` holds user-entered `signals` and a decimal string `tick` or null. A launch and a successful WCP exchange are reported separately |
 | `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `scan` takes only a root-relative `plan` in addition to the common fields. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
 | `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
@@ -339,7 +342,7 @@ The UI-09 comparison uses the origins returned by `results.detail`. On the simul
 ```
 
 ```json
-{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close"]}}
+{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close","results.waveform"]}}
 ```
 
 An example of an error response. An error includes whether a retry may succeed and the reason.
@@ -365,7 +368,7 @@ With the repository as the root, open [report.json](example/report.json). Odd li
 {"v":1,"id":"q7","result":{"closed":true}}
 ```
 
-![A sequence of requests from the extension and responses from the reader service. hello returns the capabilities results.open, results.list, results.detail and results.close. results.open with the path docs/example/report.json makes the service read the file and check its schema, and returns runId r1, kind formal, total 2, status INCONCLUSIVE and observedExitCode null. results.list with limit 1 returns p1, cp_10 COVERED at sample 2, and the cursor c1. results.detail for p1 returns the origin properties\[0\] and a trace of 3 rows. results.list with cursor c1 returns p2, cp_11 NOT_REACHED, and next null. results.close for r1 returns closed true. After a close or a reconnect, c1 gets STALE_REFERENCE, and a response for an older selection generation is discarded.](diagrams/ipc-sequence.svg)
+![A sequence of requests from the extension and responses from the reader service. hello returns results.open, results.list, results.detail, results.close and results.waveform. results.open with the path docs/example/report.json makes the service read the file and check its schema, and returns runId r1, kind formal, total 2, status INCONCLUSIVE and observedExitCode null. results.list with limit 1 returns p1, cp_10 COVERED at sample 2, and the cursor c1. results.detail for p1 returns the origin properties\[0\] and a trace of 3 rows. results.list with cursor c1 returns p2, cp_11 NOT_REACHED, and next null. results.close for r1 returns closed true. After a close or a reconnect, c1 gets STALE_REFERENCE, and a response for an older selection generation is discarded.](diagrams/ipc-sequence.svg)
 
 - `total` is the total for the target view, `matched` the count after filtering, and `items` the current page. By default the order is that of the original file; `limit` is 1 to 500, with a default of 100. `filter={}` means all items, and `kind`, `status` and `instance` are exact matches combined with AND. `itemId` is unique within a run, and labels or displayed row numbers are never reused as one.
 - A `cursor` is bound to the connection, the root, the `runId` as of loading, the view, the filter and the order. A cursor with different conditions, one already released, or one from before a reconnect gets `STALE_REFERENCE`; the first page of other data is never returned instead.
@@ -438,6 +441,10 @@ UI-09 requires both lines and both byte columns to be known before confirming a 
 ![The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.](diagrams/samples-and-time.svg)
 
 **MAP-04**　P13 waveform control is concentrated in a WCP client in the service. Until compatibility with multiple connections is confirmed, only one root uses a given Surfer endpoint. If another root or slang-server is using it, report the conflict, and never change the existing connection or settings on our own. The initial direction is from a selection in VS Code to Surfer. The opposite direction is added after the relevant events and the supported version are confirmed, with the sender and a selection number preventing loops. After a disconnect or a resume, old signal values are cleared. Four-state X/Z, bit ranges and time precision are kept.
+
+The [V2 preview](../README.md#opening-a-waveform-in-surfer-v2) uses a [dedicated viewer service](../service/kirimasim_reader/viewer.py) until P13 provides the client. File-only opening uses no socket. With explicit signal selection, the service starts a new process with `--wcp-initiate` and one ephemeral IPv4 loopback port. It accepts one connection, closes the listener and ends the exchange within five seconds. There is no authentication or shared endpoint. Only use this option on a trusted local machine.
+
+The [one-way adapter](../service/kirimasim_reader/wcp.py) uses the [WCP byte-stream framing](https://gitlab.com/waveform-control-protocol/wcp/-/blob/main/README.md) and [Surfer 0.7.0 message definitions](https://docs.surfer-project.org/surfer_wcp/proto/index.html). After the version 0 greeting it requests a reload and checks the exact private file name in the load event. It sends the full signal names only after that check. A partial set of item IDs prevents the cursor request. The tested build advertises `cursor_set` and accepts `set_cursor`. A tick count is an unsigned 64-bit integer in the file's time unit. The service keeps no signal values, retries no command and makes no claim about the final screen position from an acknowledgement alone.
 
 **MAP-05**　Following the P14 proposal, schematics use an SIR-derived graph that carries source positions and hierarchy paths. Logical dependencies are not inferred from the P8 M1 hierarchy alone. Selection and cancellation are accepted during layout, large graphs collapse hierarchy, and the number of omitted items is shown.
 

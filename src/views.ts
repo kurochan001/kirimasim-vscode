@@ -11,13 +11,13 @@ import {
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
 import { processState, streams } from './records';
-import { RunEntry, RunRegistry, viewOf } from './runs';
+import { RunEntry, RunRegistry, viewOf, waveformNames } from './runs';
 import { Services } from './services';
 
 const t = vscode.l10n.t;
 
 export type Node =
-  | { type: 'run'; view: string; entry: RunEntry }
+  | { type: 'run'; view: string; entry: RunEntry; runId?: string; connection?: number }
   | { type: 'field'; label: string; value: string; icon?: string }
   | { type: 'firstError'; label: string; value: string; entry: RunEntry; runId: string; connection: number }
   | { type: 'output'; label: string; entry: RunEntry; runId: string; connection: number; streamId?: string }
@@ -397,7 +397,8 @@ export class RunsProvider implements vscode.TreeDataProvider<Node> {
 
   getChildren(node?: Node): Node[] {
     if (!node) {
-      return this.registry.all().map((entry) => ({ type: 'run', view: 'kirimasim.runs', entry }));
+      return this.registry.all().map((entry) => ({ type: 'run', view: 'kirimasim.runs', entry,
+        runId: entry.runId, connection: entry.connection }));
     }
     if (node.type !== 'run') {
       return [];
@@ -603,6 +604,9 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       }
       item.tooltip = `${entry.rootName}: ${entry.path}\n${item.description}`;
       item.contextValue = `run.${entry.state}`;
+      if (runs && waveformNames(entry).length) {
+        item.contextValue = 'run.waveform';
+      }
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
         : entry.state === 'changed' || alerts.length || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
@@ -669,6 +673,9 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
       item.contextValue = node.kind === 'regression' && node.item.hasLog ? 'item.regressionLog' : `item.${node.kind}`;
+      if (node.kind === 'formal' && node.entry.state === 'open' && typeof node.item.vcd === 'string') {
+        item.contextValue = 'item.waveform';
+      }
       item.accessibilityInformation = { label: d.text };
       item.command = { command: 'kirimasim.showDetails', title: t('Show Details'), arguments: [node] };
       return item;

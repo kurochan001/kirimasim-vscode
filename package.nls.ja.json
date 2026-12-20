@@ -4,6 +4,8 @@
   "untrusted.description": "制限モードでは説明と通常のテキスト表示だけを使えます。Python の読取サービス、外部ツール、設定した Python のパスは使いません。",
   "virtual.description": "結果は、拡張機能と同じホストの実ファイルのフォルダーからだけ読みます。",
   "container.title": "Kirimasim",
+  "command.openWaveform": "波形を Surfer で開く…",
+  "config.surferPath": "信頼できるローカルの Surfer 実行ファイルの絶対パスです。空欄の場合は PATH の絶対パスのディレクトリを検索します。",
   "view.runs": "Runs",
   "view.formal": "Formal",
   "view.coverage": "Coverage / UNR",

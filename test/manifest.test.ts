@@ -58,6 +58,21 @@ test('Runs uses the same trusted simulation command for its play button and the 
   assert.match(buttons[0].group, /^navigation@/);
 });
 
+test('Surfer actions require local trust and target only waveform files or evidence', () => {
+  const id = 'kirimasim.openWaveform';
+  const command = contributes.commands.find((c: { command: string }) => c.command === id);
+  const action = (menu: string) => contributes.menus[menu].find((c: { command: string }) => c.command === id);
+  const tree = action('view/item/context').when;
+  const explorer = action('explorer/context').when;
+  for (const when of [command.enablement, tree, explorer]) {
+    assert.match(when, /^isWorkspaceTrusted && !remoteName && !isWindows/);
+  }
+  assert.match(tree, /view == kirimasim\.runs && viewItem == run\.waveform/);
+  assert.match(tree, /view == kirimasim\.formal && viewItem == item\.waveform/);
+  assert.match(explorer, /resourceScheme == file/);
+  assert.ok(explorer.includes('(vcd|fst|ghw)'));
+});
+
 test('a number outside its declared range never reaches the reader', () => {
   assert.equal(boundedInteger(1.9, 64, 1, 4096), 1);
   assert.equal(boundedInteger(0, 64, 1, 4096), 1);

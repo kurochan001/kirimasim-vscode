@@ -119,7 +119,7 @@ class ExchangeTests(ReaderCase):
 
     def test_hello(self):
         self.assertEqual(self.ok("hello")["capabilities"],
-                         ["results.open", "results.list", "results.detail", "results.close"])
+                         ["results.open", "results.list", "results.detail", "results.close", "results.waveform"])
 
     def test_t35_internal_error_does_not_log_input_or_traceback(self):
         def fail(params):

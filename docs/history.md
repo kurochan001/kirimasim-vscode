@@ -563,3 +563,11 @@ Starting from `19292db`, `./check.sh` passed on macOS arm64 and Ubuntu 24.04 arm
 ### Delayed notifications during T38 and T12
 
 Repeated desktop checks on 2026-12-20 exposed two more races after a new run. A late creation event can invalidate a scan while the test checks its execution record, or expire the result action while the reader opens it. In those cases the test explicitly reopens the affected entry once, checks the original manifest hash or artifact and follows a fresh action. The extension still invalidates the original action. The real V1 check with kirimasim 0.6.2 (`18f613a5e677`) passed with `--check-stop --check-toggle --check-timing`.
+
+### Local Surfer preview and one-way WCP
+
+On 2026-12-20 the extension gained [local waveform opening](../README.md#opening-a-waveform-in-surfer-v2) from Runs, Formal, Explorer and the Command Palette. The default reader only resolves evidence. A separate helper checks the preview, launches a new window and removes the snapshot on exit. The [WCP exchange](interfaces.md#5-mapping-sources-signals-and-time) is optional. This is a preview pending the P13 client.
+
+- `./check.sh` passed on macOS arm64 and Ubuntu 24.04 arm64 (262 Python tests, 91 TypeScript tests, 442 translated messages and 44 package keys). Desktop VS Code 1.151.0 on macOS and 1.90.0 on Ubuntu under Xvfb passed 65 trusted checks and one Restricted Mode check. The suite used a stand-in for Surfer, including an exact tick of 9007199254740993.
+- On macOS, kirimasim 0.6.2 (`18f613a5e677`) generated VCD and FST files from [timing.sv](../test/fixtures/timing.sv). For both files the Python service obtained two item IDs and a cursor acknowledgement at tick 5000 from Surfer 0.7.0. It also confirmed a single signal without a cursor and detected an incomplete selection with a missing signal. The temporary files disappeared after exit. The final screen position was not visually verified. GHW was tested only with a stand-in file.
+- Two synthetic simulations that reused one VCD path retained different transitions at ticks 2 and 5 in succession. Both result files named the same path. The preview shows the current hash and warns that the association is unverified. [kirimasim #314](https://github.com/kurochan001/kirimasim/issues/314) proposes recording waveform identity at generation time.

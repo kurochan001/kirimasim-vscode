@@ -6,7 +6,7 @@ import json
 import os
 import unittest
 
-from support import ReaderCase
+from support import ReaderCase, sha
 
 
 class FormalTests(ReaderCase):
@@ -146,6 +146,18 @@ class FormalTests(ReaderCase):
         (work / "fsm.cp_10.vcd").write_bytes(body)
         (work / "fsm.cp_11.vcd").write_bytes(body)
         return self.put(f"{directory}/report.json", doc)
+
+    def test_t16_only_the_verified_vcd_of_this_property_can_be_opened(self):
+        run = self.ok("results.open", path=self.fork("proof"))["runId"]
+        wave = "proof/work/fsm.cp_10.vcd"
+        self.assertEqual(self.ok("results.waveform", runId=run, itemId="p1"),
+                         {"path": wave, "sha256": sha(self.root / wave)})
+        self.fails("REFUSED", "results.waveform", runId=run, itemId="p2")
+        (self.root / wave).write_text("different")
+        self.fails("STALE_REFERENCE", "results.waveform", runId=run, itemId="p1")
+        for path in ["docs/example/report.json", self.fork("invalid", body=b"")]:
+            run = self.ok("results.open", path=path)["runId"]
+            self.fails("REFUSED", "results.waveform", runId=run, itemId="p1")
 
     def test_t02_fork_vcd(self):
         opened = self.ok("results.open", path=self.fork("t02/ok"))

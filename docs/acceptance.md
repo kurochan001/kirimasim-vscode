@@ -313,6 +313,13 @@ Add `runs/` as a workspace folder while keeping the project open. Edit both `res
 
 Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check the four input paths and the recorded exit code. In a disposable copy, change `inputs.coverage.sha256` in `request.json` and update `requestSha256` in `completion.json` to match the edited file. Leave the manifest intact. Selecting the result must show a warning, remove its link and leave `stderr.log` readable. Opening the manifest separately must still work. With the original records restored, removing the plan, simulation inputs and scanner must not prevent reopening the saved scan.
 
+### Local waveform preview (T16, T17, T39)
+
+1. Follow [the Surfer example](../README.md#opening-a-waveform-in-surfer-v2) with the second simulation preset. Cancel once and check that no window opens. Open the file alone, then separately add `top.clk` and `top.data` at tick 5000. Check the two signals and the cursor at the 5 ns edge in the viewer. Repeat with an unknown signal. A partial selection must report a warning.
+2. Set `kirimasim.surferPath` to an absent executable in a disposable profile. Check that the results stay usable. Restore the setting and confirm a new preview. Replace the waveform during another confirmation and expect no launch. In Restricted Mode or Remote SSH, direct invocation must start no viewer.
+3. Leave a different Surfer window open. Confirm that the selection targets a new window only. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
+4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. T16 still needs the replay-based positive case. The preview does not implement shared connections or automatic reconnection.
+
 ## 3. Overall judgment
 
 A stage fails if there is even one case of navigating to the wrong design or time, showing an undecided result as proven, starting a run without permission, overwriting an input, or reading a file without authority. Dependencies not installed and environments not tested are stated explicitly as unconfirmed. Display tests of the UI and integration tests on real machines are recorded separately.

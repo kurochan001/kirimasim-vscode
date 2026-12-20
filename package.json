@@ -37,7 +37,8 @@
         "kirimasim.executablePath",
         "kirimasim.unrPath",
         "kirimasim.formalNativePath",
-        "kirimasim.formalPath"
+        "kirimasim.formalPath",
+        "kirimasim.surferPath"
       ]
     },
     "virtualWorkspaces": {
@@ -102,6 +103,13 @@
       }
     ],
     "commands": [
+      {
+        "command": "kirimasim.openWaveform",
+        "title": "%command.openWaveform%",
+        "category": "Kirimasim",
+        "icon": "$(pulse)",
+        "enablement": "isWorkspaceTrusted && !remoteName && !isWindows && workspaceFolderCount > 0"
+      },
       {
         "command": "kirimasim.runSimulation",
         "title": "%command.runSimulation%",
@@ -289,6 +297,11 @@
       ],
       "view/item/context": [
         {
+          "command": "kirimasim.openWaveform",
+          "when": "isWorkspaceTrusted && !remoteName && !isWindows && ((view == kirimasim.runs && viewItem == run.waveform) || (view == kirimasim.formal && viewItem == item.waveform))",
+          "group": "inline@3"
+        },
+        {
           "command": "kirimasim.reopenResults",
           "when": "view == kirimasim.runs && viewItem =~ /^run/",
           "group": "inline@1"
@@ -321,6 +334,11 @@
       ],
       "explorer/context": [
         {
+          "command": "kirimasim.openWaveform",
+          "when": "isWorkspaceTrusted && !remoteName && !isWindows && resourceScheme == file && resourceExtname =~ /^\\.(vcd|fst|ghw)$/i",
+          "group": "navigation@92"
+        },
+        {
           "command": "kirimasim.openFormalWithPlan",
           "when": "isWorkspaceTrusted && resourceExtname == .json",
           "group": "navigation@91"
@@ -340,6 +358,12 @@
           "default": "",
           "scope": "machine-overridable",
           "markdownDescription": "%config.pythonPath%"
+        },
+        "kirimasim.surferPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.surferPath%"
         },
         "kirimasim.executablePath": {
           "type": "string",

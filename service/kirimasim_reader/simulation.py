@@ -14,7 +14,7 @@ from typing import Any
 from . import check, measurements, records, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes, ReadFiles, Root
+from .paths import FileBytes, ReadFiles, Root, is_relative_path
 
 SCHEMA = "kirimasim.result/1"
 COVERAGE_SCHEMA = "kirimasim.coverage/1"
@@ -75,6 +75,29 @@ def _run_coverage(result: str, args: list[str]) -> str | None:
         return None
     prefix, _ = records.simulator_args("simulation", args[1].removeprefix("--top="), [], directory, False)
     return directory + "/coverage.json" if args[:len(prefix)] == prefix else None
+
+
+def waveform_path(root: Root, summary: dict[str, Any], ref: str, cwd: str | None) -> str:
+    """A recorded V1 pair must stay in its own output directory, including on direct reopen."""
+    if summary["base"]:
+        if cwd is not None:
+            raise ReaderError(REFUSED, "the working directory is already known")
+        base = summary["base"]["path"]
+    else:
+        directory = root.resolve(cwd, field="cwd")
+        if not root.is_dir(directory) or root.rel(directory) != cwd:
+            raise ReaderError(REFUSED, "expected a working directory without symbolic links")
+        base = cwd
+    if not is_relative_path(ref) or ".." in ref.split("/"):
+        raise ReaderError(REFUSED, "expected a relative waveform path")
+    rel = os.path.normpath(os.path.join(base, ref))
+    if _run_coverage(summary["result"]["path"], summary["args"]):
+        expected = os.path.join(os.path.dirname(summary["result"]["path"]), "waves.vcd")
+        if base != "." or ref != expected or "--wave=" + expected not in summary["args"]:
+            raise ReaderError(REFUSED, "unexpected waveform for this run")
+    if root.rel(root.resolve(rel)) != rel:
+        raise ReaderError(REFUSED, "expected a waveform without symbolic links")
+    return rel
 
 
 def coverage_hashes(files: dict[str, Any]) -> list[Any] | None:

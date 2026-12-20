@@ -1,6 +1,6 @@
 // The runs the user has opened, kept apart per workspace folder (ENV-02). No VS Code types.
 
-import { ErrorBody, OpenResult } from './protocol';
+import { ErrorBody, isObject, OpenResult } from './protocol';
 import type { ResultOrigin } from './records';
 
 export type RunState = 'open' | 'changed' | 'disconnected' | 'quarantined';
@@ -21,6 +21,13 @@ export interface RunEntry {
   error?: ErrorBody;
   /** Why the run is changed or disconnected. */
   note?: string;
+}
+
+export function waveformNames(entry: RunEntry): string[] {
+  const files = entry.opened?.files;
+  return entry.state === 'open' && entry.opened?.kind === 'simulation' && isObject(files)
+    && Array.isArray(files.waveforms) && files.waveforms.every((w): w is string => typeof w === 'string')
+    ? files.waveforms : [];
 }
 
 export function viewOf(kind: string): string | undefined {

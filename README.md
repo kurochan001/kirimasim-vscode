@@ -2,17 +2,17 @@
 
 [日本語](README.ja.md)
 
-[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Run a simulation](#running-kirimasim-v1) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
+[Development status](#development-status) · [First use case](#first-use-case) · [What the bundled example shows](#what-the-bundled-example-shows) · [Checking the fixed data](#checking-the-fixed-data) · [Building and testing](#building-and-testing) · [Using V0](#using-v0) · [Run a simulation](#running-kirimasim-v1) · [Open a waveform](#opening-a-waveform-in-surfer-v2) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Specification](docs/spec.md) · [Interfaces](docs/interfaces.md) · [Acceptance tests](docs/acceptance.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
-[![Extension: V0 in progress](https://img.shields.io/badge/extension-V0%20in%20progress-875400)](#development-status)
+[![Extension: V2 preview](https://img.shields.io/badge/extension-V2%20preview-875400)](#development-status)
 [![Target: VS Code 1.90+ desktop](https://img.shields.io/badge/VS%20Code-1.90%2B%20desktop-007ACC)](docs/spec.md#1-purpose-and-design-decisions)
 [![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](#building-and-testing)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#checking-the-fixed-data)
 [![Target platforms: Linux, macOS and WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.md#1-purpose-and-design-decisions)
 [![License: Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
 
-kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and the V0 and V1 features under development. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
+kirimasim-vscode holds the design documents of a VS Code extension for examining the verification results of the kirimasim series, and the V0 and V1 features plus a V2 waveform preview. The aim is a sequence of operations such as choosing a missed cover, opening its RTL, and checking whether an input sequence that reaches it has already been found.
 
 The extension lays simulation, formal verification and UNR results side by side only as far as they can be confirmed to come from the same design. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. Saved results are read-only. Each confirmed CLI invocation writes to a fresh directory. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
 
@@ -30,7 +30,7 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
 | V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
-| V2 | Waveform integration with Surfer through P13 of the main project | Not started |
+| V2 | Waveform integration with Surfer | [Local file opening and optional signal and cursor control](#opening-a-waveform-in-surfer-v2) in preview. P13 integration and replay mapping remain open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
@@ -237,6 +237,21 @@ In the [U0 scan example](#scanning-a-unr-plan-v1), select **Open stdout.log**. T
 If a log is a hard link to a record or a result file in the same run, **Runs** names both files and hides the log. When `stdout.log` and `stderr.log` point to one file, you can open each stream whose own recorded hash matches. Restore the original files separately and choose **Reopen Results**.
 
 The log header flags truncated output and missing log hashes. The viewer masks common credential assignments, including longer field names such as `AWS_SECRET_ACCESS_KEY`, and passwords in URLs. Other sensitive text may remain, and the files on disk retain the original bytes. Keep both the files and displayed text private.
+
+## Opening a waveform in Surfer (V2)
+
+Use a trusted local workspace on macOS or Linux. Install Surfer separately. In **User Settings**, set `kirimasim.surferPath` to the absolute path of a trusted executable, or leave it empty to search absolute directories on `PATH`. Simulation, formal verification and saved results work without Surfer.
+
+1. Follow [the sample simulation](#run-the-sample-simulation) with `timing.sv`, top `top`. In step 5 choose the **second** preset, **Also collect line and branch coverage and VCD (incompatible with U0 scan)**.
+2. In **Runs**, point to the simulation result `result.json` and choose **Open Waveform in Surfer…**. The file for this run is `runs/<id>/waves.vcd`. For older results, select the original working directory or a waveform if asked.
+3. Check the folder, file, size, executable and hashes. Choose **Open in Surfer** to open just the file. Dismiss the dialog to cancel.
+4. To display signals immediately, choose **Select Signals…** in step 3. Enter `top.clk, top.data`, then `5000` for the cursor or leave it empty. Review and confirm. In this example one tick is 1 ps, so 5000 ticks puts the cursor on the first rising edge at 5 ns. Check the timescale of your own file before entering a tick count.
+
+You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time.
+
+**File checks.** Save any edits first. The file must be a nonempty regular file in the same workspace folder, without links, within `kirimasim.maxFileMegabytes` (64 MiB by default). A private temporary copy keeps the approved bytes stable until Surfer exits. A simulation result records the waveform path. If another run reused that path, the preview hash alone cannot prove which run wrote the file ([#314](https://github.com/kurochan001/kirimasim/issues/314)). Use a separate output directory per run.
+
+**Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The optional Waveform Control Protocol (WCP) exchange uses a short-lived loopback connection to the new window. It never attaches to an existing session. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
 
 ## Running formal verification (V1)
 

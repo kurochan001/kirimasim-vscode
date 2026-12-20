@@ -62,7 +62,7 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 
 ### コマンド契約
 
-V0 と V1 のコマンドは実装済みです。V2 と V3 の識別子は提案です。コマンドパレット、該当ビューのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
+V0・V1 のコマンドと [V2 のローカル波形表示の試作版](../README.ja.md#surfer-で波形を開くv2)を実装しました。V3 の識別子は提案です。コマンドパレット、該当ビューのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
@@ -75,7 +75,7 @@ V0 と V1 のコマンドは実装済みです。V2 と V3 の識別子は提案
 | `kirimasim.runFormal` | V1 | トップ、深さ、DUT、検証器を指定。両方式の比較では実行と証拠を個別保存 |
 | `kirimasim.scanUnr` | V1 | 計画を指定して `scan`。将来の `analyze` は別操作にする |
 | `kirimasim.cancelRun` | V1 | 選択した、この拡張機能が起動した実行だけを停止 |
-| `kirimasim.openWaveform` | V2 | 選択した証拠と信号を開く。未変換のトレースは表として表示。V0 では項目の詳細に表示する |
+| `kirimasim.openWaveform` | V2 | ローカルの波形または照合した VCD を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信できる。インライントレースは詳細の表に表示する |
 | `kirimasim.showSchematic` | V3 | モジュールまたは信号を起点に表示。深さ・方向・ノード上限を選ぶ |
 
 V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。

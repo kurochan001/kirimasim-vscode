@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="735.6" viewBox="0 0 960 735.6">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">The V0 exchange between the extension and the reader service</title>
-  <desc id="desc">A sequence of requests from the extension and responses from the reader service. hello returns the capabilities results.open, results.list, results.detail and results.close. results.open with the path docs/example/report.json makes the service read the file and check its schema, and returns runId r1, kind formal, total 2, status INCONCLUSIVE and observedExitCode null. results.list with limit 1 returns p1, cp_10 COVERED at sample 2, and the cursor c1. results.detail for p1 returns the origin properties[0] and a trace of 3 rows. results.list with cursor c1 returns p2, cp_11 NOT_REACHED, and next null. results.close for r1 returns closed true. After a close or a reconnect, c1 gets STALE_REFERENCE, and a response for an older selection generation is discarded.</desc>
+  <desc id="desc">A sequence of requests from the extension and responses from the reader service. hello returns results.open, results.list, results.detail, results.close and results.waveform. results.open with the path docs/example/report.json makes the service read the file and check its schema, and returns runId r1, kind formal, total 2, status INCONCLUSIVE and observedExitCode null. results.list with limit 1 returns p1, cp_10 COVERED at sample 2, and the cursor c1. results.detail for p1 returns the origin properties[0] and a trace of 3 rows. results.list with cursor c1 returns p2, cp_11 NOT_REACHED, and next null. results.close for r1 returns closed true. After a close or a reconnect, c1 gets STALE_REFERENCE, and a response for an older selection generation is discarded.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -66,7 +66,7 @@
   <text x="144" y="194" class="small"><tspan class="mono" font-size="12">hello</tspan></text>
   <text x="116" y="206" class="tag end">q1</text>
   <path d="M608 232 H133" class="return"/>
-  <text x="596" y="224" class="small end"><tspan class="mono" font-size="12">capabilities</tspan>: open, list, detail, close</text>
+  <text x="596" y="224" class="small end"><tspan class="mono" font-size="12">capabilities</tspan>: open, list, detail, close, waveform</text>
   <path d="M132 266 H607" class="arrow"/>
   <text x="144" y="258" class="small"><tspan class="mono" font-size="12">results.open</tspan> <tspan class="mono" font-size="12">docs/example/report.json</tspan></text>
   <text x="116" y="270" class="tag end">q3</text>

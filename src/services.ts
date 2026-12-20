@@ -9,6 +9,10 @@ import { boundedInteger, boundedNumber } from './settings';
 
 export const MAX_FRAME_BYTES = 1024 * 1024;
 
+export function surferPath(): string {
+  return vscode.workspace.getConfiguration('kirimasim').inspect<string>('surferPath')?.globalValue ?? '';
+}
+
 /** The local path of a folder, or undefined when it is not real files on this host (ENV-08). */
 export function folderPath(folder: vscode.WorkspaceFolder): string | undefined {
   const { scheme } = folder.uri;
@@ -94,7 +98,7 @@ export class Services implements vscode.Disposable {
     private readonly onClosed: (rootKey: string, connection: number, reason: ServiceError) => void,
   ) {}
 
-  private make(folder: vscode.WorkspaceFolder, runner?: string): ServiceClient {
+  private make(folder: vscode.WorkspaceFolder, tool?: { runner: string } | { viewer: string }): ServiceClient {
     if (!vscode.workspace.isTrusted) {
       throw ServiceError.of(CLIENT_CODES.unavailable, vscode.l10n.t('The workspace is not trusted.'));
     }
@@ -111,7 +115,7 @@ export class Services implements vscode.Disposable {
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
     const python = config.get<string>('pythonPath')?.trim() || 'python3';
     return new ServiceClient({
-      python, runner,
+      python, ...tool,
       script: this.script,
       root,
       maxFrameBytes: MAX_FRAME_BYTES,
@@ -129,7 +133,14 @@ export class Services implements vscode.Disposable {
       : request.kind === 'formal' ? (request.backend === 'native' ? 'formalNativePath' : 'formalPath')
       : 'executablePath';
     const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>(setting) ?? '';
-    return this.make(folder, binary);
+    return this.make(folder, { runner: binary });
+  }
+
+  viewer(folder: vscode.WorkspaceFolder): ServiceClient {
+    if (vscode.env.remoteName || folder.uri.scheme !== 'file' || folder.uri.authority) {
+      throw ServiceError.of(CLIENT_CODES.unavailable, vscode.l10n.t('Surfer requires a local workspace folder.'));
+    }
+    return this.make(folder, { viewer: surferPath() });
   }
 
   /** The reader gets its file limit at startup. Dedicated runners keep their own settings. */

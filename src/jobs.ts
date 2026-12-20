@@ -9,12 +9,10 @@ import { ServiceError } from './protocol';
 import { processState } from './records';
 import { coverageAssociation, designChangedWarning, exitWarning, inputsChangedWarning, outputConflictWarning } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
-import { noLinks } from './text';
+import { noLinks, quote } from './text';
 
 const t = vscode.l10n.t;
 const warn = (message: string) => void vscode.window.showWarningMessage(noLinks(message));
-const quote = (value: string) => JSON.stringify(value).replace(/[\u2028-\u202e\u2066-\u2069]/g,
-  (char) => '\\u' + char.charCodeAt(0).toString(16));
 
 interface RunDialogs {
   showOpenDialog(options: vscode.OpenDialogOptions): Thenable<vscode.Uri[] | undefined>;

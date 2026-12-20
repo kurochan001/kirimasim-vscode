@@ -33,7 +33,21 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
+    const viewer = path.join(tmp, 'test viewer');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_surfer.py'), viewer);
+    chmodSync(viewer, 0o700);
     if (mode === 'trusted') {
+      const simulation = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/runs/example/idle-result.json'), 'utf8'));
+      simulation.args = ['--result=viewer/sim.json', '--wave=viewer/a 1.vcd'];
+      simulation.files = { coverage: [], waveforms: ['viewer/a 1.vcd'] };
+      const proof = { schema: 'kirimasim-formal/1', backend: 'informal', top: 'fsm', depth: 3, status: 'COVERED',
+        assumptions: [], properties: [{ id: 'cp_10', kind: 'cover', status: 'COVERED', sample: 2, vcd: 'work/fsm.cp_10.vcd' }] };
+      const data = path.join(tmp, 'a', 'viewer');
+      mkdirSync(path.join(data, 'work'), { recursive: true });
+      writeFileSync(path.join(data, 'sim.json'), JSON.stringify(simulation));
+      writeFileSync(path.join(data, 'a 1.vcd'), 'simulation\n');
+      writeFileSync(path.join(data, 'report.json'), JSON.stringify(proof));
+      writeFileSync(path.join(data, 'work/fsm.cp_10.vcd'), 'formal\n');
       // Create both names before watching the regression, so only the save can trigger a change.
       const pair = path.join(tmp, 'a', 'saved');
       cpSync(path.join(tmp, 'a', 'docs/example/regression'), pair, { recursive: true });
@@ -121,7 +135,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       : { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never', 'security.workspace.trust.emptyWindow': false };
     writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
       ...settings, 'kirimasim.executablePath': simulator, 'kirimasim.unrPath': scanner,
-      'kirimasim.formalNativePath': native, 'kirimasim.formalPath': fork,
+      'kirimasim.formalNativePath': native, 'kirimasim.formalPath': fork, 'kirimasim.surferPath': viewer,
       'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
       'workbench.colorTheme': 'Default High Contrast', 'window.autoDetectHighContrast': false,
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',

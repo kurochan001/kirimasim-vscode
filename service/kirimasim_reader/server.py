@@ -12,7 +12,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, design, formal, records, regression, scan, simulation, strictjson, unr
+from . import PROTOCOL, VERSION, check, design, formal, records, regression, scan, simulation, strictjson, unr
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -28,7 +28,7 @@ from .paths import DEFAULT_MAX_FILE_BYTES, Root
 from .runs import Store
 
 DEFAULT_MAX_FRAME_BYTES = 1024 * 1024
-CAPABILITIES = ["results.open", "results.list", "results.detail", "results.close"]
+CAPABILITIES = ["results.open", "results.list", "results.detail", "results.close", "results.waveform"]
 UNR_PARTS = {"kirimasim-unr.report/1", "kirimasim-unr.points/1", "kirimasim-unr.review/1"}
 KNOWN_FAMILIES = {
     "kirimasim-formal": formal.SCHEMA,
@@ -58,6 +58,7 @@ class Service:
             "results.list": self.list,
             "results.detail": self.detail,
             "results.close": self.close,
+            "results.waveform": self.waveform,
         }
 
     # -- methods ---------------------------------------------------------------
@@ -339,6 +340,32 @@ class Service:
             versions[now.real] = now.info
         return None
 
+    def waveform(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Resolve only evidence belonging to this selection. The reader never starts a viewer."""
+        run = self.store.get(params.get("runId"))
+        opened = run.opened
+        digest = None
+        if opened.kind == "simulation" and not params.keys() - {"runId", "index", "cwd"}:
+            index = check.integer(params, "index")
+            refs = opened.summary["files"]["waveforms"]
+            if not 0 <= index < len(refs):
+                raise ReaderError(INVALID_INPUT, "unknown waveform index", field="index")
+            rel = simulation.waveform_path(self.root, opened.summary, refs[index], params.get("cwd"))
+        elif opened.kind == "formal" and params.keys() == {"runId", "itemId"}:
+            item = self.store.item(run, params["itemId"])
+            if "vcd" not in item.evidence:
+                raise ReaderError(REFUSED, "this property has no verified VCD")
+            rel = os.path.join(os.path.dirname(opened.sources[0].rel), item.detail["vcd"])
+            digest = next((s.sha256 for s in opened.sources if s.rel == rel), None)
+            if not digest:
+                raise ReaderError(REFUSED, "the VCD must be a direct reference")
+        else:
+            raise ReaderError(INVALID_INPUT, "expected a simulation waveform or formal property")
+        versions: dict[str, os.stat_result] = {}
+        if self._changed(opened, versions=versions) or self._changed_paths(opened, versions):
+            raise ReaderError(STALE_REFERENCE, "reopen the result before using its waveform")
+        return {"path": rel, "sha256": digest}
+
     def close(self, params: dict[str, Any]) -> dict[str, Any]:
         self.store.close(params.get("runId"))
         return {"closed": True}
@@ -444,7 +471,9 @@ class Service:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="kirimasim-reader", description=__doc__)
     parser.add_argument("--root", required=True, help="the workspace folder; every path is relative to it")
-    parser.add_argument("--runner", help="use an execution-only connection with this absolute CLI path or empty for PATH")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--runner", help="use an execution-only connection with this absolute CLI path or empty for PATH")
+    modes.add_argument("--viewer", help="use a viewer-only connection with this Surfer path or empty for PATH")
     parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
     parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
     parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
@@ -468,6 +497,13 @@ def main(argv: list[str]) -> int:
             "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "runs.preview": execution.preview, "runs.start": execution.start,
             "runs.cancel": execution.cancel, "runs.status": execution.status,
+        }
+    elif args.viewer is not None:
+        from .viewer import Viewer
+        execution = Viewer(root, args.viewer)
+        service.methods = {
+            "hello": lambda _: {"capabilities": ["viewer.preview", "viewer.open"]},
+            "viewer.preview": execution.preview, "viewer.open": execution.open,
         }
     try:
         return service.serve(sys.stdin.buffer, stdout)

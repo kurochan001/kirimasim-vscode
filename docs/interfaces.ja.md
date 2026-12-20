@@ -242,7 +242,7 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 
 ## 4. 拡張機能と Python サービスの内部通信案
 
-**IPC-01**　これはこのリポジトリの提案です。既定の読取サービスは `hello` と `results` の各メソッドを提供します。V1 の実行専用サービスは `hello` と `runs` の各メソッドを提供します。P9 の制御プロトコルや WCP とは独立です。信頼済みのルートごとに必要時にサービスを起動します。標準入出力は UTF-8 の JSON を1行に1件、診断は標準エラーとします。子プロセスの出力を制御用の標準出力に混ぜません。
+**IPC-01**　これはこのリポジトリの提案です。既定の読取サービスは `hello` と `results` の各メソッドを提供します。V1 の実行専用接続と V2 のビューアー専用接続は `hello` のほかに、それぞれ `runs` または `viewer` のメソッドだけを提供します。拡張機能は3種類の接続に同じ標準入出力のプロトコルを使います。信頼済みのルートごとに必要時にサービスを起動します。標準入出力は UTF-8 の JSON を1行に1件、診断は標準エラーとします。子プロセスの出力を制御用の標準出力に混ぜません。
 
 | メソッド | 意味 |
 |---|---|
@@ -251,6 +251,9 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 | `results.list` | `runId`、対象ビュー、絞り込み、`limit`、任意の `cursor` で参照。次ページがなければ `next=null` |
 | `results.detail` | 実行 ID と項目 ID から詳細、出典、証拠の参照を返す。開いた後で入力が変わっていれば、`changed` にそのパスと理由を入れ、証拠は返さない |
 | `results.close` | 閲覧用の `runId` と関連するカーソルを解放し、`closed=true` を返す。ジョブ停止と分ける |
+| `results.waveform` | 指定した `runId` 内のシミュレーションの `index` またはフォーマルの `itemId` から波形を特定。シミュレーションの基準が不明な場合だけユーザー指定の `cwd` を受け付ける。ルートからの相対パスと、フォーマルレポートを開いたときの VCD のハッシュ（シミュレーションは null）を返す。確認の前後に開いている結果を再検査 |
+| `viewer.preview` | ローカルの `path` と設定した Surfer の実行ファイルを確認。ファイルサイズ、両方のパスとハッシュ、1回限りのトークンを返す |
+| `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` にはユーザー入力の `signals` と、10進文字列または null の `tick` を指定する。起動と WCP 通信の成否は別々に返す |
 | `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
@@ -339,7 +342,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 ```
 
 ```json
-{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close"]}}
+{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close","results.waveform"]}}
 ```
 
 応答の例です。エラー時には再試行の可否と理由を含めます。
@@ -365,7 +368,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 {"v":1,"id":"q7","result":{"closed":true}}
 ```
 
-![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
+![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
 
 - `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
 - `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。
@@ -438,6 +441,10 @@ UI-09 で位置の一致を認めるには、両方の行番号とバイト単�
 ![report.json にある cp_10 の到達例の trace は、1行が1サンプル。サンプル0、1、2で en は 1、1、0、hi は 0、0、1、lo は 0、1、0 なので、{hi,lo} は 00、01、10 となり、サンプル2で cp_10 が成り立つ。フォーマルの結果にあるのはサンプル番号だけ。元の DUT を再生した記録には clk の立ち上がり 5、15、25 ns が残ることがある。その記録があり、観測点の対応も確認できたときにだけ、サンプル2を 25 ns に結び付ける。sample=2 を 2 ns とは読まない。](diagrams/samples-and-time.ja.svg)
 
 **MAP-04**　P13 の波形制御はサービス経由の WCP クライアントに集約します。複数接続の互換性が確認できるまで Surfer の同じ接続先を使うルートは1つにします。別ルートや slang-server が使用中なら競合を案内し、既存の接続や設定を勝手に変更しません。当初の方向は VS Code での選択から Surfer への移動です。逆方向は該当イベントと対応版を確認してから追加し、通知元と選択番号で循環を防ぎます。切断や再開後は古い信号値を消します。4値の X/Z、ビット範囲、時間精度は保持します。
+
+[V2 の試作版](../README.ja.md#surfer-で波形を開くv2)は、P13 のクライアントが利用できるまで[ビューアー専用のサービス](../service/kirimasim_reader/viewer.py)を使います。ファイルだけを開く場合はソケットを使いません。信号を指定した場合は IPv4 のループバックに一時ポートを割り当て、`--wcp-initiate` で新しいプロセスを起動します。1接続だけ受け付けて待受を閉じ、5秒以内に通信を終えます。認証はなく、接続先を共有しません。信頼できるローカルマシンでのみ使用してください。
+
+[一方向の通信処理](../service/kirimasim_reader/wcp.py)は、[WCP のバイトストリーム形式](https://gitlab.com/waveform-control-protocol/wcp/-/blob/main/README.md)と [Surfer 0.7.0 のメッセージ定義](https://docs.surfer-project.org/surfer_wcp/proto/index.html)に従います。バージョン 0 の初期応答の後に再読込を要求し、読込イベントにあるパスが専用の一時コピーと一致することを確認してから、信号のフルパスを送ります。項目 ID が一部しか返らなければカーソル移動を要求しません。実機で確認した版は `cursor_set` を告知し、`set_cursor` を受け付けました。tick 数はファイルの時間単位での符号なし64ビット整数です。信号値の保持や自動再送は行いません。応答だけでは画面上の最終位置は確認できません。
 
 **MAP-05**　回路図は P14 案に従い、ソース位置と階層パスを持つ SIR 由来のグラフを使います。P8 M1 の階層だけから論理の依存関係を推定しません。配置中も選択と中止を受け付け、大きいグラフは階層を折りたたみ、省略数を表示します。
 

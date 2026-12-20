@@ -25,6 +25,8 @@ export interface ClientOptions {
   maxFileBytes?: number;
   /** Defined only for a dedicated execution connection. Empty selects the tool for this run kind from PATH. */
   runner?: string;
+  /** A single local viewer. The reader never receives this path. */
+  viewer?: string;
   /** A function is read for each request, so a changed setting needs no new connection. */
   timeoutMs: number | (() => number);
   log?: (line: string) => void;
@@ -85,6 +87,9 @@ export class ServiceClient {
     }
     if (o.runner !== undefined) {
       args.push(`--runner=${o.runner}`);
+    }
+    if (o.viewer !== undefined) {
+      args.push('--viewer=' + o.viewer);
     }
     const spawn = o.spawn ?? nodeSpawn;
     let child: ChildProcess;
@@ -260,10 +265,10 @@ export class ServiceClient {
     this.pending.clear();
     this.expiredOpens.clear();
     if (this.child && this.child.exitCode === null && !this.child.killed) {
-      if (this.options.runner === undefined) {
+      if (this.options.runner === undefined && this.options.viewer === undefined) {
         this.child.kill();
       } else {
-        // The execution service owns the group. EOF lets it shut down and retain partial logs.
+        // EOF lets the runner retain partial logs or the viewer remove its private snapshot.
         this.child.stdin?.end();
       }
     }

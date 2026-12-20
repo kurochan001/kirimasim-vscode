@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, linkSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
@@ -11,6 +11,7 @@ import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
 import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
+import { openWaveform } from '../../src/waveform';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
 const say = (line: string) => appendFileSync(report, line + '\n');
@@ -154,6 +155,50 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         && q.get('item') === action.streamId ? doc : undefined;
     });
   };
+
+  await step('V2 open only the confirmed simulation file or formal VCD in a separate viewer', async () => {
+    const output = uri('../viewer.log').fsPath;
+    const launches = () => existsSync(output) ? readFileSync(output, 'utf8') : '';
+    const sim = await api.open(uri('viewer/sim.json'));
+    const [run] = api.runs.getChildren();
+    assert.ok(run.type === 'run' && run.entry === sim);
+    assert.equal(api.runs.getTreeItem(run).contextValue, 'run.waveform');
+    const previews: string[] = [];
+    await openWaveform(api.services, api.registry, run, async (_, preview, verified) => {
+      previews.push(preview.path + ':' + verified);
+      return false;
+    });
+    assert.deepEqual(previews, ['viewer/a 1.vcd:false']);
+    assert.equal(launches(), '');
+    await openWaveform(api.services, api.registry, run, async () => ({
+      signals: ['top.clk', 'top.data'], tick: '9007199254740993',
+    }));
+    await until('the simulation snapshot', () => launches() === 'simulation\n' || undefined);
+
+    const proof = await api.open(uri('viewer/report.json'));
+    const property = await formalItem('cp_10');
+    assert.equal(api.formal.getTreeItem(property).contextValue, 'item.waveform');
+    await openWaveform(api.services, api.registry, property, async (_, preview, verified) => {
+      previews.push(preview.path + ':' + verified);
+      return true;
+    });
+    assert.equal(previews[1], 'viewer/work/fsm.cp_10.vcd:true');
+    await until('the formal snapshot', () => launches() === 'simulation\nformal\n' || undefined);
+    const file = uri('viewer/a 1.vcd');
+    await openWaveform(api.services, api.registry, file, async () => {
+      writeFileSync(file.fsPath, 'replaced\n');
+      return true;
+    });
+    assert.equal(readFileSync(file.fsPath, 'utf8'), 'replaced\n');
+    await openWaveform(api.services, api.registry, run, async () => {
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+      return true;
+    });
+    assert.ok(sim && !api.registry.get(sim.key));
+    assert.equal(launches(), 'simulation\nformal\n');
+    assert.ok(proof && proof.state === 'open');
+    await vscode.commands.executeCommand('kirimasim.closeResults', api.runs.getChildren()[0]);
+  });
 
   await step('T01 open the formal example', async () => {
     const entry = await api.open(uri('docs/example/report.json'));
@@ -3087,6 +3132,8 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/design.json'));
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/regression'));
     await vscode.commands.executeCommand('kirimasim.openRegressionLog');
+    await vscode.commands.executeCommand('kirimasim.openWaveform', vscode.Uri.joinPath(folder.uri, 'wave.vcd'));
+    assert.throws(() => api.services.viewer(folder), /trusted|信頼/);
     await vscode.commands.executeCommand('kirimasim.openRunOutput', { type: 'output' });
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'item', kind: 'design', item: { definitionSource: {} } });
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'firstError' });

@@ -2,13 +2,15 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## 2026年12月20日の V1 引き継ぎ
+## 2026年12月20日の V1・V2 引き継ぎ
 
 **再開地点は `main` です。次の受け入れ試験は Windows 11・WSL2 の T21 です。** V1 の主要機能はソースから試せます。WSL2 での複数ルートの確認が残るため、V0・V1 の全環境での受け入れは未完了です。VSIX の配布と Marketplace への公開は行っていません。
 
 `development/v1-design-and-runs` は `eb02a64` でマージ済みです。`9f2d0e7` から `6a8381c` までの差分は文書と画像だけです。`e58ad6c` で英日各7枚の[画面キャプチャ](docs/images)を、`6a8381c` で[シミュレーションの実行手順](README.ja.md#kirimasim-を実行するv1)と [FAQ](docs/faq.ja.md) を追加しました。
 
 2026年12月18日に `aaa409e` をレビューし、フォルダーごとの設定、項目のメニュー、ログの伏せ字、CI を直しました。[変更内容と残りの確認](docs/history.ja.md#フォルダーごとの上限項目のメニューログの伏せ字env-02env-09t21t34t35)を参照してください。
+
+[V2 のデスクトップ試作版](README.ja.md#surfer-で波形を開くv2)もソースから使えます。受け入れ判定の前に [T16・T17・T39 の手動試験](docs/acceptance.ja.md#ローカル波形表示の試作版t16t17t39)で、カーソルと画面上のエッジの一致、既存ウィンドウへの影響、別のデスクトップでの Surfer 実機動作を確認してください。P13 の互換クライアントが利用できたら[暫定の WCP 通信処理](service/kirimasim_reader/wcp.py)を置き換えます。フォーマルのサンプルと時刻の対応付けには再生記録が必要です。
 
 ### 再開時の動作確認
 
@@ -38,7 +40,7 @@ npm run test:vscode
 3. **CI の2件を確認する。** `6a8381c` と `aaa409e` の CI では、macOS・Python 3.12 のジョブに GitHub のランナーが割り当てられず、試験開始前にキャンセルされました。[CI](.github/workflows/ci.yml) は、OS ごとに1つのジョブで両方の Python を検査するように変え、[`1be311b` では2件とも成功しました](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648)。macOS のジョブがランナー未割り当てでキャンセルされたときは再実行してください。VS Code 内の試験は別途実行します。
 4. **デスクトップの再試験は完了しました。** [Runs のボタンと試験データの変更](docs/history.ja.md#runs-のボタンとデスクトップ再試験)は macOS と Ubuntu で確認済みです。ビューやファイル監視を変更したら再試験してください。
 
-**連携上の制限**　RTL への移動は照合できた位置に限ります。ソース表が必要な T09・T18・T32 の一部は未対応です。座標の単位は [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) で追跡中です。古い結果にハッシュがない場合、対応は未確認です。Surfer 連携は [V2 の予定](docs/spec.ja.md#7-実装順と完了条件)です。
+**連携上の制限**　RTL への移動は照合できた位置に限ります。ソース表が必要な T09・T18・T32 の一部は未対応です。座標の単位は [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) で追跡中です。古い結果にハッシュがない場合、対応は未確認です。[V2 試作版](README.ja.md#surfer-で波形を開くv2)はローカルの一時コピーを新しい Surfer ウィンドウで開き、任意で信号とカーソル位置を一方向に送信します。シミュレーション時の波形の識別は [#314](https://github.com/kurochan001/kirimasim/issues/314) で追跡中です。
 
 ### 検証記録
 
