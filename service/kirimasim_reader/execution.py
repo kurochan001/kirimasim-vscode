@@ -261,18 +261,39 @@ class _Capture:
 
 def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
              inspect: bool, file_limit: int, capture: _Capture) -> Record:
-    """The sole owner of poll/wait/signal. Never signal a group after reaping its leader."""
+    stdout = "design.json" if inspect else "stdout.log"
+    assert process.stdout is not None and process.stderr is not None
+    with process.stdout, process.stderr, _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
+        # Neither stream belongs to this run until both destinations opened exclusively.
+        capture.hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log")}
+
+        def record(diagnostic: bool, data: bytes) -> None:
+            target, name, limit = ((err, "stderr.log", LOG_LIMIT) if diagnostic else
+                                   (out, stdout, file_limit if inspect else LOG_LIMIT))
+            left = limit - target.tell()
+            if left < len(data):
+                capture.truncated.add(name)
+            if left > 0:
+                captured = data[:left]
+                written = target.write(captured)
+                if written:
+                    capture.hashes[name].update(captured[:written])
+                if written != len(captured):
+                    raise OSError("partial run output write")
+
+        return monitor_process(process, stop_reason, timeout, record)
+
+
+def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str | None], timeout: int,
+                    receive: Callable[[bool, bytes], None], *, grace: float = STOP_GRACE) -> Record:
+    """Drain both pipes. The sole owner of poll/wait/signal never signals a reaped leader."""
     deadline = time.monotonic() + timeout
     kill_at = end_by = None
     reason = None
-    stdout = "design.json" if inspect else "stdout.log"
     assert process.stdout is not None and process.stderr is not None
-    with selectors.DefaultSelector() as io, process.stdout, process.stderr, \
-            _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
-        # Neither stream belongs to this run until both destinations opened exclusively.
-        capture.hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log")}
-        io.register(process.stdout, selectors.EVENT_READ, (out, stdout, file_limit if inspect else LOG_LIMIT))
-        io.register(process.stderr, selectors.EVENT_READ, (err, "stderr.log", LOG_LIMIT))
+    with selectors.DefaultSelector() as io:
+        io.register(process.stdout, selectors.EVENT_READ, False)
+        io.register(process.stderr, selectors.EVENT_READ, True)
         while True:
             now = time.monotonic()
             if kill_at is not None:
@@ -301,28 +322,18 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                         raise
                     continue
                 reason = pending
-                kill_at = time.monotonic() + STOP_GRACE
+                kill_at = time.monotonic() + grace
             if end_by is not None and now >= end_by:
                 state = "endUnconfirmed"
                 break
             if not io.get_map():
                 time.sleep(0.025)
             for key, _ in io.select(0.025) if io.get_map() else ():
-                target, name, limit = key.data
                 data = os.read(key.fd, 65536)
                 if not data:
                     io.unregister(key.fileobj)
                     continue
-                left = limit - target.tell()
-                if left < len(data):
-                    capture.truncated.add(name)
-                if left > 0:
-                    captured = data[:left]
-                    written = target.write(captured)
-                    if written:
-                        capture.hashes[name].update(captured[:written])
-                    if written != len(captured):
-                        raise OSError("partial run output write")
+                receive(key.data, data)
     return {"state": state, "exitCode": process.returncode, "stopReason": reason}
 
 

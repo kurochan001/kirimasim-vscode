@@ -6,6 +6,7 @@ These diagrams explain the specification of kirimasim-vscode. The SVG files are 
 
 | Diagram | What it shows | Used in |
 |---|---|---|
+| [New UVM Project](uvm-project.svg) | Workspace host, preview, approved creation and verified documents | [UVM requirements](../spec.md#uvm-projects) |
 | [The example FSM](fsm-example.svg) | The states of the UNR example, the witness of cp_10, and what each saved result says about cp_10 and cp_11 | [README](../../README.md#what-the-bundled-example-shows), [specification section 2](../spec.md#2-usage-example-and-the-expected-judgment) |
 | [Samples and replay time](samples-and-time.svg) | The `trace` rows of the cp_10 witness, and when sample 2 may be linked to 25 ns | [Interfaces MAP-03](../interfaces.md#5-mapping-sources-signals-and-time), [acceptance tests section 1](../acceptance.md#1-checking-the-first-view), [FAQ](../faq.md#how-many-ns-is-sample-2) |
 | [Structure](architecture.svg) | The extension, the Python service and what they reach, with the stage each part arrives in | [Specification section 3](../spec.md#3-structure-and-responsibilities) |

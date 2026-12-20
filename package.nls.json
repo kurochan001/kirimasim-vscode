@@ -42,5 +42,12 @@
   "config.pythonPath": "Python 3.12 or later that runs the reader service. Empty: `python3` on the `PATH`. Ignored in Restricted Mode. A path written in a result file is never used.",
   "config.requestTimeoutSeconds": "How long to wait for each answer of the reader service. An expired request is released as `TIMEOUT`.",
   "config.pageSize": "Items read per page, from 1 to 500.",
-  "config.maxFileMegabytes": "The largest result file the reader service reads, in MiB. A larger file is refused with `LIMIT_EXCEEDED`. Changing the limit disconnects affected readers. Use **Reopen Results** to apply the new limit. Active runs keep their original limit."
+  "config.maxFileMegabytes": "The largest result file the reader service reads, in MiB. A larger file is refused with `LIMIT_EXCEEDED`. Changing the limit disconnects affected readers. Use **Reopen Results** to apply the new limit. Active runs keep their original limit.",
+  "view.project": "Project",
+  "command.newUvmProject": "New UVM Project",
+  "command.openUvmProject": "Open UVM Project",
+  "command.openUvmDocument": "Open UVM Project Document",
+  "welcome.project": "[New UVM Project](command:kirimasim.newUvmProject)\n[Open UVM Project](command:kirimasim.openUvmProject)",
+  "welcome.projectFolder": "Open a trusted folder to work with UVM projects.",
+  "config.uvmTemplate": "Absolute path to a trusted kirimasim-uvm-template clone on the workspace host. Leave empty to choose a folder when creating a project."
 }

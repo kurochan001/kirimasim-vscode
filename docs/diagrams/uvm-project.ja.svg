@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 348" role="img" aria-labelledby="title desc" lang="ja">
+  <title id="title">UVM プロジェクトの作成</title>
+  <desc id="desc">プロジェクト操作はワークスペースホストで実行します。利用者はプレビュー実行を承認し、返されたリビジョンと件数を確認して同じ planId での作成を承認します。確認済みの新規フォルダーと資料だけを開けます。</desc>
+  <style>
+    text {font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;fill:#152e49}
+    .title {font-size:24px;font-weight:700}
+    .step {font-size:14px;font-weight:700;fill:#006960}
+    .label {font-size:20px;font-weight:700}
+    .body {font-size:16px}
+    .footer {font-size:17px;fill:#234260}
+    .edge {stroke:#2c5677;stroke-width:2.5;fill:none}
+  </style>
+  <rect width="1120" height="348" fill="#fff"/>
+  <text x="28" y="44" class="title">New UVM Project　ワークスペースホストでの処理</text>
+  <g transform="translate(28 74)">
+    <rect width="248" height="158" rx="12" fill="#eef4fa" stroke="#6083a5" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">01</text>
+    <text class="label" x="16" y="61">VS Code</text>
+    <text class="body" x="16" y="101">プロジェクト名と保存場所</text>
+    <text class="body" x="16" y="129">信頼済みルートを選択</text>
+    <path class="edge" d="M249 79h20m-8-6 8 6-8 6"/>
+  </g>
+  <g transform="translate(300 74)">
+    <rect width="248" height="158" rx="12" fill="#e8f7f4" stroke="#20857a" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">02</text>
+    <text class="label" x="16" y="61">プレビュー</text>
+    <text class="body" x="16" y="101">テンプレートの実行を承認</text>
+    <text class="body" x="16" y="129">リビジョンと件数を確認</text>
+    <path class="edge" d="M249 79h20m-8-6 8 6-8 6"/>
+  </g>
+  <g transform="translate(572 74)">
+    <rect width="248" height="158" rx="12" fill="#e8f7f4" stroke="#20857a" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">03</text>
+    <text class="label" x="16" y="61">作成</text>
+    <text class="body" x="16" y="101">利用者の承認後に実行</text>
+    <text class="body" x="16" y="129">同じ planId を指定</text>
+    <path class="edge" d="M249 79h20m-8-6 8 6-8 6"/>
+  </g>
+  <g transform="translate(844 74)">
+    <rect width="248" height="158" rx="12" fill="#eef4fa" stroke="#6083a5" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">04</text>
+    <text class="label" x="16" y="61">案件を開く</text>
+    <text class="body" x="16" y="101">project.toml を照合</text>
+    <text class="body" x="16" y="129">実在する資料を案内</text>
+  </g>
+  <path d="M424 243v13h272v-13" class="edge"/>
+  <text class="footer" text-anchor="middle" x="560" y="287">dv.py create --json  ·  kirimasim-uvm-template.create/1</text>
+  <text class="footer" text-anchor="middle" x="560" y="319">計画の変更時は再確認します。既存の出力先には書き込みません。</text>
+</svg>

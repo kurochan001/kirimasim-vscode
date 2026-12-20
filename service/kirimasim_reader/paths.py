@@ -134,8 +134,9 @@ class Root:
         nofollow = getattr(os, "O_NOFOLLOW", 0)
         directory = getattr(os, "O_DIRECTORY", 0)
         rel = os.path.relpath(real, self.real)
-        parts = [] if rel == os.curdir else rel.split(os.sep)
-        if not parts or os.pardir in parts:
+        # The workspace itself can be the parent of a new project, never an input file.
+        parts = rel.split(os.sep)
+        if (rel == os.curdir and not directory_only) or os.pardir in parts:
             raise ReaderError(REFUSED, "expected a file inside the root")
         fd = os.open(self.real, os.O_RDONLY | directory | nofollow)
         try:

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 348" role="img" aria-labelledby="title desc" lang="en">
+  <title id="title">New UVM Project</title>
+  <desc id="desc">Project runs on the workspace host. The user confirms the template preview, checks the returned revision and counts, then approves creation with the same planId. Only a verified new folder and its documents can be opened.</desc>
+  <style>
+    text {font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;fill:#152e49}
+    .title {font-size:24px;font-weight:700}
+    .step {font-size:14px;font-weight:700;fill:#006960}
+    .label {font-size:20px;font-weight:700}
+    .body {font-size:16px}
+    .footer {font-size:17px;fill:#234260}
+    .edge {stroke:#2c5677;stroke-width:2.5;fill:none}
+  </style>
+  <rect width="1120" height="348" fill="#fff"/>
+  <text x="28" y="44" class="title">New UVM Project on the workspace host</text>
+  <g transform="translate(28 74)">
+    <rect width="248" height="158" rx="12" fill="#eef4fa" stroke="#6083a5" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">01</text>
+    <text class="label" x="16" y="61">VS Code</text>
+    <text class="body" x="16" y="101">Choose a trusted root</text>
+    <text class="body" x="16" y="129">Enter name and location</text>
+    <path class="edge" d="M249 79h20m-8-6 8 6-8 6"/>
+  </g>
+  <g transform="translate(300 74)">
+    <rect width="248" height="158" rx="12" fill="#e8f7f4" stroke="#20857a" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">02</text>
+    <text class="label" x="16" y="61">Preview</text>
+    <text class="body" x="16" y="101">Approve template code</text>
+    <text class="body" x="16" y="129">Review revision and counts</text>
+    <path class="edge" d="M249 79h20m-8-6 8 6-8 6"/>
+  </g>
+  <g transform="translate(572 74)">
+    <rect width="248" height="158" rx="12" fill="#e8f7f4" stroke="#20857a" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">03</text>
+    <text class="label" x="16" y="61">Create</text>
+    <text class="body" x="16" y="101">Confirm the plan</text>
+    <text class="body" x="16" y="129">Pass the same planId</text>
+    <path class="edge" d="M249 79h20m-8-6 8 6-8 6"/>
+  </g>
+  <g transform="translate(844 74)">
+    <rect width="248" height="158" rx="12" fill="#eef4fa" stroke="#6083a5" stroke-width="1.5"/>
+    <text class="step" x="16" y="29">04</text>
+    <text class="label" x="16" y="61">Open project</text>
+    <text class="body" x="16" y="101">Check project.toml</text>
+    <text class="body" x="16" y="129">Link verified documents</text>
+  </g>
+  <path d="M424 243v13h272v-13" class="edge"/>
+  <text class="footer" text-anchor="middle" x="560" y="287">dv.py create --json  ·  kirimasim-uvm-template.create/1</text>
+  <text class="footer" text-anchor="middle" x="560" y="319">A changed plan requires a new review. Existing destinations are left untouched.</text>
+</svg>

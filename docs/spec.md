@@ -80,6 +80,16 @@ The extension implements the V0 and V1 commands and a [local V2 waveform preview
 
 V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.
 
+### UVM projects
+
+![Project runs on the workspace host. The user confirms the template preview, checks the returned revision and counts, then approves creation with the same planId. Only a verified new folder and its documents can be opened.](diagrams/uvm-project.svg)
+
+**UVM-01**　The Project view offers `kirimasim.newUvmProject` and `kirimasim.openUvmProject` from buttons and the palette. The [UVM plan](uvm.md#uvm-integration-plan) is independent of V0–V4. U0 consumes the template contract, U2 supplies native controls and U3 tests the integration. The template owns U1. U4–U9 require separate decisions.
+
+**UVM-02**　Use the [form defaults and workflow](uvm.md#create-and-open). Require separate confirmation to execute the template for preview and to apply the displayed plan. A name must match `[a-z][a-z0-9_]*` in full. The template decides which names are reserved and owns all transformations. Hold the canonical destination during review and creation. Recheck the parent, Python and script before launch. The CLI publishes exclusively. If a stop races publication, a verified created project takes precedence. Never clean up a user's directory.
+
+**UVM-03**　ENV-01–04, ENV-06, ENV-08 and ENV-09 apply to commands even when called directly. Require a trusted workspace and a real folder on the extension host. Choose the root explicitly when several are available. The trusted template may be outside that root, but all destinations and opened documents stay inside it. Use user-level executable settings. Never infer trust, launch verification on open or send project data to a server. A folderless mode would require revising ENV-08 to authorize a parent, establish trust and host identity and define cleanup before starting any helper. This version keeps ENV-08 unchanged.
+
 ## 5. Running and storing
 
 **RUN-01**　Before a V1 run, preview the workspace, the execution host, the resolved executable, the top, the source order, the options and the output location. If target files have unsaved changes, the user chooses between saving and retrying, and running with the version on disk. Nothing is saved without asking.

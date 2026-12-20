@@ -12,6 +12,7 @@ import { ServiceError } from '../../src/protocol';
 import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
 import { openWaveform } from '../../src/waveform';
+import { checkProjects } from './projects';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
 const say = (line: string) => appendFileSync(report, line + '\n');
@@ -155,6 +156,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         && q.get('item') === action.streamId ? doc : undefined;
     });
   };
+
+  await step('UVM U2 Project view, confirmation, creation, opening and root isolation', () => checkProjects(api));
 
   await step('V2 open only the confirmed simulation file or formal VCD in a separate viewer', async () => {
     const output = uri('../viewer.log').fsPath;
@@ -3231,6 +3234,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
   await step('T22 Restricted Mode starts neither Python nor a tool', async () => {
     assert.equal(vscode.workspace.isTrusted, false);
+    await vscode.commands.executeCommand('kirimasim.newUvmProject');
+    await vscode.commands.executeCommand('kirimasim.openUvmProject');
+    assert.throws(() => api.services.project(folder), /trusted|信頼/);
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/design.json'));
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/regression'));

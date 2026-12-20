@@ -478,6 +478,7 @@ def main(argv: list[str]) -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--runner", help="use an execution-only connection with this absolute CLI path or empty for PATH")
     modes.add_argument("--viewer", help="use a viewer-only connection with this Surfer path or empty for PATH")
+    modes.add_argument("--uvm", help="dedicated project connection, with a template directory for creation only")
     parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
     parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
     parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
@@ -502,6 +503,14 @@ def main(argv: list[str]) -> int:
             "runs.preview": execution.preview, "runs.start": execution.start,
             "runs.cancel": execution.cancel, "runs.status": execution.status,
         }
+    elif args.uvm is not None:
+        from .uvm import Uvm
+        execution = Uvm(root, args.uvm)
+        service.methods = {"uvm.open": execution.open_project}
+        if args.uvm:
+            service.methods.update({"uvm.prepare": execution.prepare, "uvm.start": execution.start,
+                                    "uvm.status": execution.status, "uvm.cancel": execution.cancel})
+        service.methods["hello"] = lambda _: {"capabilities": [m for m in service.methods if m != "hello"]}
     elif args.viewer is not None:
         from .viewer import Viewer
         execution = Viewer(root, args.viewer)

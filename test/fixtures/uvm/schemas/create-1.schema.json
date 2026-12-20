@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kirimasim-uvm-template:create:1",
+  "title": "The answer of dv.py create --json",
+  "description": "The contract between kirimasim-uvm-template and its callers, such as kirimasim-vscode. docs/integration/create-json.md explains it. A reader ignores a member that it does not know.",
+  "type": "object",
+  "oneOf": [
+    { "$ref": "#/$defs/success" },
+    { "$ref": "#/$defs/failure" }
+  ],
+  "$defs": {
+    "success": {
+      "description": "The exit code of the process is 0.",
+      "type": "object",
+      "required": ["schema", "status", "project", "template", "planId", "summary", "entryPoints", "warnings", "errors"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/schemaName" },
+        "status": {
+          "description": "preview: nothing was written. created: the whole project is at project.output.",
+          "enum": ["preview", "created"]
+        },
+        "project": {
+          "type": "object",
+          "required": ["name", "output"],
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+            "output": {
+              "description": "The absolute path of the new directory, with the symbolic links of its parent resolved.",
+              "type": "string",
+              "pattern": "^/"
+            }
+          }
+        },
+        "template": {
+          "type": "object",
+          "required": ["name", "revision"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "revision": {
+              "description": "The commit of the template from which every file comes.",
+              "type": "string",
+              "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+            }
+          }
+        },
+        "planId": {
+          "description": "Names the project with all of its files. Give it to --expect-plan-id, so that --apply makes what the preview showed or nothing.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "summary": {
+          "type": "object",
+          "required": ["files", "directories"],
+          "properties": {
+            "files": { "description": "Without the files of Git.", "type": "integer", "minimum": 1 },
+            "directories": { "description": "Without project.output itself.", "type": "integer", "minimum": 0 }
+          }
+        },
+        "entryPoints": {
+          "description": "Files to open first. The paths are relative to project.output and have / between their parts.",
+          "type": "object",
+          "required": ["readme", "specification", "guide"],
+          "properties": {
+            "readme": { "$ref": "#/$defs/relativePath" },
+            "specification": { "description": "A Word file.", "$ref": "#/$defs/relativePath" },
+            "guide": { "$ref": "#/$defs/relativePath" }
+          }
+        },
+        "files": {
+          "description": "Every file of the project in the order of its path. Only with --list.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["path", "origin"],
+            "properties": {
+              "path": { "$ref": "#/$defs/relativePath" },
+              "origin": {
+                "description": "copied: as the template has it. relinked: a document whose links to files that a project does not have lead to the repository of the template. generated: written for this project.",
+                "enum": ["copied", "relinked", "generated"]
+              }
+            }
+          }
+        },
+        "warnings": { "$ref": "#/$defs/warnings" },
+        "errors": { "type": "array", "maxItems": 0 }
+      }
+    },
+    "failure": {
+      "description": "Nothing was made. The exit code of the process is that of the first error.",
+      "type": "object",
+      "required": ["schema", "status", "project", "template", "warnings", "errors"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/schemaName" },
+        "status": { "const": "error" },
+        "project": {
+          "description": "The arguments as far as they were read. They may be the wrong ones that the error speaks of.",
+          "type": "object",
+          "required": ["name", "output"],
+          "properties": {
+            "name": { "type": ["string", "null"] },
+            "output": { "type": ["string", "null"] }
+          }
+        },
+        "template": {
+          "description": "null when the error came before the template was read.",
+          "type": "object",
+          "required": ["name", "revision"],
+          "properties": {
+            "name": { "type": ["string", "null"] },
+            "revision": { "type": ["string", "null"] }
+          }
+        },
+        "warnings": { "$ref": "#/$defs/warnings" },
+        "errors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "$ref": "#/$defs/errorCode" },
+              "message": { "$ref": "#/$defs/message" }
+            }
+          }
+        }
+      }
+    },
+    "schemaName": { "const": "kirimasim-uvm-template.create/1" },
+    "relativePath": {
+      "type": "string",
+      "pattern": "^[^/]"
+    },
+    "message": {
+      "description": "One or more sentences in English for a person. A program looks at the code and not at the text.",
+      "type": "string",
+      "minLength": 1
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "$ref": "#/$defs/warningCode" },
+          "message": { "$ref": "#/$defs/message" }
+        }
+      }
+    },
+    "warningCode": {
+      "enum": [
+        "TEMPLATE_HAS_LOCAL_CHANGES",
+        "OUTPUT_INSIDE_REPOSITORY",
+        "TEMPORARY_FILES_LEFT"
+      ]
+    },
+    "errorCode": {
+      "enum": [
+        "INVALID_ARGUMENTS",
+        "INVALID_PROJECT_NAME",
+        "INVALID_COPYRIGHT",
+        "INVALID_OUTPUT_PATH",
+        "OUTPUT_ALREADY_EXISTS",
+        "PERMISSION_DENIED",
+        "TEMPLATE_INVALID",
+        "TEMPLATE_CHANGED",
+        "GENERATION_FAILED",
+        "VALIDATION_FAILED",
+        "GIT_INIT_FAILED",
+        "INTERRUPTED",
+        "TOOL_MISSING"
+      ]
+    }
+  }
+}

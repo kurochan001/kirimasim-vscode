@@ -24,11 +24,26 @@ function binary(): string {
   return found;
 }
 
+function openGenerated(tmp: string, user: string): boolean {
+  const project = path.join(tmp, 'b', "検証 ' space", 'real_dma');
+  const report = path.join(tmp, 'opened.txt');
+  const result = spawnSync(binary(), [
+    project, '--new-window', '--disable-extensions', '--skip-welcome', '--skip-release-notes', '--disable-telemetry',
+    '--user-data-dir=' + user, '--extensions-dir=' + path.join(tmp, 'extensions'),
+    '--extensionDevelopmentPath=' + ROOT, '--extensionTestsPath=' + path.join(__dirname, 'openProject.js'),
+  ], { env: { ...process.env, KIRIMASIM_TEST_PROJECT: project, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
+    stdio: 'inherit', timeout: 60_000, killSignal: 'SIGKILL' });
+  if (result.status !== 0 || !existsSync(report)) { return false; }
+  process.stdout.write(readFileSync(report, 'utf8'));
+  return true;
+}
+
 function runMode(mode: 'trusted' | 'untrusted'): boolean {
   const tmp = mkdtempSync(path.join(tmpdir(), `kirimasim-vscode-${mode}-`));
   try {
     // Two roots holding the same files (T21), opened as one multi-root workspace.
     const workspace = path.join(tmp, 'kirimasim.code-workspace');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'uvm'), path.join(tmp, 'ひな 形'), { recursive: true });
     for (const name of ['a', 'b']) {
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
@@ -162,7 +177,8 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       console.error(`VS Code (${mode}) failed to exit cleanly: ${reason}`);
       return false;
     }
-    return text.includes('ALL PASSED');
+    return text.includes('ALL PASSED') &&
+      (mode !== 'trusted' || !process.env.KIRIMASIM_UVM_TEMPLATE || openGenerated(tmp, user));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

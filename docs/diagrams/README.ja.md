@@ -6,6 +6,7 @@ kirimasim-vscode の仕様を説明する図です。SVG ファイルそのも�
 
 | 図 | 示すこと | 使っている場所 |
 |---|---|---|
+| [New UVM Project](uvm-project.ja.svg) | ワークスペースホスト、プレビュー、承認後の作成と資料の確認 | [UVM の要求仕様](../spec.ja.md#uvm-プロジェクト) |
 | [例題の FSM](fsm-example.ja.svg) | UNR の例題の状態、cp_10 の到達例、保存済みの各結果が cp_10 と cp_11 について示すこと | [README](../../README.ja.md#同梱の例で確認できること)、[仕様書第2節](../spec.ja.md#2-利用例と期待する判断) |
 | [サンプルと再生時刻](samples-and-time.ja.svg) | cp_10 の到達例の `trace` の行と、サンプル2を 25 ns に結び付けてよい条件 | [入出力仕様 MAP-03](../interfaces.ja.md#5-ソース信号時間の対応)、[受け入れ試験第1節](../acceptance.ja.md#1-最初の画面を確認する)、[FAQ](../faq.ja.md#サンプル2は何-ns-ですか) |
 | [構成](architecture.ja.svg) | 拡張機能、Python サービス、それらがつながる先と、各部分が加わる段階 | [仕様書第3節](../spec.ja.md#3-構成と責務) |

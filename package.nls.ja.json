@@ -42,5 +42,12 @@
   "config.pythonPath": "読取サービスを動かす Python 3.12 以降。空なら `PATH` の `python3`。制限モードでは無視します。結果ファイルに書かれたパスは使いません。",
   "config.requestTimeoutSeconds": "読取サービスの各応答を待つ時間。期限を過ぎた要求は `TIMEOUT` として解放します。",
   "config.pageSize": "1ページで読む項目数。1〜500。",
-  "config.maxFileMegabytes": "読取サービスが読む結果ファイルの上限（MiB）。超えるファイルは `LIMIT_EXCEEDED` で拒否します。上限を変更すると対象の読取サービスの接続が切れます。**結果を開き直す** で新しい上限を適用します。実行中の処理には元の上限が適用されます。"
+  "config.maxFileMegabytes": "読取サービスが読む結果ファイルの上限（MiB）。超えるファイルは `LIMIT_EXCEEDED` で拒否します。上限を変更すると対象の読取サービスの接続が切れます。**結果を開き直す** で新しい上限を適用します。実行中の処理には元の上限が適用されます。",
+  "view.project": "プロジェクト",
+  "command.newUvmProject": "UVM プロジェクトを新規作成",
+  "command.openUvmProject": "UVM プロジェクトを開く",
+  "command.openUvmDocument": "UVM プロジェクトの資料を開く",
+  "welcome.project": "[UVM プロジェクトを新規作成](command:kirimasim.newUvmProject)\n[UVM プロジェクトを開く](command:kirimasim.openUvmProject)",
+  "welcome.projectFolder": "信頼できるフォルダーを開いてください。",
+  "config.uvmTemplate": "ワークスペースホストにある信頼済みの kirimasim-uvm-template の絶対パスです。空欄なら作成時に選びます。"
 }

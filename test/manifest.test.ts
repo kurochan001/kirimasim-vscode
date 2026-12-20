@@ -27,7 +27,7 @@ test('ENV-02: settings read for a folder can be set for that folder', () => {
 });
 
 test('ENV-03: a workspace cannot choose an executable, and Restricted Mode ignores each path', () => {
-  const paths = Object.keys(settings).filter((name) => name.endsWith('Path')).sort();
+  const paths = Object.keys(settings).filter((name) => name.endsWith('Path') || name.endsWith('.path')).sort();
   assert.deepEqual([...manifest.capabilities.untrustedWorkspaces.restrictedConfigurations].sort(), paths);
   for (const name of paths.filter((p) => p !== 'kirimasim.pythonPath')) {
     assert.equal(settings[name].scope, 'machine', name);
@@ -56,6 +56,25 @@ test('Runs uses the same trusted simulation command for its play button and the 
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0].when, 'view == kirimasim.runs && isWorkspaceTrusted && workspaceFolderCount > 0');
   assert.match(buttons[0].group, /^navigation@/);
+});
+
+test('UVM U2 Project buttons and palette commands require trust and a workspace', () => {
+  assert.ok(contributes.views.kirimasim.some((v: { id: string }) => v.id === 'kirimasim.project'));
+  const when = 'isWorkspaceTrusted && workspaceFolderCount > 0';
+  const welcome = contributes.viewsWelcome.find((v: { view: string; when: string }) =>
+    v.view === 'kirimasim.project' && v.when === when);
+  assert.equal(welcome.contents, '%welcome.project%');
+  assert.equal(settings['kirimasim.uvmTemplate.path'].scope, 'machine');
+  for (const command of ['kirimasim.newUvmProject', 'kirimasim.openUvmProject']) {
+    const find = (entry: { command: string }) => entry.command === command;
+    assert.equal(contributes.commands.find(find).enablement, when);
+    assert.equal(contributes.menus['view/title'].find(find).when, 'view == kirimasim.project && ' + when);
+    assert.ok(!contributes.menus.commandPalette.some(find));
+    for (const lang of ['', '.ja']) {
+      const labels = JSON.parse(readFileSync(path.join(ROOT, 'package.nls' + lang + '.json'), 'utf8'));
+      assert.ok(labels['welcome.project'].includes('(command:' + command + ')'));
+    }
+  }
 });
 
 test('Surfer actions require local trust and target only waveform files or evidence', () => {

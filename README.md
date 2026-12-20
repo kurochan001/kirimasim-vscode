@@ -38,6 +38,14 @@ The [glossary](docs/glossary.md) explains the terms, and the [FAQ](docs/faq.md) 
 
 The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
 
+## New UVM Project
+
+Use **Kirimasim → Project → New UVM Project** or the Command Palette to create a verification project. Open a trusted parent folder, enter a name such as `my_dma`, and select its location. Select a trusted local [template clone](https://github.com/kurochan001/kirimasim-uvm-template) once or set `kirimasim.uvmTemplate.path` in User Settings on the workspace host. Python 3.12+ and Git are required.
+
+Confirm the preview command first. Then check the revision, file count, warnings and destination before choosing **Create Project**. Git initialization defaults to off and opening a new window defaults to on. **Open UVM Project** recognizes existing projects by `project.toml`.
+
+See the [step-by-step guide and separate U0–U9 plan](docs/uvm.md) and [integration checks](docs/acceptance.md#uvm-project-integration). This version creates the project and links to its documents. Running UVM tests from the GUI is planned for U8.
+
 ## First use case
 
 1. Choose saved results of simulation, formal verification and UNR.

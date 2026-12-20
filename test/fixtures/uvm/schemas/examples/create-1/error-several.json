@@ -1,0 +1,23 @@
+{
+  "schema": "kirimasim-uvm-template.create/1",
+  "status": "error",
+  "project": {
+    "name": "My-Dma",
+    "output": "/path/to/missing/my_dma"
+  },
+  "template": {
+    "name": null,
+    "revision": null
+  },
+  "warnings": [],
+  "errors": [
+    {
+      "code": "INVALID_PROJECT_NAME",
+      "message": "'My-Dma' is not a name of small letters, digits and _, with a letter first"
+    },
+    {
+      "code": "INVALID_OUTPUT_PATH",
+      "message": "the directory /path/to/missing does not exist. Make it first"
+    }
+  ]
+}

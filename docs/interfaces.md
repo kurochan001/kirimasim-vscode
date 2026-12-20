@@ -242,9 +242,29 @@ When either execution record is present, preflight requires both. It checks the 
 
 The V1 U0 preflight checks the plan's file references relative to its directory and derives the simulation working directory from the complete relative `--result` suffix. Each reference must stay in one workspace folder without links. The top, ordered sources, seed and sole coverage output must agree with the saved result. U0 accepts `--top=`, `--result=`, `--coverage=`, optional `--state=4`, `--seed=` and `--fail-on-error`. Plus arguments remain in the original result. The extension reports unsupported option names together and does not forward their values. It also checks the completion, report counters and functional coverage format. The scanner validates the detailed plan and classifies the targets.
 
+### UVM create/1
+
+The template publishes the [JSON Schema](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/schemas/create-1.schema.json), [compatibility rules](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/docs/integration/create-json.md) and [invocation contract](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/docs/integration/vscode.md). The [pinned test data](../test/fixtures/uvm/NOTICE) record the revision. The extension does not compute the plan ID.
+
+A dedicated `--uvm` connection offers `uvm.open` for reading the project marker. A selected template also enables `uvm.prepare`, `uvm.start`, `uvm.status` and `uvm.cancel`. Preparation checks the destination, schema and script without running the template. The preview and the apply each need a different single-use token on that connection. The helper launches Python with separate arguments, no shell and the template as its working directory.
+
+```text
+<python> -E -s -B <template>/scripts/dv.py create --json --name my_dma --output /work/my_dma
+```
+
+Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed second call appends `--apply --expect-plan-id <planId>`. A changed plan requires another review. The helper limits each call to 60 seconds, requests SIGTERM on cancellation or disconnect and allows two seconds before escalation. It drains both pipes, limits stdout to 1 MiB and stderr to 64 KiB, and logs just the outcome and diagnostic byte count. Raw stderr, paths, environment and arguments stay out of the log.
+
+| Response check | Expected |
+| --- | --- |
+| Framing | One strict UTF-8 JSON object on stdout with schema `kirimasim-uvm-template.create/1`. Each note has a code and a message. Ignore additional members and show unfamiliar codes |
+| Success | Exit 0 and exactly the expected `preview` or `created`, with an empty errors array. Check the selected name, absolute output, template name and 40 or 64 lowercase hex revision, positive file count, nonnegative directory count and `sha256:` plus 64 lowercase hex digits |
+| Error | Exit 1, 2 or 3 consistent with the first error. Preserve all field errors. `TEMPLATE_CHANGED` invalidates the plan. Never retry automatically |
+| On creation | Match project, template, plan ID, counts and all three entry points to the preview. Warnings may change. Check the regular files without following links and parse `project.toml` with schema `kirimasim-uvm-template.project/1`, role `project` and the requested name |
+| On navigation | Use only `entryPoints.readme`, `specification` and `guide` relative to the project. The last project's document paths are remembered with a host and location hash. Check them on display and again on click. Opening an existing project only requires its marker, with no dependency on the template |
+
 ## 4. Proposed internal protocol between the extension and the Python service
 
-**IPC-01**　This is this repository's proposal. The default reader implements `hello` and the `results` methods. Dedicated V1 runner and V2 viewer connections offer `hello` and only their respective `runs` or `viewer` methods. The extension uses the same standard I/O protocol for all three. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
+**IPC-01**　This is this repository's proposal. The default reader implements `hello` and the `results` methods. Dedicated V1 runner and V2 viewer connections offer `hello` and only their respective `runs` or `viewer` methods. The extension uses the same standard I/O protocol for these connections and the dedicated UVM connection. The service is started on demand for each trusted root. Standard input and output carry one UTF-8 JSON message per line, and diagnostics go to standard error. Output of child processes is never mixed into the control channel on standard output.
 
 | Method | Meaning |
 |---|---|

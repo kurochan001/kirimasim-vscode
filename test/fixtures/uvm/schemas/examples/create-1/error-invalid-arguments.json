@@ -1,0 +1,19 @@
+{
+  "schema": "kirimasim-uvm-template.create/1",
+  "status": "error",
+  "project": {
+    "name": null,
+    "output": null
+  },
+  "template": {
+    "name": null,
+    "revision": null
+  },
+  "warnings": [],
+  "errors": [
+    {
+      "code": "INVALID_ARGUMENTS",
+      "message": "the following arguments are required: --output"
+    }
+  ]
+}

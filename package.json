@@ -38,7 +38,8 @@
         "kirimasim.unrPath",
         "kirimasim.formalNativePath",
         "kirimasim.formalPath",
-        "kirimasim.surferPath"
+        "kirimasim.surferPath",
+        "kirimasim.uvmTemplate.path"
       ]
     },
     "virtualWorkspaces": {
@@ -58,6 +59,10 @@
     },
     "views": {
       "kirimasim": [
+        {
+          "id": "kirimasim.project",
+          "name": "%view.project%"
+        },
         {
           "id": "kirimasim.runs",
           "name": "%view.runs%"
@@ -88,6 +93,21 @@
     },
     "viewsWelcome": [
       {
+        "view": "kirimasim.project",
+        "contents": "%welcome.project%",
+        "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "view": "kirimasim.project",
+        "contents": "%welcome.untrusted%",
+        "when": "!isWorkspaceTrusted"
+      },
+      {
+        "view": "kirimasim.project",
+        "contents": "%welcome.projectFolder%",
+        "when": "isWorkspaceTrusted && workspaceFolderCount == 0"
+      },
+      {
         "view": "kirimasim.runs",
         "contents": "%welcome.runs%",
         "when": "isWorkspaceTrusted"
@@ -103,6 +123,27 @@
       }
     ],
     "commands": [
+      {
+        "command": "kirimasim.newUvmProject",
+        "title": "%command.newUvmProject%",
+        "category": "Kirimasim",
+        "icon": "$(new-folder)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "command": "kirimasim.openUvmProject",
+        "title": "%command.openUvmProject%",
+        "category": "Kirimasim",
+        "icon": "$(folder-opened)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "command": "kirimasim.openUvmDocument",
+        "title": "%command.openUvmDocument%",
+        "category": "Kirimasim",
+        "icon": "$(book)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
       {
         "command": "kirimasim.openWaveform",
         "title": "%command.openWaveform%",
@@ -261,9 +302,23 @@
         {
           "command": "kirimasim.filterCoverage",
           "when": "false"
+        },
+        {
+          "command": "kirimasim.openUvmDocument",
+          "when": "false"
         }
       ],
       "view/title": [
+        {
+          "command": "kirimasim.newUvmProject",
+          "when": "view == kirimasim.project && isWorkspaceTrusted && workspaceFolderCount > 0",
+          "group": "navigation@0"
+        },
+        {
+          "command": "kirimasim.openUvmProject",
+          "when": "view == kirimasim.project && isWorkspaceTrusted && workspaceFolderCount > 0",
+          "group": "navigation@1"
+        },
         {
           "command": "kirimasim.runSimulation",
           "when": "view == kirimasim.runs && isWorkspaceTrusted && workspaceFolderCount > 0",
@@ -419,6 +474,12 @@
           "minimum": 1,
           "maximum": 4096,
           "markdownDescription": "%config.maxFileMegabytes%"
+        },
+        "kirimasim.uvmTemplate.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%config.uvmTemplate%"
         }
       }
     }

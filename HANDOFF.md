@@ -2,6 +2,14 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
+## New UVM Project · 2026-12-20
+
+The independent [UVM plan and operator guide](docs/uvm.md) cover the U0 contract consumer, U2 Project view and U3 integration checks. V0–V4 and the UNR plans are unchanged. The [template](https://github.com/kurochan001/kirimasim-uvm-template) owns U1 and the contract. Test against a trusted local Git clone. The tested revision is `c2036e273670b5ef156a6b8e0b79f19397642d74`.
+
+Start at [the Project controller](src/projects.ts), [dedicated helper](service/kirimasim_reader/uvm.py) and [response checks](service/kirimasim_reader/uvm_contract.py). No template code runs on activation. Keep the two approvals and the required `--expect-plan-id`. The schema and examples in [the fixture](test/fixtures/uvm/NOTICE) are pinned for tests. Compare any update with the upstream compatibility rules.
+
+Repeat [the U3 checks](docs/acceptance.md#uvm-project-integration) on Linux desktop, Windows 11 with WSL2 and Remote SSH. On macOS the helper refused a changed Git revision before publication. See [the U3 results](docs/history.md#new-uvm-project-u0-u2-u3). Template acquisition, the wizard, DUT-specific generation, inspect, smoke tests, regression and sign-off are future work.
+
 ## V1 and V2 handoff for 2026-12-20
 
 **Resume on `main`. The next acceptance test is T21 on Windows 11 with WSL2.** The main V1 features run from source. Acceptance across the V0 and V1 environments is still open pending the WSL2 check with multiple workspace folders. There is no VSIX or Marketplace release.

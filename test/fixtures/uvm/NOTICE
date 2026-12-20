@@ -1,0 +1,5 @@
+The unmodified JSON Schema and eight examples under schemas/ come from
+https://github.com/kurochan001/kirimasim-uvm-template/tree/c2036e273670b5ef156a6b8e0b79f19397642d74/schemas
+Copyright (c) 2026 The kirimasim-uvm-template Authors
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+They are test data only. The template owns the contract.

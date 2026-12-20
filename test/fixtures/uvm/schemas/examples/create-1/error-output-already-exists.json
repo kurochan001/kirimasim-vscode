@@ -1,0 +1,19 @@
+{
+  "schema": "kirimasim-uvm-template.create/1",
+  "status": "error",
+  "project": {
+    "name": "my_dma",
+    "output": "/path/to/my_dma"
+  },
+  "template": {
+    "name": null,
+    "revision": null
+  },
+  "warnings": [],
+  "errors": [
+    {
+      "code": "OUTPUT_ALREADY_EXISTS",
+      "message": "/path/to/my_dma exists already, and nothing there is ever replaced. Choose another name"
+    }
+  ]
+}

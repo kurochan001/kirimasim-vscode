@@ -2,6 +2,7 @@
 // so that it can be tested with Node.js alone.
 
 import { ChildProcess, spawn as nodeSpawn, SpawnOptions } from 'node:child_process';
+import { delimiter, isAbsolute } from 'node:path';
 import { LineDecoder } from './framing';
 import {
   CLIENT_CODES,
@@ -27,6 +28,8 @@ export interface ClientOptions {
   runner?: string;
   /** A single local viewer. The reader never receives this path. */
   viewer?: string;
+  /** Empty for project identification only. */
+  uvm?: string;
   /** A function is read for each request, so a changed setting needs no new connection. */
   timeoutMs: number | (() => number);
   log?: (line: string) => void;
@@ -91,10 +94,21 @@ export class ServiceClient {
     if (o.viewer !== undefined) {
       args.push('--viewer=' + o.viewer);
     }
+    if (o.uvm !== undefined) {
+      args.push('--uvm=' + o.uvm);
+    }
     const spawn = o.spawn ?? nodeSpawn;
     let child: ChildProcess;
     try {
-      child = spawn(o.python, args, { cwd: o.root, stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true });
+      const options: SpawnOptions = { cwd: o.root, stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true };
+      if (o.uvm !== undefined) {
+        // Resolve a bare interpreter name only in absolute host PATH entries.
+        if (!isAbsolute(o.python) && o.python.includes('/')) { throw new Error('Expected an absolute Python path'); }
+        const search = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute);
+        if (!search.length && !isAbsolute(o.python)) { throw new Error('Python path unavailable'); }
+        options.env = { ...process.env, PATH: search.join(delimiter) };
+      }
+      child = spawn(o.python, args, options);
     } catch (error) {
       throw this.fail(ServiceError.of(CLIENT_CODES.unavailable, `Python could not be started: ${String(error)}`));
     }
@@ -265,7 +279,7 @@ export class ServiceClient {
     this.pending.clear();
     this.expiredOpens.clear();
     if (this.child && this.child.exitCode === null && !this.child.killed) {
-      if (this.options.runner === undefined && this.options.viewer === undefined) {
+      if (this.options.runner === undefined && this.options.viewer === undefined && this.options.uvm === undefined) {
         this.child.kill();
       } else {
         // EOF lets the runner retain partial logs or the viewer remove its private snapshot.

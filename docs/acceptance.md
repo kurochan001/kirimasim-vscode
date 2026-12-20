@@ -326,6 +326,28 @@ In a disposable workspace, replace each waveform before opening its result. **Op
 3. Leave a VCD window open with only `top.data` at tick 10000. Repeat the two-signal selection at tick 5000 with FST from the third preset. Use **Shift+F** in Surfer 0.7.0 to fit the time range if needed. Expect the first rising clock edge with both signals high in the FST window and no change to the VCD window. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
 4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. T16 still needs the replay-based positive case. The preview does not implement shared connections or automatic reconnection.
 
+### UVM project integration
+
+Use the [template's B-01 to B-11](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/docs/integration/acceptance.md#on-the-side-of-kirimasim-vscode). The [guide](uvm.md) gives the button sequence. The normal suites use the [pinned schema and eight answers](../test/fixtures/uvm/schemas) and a disposable CLI. To include the real CLI, explicitly supply a trusted local clone on the workspace host. The commands use temporary outputs and never fetch a template.
+
+```bash
+./check.sh
+export KIRIMASIM_UVM_TEMPLATE=/absolute/path/to/kirimasim-uvm-template
+python3 -I -B scripts/check-uvm.py "$KIRIMASIM_UVM_TEMPLATE"
+npm run test:vscode
+```
+
+| Check | Procedure and pass criteria |
+| --- | --- |
+| B-01, B-02, B-08 | On macOS and Linux choose the second root, a location with blanks and Japanese characters, and `my_dma`. Inspect all preview fields and warnings. Without confirmation no output appears. After approval a new window opens on the generated directory. Verify the five guide links. Repeat with Git on and a copyright line. Check that the new repository is empty of refs, staged files and remotes |
+| B-03, B-04 | Try `1bad`, a reserved name, an invalid copyright line, an existing folder with a sentinel and a link outside the root. Expect the relevant field or reason and the original values on correction. Verify the sentinel and the link target. Hold a preview open and request the same destination again. The second operation cannot start |
+| B-05 | Use an obsolete plan ID in the [real CLI test](../scripts/check-uvm.py). Expect `TEMPLATE_CHANGED` and no project. In the [VS Code test](../test/vscode/projects.ts), simulate the same reply and require a fresh review. Never bypass the ID. Repeat manually after a commit in a disposable template clone |
+| B-06 | Dismiss both dialogs independently. Cancel while running and verify that the service waits for the CLI. Test the race with a finished publish. Keep any completed project. Check for stderr flooding, invalid JSON, unexpected version, status, revision, destination, entry point, process exit or timeout in [the service tests](../tests/test_uvm.py) |
+| B-07 | Remove the template setting, try an older clone, a missing interpreter, an older Python and a host without Git. Expect folder selection or a diagnostic for the missing prerequisite. Verify the workspace cannot set the template path. No fallback to `init` |
+| B-09, B-10, B-11 | Repeat on WSL2 and Remote SSH with different local and remote roots. Check host, URI and output on the remote side, then remove a root. In Restricted Mode invoke both commands directly. Neither starts Python. With no folder, a virtual root or native Windows, no project is created. Repeat locally offline |
+
+Record the SHA printed by the real tests, host and results in [history](history.md). The VS Code suite uses scripted responses to standard dialogs, records the new-window request, then opens the actual project in a separate test window. Without `KIRIMASIM_UVM_TEMPLATE` the real desktop check is omitted.
+
 ## 3. Overall judgment
 
 A stage fails if there is even one case of navigating to the wrong design or time, showing an undecided result as proven, starting a run without permission, overwriting an input, or reading a file without authority. Dependencies not installed and environments not tested are stated explicitly as unconfirmed. Display tests of the UI and integration tests on real machines are recorded separately.

@@ -1,0 +1,19 @@
+{
+  "schema": "kirimasim-uvm-template.create/1",
+  "status": "error",
+  "project": {
+    "name": "my_dma",
+    "output": "/path/to/other"
+  },
+  "template": {
+    "name": "kirimasim-uvm-template",
+    "revision": "a42899d3e20cc58019950c65a59064556b2bba99"
+  },
+  "warnings": [],
+  "errors": [
+    {
+      "code": "TEMPLATE_CHANGED",
+      "message": "the template or an argument is not the one of the preview, so the project would be another. Look at a new preview"
+    }
+  ]
+}

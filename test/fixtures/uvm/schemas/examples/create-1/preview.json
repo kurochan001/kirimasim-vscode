@@ -1,0 +1,24 @@
+{
+  "schema": "kirimasim-uvm-template.create/1",
+  "status": "preview",
+  "project": {
+    "name": "my_dma",
+    "output": "/path/to/my_dma"
+  },
+  "template": {
+    "name": "kirimasim-uvm-template",
+    "revision": "a42899d3e20cc58019950c65a59064556b2bba99"
+  },
+  "planId": "sha256:77f0ff42206bb764a0a1b04f1133bf96f60cae20b4f769c5f7f905527be0d815",
+  "summary": {
+    "files": 260,
+    "directories": 47
+  },
+  "entryPoints": {
+    "readme": "README.md",
+    "specification": "docs/dut/my_dma_spec.docx",
+    "guide": "docs/guide/building.md"
+  },
+  "warnings": [],
+  "errors": []
+}

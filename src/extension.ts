@@ -12,6 +12,7 @@ import { boundedInteger } from './settings';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
+import { Projects } from './projects';
 import { openWaveform } from './waveform';
 import { linkedOrigin, logText, matchesOrigin, streams } from './records';
 
@@ -522,7 +523,11 @@ export function activate(context: vscode.ExtensionContext): Api {
     await openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode } });
   }
   const jobs = new Jobs(services, openCompleted);
-  context.subscriptions.push(jobs);
+  const projects = new Projects(services, context.workspaceState, log, undefined, context.globalState);
+  context.subscriptions.push(jobs, projects, vscode.window.registerTreeDataProvider('kirimasim.project', projects));
+  register('kirimasim.newUvmProject', () => trusted() && projects.create());
+  register('kirimasim.openUvmProject', () => trusted() && projects.open());
+  register('kirimasim.openUvmDocument', topic => trusted() && projects.document(topic));
   register('kirimasim.runSimulation', () => trusted() && jobs.launch('simulation'));
   register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
   register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
@@ -836,6 +841,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         // ENV-08: release only the removed root: its service, watchers, runs and comparison.
         const key = rootKey(folder);
         jobs.release(key);
+        projects.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);

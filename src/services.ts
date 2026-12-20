@@ -98,7 +98,7 @@ export class Services implements vscode.Disposable {
     private readonly onClosed: (rootKey: string, connection: number, reason: ServiceError) => void,
   ) {}
 
-  private make(folder: vscode.WorkspaceFolder, tool?: { runner: string } | { viewer: string }): ServiceClient {
+  private make(folder: vscode.WorkspaceFolder, tool?: { runner: string } | { viewer: string } | { uvm: string }): ServiceClient {
     if (!vscode.workspace.isTrusted) {
       throw ServiceError.of(CLIENT_CODES.unavailable, vscode.l10n.t('The workspace is not trusted.'));
     }
@@ -113,7 +113,8 @@ export class Services implements vscode.Disposable {
         vscode.l10n.t('Native Windows is not supported. Open the folder in WSL2 to use Kirimasim.'));
     }
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
-    const python = config.get<string>('pythonPath')?.trim() || 'python3';
+    const python = (tool && 'uvm' in tool ? config.inspect<string>('pythonPath')?.globalValue
+      : config.get<string>('pythonPath'))?.trim() || 'python3';
     return new ServiceClient({
       python, ...tool,
       script: this.script,
@@ -125,6 +126,10 @@ export class Services implements vscode.Disposable {
         .get<number>('requestTimeoutSeconds'), 30, 1, 600) * 1000,
       log: (line) => this.log.info(line),
     });
+  }
+
+  project(folder: vscode.WorkspaceFolder, template = ''): ServiceClient {
+    return this.make(folder, { uvm: template });
   }
 
   /** The caller owns this connection. It cannot serve results or control another job. */
