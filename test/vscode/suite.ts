@@ -1157,13 +1157,6 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   });
 
   await step('T40 distinguish signed and unsigned parameters and isolate a conflicting decimal', async () => {
-    const data = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/design.json'))).toString());
-    const wide = 10n ** 4300n;
-    const params = [
-      { bin: '1101', dec: '-3' }, { bin: '1101', dec: '13' }, { bin: wide.toString(2), dec: wide.toString() },
-    ].map((value, i) => ({ ...data.instances[2].parameters[0], name: 'P' + i, value }));
-    data.instances[0].parameters = params;
-    await vscode.workspace.fs.writeFile(uri('params.json'), Buffer.from(JSON.stringify(data)));
     const entry = await api.open(uri('params.json'));
     assert.ok(entry?.opened);
     const [run] = await children(api.design);
@@ -1172,8 +1165,6 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(doc.getText(), /P0 = 4'b1101  \(-3\)/);
     assert.match(doc.getText(), /P1 = 4'b1101  \(13\)/);
     assert.match(doc.getText(), /P2 = .*Decimal value too long to verify against the bits/);
-    params[0].value.dec = '-2';
-    await vscode.workspace.fs.writeFile(uri('bad-param.json'), Buffer.from(JSON.stringify(data)));
     assert.equal(await api.open(uri('bad-param.json')), undefined);
     const bad = api.registry.all().find((e) => e.path === 'bad-param.json');
     assert.ok(bad && bad.state === 'quarantined');
@@ -1235,6 +1226,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const resultPath = 'runs/example/result.json';
     const coveragePath = 'runs/example/coverage.json';
     await vscode.workspace.fs.createDirectory(uri('runs/example'));
+    const initialRuns = await vscode.workspace.fs.readDirectory(uri('runs'));
     await vscode.workspace.fs.writeFile(uri(coveragePath), await read('docs/example/runs/example/idle.json'));
     const resultWith = (args: string[]) => Buffer.from(JSON.stringify({ ...sim, args }));
     const instrumented = resultWith([...plain, '--wave=waves.vcd', '--code-coverage=line,branch']);
@@ -1278,7 +1270,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.deepEqual(prompts[2].options, ['Run']);
       assert.notEqual(prompts[2].detail, prompts[1].detail);
       assert.equal(results.length, 0);
-      assert.equal((await vscode.workspace.fs.readDirectory(uri('runs'))).length, 1);
+      assert.deepEqual(await vscode.workspace.fs.readDirectory(uri('runs')), initialRuns);
 
       const before = await read(coveragePath);
       sim.files.coverage_sha256 = [createHash('sha256').update(before).digest('hex')];
@@ -2819,13 +2811,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const directory = uri(output);
     const request = uri(output + '/request.json');
     const stderr = uri(output + '/stderr.log');
-    const data = Buffer.from(JSON.stringify({ runId, output, started: '2026-12-17T06:00:00+00:00',
-      kind: 'simulation', top: 'demo', result: output + '/result.json', args: ['private-argument'],
-      sources: { 'demo.sv': 'c'.repeat(64) }, executableSha256: 'b'.repeat(64) }));
-    await vscode.workspace.fs.createDirectory(directory);
-    await vscode.workspace.fs.writeFile(request, data);
-    await vscode.workspace.fs.writeFile(uri(output + '/stdout.log'), Buffer.from('partial output'));
-    linkSync(request.fsPath, stderr.fsPath);
+    const data = Buffer.from(await vscode.workspace.fs.readFile(request));
     const entry = await api.open(directory);
     assert.equal(entry?.opened?.state, 'endUnconfirmed');
     const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);

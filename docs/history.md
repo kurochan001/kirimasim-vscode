@@ -553,3 +553,9 @@ On 2026-12-18 the working tree based on `aaa409e` passed `./check.sh` (250 Pytho
 [The manifest test](../test/manifest.test.ts) checks scopes, commands and menu conditions. The new tests for the first five rows failed on the previous code.
 
 Desktop VS Code was not available on this host. The unchanged [runner](../test/vscode/run.ts) started code-server 4.117.0 (VS Code 1.117.0) with headless Chrome through `VSCODE_BINARY`. Ten of twelve trusted runs passed all 64 checks, and the Restricted Mode check passed. Each of the other two runs stopped at one step, T40 or T12 and T37, when the creation event of a file written just before opening arrived late. The same suite without the new step had also failed intermittently on the previous code, at the diagnostic rerun step of T15 and T36. That step now reopens the regression after a late event. No simulator or checker was run in this review.
+
+### Runs button and desktop retest
+
+On 2026-12-20, the Runs title gained a play button for the existing simulation command in trusted workspaces. The desktop runner now prepares the parameter and interrupted-run files before VS Code starts watching the folders. T40 and T12/T37 still check conflicting values, partial logs and hard links.
+
+Starting from `19292db`, `./check.sh` passed on macOS arm64 and Ubuntu 24.04 arm64 (250 Python tests, 90 TypeScript tests, 419 translated messages and 42 package keys). All 64 trusted and one Restricted Mode check passed in desktop VS Code 1.151.0 on macOS and twice in 1.90.0 on Ubuntu under Xvfb. T21 on Windows 11 with WSL2 remains open.

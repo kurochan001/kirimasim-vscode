@@ -20,7 +20,7 @@ V0 opens saved simulation results, results of both formal methods and UNR U0 sca
 
 ### Where is the button to start a simulation?
 
-There is no dedicated Sim button on the toolbar. In a trusted workspace, open the Command Palette and choose **Kirimasim: Run Simulation…**. After you select the sources, enter the top module name and choose the measurements, the confirmation dialog shows the **Run** button. See the [sample steps and results screenshot](../README.md#running-kirimasim-v1).
+Open a trusted folder and click **▶** in the **Runs** title bar of the Kirimasim sidebar. You can also open the Command Palette and choose **Kirimasim: Run Simulation…**. After you select the sources, enter the top module name and choose the measurements, the confirmation dialog shows the **Run** button. See the [sample steps and results screenshot](../README.md#running-kirimasim-v1).
 
 ### Does it replace the CLIs of kirimasim and the checkers?
 

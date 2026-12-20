@@ -68,6 +68,29 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       ports[2048] = { index: 2048, kind: 'null' };
       sample.instances = ['first', 'second'].map((name) => ({ ...leaf, path: name, ports }));
       writeFileSync(path.join(tmp, 'a', 'wide.json'), JSON.stringify(sample), { flag: 'wx' });
+
+      // Prepare the initial T40 and T12/T37 inputs before the workspace opens.
+      // A delayed creation event must not look like an edit during a read.
+      const design = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/design.json'), 'utf8'));
+      const wide = 10n ** 4300n;
+      const params = [
+        { bin: '1101', dec: '-3' }, { bin: '1101', dec: '13' }, { bin: wide.toString(2), dec: wide.toString() },
+      ].map((value, i) => ({ ...design.instances[2].parameters[0], name: 'P' + i, value }));
+      design.instances[0].parameters = params;
+      writeFileSync(path.join(tmp, 'a', 'params.json'), JSON.stringify(design), { flag: 'wx' });
+      params[0].value.dec = '-2';
+      writeFileSync(path.join(tmp, 'a', 'bad-param.json'), JSON.stringify(design), { flag: 'wx' });
+
+      const runId = 'f'.repeat(32);
+      const output = 'runs/' + runId;
+      const incomplete = path.join(tmp, 'a', output);
+      mkdirSync(incomplete, { recursive: true });
+      const request = path.join(incomplete, 'request.json');
+      writeFileSync(request, JSON.stringify({ runId, output, started: '2026-12-17T06:00:00+00:00',
+        kind: 'simulation', top: 'demo', result: output + '/result.json', args: ['private-argument'],
+        sources: { 'demo.sv': 'c'.repeat(64) }, executableSha256: 'b'.repeat(64) }), { flag: 'wx' });
+      writeFileSync(path.join(incomplete, 'stdout.log'), 'partial output', { flag: 'wx' });
+      linkSync(request, path.join(incomplete, 'stderr.log'));
     }
     for (const [name, text] of [
       ['wrap-23', 'synthetic log\ntoken=private-value\n[label](command:kirimasim.cancelRun)\n'],

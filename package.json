@@ -106,6 +106,7 @@
         "command": "kirimasim.runSimulation",
         "title": "%command.runSimulation%",
         "category": "Kirimasim",
+        "icon": "$(play)",
         "enablement": "isWorkspaceTrusted"
       },
       {
@@ -255,6 +256,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "kirimasim.runSimulation",
+          "when": "view == kirimasim.runs && isWorkspaceTrusted && workspaceFolderCount > 0",
+          "group": "navigation@0"
+        },
         {
           "command": "kirimasim.openResults",
           "when": "view == kirimasim.runs",

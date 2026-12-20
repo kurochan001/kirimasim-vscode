@@ -47,6 +47,17 @@ test('item actions appear only in the views of this extension', () => {
   assert.deepEqual(views.filter((id: string) => pattern.test(id)), ['kirimasim.formal', 'kirimasim.coverage', 'kirimasim.design']);
 });
 
+test('Runs uses the same trusted simulation command for its play button and the palette', () => {
+  const id = 'kirimasim.runSimulation';
+  const command = contributes.commands.find((c: { command: string }) => c.command === id);
+  assert.equal(command.icon, '$(play)');
+  assert.equal(command.enablement, 'isWorkspaceTrusted');
+  const buttons = contributes.menus['view/title'].filter((c: { command: string }) => c.command === id);
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0].when, 'view == kirimasim.runs && isWorkspaceTrusted && workspaceFolderCount > 0');
+  assert.match(buttons[0].group, /^navigation@/);
+});
+
 test('a number outside its declared range never reaches the reader', () => {
   assert.equal(boundedInteger(1.9, 64, 1, 4096), 1);
   assert.equal(boundedInteger(0, 64, 1, 4096), 1);

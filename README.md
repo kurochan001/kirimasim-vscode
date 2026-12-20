@@ -164,7 +164,7 @@ Use a trusted workspace and a trusted kirimasim on the extension host. Set `kiri
 If you are [running from source](#building-and-testing), run `npm ci` in the repository root and launch **Run Extension** with F5. Use the new Extension Development Host window for the steps below. It opens `docs/example` by default.
 
 1. Copy [timing.sv](test/fixtures/timing.sv) into a new folder. Use **File → Add Folder to Workspace…** to add that folder to the trusted workspace.
-2. Open the Command Palette with `Cmd+Shift+P` on macOS or `Ctrl+Shift+P` on Windows or Linux. Type `Kirimasim` and choose **Kirimasim: Run Simulation…**.
+2. In the Kirimasim sidebar, click **▶ Run Simulation…** in the **Runs** title bar. Alternatively, open the Command Palette with `Cmd+Shift+P` on macOS or `Ctrl+Shift+P` on Windows or Linux. Type `Kirimasim` and choose **Kirimasim: Run Simulation…**.
 3. Select the copy of `timing.sv` and click **Select Sources**.
 4. Enter `top` for **Top module name** and press Enter.
 5. Under **Select measurements**, choose **Four-state simulation and coverage**.

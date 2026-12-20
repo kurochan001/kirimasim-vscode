@@ -2,11 +2,11 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## 2026年12月17日の V1 引き継ぎ
+## 2026年12月20日の V1 引き継ぎ
 
 **再開地点は `main` です。次の受け入れ試験は Windows 11・WSL2 の T21 です。** V1 の主要機能はソースから試せます。WSL2 での複数ルートの確認が残るため、V0・V1 の全環境での受け入れは未完了です。VSIX の配布と Marketplace への公開は行っていません。
 
-`development/v1-design-and-runs` は `eb02a64` でマージ済みです。確認した `origin/main` は `6a8381c` です。実装を検証した `9f2d0e7` 以降の差分は文書と画像だけです。`e58ad6c` で英日各7枚の[画面キャプチャ](docs/images)を、`6a8381c` で[シミュレーションの実行手順](README.ja.md#kirimasim-を実行するv1)と [FAQ](docs/faq.ja.md) を追加しました。
+`development/v1-design-and-runs` は `eb02a64` でマージ済みです。`9f2d0e7` から `6a8381c` までの差分は文書と画像だけです。`e58ad6c` で英日各7枚の[画面キャプチャ](docs/images)を、`6a8381c` で[シミュレーションの実行手順](README.ja.md#kirimasim-を実行するv1)と [FAQ](docs/faq.ja.md) を追加しました。
 
 2026年12月18日に `aaa409e` をレビューし、フォルダーごとの設定、項目のメニュー、ログの伏せ字、CI を直しました。[変更内容と残りの確認](docs/history.ja.md#フォルダーごとの上限項目のメニューログの伏せ字env-02env-09t21t34t35)を参照してください。
 
@@ -26,7 +26,7 @@ npm run test:vscode
 | 確認項目 | 操作と期待結果 | 主な実装 |
 |---|---|---|
 | 保存済みの結果（V0） | [同梱の例](README.ja.md#同梱の例で確認できること)で `cp_10` を確認します。シミュレーションは4試行で成功0回、U0 は MISS、フォーマルはサンプル2で COVERED です。 | [コマンド](src/extension.ts)・[比較](src/compare.ts)・[読取サービス](service/kirimasim_reader/server.py) |
-| シミュレーション、停止、実行記録（T12・T37） | コマンドパレットの **Kirimasim: シミュレーションを実行…** で [timing.sv](test/fixtures/timing.sv)、トップ `top`、計測の1番目を選び、確認画面で **実行** を押します。専用の Sim ボタンはありません。12 ns で終了、終了コード 0、タイミング違反2件です。[実行記録](README.ja.md#実行記録を確認するv1)から結果とログを開き直せます。 | [起動と停止](src/jobs.ts)・[実行サービス](service/kirimasim_reader/execution.py)・[記録](service/kirimasim_reader/records.py) |
+| シミュレーション、停止、実行記録（T12・T37） | コマンドパレットの **Kirimasim: シミュレーションを実行…** で [timing.sv](test/fixtures/timing.sv)、トップ `top`、計測の1番目を選び、確認画面で **実行** を押します。**Runs** の **▶** からも同じ手順で実行できます。12 ns で終了、終了コード 0、タイミング違反2件です。[実行記録](README.ja.md#実行記録を確認するv1)から結果とログを開き直せます。 | [起動と停止](src/jobs.ts)・[実行サービス](service/kirimasim_reader/execution.py)・[記録](service/kirimasim_reader/records.py) |
 | 設計階層と計測（T13・T14・T40） | [design.sv](test/fixtures/design.sv) をトップ `demo` で解析すると4インスタンスです。[coverage.json](docs/example/coverage.json) を開くと、[coverage.sv の24行目](test/fixtures/coverage.sv#L24-L25)の分岐は true が1回、false が0回です。 | [設計](service/kirimasim_reader/design.py)・[計測](service/kirimasim_reader/measurements.py) |
 | フォーマル検証と U0（T38） | [gate.sv](test/fixtures/unr/gate.sv) では深さ3で両方の cover に到達します。[U0 スキャン](README.ja.md#unr-計画をスキャンするv1)には波形・コード計測なしの別実行を使います。HIT と MISS が各1件、到達性はどちらも NOT_RUN です。 | [フォーマル](service/kirimasim_reader/formal.py)・[スキャン](service/kirimasim_reader/scan.py) |
 | 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。拡張機能は回帰テストを起動しません。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
@@ -36,7 +36,7 @@ npm run test:vscode
 1. **WSL2 で T21 を確認する。** Windows 11 から WSL2 に接続し、拡張機能と Python が WSL 側で動いていることを確認します。WSL 側の一時フォルダー `a` と `b` に [report.json](docs/example/report.json) をコピーし、コピーだけの `top` をそれぞれ `remote_a`、`remote_b` に変更します。Windows 側にも同名のファイルを置き、`fsm` のままにします。
 2. **ルートの分離を判定する。** 同じ WSL ウィンドウで両ルートを開き、**結果を開く…** で2つのレポートを読みます。**Kirimasim: ログを表示** で[ルート別のサービス](src/services.ts)が起動したことを確認します。`remote_a` と `remote_b` が表示され、ルートをまたぐ比較が拒否され、`b` を外した後も `a` の `cp_10` を開ければ合格です。コミット、Windows・WSL・VS Code・Python の版、各確認結果を[開発履歴](docs/history.ja.md)の英日両方に記録します。[既存の SSH 試験](#v0-の完了判定と残作業)はループバック接続です。
 3. **CI の2件を確認する。** `6a8381c` と `aaa409e` の CI では、macOS・Python 3.12 のジョブに GitHub のランナーが割り当てられず、試験開始前にキャンセルされました。[CI](.github/workflows/ci.yml) は、OS ごとに1つのジョブで両方の Python を検査するように変え、[`1be311b` では2件とも成功しました](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648)。macOS のジョブがランナー未割り当てでキャンセルされたときは再実行してください。VS Code 内の試験は別途実行します。
-4. **2026年12月18日のレビュー分をデスクトップで確認する。** [変更内容](docs/history.ja.md#フォルダーごとの上限項目のメニューログの伏せ字env-02env-09t21t34t35)は Linux のブラウザー版ワークベンチで確認しました。デスクトップの2環境で `npm run test:vscode` を実行してください。
+4. **デスクトップの再試験は完了しました。** [Runs のボタンと試験データの変更](docs/history.ja.md#runs-のボタンとデスクトップ再試験)は macOS と Ubuntu で確認済みです。ビューやファイル監視を変更したら再試験してください。
 
 **連携上の制限**　RTL への移動は照合できた位置に限ります。ソース表が必要な T09・T18・T32 の一部は未対応です。座標の単位は [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) で追跡中です。古い結果にハッシュがない場合、対応は未確認です。Surfer 連携は [V2 の予定](docs/spec.ja.md#7-実装順と完了条件)です。
 
