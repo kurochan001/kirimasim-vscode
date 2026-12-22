@@ -626,3 +626,24 @@ Both runs of `./check.sh` verified 508 messages and 51 package keys in Japanese.
 On Ubuntu, VS Code logged `Unexpected SIGPIPE` before and after the fix. The trusted extension host exited with code 0. The cause remains undetermined. UVM on WSL2 and Remote SSH, and opening Word in the system application, remain untested.
 
 On macOS, [the V1 checks](../scripts/check-v1.py) passed with kirimasim 0.7.0 (`954ba4bb6bd9`) and `--check-stop --check-toggle --check-timing`. They covered inspection of 4,096 ports, reopening results, rejection of changed coverage, two timing violations at exit 0 and both log hashes after manual and timed stops. The Windows 11 and WSL2 part of T21 remains open.
+
+### Windows 11 with WSL2 (T12, T21, T37, T38 and U3)
+
+On 2026-12-23 we tested `1ee6317` without source changes. VS Code 1.151.1 on Windows 11 Pro (build 26300) opened Ubuntu 24.04.4 on x64 in WSL 3.0.5.0 (kernel 6.18.58.1) through the WSL extension 1.104.7. The extension host reported `remoteName=wsl` and `linux`, with `file` URIs. The reader ran on Python 3.14.0 inside WSL. Each window used a disposable Windows profile. T21 used the existing VS Code Server data in WSL, and the runs reported in the other rows used a disposable server data directory. Dialog choices were scripted.
+
+| Check | Result |
+| --- | --- |
+| T21 with `report.json` in `a` and `b` | Activation started no reader. **Open Results…** showed `remote_a` and `remote_b` through two Python processes in WSL. A comparison across roots was refused. Removing `b` ended only its process, and `cp_10` in `a` opened on the original connection. Windows copies at the same absolute paths kept the `fsm` top. They never appeared and their hashes did not change |
+| [Multi-root procedure](acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) with `a/runs` open, using the published kirimasim 0.7.0 (`2171f3d256e4`) | Both projects were inspected and simulated from their own sources. Live and saved results agreed, also after a reconnect, and the nested reader stayed idle. Sources across roots were refused. An unsaved edit in `b` changed only its own confirmation. Stopping `b` left `a` running. Both cancellations recorded exit −15 and two verified logs |
+| T38 in the same window with kirimasim-unr `ac8f5778` | The instrumented run was refused. The plain run gave one HIT, one MISS and two NOT_RUN verdicts |
+| [Desktop suite](../test/vscode/suite.ts) with [template `78a6571`](https://github.com/kurochan001/kirimasim-uvm-template/tree/78a6571addd3654e99273e132e74ce52552499f8) | 67 trusted checks, the generated project in a second window and Restricted Mode passed |
+| `./check.sh` with Python 3.12.3 and 3.14.0, Node.js 25.2.1 | 284 Python and 93 TypeScript tests passed, with 508 messages and 51 package keys translated |
+| [UVM CLI check](../scripts/check-uvm.py) with Python 3.12.3 and 3.14.0 | Preview (259 files, 47 subdirectories), refusal of another plan ID, creation and refusal of an existing destination passed |
+
+A temporary launcher outside the repository passed the suite to Windows VS Code. It left out the two Surfer steps, since the preview requires a local folder. In Restricted Mode the viewer gave that reason before the trust message, so the launcher adjusted this one expectation. Everything else in the suite ran unchanged. When both modes started at once, the Restricted Mode window failed before its checks. It passed when run alone.
+
+The maintainer accepted V0 and V1 on the basis of these scripted checks on the same day.
+
+**kirimasim 0.7.1.** With the published release (`e7a1e0c8ec14`) and a later build (`4a2ea6648b75`), [the V1 checks](../scripts/check-v1.py) passed with `--check-stop --check-toggle --check-timing`. The U0 scan did not start. Coverage now has a top-level `sources` array, and [the preflight](../service/kirimasim_reader/scan.py) accepts only the earlier set of fields. It answers `REFUSED` at `simulation.coverage`, and [the U0 check](../scripts/check-unr.py) stops with `unexpected RTL preflight failure`. Run directly on the files of a plain simulation, kirimasim-unr `ac8f5778` refused `sources` with exit 2 and `a34e720` finished with exit 0. No code was changed for this.
+
+The formal checkers, UVM over Remote SSH and opening Word in the system application were not tested here.

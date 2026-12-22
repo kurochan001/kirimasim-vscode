@@ -20,7 +20,7 @@ Use **desktop VS Code**, Python 3.12 or later, Git and a trusted [kirimasim-uvm-
 | Windows 11 with WSL2 | In the Linux distribution opened in VS Code | Remote settings for that distribution |
 | Remote SSH | On the connected host | Remote settings for that host |
 
-The [UVM integration checks](acceptance.md#uvm-project-integration) passed on macOS and Ubuntu 24.04 with a virtual display (Xvfb). WSL2 and Remote SSH remain untested for UVM. A native Windows folder, a virtual workspace or a window without a folder cannot be used for creation.
+The [UVM integration checks](acceptance.md#uvm-project-integration) passed on macOS and Ubuntu 24.04 with a virtual display (Xvfb), and on [WSL2 opened from Windows 11](history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3). Remote SSH remains untested for UVM. A native Windows folder, a virtual workspace or a window without a folder cannot be used for creation.
 
 **Optional settings.** Leave the template path empty to choose the clone on first use. Python defaults to `python3` on the workspace host's PATH. Set an absolute path if that command selects an older Python. Replace these example paths with your own. Project commands ignore workspace and folder overrides.
 

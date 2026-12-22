@@ -12,7 +12,7 @@
 
 ### いまインストールできますか？
 
-公開版としてはできません（2026年12月14日時点）。V0 を実装中で、ソースからなら試せます。[README](../README.ja.md#ビルドと試験)のとおり、リポジトリを VS Code で開いて **Run Extension** を起動します。拡張機能の VSIX はなく、Marketplace にも公開していません。進み具合は[開発引き継ぎ](../HANDOFF.ja.md#進捗)にあります。
+公開版としてはできません（2026年12月23日時点）。V0 と V1 はソースから試せます。[README](../README.ja.md#ビルドと試験)のとおり、リポジトリを VS Code で開いて **Run Extension** を起動します。拡張機能の VSIX はなく、Marketplace にも公開していません。進み具合は[開発引き継ぎ](../HANDOFF.ja.md#進捗)にあります。
 
 ### 何ができるようになる予定ですか？
 
@@ -161,7 +161,7 @@ V0 の対象はデスクトップ版 VS Code 1.90 以降と Python 3.12 以降�
 |---|---|
 | macOS、デスクトップ版 VS Code 1.151.0 | arm64 と Python 3.12・3.14 で、`check.sh` と VS Code の中の統合試験が通る |
 | Linux | Ubuntu 24.04 arm64 で `check.sh` と Xvfb 上の VS Code 1.90.0 の統合試験が通った |
-| Windows 11 から開いた WSL2 | 対象。未試験 |
+| Windows 11 から開いた WSL2 | x64 の VS Code 1.151.1 で[2026年12月23日に通った](history.ja.md#windows-11wsl2t12t21t37t38u3)。Surfer の表示はローカルフォルダー専用 |
 | Remote SSH | VS Code 1.151.0 で macOS から Ubuntu 24.04 に接続し、T21 の SSH 部分が通った |
 | 下限とした VS Code 1.90 | Ubuntu で 1.90.0 を確認済み |
 | WSL2 を使わない Windows 上の直接の実行 | 対象外。読取サービスが POSIX のディレクトリ操作に依存するため、フォルダーを WSL2 で開くよう案内する |

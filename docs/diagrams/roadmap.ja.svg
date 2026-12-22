@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="408" viewBox="0 0 960 408">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">段階と、それぞれが依存するもの</title>
-  <desc id="desc">左から右へ5つの段階。実装中の V0 は、保存済みのシミュレーション、フォーマル、UNR U0 の結果を閲覧・比較し、新しい前提は要らない（検証器、Surfer、回路図は不要）。V1 は実行と階層、行・分岐カバレッジ、回帰結果を扱い、各 CLI の対応版、P8 M1、P12 が前提。V2 は信号と時刻を Surfer に渡し、本体の P13 が前提。V3 は選択した信号の RTL・回路図・波形を対応させ、P14 M0 の計測と M1〜M3 の契約が前提。V4 は一時停止した値を時系列で追い、P9 と P14 M4〜M5、証明の表示には UNR U2 が前提。V0〜V4 はこのリポジトリの案で、P14 の M0〜M5 は本体の別の計画。</desc>
+  <desc id="desc">左から右へ5つの段階。受け入れ済みの V0 は、保存済みのシミュレーション、フォーマル、UNR U0 の結果を閲覧・比較し、新しい前提は要らない（検証器、Surfer、回路図は不要）。同じく受け入れ済みの V1 は実行と階層、行・分岐カバレッジ、回帰結果を扱い、各 CLI の対応版、P8 M1、P12 が前提。V2 は信号と時刻を Surfer に渡し、本体の P13 が前提。V3 は選択した信号の RTL・回路図・波形を対応させ、P14 M0 の計測と M1〜M3 の契約が前提。V4 は一時停止した値を時系列で追い、P9 と P14 M4〜M5、証明の表示には UNR U2 が前提。V0〜V4 はこのリポジトリの案で、P14 の M0〜M5 は本体の別の計画。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -62,8 +62,8 @@
   <text x="48" y="213.2" class="detail">マル、UNR</text>
   <text x="48" y="232.8" class="detail">U0 の結果</text>
   <path d="M197 174.4 H213" class="arrow"/>
-  <rect x="215" y="102" width="164" height="144.8" rx="10" class="later"/>
-  <rect x="331.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <rect x="215" y="102" width="164" height="144.8" rx="10" class="self"/>
+  <rect x="331.637" y="92" width="35.3628" height="20" rx="10" class="badge"/>
   <text x="349.319" y="106.5" class="num">V1</text>
   <text x="231" y="130" class="step">実行と階層</text>
   <text x="231" y="152" class="detail">実行・停止、階層、</text>
@@ -90,7 +90,8 @@
   <text x="780" y="130" class="step">一時停止値</text>
   <text x="780" y="152" class="detail">時系列の値、</text>
   <text x="780" y="171.6" class="detail">UNR の証明</text>
-  <text x="48" y="268.8" class="tag">実装中</text>
+  <text x="48" y="268.8" class="tag">受入済み</text>
+  <text x="231" y="268.8" class="tag">受入済み</text>
   <text x="32" y="292.8" class="small">前提</text>
   <rect x="32" y="302.8" width="164" height="81.2" rx="10" class="box"/>
   <text x="48" y="328.8" class="detail">新しい前提なし（検</text>

@@ -8,11 +8,11 @@ The independent [UVM plan and operator guide](docs/uvm.md) cover the U0 contract
 
 Start at [the Project controller](src/projects.ts), [dedicated helper](service/kirimasim_reader/uvm.py) and [response checks](service/kirimasim_reader/uvm_contract.py). No template code runs on activation. Keep the two approvals and the required `--expect-plan-id`. The schema and examples in [the fixture](test/fixtures/uvm/NOTICE) are pinned for tests. Compare any update with the upstream compatibility rules.
 
-[Multi-root navigation and U3 desktop checks](docs/history.md#uvm-projects-in-multiple-roots-t21-t35) passed on macOS and Ubuntu 24.04 with `78a6571`. Repeat [the U3 checks](docs/acceptance.md#uvm-project-integration) on Windows 11 with WSL2 and Remote SSH. On macOS the helper refused a changed Git revision before publication. See [the U3 results](docs/history.md#new-uvm-project-u0-u2-u3). Template acquisition, the wizard, DUT-specific generation, inspect, smoke tests, regression and sign-off are future work.
+[Multi-root navigation and U3 desktop checks](docs/history.md#uvm-projects-in-multiple-roots-t21-t35) passed on macOS and Ubuntu 24.04 with `78a6571`. They also passed on [Windows 11 with WSL2](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3). Repeat [the U3 checks](docs/acceptance.md#uvm-project-integration) over Remote SSH. On macOS the helper refused a changed Git revision before publication. See [the U3 results](docs/history.md#new-uvm-project-u0-u2-u3). Template acquisition, the wizard, DUT-specific generation, inspect, smoke tests, regression and sign-off are future work.
 
 ## V1 and V2 handoff for 2026-12-20
 
-**Resume on `main`. The next acceptance test is T21 on Windows 11 with WSL2.** The main V1 features run from source. Acceptance across the V0 and V1 environments is still open pending the WSL2 check with multiple workspace folders. There is no VSIX or Marketplace release.
+**Resume on `main`.** [T21 passed on Windows 11 with WSL2](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) on 2026-12-23. The maintainer accepted V0 and V1 on the basis of these scripted checks on the same day. Both run from source. The next task is U0 scan support for kirimasim 0.7.1. There is no VSIX or Marketplace release.
 
 `development/v1-design-and-runs` was merged in `eb02a64`. The changes between `9f2d0e7` and `6a8381c` covered documentation and images. Commit `e58ad6c` added seven [screenshots](docs/images) per language. Commit `6a8381c` added [simulation instructions](README.md#running-kirimasim-v1) and a [FAQ entry](docs/faq.md).
 
@@ -45,12 +45,12 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 
 ### Open checks and pass criteria
 
-1. **Set up T21 on WSL2.** Connect from Windows 11 to WSL2 and verify that the extension and Python run in WSL. Copy [report.json](docs/example/report.json) into temporary WSL folders `a` and `b`. Change `top` only in those copies to `remote_a` and `remote_b` respectively. Keep Windows copies with the same names and the original `fsm` top.
-2. **Verify isolation.** Open both roots in one WSL window and read both reports with **Open Results…**. Use **Kirimasim: Show Log** to verify that [each root started its own service](src/services.ts). Check that `remote_a` and `remote_b` appear, a cross-root comparison is refused and `cp_10` in `a` still opens after removing `b`. Record the commit, Windows, WSL, VS Code and Python versions and each outcome in the [development history](docs/history.md), in both languages. The [previous SSH check](#v0-completion-and-remaining-work) used loopback.
+1. **Support kirimasim 0.7.1 in the U0 scan.** Its coverage adds a top-level `sources` array. [The preflight](service/kirimasim_reader/scan.py) refuses the extra field with `functional-1 coverage only`, and so does kirimasim-unr `ac8f5778`. kirimasim-unr `a34e720` accepts it. Supporting it means updating both pinned contracts. Until then use kirimasim 0.7.0 for U0. With 0.7.1, [check-unr.py](scripts/check-unr.py) stops with `unexpected RTL preflight failure`.
+2. **T21 on WSL2 complete.** Both roots read their own remote files through separate services, a cross-root comparison was refused and `cp_10` in `a` opened after removing `b`. See [the versions, results and omitted steps](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3). The [previous SSH check](#v0-completion-and-remaining-work) used loopback.
 3. **Check both CI jobs.** In the runs for `6a8381c` and `aaa409e`, GitHub never assigned a runner to the macOS job with Python 3.12 and cancelled it before any test. [CI](.github/workflows/ci.yml) now checks both Python versions in one job per OS, and [both jobs passed at `1be311b`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648). If the macOS job is cancelled without a runner, rerun it. Run the VS Code suite separately.
 4. **Desktop retest complete.** The [Runs button and fixture changes](docs/history.md#runs-button-and-desktop-retest) passed on macOS and Ubuntu. Repeat the suite after changes to the views or file watchers.
 
-**Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 still need a source table. Track column units in [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) and coverage hashes in [#280](https://github.com/kurochan001/kirimasim/issues/280). The association remains unverified for older results without a hash. The [V2 preview](README.md#opening-a-waveform-in-surfer-v2) opens local snapshots and optionally sends a one-way selection to a new Surfer window. Track simulation waveform identity in [#314](https://github.com/kurochan001/kirimasim/issues/314).
+**Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 need a source table. kirimasim 0.7.1 writes one in `sources`, which the extension does not use yet. The issues for column units ([kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)) and coverage hashes ([#280](https://github.com/kurochan001/kirimasim/issues/280)) are closed. The association remains unverified for older results without a hash. The [V2 preview](README.md#opening-a-waveform-in-surfer-v2) opens local snapshots and optionally sends a one-way selection to a new Surfer window. The issue for simulation waveform identity ([#314](https://github.com/kurochan001/kirimasim/issues/314)) is closed too. Check the published contract before using it.
 
 ### Verification record
 
@@ -75,7 +75,7 @@ The [development history](docs/history.md) holds the original plan and the evide
 
 ## Progress
 
-2026-12-17. Steps 1 to 4 of the [first work](docs/history.md#first-work) are implemented, and step 5 is partly done. V0 is available from source. There is no VSIX or Marketplace release.
+2026-12-17. Steps 1 to 4 of the [first work](docs/history.md#first-work) are implemented, and step 5 is partly done. V0 and V1 were accepted on 2026-12-23 and are available from source. There is no VSIX or Marketplace release.
 
 - [`service/`](service) is the reader service on the Python 3.12 standard library. It implements `hello`, `results.open`, `results.list`, `results.detail` and `results.close` for the reports of both formal checkers, simulation results with the `directives` of their coverage, and UNR U0 run directories. It reproduces the [exchange example](docs/interfaces.md#v0-exchange-example) exactly.
 - [`src/`](src) is the Workspace Extension: the Runs, Formal, Coverage / UNR and Comparison views; details as read-only text, with `trace` as a table of samples; the UI-09 comparison with its grounds; Restricted Mode, which starts neither Python nor a tool; messages in English and Japanese.
@@ -107,16 +107,16 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 | T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V1 also revokes definition and error previews and removes the affected diagnostic. Value decorations remain unimplemented |
 | T35 | Automated and interactive | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). See the trust test above |
 | T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. V1 reaches the UTF-16 offset for a checked first error. Coverage without a source table keeps the original coordinates |
-| T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below passed. WSL2 is outstanding |
+| T21 | Automated and remote checks | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below and the [WSL2 check](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) passed |
 | T24 | Automated and keyboard check | The suite checks high contrast, filtered counts and accessible labels. Under Xvfb, keyboard input selected cover-property and `tb.dut`, then opened `cp_11` with End and Enter in Formal. Its details showed `NOT_REACHED` |
 
 ### V0 completion and remaining work
 
-The local examples satisfy the viewing criteria in [section 7](docs/spec.md#7-implementation-order-and-completion-criteria). The portions of T09, T18 and T32 that require an RTL source table remain outside the current input formats. Keep V0 in progress pending T21 on WSL2. From Windows 11, open two remote roots containing the same paths, verify the remote service and file identities, and confirm that removing one root leaves the other usable.
+The local examples satisfy the viewing criteria in [section 7](docs/spec.md#7-implementation-order-and-completion-criteria). The portions of T09, T18 and T32 that require an RTL source table remain outside the current input formats. [T21 on WSL2](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) passed with scripted dialogs. The maintainer accepted V0 and V1 on that basis on 2026-12-23. The open parts of T09, T18 and T32 stay in the table above.
 
 T21 passed with Remote SSH 0.128.0 in VS Code 1.151.0 on macOS connected to Ubuntu 24.04.5 arm64. The Linux workspace extension host reported `remoteName=ssh-remote` and `file` URIs. Both machines had `a/report.json` and `b/report.json` under the same absolute directory. The Mac copies used the original `fsm` top. Only the Linux copies had their top changed to `remote_a` and `remote_b`. Both remote tops were read using separate services. A comparison across roots was refused. Removing b released its service and a still returned `cp_10`.
 
-- No Windows 11 host was available for the WSL2 test.
+- The WSL2 checks ran on x64 with scripted dialogs. The two Surfer steps of the suite were left out, because the preview is refused in a remote window.
 - The [CI workflow](.github/workflows/ci.yml) runs the checks outside VS Code. The desktop runs above were local.
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
 - The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.

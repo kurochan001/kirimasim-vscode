@@ -12,7 +12,7 @@ Answers to common questions. The grounds are in the specification; where this FA
 
 ### Can I install it now?
 
-Not as a release (as of 2026-12-14). V0 is being implemented, and it can be tried from the source: open the repository in VS Code and start **Run Extension**, as the [README](../README.md#building-and-testing) explains. There is no VSIX of the extension, and nothing is published on the Marketplace. The progress is in the [development handoff](../HANDOFF.md#progress).
+Not as a release (as of 2026-12-23). V0 and V1 can be tried from the source: open the repository in VS Code and start **Run Extension**, as the [README](../README.md#building-and-testing) explains. There is no VSIX of the extension, and nothing is published on the Marketplace. The progress is in the [development handoff](../HANDOFF.md#progress).
 
 ### What will it be able to do?
 
@@ -161,7 +161,7 @@ V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. See the [test
 |---|---|
 | macOS, desktop VS Code 1.151.0 | `check.sh` and the suite inside VS Code pass, on arm64 with Python 3.12 and 3.14 |
 | Linux | `check.sh` and the suite in VS Code 1.90.0 passed on Ubuntu 24.04 arm64 with Xvfb |
-| WSL2 opened from Windows 11 | A target, not tried yet |
+| WSL2 opened from Windows 11 | [Passed on 2026-12-23](history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) with VS Code 1.151.1 on x64. The Surfer preview needs a local folder |
 | Remote SSH | T21 passed from macOS to Ubuntu 24.04 with VS Code 1.151.0 |
 | VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
 | Native Windows, without WSL2 | Not supported. The reader depends on POSIX directory handling, so the extension asks you to open the folder in WSL2 |

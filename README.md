@@ -38,17 +38,17 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS and Ubuntu. The Remote SSH multi-root check passed from macOS to Ubuntu. WSL2 is still untested. See the [development handoff](HANDOFF.md#progress) for test coverage.
+**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. The maintainer accepted V0 and V1 on 2026-12-23. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS and Ubuntu. The Remote SSH multi-root check passed from macOS to Ubuntu. The [WSL2 checks](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) passed from Windows 11 without the local Surfer preview. See the [development handoff](HANDOFF.md#progress) for test coverage.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
+| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | Accepted on 2026-12-23. Try the bundled examples from source |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | Accepted on 2026-12-23. [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
 | V2 | Waveform integration with Surfer | [Local file opening and optional signal and cursor control](#opening-a-waveform-in-surfer-v2) in preview. P13 integration and replay mapping remain open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
-![Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
+![Five stages from left to right. V0, accepted, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1, also accepted, runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
 
 The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
 
@@ -434,7 +434,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
 | [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
-| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development and the remaining WSL2 check |
+| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development and the open checks |
 | [Development history](docs/history.md) | The original plan and the verification record of each change |
 
 ## The kirimasim series
