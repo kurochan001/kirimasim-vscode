@@ -2,7 +2,7 @@
 
 [日本語](spec.ja.md) · [README](../README.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md) · [Development handoff](../HANDOFF.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · 2026-12-14
+Draft specification 0.2 · Updated 2026-12-23
 
 ## 1. Purpose and design decisions
 
@@ -10,7 +10,7 @@ The users are SystemVerilog designers and verification engineers. When a check f
 
 A VS Code extension is the common entry point. Source editing, search, diffs, the terminal and remote connections use the editor's own features. Only the schematic, which needs dedicated drawing, is an initial Webview candidate. InFormal's property list and its linking of counterexamples to the source serve as references for the interaction design. There is no need to embed Tauri windows or verification sessions in the extension. Differences between checkers are absorbed by the code that reads their results.
 
-The initial targets are desktop VS Code with workspaces on local Linux, on macOS, and on WSL2 opened from Windows 11. Remote SSH is tested with the execution side and the display side on different hosts. Whether each tool works natively on Windows is confirmed tool by tool. Running in a browser alone, sending designs outside, approving exclusions automatically and developing a waveform viewer of our own are out of scope.
+The extension runs on the desktop workspace host. Use local Linux, macOS, WSL2 from Windows 11 or Remote SSH. The [tested environments](faq.md#where-can-i-use-it) vary by feature. The Surfer preview requires a local macOS or Linux folder. Native Windows, browser-only use, sending designs outside the workspace, automatically approving exclusions and building a separate waveform viewer are outside the current scope.
 
 ## 2. Usage example and the expected judgment
 
@@ -56,8 +56,8 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 | UI-03 | Coverage / UNR | Filter by kind and instance, including expression outcomes and FSM states and transitions. Separate columns for measured counts, scan class, reachability, warnings and review state |
 | UI-04 | Design | Show the hierarchy, module definitions, parameters, port directions and declared ranges. Keep the reported parent even outside the export. Show original bytes when a string has `valueHex`. Open a verified definition |
 | UI-05 | Regression | Regressions and tests are told apart. Shows failures, skips, interruptions, reproduction conditions and links to logs |
-| UI-06 | Editor / Problems | Highlights only positions backed by grounds. Current values are added as decorations; the source text is not edited. Diagnostics without a position or severity are kept in Output |
-| UI-07 | Waveform / Schematic | Hands the given signal and time to Surfer. Follows signals, drivers, loads and sources from a selection in the schematic |
+| UI-06 | Editor / Problems | Highlight verified positions in read-only previews. Keep diagnostics without a position or severity in Output. Showing current values as decorations is planned |
+| UI-07 | Waveform / Schematic | V2 preview sends a signal selection and tick to a new local Surfer window. V3 plans to follow signals, drivers, loads and sources from a schematic selection |
 | UI-08 | Output | Presents the standard output and error, the end reason and the related files of each run. Long logs are opened as files |
 
 ### Command contract
@@ -153,7 +153,7 @@ The extension and the Python service communicate over standard input and output,
 
 ## 7. Implementation order and completion criteria
 
-V0–V4 in the table below are this repository's proposal. M0–M5 of P14 are a separate plan of the main project. Report viewing, which can be implemented first, is kept apart from integrated debugging, which uses features of the main project.
+V0 and V1 were accepted on 2026-12-23. [Integration tests](acceptance.md#integration-results) cover the merged code on macOS and WSL2. V2 is available as a local preview. V3 and V4 are planned. The main project's P14 milestones M0–M5 and the [UVM integration plan](uvm.md#uvm-integration-plan) are tracked separately.
 
 | Stage | Features and prerequisites | Completion criteria |
 |---|---|---|
@@ -163,13 +163,13 @@ V0–V4 in the table below are this repository's proposal. M0–M5 of P14 are a 
 | V3 | Schematic measured in P14 M0. M1–M3 depend on the contracts for the design DB, connectivity and waveform queries | The correspondence between the RTL, schematic and waveform of a selected signal is reproduced. Nothing is annotated when the correspondence cannot be established |
 | V4 | Paused values and tracing over time, once P9 and P14 M4–M5 are in place. Displaying UNR proofs depends separately on U2 | Stop points and values are matched, and old values are cleared on resume. The conditions and grounds of a proof can be traced |
 
-![Five stages from left to right. V0, accepted, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1, also accepted, runs and inspects designs, adds line, branch, expression and FSM coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](diagrams/roadmap.svg)
+![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. Both are accepted. The V2 preview opens local VCD and FST files in Surfer and can select signals and a tick. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](diagrams/roadmap.svg)
 
-The measurement plan for P14 M0 can be studied in parallel with the implementation of V0. Completing V0 requires no schematic, no Surfer and no new feature of the native checker. How each stage is judged is defined in the [acceptance tests](acceptance.md).
+The [V2 preview](acceptance.md#local-waveform-preview-t16-t17-t39) opens a separate Surfer window and can send signals and a user-entered tick. T16 still needs a replay record that maps formal samples to observation times. T17 and T39 cover disconnection and conflicting clients when integrating P13. V0 and V1 remain usable without a viewer.
 
 ## 8. Open design decisions
 
-- The minimum supported VS Code version, how Python is distributed, and the search order for executables in each environment are decided while prototyping on local machines and WSL. The V0 prototype declares VS Code 1.90 and Python 3.12 as lower bounds and uses `python3` on the `PATH` unless `kirimasim.pythonPath` is set; the reasons and what has been tried are in the [handoff](../HANDOFF.md#progress). The [WSL2 checks](history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) passed with Python 3.14.0 from the `PATH`.
+- The current minimum versions are VS Code 1.90 and Python 3.12. The workspace host uses `python3` on `PATH` unless `kirimasim.pythonPath` is set. [Tested configurations](../HANDOFF.md#progress) use a separately installed Python. Packaging and distribution remain open.
 - As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. The version of elkjs and the notices to display for its EPL-2.0 license are checked before any dependency is taken in. At present there is no distribution and no runtime dependency; the development packages are listed in the [README](../README.md#license).
 - How far Surfer's cursor changes can be received, support for multiple clients, and safe waveform integration with another host are settled after measurement.
 - AI integration and public distribution of the extension are considered separately.

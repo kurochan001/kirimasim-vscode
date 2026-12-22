@@ -38,19 +38,19 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. The maintainer accepted V0 and V1 on 2026-12-23. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS and Ubuntu. The Remote SSH multi-root check passed from macOS to Ubuntu. The [WSL2 checks](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) passed from Windows 11 without the local Surfer preview. See the [development handoff](HANDOFF.md#progress) for test coverage.
+**2026-12-23 · V0 and V1 accepted.** [Build from source](#building-and-testing) to use the extension, including [New UVM Project](#new-uvm-project) and the [V2 waveform preview](#opening-a-waveform-in-surfer-v2). The merged code at `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration) with kirimasim 0.7.1. There is no VSIX or Marketplace release.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | Accepted on 2026-12-23. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines, branches, expressions and FSMs, saved regression results | Accepted on 2026-12-23. [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
-| V2 | Waveform integration with Surfer | [Local file opening and optional signal and cursor control](#opening-a-waveform-in-surfer-v2) in preview. P13 integration and replay mapping remain open |
+| V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
+| V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
+| V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Preview on local macOS and Linux. P13 integration and mapping formal samples to replay times remain open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
-![Five stages from left to right. V0, accepted, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1, also accepted, runs and inspects designs, adds line, branch, expression and FSM coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
+![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. Both are accepted. The V2 preview opens local VCD and FST files in Surfer and can select signals and a tick. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4.
 
 ## New UVM Project
 
@@ -105,7 +105,7 @@ The check runs on the Python 3.12+ standard library alone, without VS Code, kiri
 python3 tests/test_examples.py
 ```
 
-It checks the hashes of the UNR completion record, the consistency of the simulation result with the scan, the witness of the formal example, and the exchange example in the [interfaces](docs/interfaces.md). It also confirms that the exchange example is the same in the English and Japanese versions, and that every [diagram](docs/diagrams/README.md) exists in both languages with one `viewBox` and alternative text equal to its description. On 2026-12-14 every test passed on macOS (arm64) with Python 3.12.14 and 3.14.7.
+The tests check the UNR record hashes, the consistency of the simulation and scan, and the formal witness. They compare the English and Japanese [IPC examples](docs/interfaces.md#v0-exchange-example) and verify that both versions of each [diagram](docs/diagrams/README.md) have matching `viewBox` values and alternative text equal to the corresponding description.
 
 The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF and do not reformat them.
 
@@ -134,7 +134,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-On 2026-12-17 the integration suite passed on macOS 27.2.1 (arm64, VS Code 1.151.0) and Ubuntu 24.04 (arm64, VS Code 1.90.0 under Xvfb). CI runs the checks outside VS Code. The development history gives the [exact environments](docs/history.md#v0-implementation), the [performance measurements and the optional V1 check](docs/history.md#performance-and-the-v1-cli-check). The [handoff](HANDOFF.md#progress) lists the remaining work.
+For [the integration checks](docs/acceptance.md#integration-results), the desktop suite used a real kirimasim 0.7.1 executable for preset 4 and a local UVM template. The [T21 multi-root check](docs/acceptance.md#t21-on-the-workspace-host) runs separately on WSL2 or Remote SSH. See the [development handoff](HANDOFF.md) for the next V2 checks.
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
@@ -308,7 +308,7 @@ You can also use the action on a verified InFormal VCD in **Formal**, right-clic
 
 **Waveform at completion.** Keep `request.json` and `completion.json` with the result. New runs record the SHA-256 of the waveform the extension read when the simulator exited. **Runs** shows the first 12 digits and checks the full hash before offering to launch Surfer. If the file changed, restore the original or simulate again. The result and coverage remain readable.
 
-Older runs without this hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The simulator’s own result still records only the waveform path ([#314](https://github.com/kurochan001/kirimasim/issues/314)).
+Older runs without this hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The extension checks its own completion record. It does not request the [optional waveform hash](docs/interfaces.md#waveform-hashes) specified by kirimasim after 0.7.1.
 
 **Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The optional Waveform Control Protocol (WCP) exchange uses a short-lived loopback connection to the new window. It never attaches to an existing session. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
 
@@ -468,12 +468,12 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
 | [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
-| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development and the open checks |
+| [Development handoff](HANDOFF.md) | Current branch, verification results, V2 tasks and known limitations |
 | [Development history](docs/history.md) | The original plan and the verification record of each change |
 
 ## The kirimasim series
 
-This repository defines, as part of the kirimasim series, the proposal for the VS Code side. It does not change the approval state of the main project or the output specifications of the checkers.
+The extension uses the files and commands published by each project. Each project maintains its own contracts.
 
 ![The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0. From kirimasim-regress it reads regression.json and results.jsonl in V1. Surfer is reached in V2 through the WCP client of P13. The extension only reads these files and never rewrites them.](docs/diagrams/related-repositories.svg)
 
@@ -483,7 +483,7 @@ This repository defines, as part of the kirimasim series, the proposal for the V
 | [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) | A fork of InFormal. The extension reads its verdicts and the witnesses and counterexamples in VCD |
 | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) | A separate checker built on slang and Z3. The extension reads its verdicts and the `trace` inside its report |
 | [kirimasim-formal-tests](https://github.com/kurochan001/kirimasim-formal-tests) | The shared specification and tests of the two checkers. The format of formal results follows it |
-| [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | A tool that classifies missed coverage points. V0 reads the output of its U0 `scan` |
+| [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | Classifies missed coverage points. The extension opens saved U0 scans and runs [`scan` on a matching plan](#scanning-a-unr-plan-v1) |
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | Owns `dv.py create` and the `create/1` contract for [New UVM Project](#new-uvm-project) |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | The regression tool. From V1 the extension reads saved regression results |
 

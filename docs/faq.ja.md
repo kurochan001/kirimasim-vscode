@@ -2,7 +2,7 @@
 
 [English](faq.md) · [README](../README.ja.md) · [用語集](glossary.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-2026年12月14日 · 仕様案 0.2 に対応
+仕様案 0.2 · 2026年12月23日更新
 
 よく出る疑問への答えです。根拠は仕様書にあり、この FAQ と食い違うときは仕様が正です。言葉の意味は[用語集](glossary.ja.md)にあります。
 
@@ -12,11 +12,13 @@
 
 ### いまインストールできますか？
 
-公開版としてはできません（2026年12月23日時点）。V0 と V1 はソースから試せます。[README](../README.ja.md#ビルドと試験)のとおり、リポジトリを VS Code で開いて **Run Extension** を起動します。拡張機能の VSIX はなく、Marketplace にも公開していません。進み具合は[開発引き継ぎ](../HANDOFF.ja.md#進捗)にあります。
+[ソースからビルドして **Run Extension** を起動](../README.ja.md#ビルドと試験)してください。2026年12月23日時点で、VSIX の配布と Marketplace への公開は行っていません。
 
-### 何ができるようになる予定ですか？
+### 現在は何ができますか？
 
-V0 では、保存済みのシミュレーション結果、フォーマル検証2方式の結果、UNR U0 の scan 出力を開けます。同梱の例では、シミュレーションで未達だった `cp_10` とフォーマル検証の到達例を比較できます。この例にはソース表がないため、**ソースへ移動** では RTL を開けない理由を表示します。V1 の試作版では[保存した inspect 出力](example/design.json)、[bin・コードカバレッジ](example/coverage.json)、[回帰結果](example/regression)も開けます。[設計解析、シミュレーション、停止](../README.ja.md#kirimasim-を実行するv1)、[有界フォーマル検証](../README.ja.md#フォーマル検証を実行するv1)、[UNR 計画のスキャン](../README.ja.md#unr-計画をスキャンするv1)もできます。V2 の試作版で[ローカルの波形を Surfer で開けます](../README.ja.md#surfer-で波形を開くv2)。回路図は今後の予定です。段階の一覧は[仕様書第7節](spec.ja.md#7-実装順と完了条件)にあります。
+V0・V1 は受け入れ済みです。[同梱の例](../README.ja.md#同梱の例で確認できること)でシミュレーションの未達点とフォーマル検証の到達例を比較できます。[シミュレーションを実行](../README.ja.md#kirimasim-を実行するv1)すると、[カバレッジから照合済みの RTL を開けます](../README.ja.md#カバレッジから-rtl-を開く)。設計解析、フォーマル検証、UNR スキャン、保存した回帰結果の閲覧、[UVM プロジェクトの作成](uvm.ja.md)もできます。
+
+[V2 の試作版](../README.ja.md#surfer-で波形を開くv2)ではローカルの VCD・FST を Surfer で開けます。[回路図の画面例](../README.ja.md#fsm-の波形と回路図)は外部ツールで生成した SVG を使っています。RTL や波形と連動する回路図は [V3 の計画](spec.ja.md#7-実装順と完了条件)です。
 
 ### シミュレーションを開始するボタンはどこですか？
 
@@ -167,21 +169,21 @@ V0 は開いた時点の内容を保ちます。証拠や RTL を開く直前に
 
 ### どの環境で使えますか？
 
-V0 の対象はデスクトップ版 VS Code 1.90 以降と Python 3.12 以降です。詳しくは[試験の状況](../HANDOFF.ja.md#進捗)をご覧ください。
+デスクトップ版 VS Code 1.90 以降を使い、ワークスペース側に Python 3.12 以降を用意してください。[統合版 `4f28c43` の試験](acceptance.ja.md#統合試験の結果)は macOS と WSL2 で実施しました。Ubuntu のローカル環境と Remote SSH は統合前の記録です。
 
-| 環境 | 2026年12月14日の状況 |
+| 環境 | 2026年12月23日までの確認内容 |
 |---|---|
-| macOS、デスクトップ版 VS Code 1.151.0 | arm64 と Python 3.12・3.14 で、`check.sh` と VS Code の中の統合試験が通る |
-| Linux | Ubuntu 24.04 arm64 で `check.sh` と Xvfb 上の VS Code 1.90.0 の統合試験が通った |
-| Windows 11 から開いた WSL2 | x64 の VS Code 1.151.1 で[2026年12月23日に通った](history.ja.md#windows-11wsl2t12t21t37t38u3)。Surfer の表示はローカルフォルダー専用 |
-| Remote SSH | VS Code 1.151.0 で macOS から Ubuntu 24.04 に接続し、T21 の SSH 部分が通った |
+| macOS 27.3 arm64 | [VS Code 1.151.1](history.ja.md#macos-での統合試験) で UVM 作成、フォーマル検証 2 方式、ローカルの VCD・FST 表示を確認 |
+| Linux ローカル | [Ubuntu 24.04.5 arm64](history.ja.md#kirimasim-071-とカバレッジからのソース移動) で Xvfb 上の VS Code 1.90.0 を使用。設定 4 と UVM 作成を確認 |
+| Windows 11＋WSL2 | Ubuntu 24.04.4 x64 に [VS Code 1.151.1 と Remote-WSL](history.ja.md#統合後の-wsl2-での試験) で接続。複数ルート、UVM、V1、U0 を確認 |
+| Remote SSH | [macOS の VS Code 1.151.1 から Ubuntu に接続](history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート)。複数ルート、カバレッジからのソース移動、UVM 作成、制限モードを確認 |
 | 下限とした VS Code 1.90 | Ubuntu で 1.90.0 を確認済み |
 | WSL2 を使わない Windows 上の直接の実行 | 対象外。読取サービスが POSIX のディレクトリ操作に依存するため、フォルダーを WSL2 で開くよう案内する |
 | ブラウザーだけ、仮想ワークスペース | 対象外。仮想フォルダーは読まない |
 
 ### WSL や SSH の接続先では、拡張機能はどこで動きますか？
 
-ワークスペースがある側で動く設計です。Python もその環境に入れてください。V0 は必要に応じて読取サービスを起動します。検証器の起動や、手元への波形ファイルの自動転送は行いません。
+Python、kirimasim、使用する検証器、UVM テンプレートはワークスペース側に置き、そのホストのユーザー設定でパスを指定します。[Surfer のプレビュー](../README.ja.md#surfer-で波形を開くv2)には macOS または Linux のローカルフォルダーが必要です。WSL2・SSH のウィンドウでは Surfer の起動や手元への波形転送を行いません。
 
 ### 接続が切れた後、実行の状態を確認するには？
 

@@ -2,11 +2,11 @@
 
 [日本語](interfaces.ja.md) · [README](../README.md) · [Specification](spec.md) · [Acceptance tests](acceptance.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · 2026-12-14
+Draft specification 0.2 · Updated 2026-12-23
 
 ## 1. Versions referred to
 
-These are the documents checked at design time. No particular commit is fetched automatically at run time. The formats defined by each publisher are kept apart from the proposal for communication inside the extension, described later.
+The table lists the contracts the extension reads and the plans it tracks. These links identify specific revisions. See [integration results](acceptance.md#integration-results) for the tools used in the tests. The extension does not fetch these repositories.
 
 | Provider | Contracts checked |
 |---|---|
@@ -16,6 +16,7 @@ These are the documents checked at design time. No particular commit is fetched 
 | kirimasim-formal-native | [slang + Z3 checker](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.md), [output of verdicts and traces](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
 | kirimasim-formal-tests | [Shared specification of both checkers (Japanese)](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
 | kirimasim-unr | [Specification 0.2 (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md), [per-point output](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py), [publishing the completion record](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py), [reading source names](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
+| kirimasim-uvm-template | [create/1 and preview confirmation](#uvm-create1), [tested template](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8) |
 | kirimasim-regress | [Regression output](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.md), [records](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py), [reading and identifying attempts](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
 | Future plans of the main project | [P13 waveform integration](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md): plan approved. [P14 integrated debugging](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.md): proposal |
 
@@ -497,7 +498,13 @@ UI-09 requires both lines and both byte columns to be known before confirming a 
 
 **MAP-04**　P13 waveform control is concentrated in a WCP client in the service. Until compatibility with multiple connections is confirmed, only one root uses a given Surfer endpoint. If another root or slang-server is using it, report the conflict, and never change the existing connection or settings on our own. The initial direction is from a selection in VS Code to Surfer. The opposite direction is added after the relevant events and the supported version are confirmed, with the sender and a selection number preventing loops. After a disconnect or a resume, old signal values are cleared. Four-state X/Z, bit ranges and time precision are kept.
 
+### Waveform hashes
+
 For a simulation with a waveform, the runner hashes the single planned `waves.vcd` or `waves.fst` in bounded blocks when the process ends. It stores `waveformSha256` in the extension’s `completion.json`. This identifies the bytes observed at completion. It cannot detect an earlier replacement. The reader checks the request and result hashes and arguments before returning that digest. An incomplete record pair, a null or malformed digest, or a mismatch with the viewer preview blocks opening via Runs. The result and coverage remain readable. A standalone waveform opened via Explorer has no run association.
+
+The [kirimasim CLI contract after 0.7.1](https://github.com/kurochan001/kirimasim/blob/d4de4de403f756c75fce4f5e32e519cc28fcf637/docs/spec/CLI.md) defines an optional `--wave-digest=sha256` flag. It adds `files.waveforms_sha256` to the simulator's `result.json`, with one digest or `null` per path in `files.waveforms`. The extension's [presets 2 and 3](../service/kirimasim_reader/records.py) do not request this flag. The preview uses `completion.json` for the run association and does not consume that optional array.
+
+### Surfer preview
 
 The [V2 preview](../README.md#opening-a-waveform-in-surfer-v2) uses a [dedicated viewer service](../service/kirimasim_reader/viewer.py) until P13 provides the client. File-only opening uses no socket. With explicit signal selection, the service starts a new process with `--wcp-initiate` and one ephemeral IPv4 loopback port. It accepts one connection, closes the listener and ends the exchange within five seconds. There is no authentication or shared endpoint. Only use this option on a trusted local machine.
 

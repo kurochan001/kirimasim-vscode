@@ -797,3 +797,9 @@ kirimasim 0.7.1（`e7a1e0c8ec14`）で、`rtl/err.sv` の先頭に `` `line 2 "r
 | kirimasim 0.7.1 での[選択したソースの `` `line ``](#最初のエラーと定義での-line-指示子t09) | 統合後も、最初のエラーと定義の両方を拒否 |
 
 制限モードの試験は、リモートでの拒否をそのまま期待するようになったため、起動スクリプトでの調整は不要になりました。このホストにはフォーマル検証器と Surfer がありません。
+
+### WSL2 の回答後の文書更新
+
+2026年12月23日に `31d02d5` の WSL2 側の回答を[開発引き継ぎ](../HANDOFF.ja.md)と[統合試験の結果](acceptance.ja.md#統合試験の結果)に反映しました。kirimasim 0.6.2 を使った `9f2d0e7`、`6a8381c` の試験内容は[以前の検証記録](https://github.com/kurochan001/kirimasim-vscode/blob/31d02d5421c74b1e6d1c81a15ae01382b9ac02db/HANDOFF.ja.md#検証記録)に残しています。
+
+[`672b700`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51110337461) と [`4f28c43`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51114134744) の CI は Ubuntu で合格しました。macOS のジョブはランナーが割り当てられる前にキャンセルされました。統合版は [macOS のローカル試験](#macos-での統合試験)で確認しています。

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="408" viewBox="0 0 960 408">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">Stages and what each depends on</title>
-  <desc id="desc">Five stages from left to right. V0, accepted, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1, also accepted, runs and inspects designs, adds line, branch, expression and FSM coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.</desc>
+  <desc id="desc">Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. Both are accepted. The V2 preview opens local VCD and FST files in Surfer and can select signals and a tick. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -52,7 +52,7 @@
   </defs>
   <rect x="1" y="1" width="958" height="406" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
   <text x="32" y="46" class="heading">Stages and what each depends on</text>
-  <text x="32" y="74" class="note">V0–V4 are this repository's proposal. M0–M5 of P14 are a separate plan of the main project.</text>
+  <text x="32" y="74" class="note">V0–V4 track the extension. The main project tracks P14 milestones M0–M5 separately.</text>
   <rect x="32" y="102" width="164" height="144.8" rx="10" class="self"/>
   <rect x="148.637" y="92" width="35.3628" height="20" rx="10" class="badge"/>
   <text x="166.319" y="106.5" class="num">V0</text>
@@ -76,8 +76,10 @@
   <rect x="514.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
   <text x="532.319" y="106.5" class="num">V2</text>
   <text x="414" y="130" class="step">Waveforms</text>
-  <text x="414" y="152" class="detail">Signals and times to</text>
-  <text x="414" y="171.6" class="detail">Surfer</text>
+  <text x="414" y="152" class="detail">Local VCD and FST</text>
+  <text x="414" y="171.6" class="detail">in Surfer</text>
+  <text x="414" y="191.2" class="detail">Select signals</text>
+  <text x="414" y="210.8" class="detail">and a tick</text>
   <path d="M563 174.4 H579" class="arrow"/>
   <rect x="581" y="102" width="164" height="144.8" rx="10" class="later"/>
   <rect x="697.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
@@ -91,31 +93,35 @@
   <rect x="880.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
   <text x="898.319" y="106.5" class="num">V4</text>
   <text x="780" y="130" class="step">Paused values</text>
-  <text x="780" y="152" class="detail">Values over time;</text>
+  <text x="780" y="152" class="detail">Values over time</text>
   <text x="780" y="171.6" class="detail">UNR proofs</text>
   <text x="48" y="268.8" class="tag">accepted</text>
   <text x="231" y="268.8" class="tag">accepted</text>
+  <text x="414" y="268.8" class="tag">preview</text>
+  <text x="597" y="268.8" class="tag">planned</text>
+  <text x="780" y="268.8" class="tag">planned</text>
   <text x="32" y="292.8" class="small">Depends on</text>
   <rect x="32" y="302.8" width="164" height="81.2" rx="10" class="box"/>
-  <text x="48" y="328.8" class="detail">Nothing new: no</text>
-  <text x="48" y="348.4" class="detail">checker, Surfer or</text>
-  <text x="48" y="368" class="detail">schematic</text>
+  <text x="48" y="328.8" class="detail">No checker,</text>
+  <text x="48" y="348.4" class="detail">Surfer or schematic</text>
+  <text x="48" y="368" class="detail">required</text>
   <rect x="215" y="302.8" width="164" height="81.2" rx="10" class="group"/>
   <text x="231" y="328.8" class="detail">Supported version</text>
-  <text x="231" y="348.4" class="detail">of each CLI; P8</text>
-  <text x="231" y="368" class="detail">M1, P12</text>
+  <text x="231" y="348.4" class="detail">of each CLI</text>
+  <text x="231" y="368" class="detail">P8 M1 and P12</text>
   <path d="M297 300.8 V248.8" class="arrow planned"/>
   <rect x="398" y="302.8" width="164" height="81.2" rx="10" class="group"/>
-  <text x="414" y="328.8" class="detail">P13 of the main</text>
-  <text x="414" y="348.4" class="detail">project (WCP)</text>
+  <text x="414" y="328.8" class="detail">Surfer for preview</text>
+  <text x="414" y="348.4" class="detail">P13 integration</text>
+  <text x="414" y="368" class="detail">is planned</text>
   <path d="M480 300.8 V248.8" class="arrow planned"/>
   <rect x="581" y="302.8" width="164" height="81.2" rx="10" class="group"/>
   <text x="597" y="328.8" class="detail">P14 M0</text>
-  <text x="597" y="348.4" class="detail">measurement; M1–</text>
-  <text x="597" y="368" class="detail">M3 contracts</text>
+  <text x="597" y="348.4" class="detail">measurement and</text>
+  <text x="597" y="368" class="detail">M1–M3 contracts</text>
   <path d="M663 300.8 V248.8" class="arrow planned"/>
   <rect x="764" y="302.8" width="164" height="81.2" rx="10" class="group"/>
-  <text x="780" y="328.8" class="detail">P9 and P14 M4–M5;</text>
+  <text x="780" y="328.8" class="detail">P9 and P14 M4–M5</text>
   <text x="780" y="348.4" class="detail">UNR U2 for proofs</text>
   <path d="M846 300.8 V248.8" class="arrow planned"/>
 </svg>

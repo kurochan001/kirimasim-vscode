@@ -2,11 +2,11 @@
 
 [日本語](glossary.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-2026-12-14 · Matches draft specification 0.2
+Draft specification 0.2 · Updated 2026-12-23
 
 Short explanations of the terms used in the documents of this extension. The exact definitions are in the [specification](spec.md) and the [interfaces](interfaces.md); where this glossary disagrees with them, the specification holds. Examples are taken from the bundled [formal example](example/report.json), [simulation result](example/runs/example/idle-result.json) and [UNR scan](example/scan/report.json).
 
-[Position and stages](#position-and-stages) · [VS Code terms](#vs-code-terms) · [UVM projects](#uvm-projects) · [Reader service and protocol](#reader-service-and-protocol) · [Handling results](#handling-results) · [Simulation and coverage](#simulation-and-coverage) · [Formal verification](#formal-verification) · [UNR](#unr) · [Regression tests](#regression-tests) · [Future integration](#future-integration) · [Requirement and test IDs](#requirement-and-test-ids)
+[Position and stages](#position-and-stages) · [VS Code terms](#vs-code-terms) · [UVM projects](#uvm-projects) · [Reader service and protocol](#reader-service-and-protocol) · [Handling results](#handling-results) · [Simulation and coverage](#simulation-and-coverage) · [Formal verification](#formal-verification) · [UNR](#unr) · [Regression tests](#regression-tests) · [Waveforms and future integration](#waveforms-and-future-integration) · [Requirement and test IDs](#requirement-and-test-ids)
 
 ## Position and stages
 
@@ -17,9 +17,9 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Fork | kirimasim-formal, the fork of InFormal. Its reports say `backend=informal`. It writes witnesses and counterexamples as VCD |
 | Native checker | kirimasim-formal-native, implemented independently with slang and Z3. Its reports say `backend=native`. It writes witnesses and counterexamples as a `trace` inside the report |
 | Both formal methods | The two checkers, the fork and the native checker. Their result format follows the [shared specification of kirimasim-formal-tests (Japanese)](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
-| V0–V4 | The proposed development stages of this repository. V0 views and compares saved results; V1 adds running and stopping, hierarchy, coverage and regression; V2 integrates Surfer; V3 adds schematics; V4 traces paused values |
+| V0–V4 | The [stages of this extension](spec.md#7-implementation-order-and-completion-criteria). V0 covers saved results and V1 adds execution and inspection. Both are accepted. V2 previews local waveforms. V3 and V4 cover planned schematics and tracing of paused values |
 | P13, P14 | Plans of the main project. P13 is the waveform integration with Surfer, and its plan is approved. P14 is the integrated debugging proposal. M0–M5 of P14 are a separate plan from V0–V4 |
-| P8, P9, P12 | Plans of the main project that V1 and V4 build on. P8 is design introspection with `inspect`, whose static part is M1. P9 is the control protocol for paused runs. P12 is line and branch coverage, in M1 and M2 |
+| P8, P9, P12 | Plans of the main project. P8 covers design inspection, P9 controls paused execution and P12 covers code measurements. V1 uses P8 static queries and P12 line, branch, expression and FSM data |
 | UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
 | UVM U0–U9 | [Project integration stages](uvm.md#uvm-integration-plan). U0 defines the CLI and JSON contract, U1 provides the generator, U2 adds the VS Code commands and U3 tests the two together |
 | UNR U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension shows only stages that the publisher has implemented and that were confirmed with example inputs |
@@ -30,7 +30,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 |---|---|
 | Workspace Extension | An extension that runs on the workspace side, including WSL and SSH hosts. The `package.json` of this extension sets `extensionKind` to `["workspace"]`, so that processing happens in the same environment as the files and tools |
 | Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with views including Project, Runs, Formal, Coverage / UNR and Comparison |
-| Tree View | VS Code's standard tree list. All four views of V0 are built with it |
+| Tree View | VS Code's tree list. The Kirimasim sidebar uses seven views, including Project, Design and Regression |
 | Webview | A panel in which the extension draws HTML. The only initial candidate is the schematic, with a CSP and checks of messages |
 | Workspace Trust, Restricted Mode | VS Code opens untrusted folders in Restricted Mode. There, this extension allows only its description and text display, and starts neither the service nor external tools |
 | Root (workspace folder) | One folder added to the workspace. Settings, the service and caches are kept per root. Files that a result may refer to are limited to allowed roots |
@@ -145,12 +145,13 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
 | Known failure, skip | A fail with `known=true`, and a result with `class="not run"` whose reason starts with `skipped:` |
 
-## Future integration
+## Waveforms and future integration
 
 | Term | Meaning |
 |---|---|
-| Surfer | An external waveform viewer. In V2, signals and times are handed to it. The extension does not build its own waveform viewer |
-| WCP | The Waveform Control Protocol, through which a client tells Surfer what to show. In P13 it is concentrated in a WCP client inside the service |
+| Surfer | External waveform viewer. The [V2 preview](../README.md#opening-a-waveform-in-surfer-v2) opens a local VCD or FST in a new window |
+| WCP | Waveform Control Protocol. The preview can send signal paths and a tick to Surfer. File-only opening uses no WCP connection |
+| Tick | One unit of the waveform’s time scale. A [formal sample](interfaces.md#5-mapping-sources-signals-and-time) is an observation number and requires a replay record to map it to time |
 | SIR | kirimasim's intermediate representation. The proposal is for schematics to use a connection graph derived from SIR (V3) |
 | elkjs | A library for automatic graph layout. Proposed for laying out schematics; its license and version are checked before it is taken in |
 | `kirimasim.debug` | The tentative name of the integrated debugging service proposed in P14. It is not assumed to exist yet |

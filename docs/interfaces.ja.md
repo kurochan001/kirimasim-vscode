@@ -2,11 +2,11 @@
 
 [English](interfaces.md) · [README](../README.ja.md) · [要求・動作仕様書](spec.ja.md) · [受け入れ試験](acceptance.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月14日
+仕様案 0.2 · 2026年12月23日更新
 
 ## 1. 参照した版
 
-以下は設計時に照合した資料です。実行時に特定のコミットを自動取得しません。発行元の形式と、後述する拡張機能内の通信案を分けます。
+拡張機能で参照する契約と今後の計画を、確認したリビジョンごとに示します。試験に使用したツールの版は[統合試験の結果](acceptance.ja.md#統合試験の結果)を参照してください。拡張機能が各リポジトリを自動取得することはありません。
 
 | 提供元 | 確認した契約 |
 |---|---|
@@ -16,6 +16,7 @@
 | kirimasim-formal-native | [slang＋Z3 版](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.ja.md)、[判定と trace の出力](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
 | kirimasim-formal-tests | [両検証器の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
 | kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py)、[ソース名の読取](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
+| kirimasim-uvm-template | [create/1 とプレビューの承認](#uvm-create1)、[試験に使用したテンプレート](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8) |
 | kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
 | 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) は計画承認済み、[P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) は提案段階 |
 
@@ -497,7 +498,13 @@ UI-09 で位置の一致を認めるには、両方の行番号とバイト単�
 
 **MAP-04**　P13 の波形制御はサービス経由の WCP クライアントに集約します。複数接続の互換性が確認できるまで Surfer の同じ接続先を使うルートは1つにします。別ルートや slang-server が使用中なら競合を案内し、既存の接続や設定を勝手に変更しません。当初の方向は VS Code での選択から Surfer への移動です。逆方向は該当イベントと対応版を確認してから追加し、通知元と選択番号で循環を防ぎます。切断や再開後は古い信号値を消します。4値の X/Z、ビット範囲、時間精度は保持します。
 
+### 波形のハッシュ
+
 波形付きのシミュレーションでは、プロセス終了時に予定した `waves.vcd` または `waves.fst` の1ファイルを分割して読み、拡張機能の `completion.json` に `waveformSha256` を記録します。識別できるのは終了時に読み取った内容で、それ以前の差し替えは検出できません。読取サービスは要求と結果のハッシュ、引数を照合してから波形のハッシュを返します。実行記録が片方だけの場合、ハッシュが null または不正な場合、ビューアーのプレビューと一致しない場合は Runs からの起動を止めます。結果とカバレッジは閲覧できます。エクスプローラーから直接開いた波形には実行との対応付けがありません。
+
+[0.7.1 より後の kirimasim の CLI 仕様](https://github.com/kurochan001/kirimasim/blob/d4de4de403f756c75fce4f5e32e519cc28fcf637/docs/spec/CLI.ja.md)には任意の `--wave-digest=sha256` があります。指定するとシミュレーターの `result.json` に `files.waveforms_sha256` が加わり、`files.waveforms` のパスごとにハッシュまたは `null` が同じ順序で入ります。拡張機能の[設定 2・3](../service/kirimasim_reader/records.py)はこのオプションを指定しません。プレビューでは `completion.json` を使って実行との対応を確認し、この任意配列は参照しません。
+
+### Surfer のプレビュー
 
 [V2 の試作版](../README.ja.md#surfer-で波形を開くv2)は、P13 のクライアントが利用できるまで[ビューアー専用のサービス](../service/kirimasim_reader/viewer.py)を使います。ファイルだけを開く場合はソケットを使いません。信号を指定した場合は IPv4 のループバックに一時ポートを割り当て、`--wcp-initiate` で新しいプロセスを起動します。1接続だけ受け付けて待受を閉じ、5秒以内に通信を終えます。認証はなく、接続先を共有しません。信頼できるローカルマシンでのみ使用してください。
 

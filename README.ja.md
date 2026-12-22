@@ -38,19 +38,19 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 
 ## 開発の状況
 
-**仕様案 0.2 · 2026年12月14日**　[V0 をソースから試せます](#ビルドと試験)。V0 と V1 は2026年12月23日に受け入れ済みです。TypeScript の拡張機能と Python の読取サービスで、同梱のシミュレーション、フォーマル、UNR の例を開けます。Marketplace への掲載や VSIX の配布はまだ行っていません。統合試験は macOS と Ubuntu のデスクトップ版 VS Code で通っています。macOS から Ubuntu への Remote SSH でも複数ルートの試験が通りました。Windows 11 から開いた [WSL2 の試験](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)も、ローカル専用の Surfer 表示を除いて通りました。試験の範囲は[開発引き継ぎ](HANDOFF.ja.md#進捗)にあります。
+**2026年12月23日 · V0・V1 受け入れ済み**　[ソースからビルド](#ビルドと試験)すると、[New UVM Project](#new-uvm-project) と [V2 の波形表示の試作版](#surfer-で波形を開くv2)も利用できます。統合版 `4f28c43` は kirimasim 0.7.1 を使った [macOS](docs/history.ja.md#macos-での統合試験) と [Windows 11＋WSL2](docs/history.ja.md#統合後の-wsl2-での試験) の試験に合格しました。VSIX の配布と Marketplace への公開は行っていません。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
-| V0 | 保存済みのシミュレーション結果と cover 文、フォーマル2方式、UNR U0 の閲覧と比較。検証器は起動しない | 2026年12月23日に受け入れ済み。ソースから同梱の例を試せます |
-| V1 | 実行と停止、`inspect` による階層、行・分岐・式・FSM を含むカバレッジ、保存された回帰結果 | 2026年12月23日に受け入れ済み。[設計階層](#保存した設計階層を表示するv1)、[カバレッジ](#カバレッジを表示するv1)、[回帰結果](#保存した回帰結果を表示するv1)の表示と[確認付きの設計解析・シミュレーション・停止](#kirimasim-を実行するv1)、[フォーマル検証2方式](#フォーマル検証を実行するv1)、[U0 scan](#unr-計画をスキャンするv1)に対応。[実行記録とログ](#実行記録を確認するv1)も参照可能 |
-| V2 | Surfer との波形連携 | [ローカルファイルを開き、必要に応じて信号とカーソル位置を指定](#surfer-で波形を開くv2)できる試作版。本体 P13 との統合と再生時刻の照合は未対応 |
+| V0 | 保存したシミュレーション、フォーマル検証、UNR U0 の結果を閲覧・比較 | 受け入れ済み。検証器を起動せずに[同梱の例](#同梱の例で確認できること)を試せます |
+| V1 | [シミュレーションの実行・停止](#kirimasim-を実行するv1)、[設計解析](#保存した設計階層を表示するv1)、[フォーマル検証](#フォーマル検証を実行するv1)、[UNR スキャン](#unr-計画をスキャンするv1) | 受け入れ済み。[カバレッジ](#カバレッジを表示するv1)、[保存した回帰結果](#保存した回帰結果を表示するv1)、[実行記録](#実行記録を確認するv1)を閲覧できます。0.7.1 では[式と FSM](#式とfsmのカバレッジ)も計測できます |
+| V2 | [Surfer で VCD・FST を開き](#surfer-で波形を開くv2)、必要に応じて信号とカーソル位置を指定 | macOS・Linux のローカル環境向け試作版。P13 連携とフォーマルのサンプルから再生時刻への対応付けは未実装 |
 | V3 | 本体 P14 に基づく回路図と、RTL・波形との対応 | 未着手 |
 | V4 | 一時停止した実行の値と時系列の追跡、UNR の証明の表示 | 未着手 |
 
-![左から右へ5つの段階。受け入れ済みの V0 は、保存済みのシミュレーション、フォーマル、UNR U0 の結果を閲覧・比較し、新しい前提は要らない（検証器、Surfer、回路図は不要）。同じく受け入れ済みの V1 は実行と階層、行・分岐・式・FSM のカバレッジ、回帰結果を扱い、各 CLI の対応版、P8 M1、P12 が前提。V2 は信号と時刻を Surfer に渡し、本体の P13 が前提。V3 は選択した信号の RTL・回路図・波形を対応させ、P14 M0 の計測と M1〜M3 の契約が前提。V4 は一時停止した値を時系列で追い、P9 と P14 M4〜M5、証明の表示には UNR U2 が前提。V0〜V4 はこのリポジトリの案で、P14 の M0〜M5 は本体の別の計画。](docs/diagrams/roadmap.ja.svg)
+![左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。どちらも受け入れ済み。V2 の試作版はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。](docs/diagrams/roadmap.ja.svg)
 
-完了条件は[仕様書第7節](docs/spec.ja.md#7-実装順と完了条件)にあります。V0〜V4 はこのリポジトリの段階の案で、本体 P14 の M0〜M5 とは別の計画です。
+[完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。
 
 ## New UVM Project
 
@@ -105,7 +105,7 @@ Python 3.12 以降の標準ライブラリだけで動きます。VS Code、kiri
 python3 tests/test_examples.py
 ```
 
-UNR の完了記録のハッシュ、シミュレーション結果と scan の整合、フォーマル例の到達例、[入出力仕様](docs/interfaces.ja.md)の通信例を検査します。通信例が日本語版と英語版で同じであることと、各[図](docs/diagrams/README.ja.md)に両方の言語版があり、`viewBox` が同じで、代替テキストが説明文と一致することも確かめます。2026年12月14日に、macOS（arm64）の Python 3.12.14 と 3.14.7 で全件の成功を確認しました。
+UNR の完了記録のハッシュ、シミュレーション結果とスキャンの整合、フォーマルの到達例を検査します。日英の [IPC 通信例](docs/interfaces.ja.md#v0-の通信例)が一致すること、各[図](docs/diagrams/README.ja.md)の両言語版で `viewBox` が同じで、代替テキストがそれぞれの説明文と一致することも確かめます。
 
 UNR の固定データは生のバイト列のハッシュを持つので、改行は LF のまま保ち、整形し直さないでください。
 
@@ -134,7 +134,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-2026年12月17日、macOS 27.2.1（arm64、VS Code 1.151.0）と Ubuntu 24.04（arm64、Xvfb 上の VS Code 1.90.0）で統合試験が通りました。CI では VS Code の外で動く試験を実行しています。開発履歴に[詳しい環境](docs/history.ja.md#v0-の実装)と[性能測定、任意の V1 連携試験](docs/history.ja.md#性能と-v1-の-cli-連携試験)があります。残作業は[開発引き継ぎ](HANDOFF.ja.md#進捗)を参照してください。
+[統合試験](docs/acceptance.ja.md#統合試験の結果)では、デスクトップ試験の設定 4 に実際の kirimasim 0.7.1 を使い、ローカルの UVM テンプレートから案件を作成しました。WSL2 や Remote SSH での[複数ルートの試験（T21）](docs/acceptance.ja.md#ワークスペースホストでの-t21)は別に実行します。次に確認する V2 の項目は[開発引き継ぎ](HANDOFF.ja.md)にまとめています。
 
 **不具合を報告するとき**　[同梱の例](docs/example)や自作のダミーデータで再現し、手順、期待した結果と実際の結果、OS とツールのバージョンをお知らせください。画面やログを共有する前に、パス、引数、設計名が写っていないか確認してください。公開の Issue やプルリクエストには、非公開の RTL、認証情報、実案件の波形や結果ファイルを添付しないでください。
 
@@ -308,7 +308,7 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 
 **終了時の波形**　`request.json` と `completion.json` は結果と一緒に残してください。新しい実行では、シミュレーターの終了時に拡張機能が読み取った波形の SHA-256 を記録します。**Runs** には先頭12桁を表示し、Surfer の起動確認前に全桁を照合します。波形が変わっていたら元のファイルを復元するか、シミュレーションを再実行してください。結果とカバレッジは引き続き閲覧できます。
 
-ハッシュのない過去の実行やエクスプローラーから直接開いた波形では、現在のハッシュを示し、実行との対応は未確認と表示します。シミュレーター自身が結果に記録するのは波形のパスだけなので、実行ごとに出力先を分けてください（[#314](https://github.com/kurochan001/kirimasim/issues/314)）。
+ハッシュのない過去の実行やエクスプローラーから直接開いた波形では、現在のハッシュを示し、実行との対応は未確認と表示します。実行ごとに出力先を分けてください。拡張機能は自身の完了記録を照合します。kirimasim 0.7.1 の後に仕様に加わった[波形ハッシュのオプション](docs/interfaces.ja.md#波形のハッシュ)は指定していません。
 
 **信号の指定**　macOS の Surfer 0.7.0 で確認しました。信号には空白やカンマを含まないフルパスを使います。信号を指定した場合だけ、新しいウィンドウとローカルループバックで一時的に Waveform Control Protocol（WCP）通信を行います。既存のセッションには接続しません。指定に失敗した場合は Surfer 上で信号とカーソルを確認してください。信号を指定せずにファイルだけを開き直すこともできます。Remote SSH や WSL のワークスペースからデスクトップへの波形転送は行いません。
 
@@ -468,12 +468,12 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [用語集](docs/glossary.ja.md) | 段階、VS Code、通信、来歴、シミュレーション、フォーマル検証、UNR、回帰テストの言葉 |
 | [FAQ](docs/faq.ja.md) | 判定の読み方、入力ファイル、環境と安全、開発への参加 |
 | [図](docs/diagrams/README.ja.md) | 資料で使う SVG の図の一覧と、保守のしかた |
-| [開発引き継ぎ](HANDOFF.ja.md) | V0・V1 の進捗、開発の再開手順、残りの確認項目 |
+| [開発引き継ぎ](HANDOFF.ja.md) | 再開するブランチ、確認結果、V2 の残作業と制限事項 |
 | [開発履歴](docs/history.ja.md) | 当初の計画と、変更ごとの検証記録 |
 
 ## kirimasim シリーズ
 
-このリポジトリは kirimasim シリーズの一つとして、VS Code 側の拡張案を定めます。本体の承認状態や各検証器の出力仕様は変えません。
+拡張機能は各プロジェクトが公開するファイル形式とコマンドを利用します。各仕様の正本はそれぞれのプロジェクトで管理します。
 
 ![左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは V0 で scan の実行ディレクトリ（manifest.json と3ファイル）を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。Surfer には V2 で P13 の WCP クライアントからつなぐ。拡張機能はこれらのファイルを読むだけで、書き換えない。](docs/diagrams/related-repositories.ja.svg)
 
@@ -483,7 +483,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) | InFormal のフォークです。判定と、VCD の到達例・反例を読みます |
 | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) | slang と Z3 による独自の検証器です。判定と、レポート内の `trace` を読みます |
 | [kirimasim-formal-tests](https://github.com/kurochan001/kirimasim-formal-tests) | 2つの検証器に共通の仕様と試験です。フォーマルの結果の形式はこれに従います |
-| [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | 未達のカバレッジ点を分類するツールです。V0 で U0 の `scan` の出力を読みます |
+| [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | 未達のカバレッジを分類します。拡張機能では保存した U0 の結果を開いたり、[入力が一致する計画で `scan` を実行](#unr-計画をスキャンするv1)したりできます |
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | [New UVM Project](#new-uvm-project) から使う `dv.py create` と `create/1` 契約の正本です |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | 回帰テストのツールです。V1 から保存された回帰結果を読みます |
 

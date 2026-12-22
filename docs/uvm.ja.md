@@ -20,7 +20,7 @@
 | Windows 11 の WSL2 | VS Code で開いた Linux ディストリビューション内 | そのディストリビューションのリモート設定 |
 | Remote SSH | SSH 接続先のホスト | 接続先のリモート設定 |
 
-macOS と Ubuntu 24.04（仮想ディスプレイ Xvfb）で [UVM の結合試験](acceptance.ja.md#uvm-プロジェクト連携)が通りました。[Windows 11 から開いた WSL2](history.ja.md#windows-11wsl2t12t21t37t38u3) でも通りました。[Remote SSH の試験](history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート)でも Ubuntu 側のテンプレートを使ってプロジェクトを作成できました。Windows のローカルフォルダー、仮想ワークスペース、フォルダーを開いていないウィンドウでは作成できません。
+[結合試験](acceptance.ja.md#uvm-プロジェクト連携)では、[macOS](history.ja.md#macos-での統合試験) と [Windows 11＋WSL2](history.ja.md#統合後の-wsl2-での試験)でテンプレート `78a6571addd3654e99273e132e74ce52552499f8` を使用しました。統合前には [Ubuntu ローカル](history.ja.md#複数ルートの-uvm-案件t21t35)と [Remote SSH](history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート) でも確認しました。上記は試験に使った版です。プレビューには使用するクローンのリビジョンが表示されます。上表のホストで実フォルダーを開いてください。Windows 上で直接開いたフォルダー、仮想ワークスペース、フォルダーを開いていないウィンドウでは作成できません。
 
 **設定は任意です。** テンプレートの場所を空欄にすると、初回にクローンを選べます。Python の既定はワークスペースホストの PATH にある `python3` です。古い Python が選ばれる場合は絶対パスを指定してください。以下は設定例です。実際の環境に合わせてパスを置き換えてください。プロジェクト操作ではワークスペース設定やフォルダー設定の実行元を使いません。
 
@@ -109,12 +109,12 @@ macOS と Ubuntu 24.04（仮想ディスプレイ Xvfb）で [UVM の結合試�
 
 V0〜V4 と UNR U0 の計画は維持します。連携の正本はテンプレート側の[計画](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/docs/integration/PLAN.md)と [CLI 契約](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/docs/integration/vscode.md)です。承認は各リポジトリで管理します。
 
-| 段階 | 内容 | 今回の担当 |
+| 段階 | 内容 | 状況と担当 |
 | --- | --- | --- |
-| U0 | CLI・JSON インターフェース仕様 | バージョン1の受け入れと検査 |
+| U0 | CLI・JSON インターフェース仕様 | 拡張機能で [create/1 契約](interfaces.ja.md#uvm-create1)を検査 |
 | U1 | `dv.py create` の実装 | テンプレート側 |
 | U2 | VS Code の New UVM Project と Open UVM Project | ソースに実装 |
-| U3 | 実テンプレートを使った結合試験 | 任意試験を実装。環境別の確認が残る |
+| U3 | 実テンプレートを使った結合試験 | 対象の 4 環境で生成を確認。Word 仕様書はファイルの生成を確認済み。Word アプリでの表示は未確認 |
 | U4 | テンプレートのバージョン管理 | 将来 |
 | U5 | UVM Project Wizard | 将来 |
 | U6 | DUT 別 UVM コード生成 | 将来 |

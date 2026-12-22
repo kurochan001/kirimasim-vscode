@@ -797,3 +797,9 @@ On 2026-12-23 the merged tree at `4f28c43` was tested from Windows 11 (build 263
 | [`` `line `` in a selected source](#line-directives-in-first-errors-and-definitions-t09) with kirimasim 0.7.1 | The first error and the definition were both still refused |
 
 Restricted Mode now expects the remote refusal itself, so the launcher no longer adjusts it. The formal checkers and Surfer were not available on this host.
+
+### Documentation after the WSL2 reply
+
+On 2026-12-23 we updated the [handoff](../HANDOFF.md) and [integration results](acceptance.md#integration-results) to reflect the WSL2 reply at `31d02d5`. The [earlier verification record](https://github.com/kurochan001/kirimasim-vscode/blob/31d02d5421c74b1e6d1c81a15ae01382b9ac02db/HANDOFF.md#verification-record) preserves the checks of `9f2d0e7` and `6a8381c` with kirimasim 0.6.2.
+
+In the CI runs for [`672b700`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51110337461) and [`4f28c43`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51114134744), Ubuntu passed. GitHub cancelled the macOS jobs before assigning a runner. The [local macOS checks](#macos-integration-checks) covered the merge.

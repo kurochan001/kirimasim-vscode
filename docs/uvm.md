@@ -20,7 +20,7 @@ Use **desktop VS Code**, Python 3.12 or later, Git and a trusted [kirimasim-uvm-
 | Windows 11 with WSL2 | In the Linux distribution opened in VS Code | Remote settings for that distribution |
 | Remote SSH | On the connected host | Remote settings for that host |
 
-The [UVM integration checks](acceptance.md#uvm-project-integration) passed on macOS and Ubuntu 24.04 with a virtual display (Xvfb), and on [WSL2 opened from Windows 11](history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3). [Remote SSH](history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template) also passed creation with a local copy of the template on the Ubuntu host. A native Windows folder, a virtual workspace or a window without a folder cannot be used for creation.
+The [integration checks](acceptance.md#uvm-project-integration) used template `78a6571addd3654e99273e132e74ce52552499f8` on [macOS](history.md#macos-integration-checks) and [Windows 11 with WSL2](history.md#wsl2-checks-after-the-integration). Earlier checks covered [local Ubuntu](history.md#uvm-projects-in-multiple-roots-t21-t35) and [Remote SSH](history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template). This revision identifies the test data. The preview shows the revision of your clone. Open a real folder on one of the hosts above. Native Windows, virtual workspaces and empty windows cannot create a project.
 
 **Optional settings.** Leave the template path empty to choose the clone on first use. Python defaults to `python3` on the workspace host's PATH. Set an absolute path if that command selects an older Python. Replace these example paths with your own. Project commands ignore workspace and folder overrides.
 
@@ -109,12 +109,12 @@ When the welcome buttons have been replaced by links, point to the **Project** t
 
 This track leaves V0–V4 and UNR U0 unchanged. The [template plan](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/docs/integration/PLAN.md) and its [CLI contract](https://github.com/kurochan001/kirimasim-uvm-template/blob/main/docs/integration/vscode.md) govern the integration. Each repository owns its own approvals.
 
-| Step | Work | Scope here |
+| Step | Work | Status and owner |
 | --- | --- | --- |
-| U0 | CLI and JSON interface | Consume and test version 1 |
+| U0 | CLI and JSON interface | The extension validates the [create/1 contract](interfaces.md#uvm-create1) |
 | U1 | Implement `dv.py create` | Template repository |
 | U2 | VS Code New UVM Project and Open UVM Project | Implemented in source |
-| U3 | Integration with a real template | Opt-in tests, environment checks remain |
+| U3 | Integration with a real template | Creation tested on all four target environments. The generated Word file was checked on disk. Opening it in Word remains unverified |
 | U4 | Manage template versions | Future |
 | U5 | UVM Project Wizard | Future |
 | U6 | Generate DUT-specific UVM code | Future |

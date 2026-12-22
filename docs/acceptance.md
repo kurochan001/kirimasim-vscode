@@ -2,9 +2,23 @@
 
 [日本語](acceptance.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · 2026-12-14
+Draft specification 0.2 · Updated 2026-12-23
 
-These tests are run after implementation. Checking the documents and the data for checking alone cannot pass a test of the extension. Record the execution environment, tool versions, target commit, input hashes, expected values, observed values, and the reason for any test not run.
+For each run record the host, tool versions, commit, input hashes, expected and observed results, and reasons for skipping any steps. The test IDs in section 2 identify requirements. One requirement can have several automated checks.
+
+## Integration results
+
+V0 and V1 were accepted on 2026-12-23. The following results apply to the merge at `4f28c43`. See the [macOS record](history.md#macos-integration-checks) and [WSL2 record](history.md#wsl2-checks-after-the-integration) for versions and procedures.
+
+| Check | macOS 27.3 arm64 | Windows 11 with WSL2, Ubuntu 24.04.4 x64 |
+|---|---|---|
+| `./check.sh` on Python 3.12 and 3.14 | 307 Python and 99 TypeScript tests per version | Same counts. Both hosts also checked 539 messages and 51 package keys |
+| VS Code 1.151.1 with real tools for preset 4 and U3 | 74 trusted checks, opening the generated project and Restricted Mode passed | 72 trusted checks, the generated project and Restricted Mode passed. The two local Surfer steps were omitted |
+| [T21](#t21-on-the-workspace-host) | Local rehearsal passed | The probe reported `wsl`, refused cross-root comparison and kept `cp_10` available after removing the other root. The launcher ran the probe without matching Windows copies |
+| [V1](../scripts/check-v1.py) and [U0](#reproducing-t38) | kirimasim 0.7.1 with kirimasim-unr `22aa3ca` | kirimasim 0.7.1 and 0.7.0 with kirimasim-unr `a34e720`. Each scan on both hosts returned one HIT, one MISS and two NOT_RUN verdicts |
+| [Formal checkers](#checking-v1-formal-runs) and [Surfer](#local-waveform-preview-t16-t17-t39) | Both checkers passed. Surfer acknowledged the signals and tick 5000 for VCD and FST | Tools unavailable on this host |
+
+The [CI workflow](../.github/workflows/ci.yml) runs `./check.sh` outside VS Code. The desktop, real CLI and remote checks above are separate. V2 still needs the positive replay case in T16 and P13 integration.
 
 ## 1. Checking the first view
 
@@ -354,7 +368,7 @@ Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer
 In a disposable workspace, replace each waveform before opening its result. **Open Waveform in Surfer…** must warn without launching. Restore the original bytes and retry. A null or malformed digest in the completion record blocks the action. Older runs with no digest field still offer an unverified preview.
 
 1. Follow [the Surfer example](../README.md#opening-a-waveform-in-surfer-v2) with the second simulation preset. Cancel once and check that no window opens. Open the file alone, then separately add `top.clk` and `top.data` at tick 5000. Check the two signals and the cursor at the 5 ns edge in the viewer. Repeat with an unknown signal. A partial selection must report a warning.
-2. Set `kirimasim.surferPath` to an absent executable in a disposable profile. Check that the results stay usable. Restore the setting and confirm a new preview. Replace the waveform during another confirmation and expect no launch. In Restricted Mode or Remote SSH, direct invocation must start no viewer.
+2. Set `kirimasim.surferPath` to an absent executable in a disposable profile. Check that the results stay usable. Restore the setting and confirm a new preview. Replace the waveform during another confirmation and expect no launch. In Restricted Mode, WSL2 or Remote SSH, direct invocation must start no viewer.
 3. Leave a VCD window open with only `top.data` at tick 10000. Repeat the two-signal selection at tick 5000 with FST from the third preset. Use **Shift+F** in Surfer 0.7.0 to fit the time range if needed. Expect the first rising clock edge with both signals high in the FST window and no change to the VCD window. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
 4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. T16 still needs the replay-based positive case. The preview does not implement shared connections or automatic reconnection.
 

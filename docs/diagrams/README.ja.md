@@ -8,6 +8,7 @@ kirimasim-vscode の仕様を説明する図です。SVG ファイルそのも�
 |---|---|---|
 | [UVM のフォルダー](uvm-folders.ja.svg) | クローン、既存の親フォルダー、開き直すときに選ぶ新規フォルダー | [UVM の準備](../uvm.ja.md#準備) |
 | [セットアップ時間の違反](timing-setup.ja.svg) | `timing.sv` で 3 ns の区間内に起きる 2 回のデータ変化 | [サンプルのシミュレーション](../../README.ja.md#タイミング違反の読み方) |
+| [式と FSM のカバレッジ](control-coverage.ja.svg) | `control.sv` の最初の 4 回の立ち上がりでの短絡評価と状態遷移 | [設定 4](../../README.ja.md#式とfsmのカバレッジ) |
 | [New UVM Project](uvm-project.ja.svg) | ワークスペースホスト、プレビュー、承認後の作成と資料の確認 | [UVM の要求仕様](../spec.ja.md#uvm-プロジェクト) |
 | [例題の FSM](fsm-example.ja.svg) | UNR の例題の状態、cp_10 の到達例、保存済みの各結果が cp_10 と cp_11 について示すこと | [README](../../README.ja.md#同梱の例で確認できること)、[仕様書第2節](../spec.ja.md#2-利用例と期待する判断) |
 | [サンプルと再生時刻](samples-and-time.ja.svg) | cp_10 の到達例の `trace` の行と、サンプル2を 25 ns に結び付けてよい条件 | [入出力仕様 MAP-03](../interfaces.ja.md#5-ソース信号時間の対応)、[受け入れ試験第1節](../acceptance.ja.md#1-最初の画面を確認する)、[FAQ](../faq.ja.md#サンプル2は何-ns-ですか) |
