@@ -193,7 +193,7 @@ V0 はファイルを読むだけです。**Kirimasim: 結果を開く…** で�
 
 ## kirimasim を実行する（V1）
 
-信頼済みのワークスペースで、拡張ホスト上の信頼できる kirimasim を使います。このホストのユーザー設定 `kirimasim.executablePath` に絶対パスを指定してください。空なら `PATH` 内の絶対パスのディレクトリを検索します。kirimasim 0.6.2 と 0.7.0 で [V1 の試験](scripts/check-v1.py)が通りました。保存済みファイルを開くときは CLI は不要です。
+信頼済みのワークスペースで、拡張ホスト上の信頼できる kirimasim を使います。このホストのユーザー設定 `kirimasim.executablePath` に絶対パスを指定してください。空なら `PATH` 内の絶対パスのディレクトリを検索します。kirimasim 0.6.2、0.7.0、0.7.1 で [V1 の試験](scripts/check-v1.py)が通りました。保存済みファイルを開くときは CLI は不要です。
 
 ### サンプルでシミュレーションを実行する
 
@@ -331,6 +331,8 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 ## UNR 計画をスキャンする（V1）
 
 **Kirimasim: UNR 計画をスキャン（U0）…** は、信頼済みのワークスペースに保存した `kirimasim-unr.plan/1` を受け付けます。拡張ホストの `kirimasim.unrPath` に信頼できる `kirimasim-unr` の絶対パスを指定してください。空なら `PATH` 内の絶対パスのディレクトリを検索します。新しいスキャナーが別のオプションに対応していても、拡張機能は [U0 の入力仕様](docs/interfaces.ja.md#3-cli-起動の仕様案)に従います。
+
+kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) 以降を使ってください。スキャンが終了コード 2 で終わり、`stderr.log` に `sources` と出た場合は、スキャナーを更新してください。
 
 試すには、試験用ワークスペースのルートから見て `test/fixtures/unr/` に[サンプルファイル](test/fixtures/unr)をコピーし、そのルートを VS Code で開きます。
 

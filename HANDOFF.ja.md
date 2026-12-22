@@ -12,7 +12,7 @@ macOS と Ubuntu 24.04 で[複数ルートの資料表示と U3 のデスクト�
 
 ## 2026年12月20日の V1・V2 引き継ぎ
 
-**再開地点は `main` です。** 2026年12月23日に [Windows 11・WSL2 の T21 が通りました](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)。メンテナーは同じ日に、この自動応答の試験をもって V0・V1 を受け入れ済みとしました。どちらもソースから試せます。次の作業は、U0 スキャンの kirimasim 0.7.1 対応です。VSIX の配布と Marketplace への公開は行っていません。
+**再開地点は `main` です。** 2026年12月23日に [Windows 11・WSL2 の T21 が通りました](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)。メンテナーは同じ日に、この自動応答の試験をもって V0・V1 を受け入れ済みとしました。どちらもソースから試せます。[U0 スキャンは kirimasim 0.7.1 に対応しました](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)。VSIX の配布と Marketplace への公開は行っていません。
 
 `development/v1-design-and-runs` は `eb02a64` でマージ済みです。`9f2d0e7` から `6a8381c` までの差分は文書と画像だけです。`e58ad6c` で英日各7枚の[画面キャプチャ](docs/images)を、`6a8381c` で[シミュレーションの実行手順](README.ja.md#kirimasim-を実行するv1)と [FAQ](docs/faq.ja.md) を追加しました。
 
@@ -40,17 +40,17 @@ npm run test:vscode
 | 保存済みの結果（V0） | [同梱の例](README.ja.md#同梱の例で確認できること)で `cp_10` を確認します。シミュレーションは4試行で成功0回、U0 は MISS、フォーマルはサンプル2で COVERED です。 | [コマンド](src/extension.ts)・[比較](src/compare.ts)・[読取サービス](service/kirimasim_reader/server.py) |
 | シミュレーション、停止、実行記録（T12・T37） | コマンドパレットの **Kirimasim: シミュレーションを実行…** で [timing.sv](test/fixtures/timing.sv)、トップ `top`、計測の1番目を選び、確認画面で **実行** を押します。**Runs** の **▶** からも同じ手順で実行できます。12 ns で終了、終了コード 0、タイミング違反2件です。[実行記録](README.ja.md#実行記録を確認するv1)から結果とログを開き直せます。 | [起動と停止](src/jobs.ts)・[実行サービス](service/kirimasim_reader/execution.py)・[記録](service/kirimasim_reader/records.py) |
 | 設計階層と計測（T13・T14・T40） | [design.sv](test/fixtures/design.sv) をトップ `demo` で解析すると4インスタンスです。[coverage.json](docs/example/coverage.json) を開くと、[coverage.sv の24行目](test/fixtures/coverage.sv#L24-L25)の分岐は true が1回、false が0回です。 | [設計](service/kirimasim_reader/design.py)・[計測](service/kirimasim_reader/measurements.py) |
-| フォーマル検証と U0（T38） | [gate.sv](test/fixtures/unr/gate.sv) では深さ3で両方の cover に到達します。[U0 スキャン](README.ja.md#unr-計画をスキャンするv1)には波形・コード計測なしの別実行を使います。HIT と MISS が各1件、到達性はどちらも NOT_RUN です。 | [フォーマル](service/kirimasim_reader/formal.py)・[スキャン](service/kirimasim_reader/scan.py) |
+| フォーマル検証と U0（T38） | [gate.sv](test/fixtures/unr/gate.sv) では深さ3で両方の cover に到達します。[U0 スキャン](README.ja.md#unr-計画をスキャンするv1)には波形・コード計測なしの別実行を使います。HIT と MISS が各1件、到達性はどちらも NOT_RUN です。kirimasim 0.7.1 には kirimasim-unr `c78d672` 以降を使います。 | [フォーマル](service/kirimasim_reader/formal.py)・[スキャン](service/kirimasim_reader/scan.py) |
 | 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。拡張機能は回帰テストを起動しません。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
 
 ### 残作業と判定基準
 
-1. **U0 スキャンを kirimasim 0.7.1 に対応させる。** 0.7.1 のカバレッジには最上位の配列 `sources` が加わりました。[事前検査](service/kirimasim_reader/scan.py)はこの項目を `functional-1 coverage only` として拒否し、kirimasim-unr `ac8f5778` も受理しません。kirimasim-unr `a34e720` は受理します。対応するには、固定している両方の契約の更新が必要です。それまで U0 には kirimasim 0.7.0 を使います。0.7.1 では [check-unr.py](scripts/check-unr.py) が `unexpected RTL preflight failure` で止まります。
+1. **U0 スキャンの kirimasim 0.7.1 対応は完了しました。** [事前検査](service/kirimasim_reader/scan.py)は配列 `sources` を受理し、ほかの追加項目は引き続き拒否します。0.7.1 には kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) 以降を使います。それより古い版ではスキャンが終了コード 2 で終わり、[check-unr.py](scripts/check-unr.py) は `scan failed` で止まります。[試験した組み合わせ](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)を参照してください。
 2. **WSL2 の T21 は完了しました。** 両ルートが別々のサービスでリモート側のファイルを読み、ルートをまたぐ比較は拒否され、`b` を外した後も `a` の `cp_10` を開けました。[版、結果、省いた手順](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)を参照してください。[既存の SSH 試験](#v0-の完了判定と残作業)はループバック接続です。
 3. **CI の2件を確認する。** `6a8381c` と `aaa409e` の CI では、macOS・Python 3.12 のジョブに GitHub のランナーが割り当てられず、試験開始前にキャンセルされました。[CI](.github/workflows/ci.yml) は、OS ごとに1つのジョブで両方の Python を検査するように変え、[`1be311b` では2件とも成功しました](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648)。macOS のジョブがランナー未割り当てでキャンセルされたときは再実行してください。VS Code 内の試験は別途実行します。
 4. **デスクトップの再試験は完了しました。** [Runs のボタンと試験データの変更](docs/history.ja.md#runs-のボタンとデスクトップ再試験)は macOS と Ubuntu で確認済みです。ビューやファイル監視を変更したら再試験してください。
 
-**連携上の制限**　RTL への移動は照合できた位置に限ります。T09・T18・T32 の一部にはソース表が必要です。kirimasim 0.7.1 は `sources` に出力しますが、拡張機能はまだ使っていません。座標の単位（[kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)）とカバレッジのハッシュ（[#280](https://github.com/kurochan001/kirimasim/issues/280)）の課題は完了しました。古い結果にハッシュがない場合、対応は未確認です。[V2 試作版](README.ja.md#surfer-で波形を開くv2)はローカルの一時コピーを新しい Surfer ウィンドウで開き、任意で信号とカーソル位置を一方向に送信します。シミュレーション時の波形の識別（[#314](https://github.com/kurochan001/kirimasim/issues/314)）も完了しています。使う前に公開された契約を確認してください。
+**連携上の制限**　RTL への移動は照合できた位置に限ります。T09・T18・T32 の一部にはソース表が必要です。kirimasim 0.7.1 は `sources` に出力します。U0 の事前検査はこの表を確認しますが、RTL への移動にはまだ使っていません。座標の単位（[kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)）とカバレッジのハッシュ（[#280](https://github.com/kurochan001/kirimasim/issues/280)）の課題は完了しました。古い結果にハッシュがない場合、対応は未確認です。[V2 試作版](README.ja.md#surfer-で波形を開くv2)はローカルの一時コピーを新しい Surfer ウィンドウで開き、任意で信号とカーソル位置を一方向に送信します。シミュレーション時の波形の識別（[#314](https://github.com/kurochan001/kirimasim/issues/314)）も完了しています。使う前に公開された契約を確認してください。
 
 ### 検証記録
 

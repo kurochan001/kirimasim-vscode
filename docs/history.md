@@ -647,3 +647,19 @@ The maintainer accepted V0 and V1 on the basis of these scripted checks on the s
 **kirimasim 0.7.1.** With the published release (`e7a1e0c8ec14`) and a later build (`4a2ea6648b75`), [the V1 checks](../scripts/check-v1.py) passed with `--check-stop --check-toggle --check-timing`. The U0 scan did not start. Coverage now has a top-level `sources` array, and [the preflight](../service/kirimasim_reader/scan.py) accepts only the earlier set of fields. It answers `REFUSED` at `simulation.coverage`, and [the U0 check](../scripts/check-unr.py) stops with `unexpected RTL preflight failure`. Run directly on the files of a plain simulation, kirimasim-unr `ac8f5778` refused `sources` with exit 2 and `a34e720` finished with exit 0. No code was changed for this.
 
 The formal checkers, UVM over Remote SSH and opening Word in the system application were not tested here.
+
+### U0 scan with kirimasim 0.7.1 (T38)
+
+On 2026-12-23 [the preflight](../service/kirimasim_reader/scan.py) began to accept the `sources` array that kirimasim 0.7.1 adds to its coverage. It checks the form of each name. It does not open the files or compare the list with the plan, because the simulator writes the names in design order. In the sample, `tb.sv` comes before `gate.sv`, the reverse of the arguments. Any other additional field is still refused, and so are `--coverage-root`, `--code-coverage` and `--wave`. The files in `docs/example` are unchanged.
+
+We ran [the U0 check](../scripts/check-unr.py) with the published Linux x64 releases of kirimasim.
+
+| kirimasim-unr | kirimasim 0.7.0 (`2171f3d256e4`) | kirimasim 0.7.1 (`e7a1e0c8ec14`) |
+| --- | --- | --- |
+| `ac8f5778` | One HIT, one MISS, two NOT_RUN | Scanner exit 2. `stderr.log` names `sources` |
+| [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) | One HIT, one MISS, two NOT_RUN | One HIT, one MISS, two NOT_RUN |
+| [`a34e720`](https://github.com/kurochan001/kirimasim-unr/commit/a34e720897bd37dc67fb26634644b2dc38128abc) | One HIT, one MISS, two NOT_RUN | One HIT, one MISS, two NOT_RUN |
+
+`c78d672` is the first kirimasim-unr that reads this array. Its parent `a3044d8` refused the same file. All of them report version 0.1.0.dev0.
+
+The [multi-root procedure](acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) then passed in full from Windows 11 to WSL2 with kirimasim 0.7.1 and kirimasim-unr `a34e720`. It covered T38, both cancellations and removal of a root. The setup was the same as in the previous entry, with disposable server data and scripted dialogs. In the desktop suite, 67 trusted checks, the generated project and Restricted Mode passed with the same two Surfer steps left out. `./check.sh` passed on Python 3.12.3 and 3.14.0 with 286 Python tests, 93 TypeScript tests, 508 messages and 51 package keys.

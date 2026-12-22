@@ -647,3 +647,19 @@ macOS では kirimasim 0.7.0（`954ba4bb6bd9`）で [V1 試験](../scripts/check
 **kirimasim 0.7.1**　公開版（`e7a1e0c8ec14`）とその後のビルド（`4a2ea6648b75`）で [V1 試験](../scripts/check-v1.py)に `--check-stop --check-toggle --check-timing` を指定して成功しました。U0 スキャンは開始できませんでした。カバレッジの最上位に配列 `sources` が加わり、[事前検査](../service/kirimasim_reader/scan.py)が従来の項目だけを受理するためです。事前検査は `simulation.coverage` に対して `REFUSED` を返し、[U0 試験](../scripts/check-unr.py)は `unexpected RTL preflight failure` で止まります。通常のシミュレーションのファイルで kirimasim-unr を直接実行すると、`ac8f5778` は `sources` を拒否して終了コード 2、`a34e720` は終了コード 0 でした。この件でコードは変更していません。
 
 フォーマル検証器、Remote SSH での UVM 操作、OS の既定アプリでの Word ファイル表示は、今回は試験していません。
+
+### kirimasim 0.7.1 での U0 スキャン（T38）
+
+2026年12月23日に、[事前検査](../service/kirimasim_reader/scan.py)が kirimasim 0.7.1 のカバレッジに加わった配列 `sources` を受理するようにしました。検査するのは名前の形式です。シミュレーターは設計の順に名前を書き出すため、ファイルは開かず、計画とも照合しません。サンプルでは引数と逆に、`tb.sv` が `gate.sv` より先に並びます。ほかの追加項目と、`--coverage-root`、`--code-coverage`、`--wave` は引き続き拒否します。`docs/example` のファイルは変更していません。
+
+kirimasim の公開版（Linux x64）で [U0 試験](../scripts/check-unr.py)を実行しました。
+
+| kirimasim-unr | kirimasim 0.7.0（`2171f3d256e4`） | kirimasim 0.7.1（`e7a1e0c8ec14`） |
+| --- | --- | --- |
+| `ac8f5778` | HIT 1件、MISS 1件、NOT_RUN 2件 | スキャナーが終了コード 2。`stderr.log` に `sources` と記録 |
+| [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) | HIT 1件、MISS 1件、NOT_RUN 2件 | HIT 1件、MISS 1件、NOT_RUN 2件 |
+| [`a34e720`](https://github.com/kurochan001/kirimasim-unr/commit/a34e720897bd37dc67fb26634644b2dc38128abc) | HIT 1件、MISS 1件、NOT_RUN 2件 | HIT 1件、MISS 1件、NOT_RUN 2件 |
+
+この配列を読める最初の kirimasim-unr は `c78d672` です。直前の `a3044d8` は同じファイルを拒否しました。バージョンの表示はどれも 0.1.0.dev0 です。
+
+続いて、Windows 11 から開いた WSL2 で、kirimasim 0.7.1 と kirimasim-unr `a34e720` を使った[複数ルートの手順](acceptance.ja.md#複数のワークスペースフォルダーと-remote-ssht12t21t35t37)がすべて通りました。T38、両方の停止、ルートの切り離しを含みます。環境は前の項目と同じで、サーバーのデータは使い捨て、ダイアログへの応答は自動です。デスクトップ試験は、同じく Surfer の2手順を除いて、信頼済み 67 件、生成した案件、制限モードが成功しました。`./check.sh` は Python 3.12.3 と 3.14.0 で成功し、Python 286 件、TypeScript 93 件、メッセージ 508 件、パッケージキー 51 件を確認しました。

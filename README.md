@@ -193,7 +193,7 @@ What moves an opened run between open, changed, disconnected and quarantined is 
 
 ## Running kirimasim (V1)
 
-Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. The [V1 checks](scripts/check-v1.py) passed with kirimasim 0.6.2 and 0.7.0. Opening saved files requires no CLI.
+Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. The [V1 checks](scripts/check-v1.py) passed with kirimasim 0.6.2, 0.7.0 and 0.7.1. Opening saved files requires no CLI.
 
 ### Run the sample simulation
 
@@ -331,6 +331,8 @@ When you [review a saved run](#reviewing-a-run-v1), **Runs** checks the recorded
 ## Scanning a UNR plan (V1)
 
 **Kirimasim: Scan UNR Plan (U0)…** accepts a saved `kirimasim-unr.plan/1` in a trusted workspace. Set `kirimasim.unrPath` on the extension host to the absolute path of a trusted `kirimasim-unr`. An empty setting searches absolute directories on `PATH`. The extension follows the [U0 input contract](docs/interfaces.md#3-proposed-cli-invocations) even if a newer scanner supports other options.
+
+For simulations from kirimasim 0.7.1, use kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) or later. If the scan ends with exit code 2 and `stderr.log` names `sources`, update the scanner.
 
 To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` under a disposable workspace root and open that root in VS Code.
 

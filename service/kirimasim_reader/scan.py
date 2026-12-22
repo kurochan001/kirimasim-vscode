@@ -1,6 +1,7 @@
 """Preflight a U0 scan (IO-04, T38) without invoking the CLI or rewriting any input.
 
-The pinned U0 contract is narrower than later versions of kirimasim-unr.
+This contract is narrower than the scanner's. It takes functional coverage from a
+plain simulation, with the source names that kirimasim 0.7.1 adds (P12 K1).
 The scanner remains responsible for detailed plan validation and classification.
 """
 
@@ -18,6 +19,7 @@ from .paths import FileBytes, Root, is_child_path, is_relative_path
 from .records import scan_arguments, simulation_metadata
 
 Record = dict[str, Any]
+_COVERAGE_KEYS = {"schema", "definitions", "design", "instances", "points", "unmeasured", "directives"}
 
 
 def _resolve(root: Root, path: str, base: str, field: str) -> str:
@@ -114,6 +116,17 @@ def _simulation(root: Root, result: FileBytes, top: str, coverage: str,
     return simulation.coverage_digest(simulation.coverage_hashes(files), 0), args
 
 
+def _source_names(cov: Record) -> None:
+    """Check the spelling of the optional source table, as the scanner does.
+
+    The names follow the design, not the recorded arguments. One can repeat, belong to
+    an included file, or be empty for a file outside the coverage root. Never open them.
+    """
+    for i, name in enumerate(check.strings(cov, "sources", optional=True) or []):
+        if name and ("\0" in name or any(part in ("", ".", "..") for part in name.split("/"))):
+            raise ReaderError(INVALID_INPUT, f"sources[{i}] is not relative to the coverage root", field=f"sources[{i}]")
+
+
 def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes]) -> Record:
     plan_file = read(_resolve(root, plan, root.real, "plan"), field="plan")
     _require(plan_file.rel == plan, "plan", "a canonical workspace-relative plan path")
@@ -141,8 +154,9 @@ def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes
     _require(expected is None or expected == measurement.sha256, "files.coverage_sha256[0]",
              "the exact coverage bytes recorded by the simulator")
     cov = _document(measurement, simulation.COVERAGE_SCHEMA)
-    _require(cov.keys() == {"schema", "definitions", "design", "instances", "points", "unmeasured", "directives"}
-             and cov.get("definitions") == "functional-1", "simulation.coverage", "functional-1 coverage only")
+    _require(cov.keys() - {"sources"} == _COVERAGE_KEYS and cov.get("definitions") == "functional-1",
+             "simulation.coverage", "functional-1 coverage only")
+    _source_names(cov)
     _require(bool(re.fullmatch("[a-f0-9]{64}", check.text(cov, "design"))), "design", "a coverage design hash")
     simulation.read_coverage(cov, measurement)
     sources = {root.rel(path): read(path, field="simulation.sources").sha256 for path in paths}

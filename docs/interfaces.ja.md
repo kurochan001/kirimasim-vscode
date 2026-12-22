@@ -10,11 +10,11 @@
 
 | 提供元 | 確認した契約 |
 |---|---|
-| kirimasim | [CLI](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/CLI.ja.md)、[設計照会](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/INTROSPECTION_SPEC.ja.md)、[カバレッジ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md) |
+| kirimasim | [CLI](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/CLI.ja.md)、[設計照会](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/INTROSPECTION_SPEC.ja.md)、[カバレッジ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md)、[0.7.1 以降のカバレッジのソース名](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md) |
 | kirimasim-formal | [InFormal フォークの追加 CLI](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/kirima/README.ja.md)、[判定と VCD 参照の出力](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/crates/informal-cli/src/bin/kirimasim-formal.rs) |
 | kirimasim-formal-native | [slang＋Z3 版](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.ja.md)、[判定と trace の出力](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
 | kirimasim-formal-tests | [両検証器の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
-| kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py) |
+| kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py)、[ソース名の読取](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
 | kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
 | 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) は計画承認済み、[P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) は提案段階 |
 
@@ -226,7 +226,7 @@ kirimasim-formal-native fsm 3 fsm.sv run-01/native
 kirimasim-unr scan docs/example/plan.json --out run-01/scan
 ```
 
-最初の例は波形とコードカバレッジ用です。**この結果をそのまま U0 の `scan` には使えません。** [U0 の入力検査](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/coverage.py) は `--wave` と `--code-coverage` を受け付けません。元の `args` を書き換えたり、オプションを黙って落としたりしません。
+最初の例は波形とコードカバレッジ用です。**この結果をそのまま U0 の `scan` には使えません。** 拡張機能の事前検査は `--wave` と `--code-coverage` をどちらも拒否します。kirimasim-unr も `--wave` を拒否します。新しい版は[コードカバレッジを受理します](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py)が、拡張機能はまだ利用しません。元の `args` を書き換えたり、オプションを黙って落としたりしません。
 
 最後の例には [UNR 例題の計画](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/plan.json) が指定する次の実行が必要です。UNR リポジトリ直下に新規の `runs/example` を用意し、出力が既にあれば停止します。
 
@@ -241,6 +241,10 @@ U0 スキャンでは計画の所属するワークスペースフォルダー�
 実行記録が片方でもあれば両方を要求し、要求と結果のハッシュ、作業ディレクトリ、引数、正常終了、選択したソースのハッシュを照合します。不一致や `sourcesVerified=false` の場合は起動しません。実行記録がある場合のみプレビューの `simulationRecords` に両記録のハッシュを、`simulationSourcesVerified` に終了時の照合の有無を返します。終了コードが 0 のシミュレーションでも終了時に選択した全ソースを再確認します。終了時の照合記録がない場合や両記録がない場合は、終了時の RTL が未確認と表示します。照合対象は明示的に選択したソースだけです。
 
 V1 の U0 事前検査は計画内の参照を計画のディレクトリから解決し、相対パスの `--result` の末尾全体からシミュレーションの作業ディレクトリを復元します。参照はすべてリンクを経由せず同じワークスペースフォルダー内に収まる必要があります。トップ、ソース順、seed、唯一のカバレッジ出力は保存済みの結果と一致しなければなりません。U0 は `--top=`、`--result=`、`--coverage=`、任意の `--state=4`、`--seed=`、`--fail-on-error` を受け付けます。プラス引数は元の結果に残します。未対応のオプション名はまとめて表示し、値は転送しません。完走、レポートのカウンター、機能カバレッジの形式も検査します。計画の詳細な検査と対象の分類はスキャナーが行います。
+
+kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sources` に持ちます。事前検査が受け付ける追加項目はこの配列だけです。各要素は、空文字列か、カバレッジのルートからの相対名でなければなりません。空の要素、`.`、`..` を含むパスは拒否します。並びは設計に従うため、記録された引数の順序とは異なる場合があります。同じ名前の重複や、インクルードされたファイルの名前もあり得ます。事前検査はこれらのファイルを開かず、計画とも照合しません。
+
+このカバレッジのスキャンには kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) 以降が必要です。それより前の版は終了コード 2 で終わり、`stderr.log` に `sources` と記録します。変更の前後でどちらもバージョンが 0.1.0.dev0 のため、事前検査では区別できません。
 
 ### UVM create/1
 
