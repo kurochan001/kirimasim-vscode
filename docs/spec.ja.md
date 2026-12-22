@@ -73,9 +73,9 @@ V0・V1 のコマンドと [V2 のローカル波形表示の試作版](../READM
 | `kirimasim.runSimulation` | V1 | 選択した実行設定を確認し、新規出力先でシミュレーションを実行 |
 | `kirimasim.inspectDesign` | V1 | トップとソース列で階層を取得。シミュレーションは開始しない |
 | `kirimasim.runFormal` | V1 | トップ、深さ、DUT、検証器を指定。両方式の比較では実行と証拠を個別保存 |
-| `kirimasim.scanUnr` | V1 | 計画を指定して `scan`。将来の `analyze` は別操作にする |
+| `kirimasim.scanUnr` | V1 | 計画を指定して `scan`。`analyze` の起動は今後の別操作とする。保存済みの出力は `kirimasim.openResults` で開く |
 | `kirimasim.cancelRun` | V1 | 選択した、この拡張機能が起動した実行だけを停止 |
-| `kirimasim.openWaveform` | V2 | ローカルの波形または照合した VCD を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信できる。インライントレースは詳細の表に表示する |
+| `kirimasim.openWaveform` | V2 | ローカルの波形、照合した VCD、確認できた UNR の再生の波形を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信できる。再生では両方の候補を示す。インライントレースは詳細の表に表示する |
 | `kirimasim.showSchematic` | V3 | モジュールまたは信号を起点に表示。深さ・方向・ノード上限を選ぶ |
 
 V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog` が加わります。
@@ -165,7 +165,7 @@ V0・V1 は 2026年12月23日に受け入れ済みです。統合版は macOS �
 
 ![左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。どちらも受け入れ済み。V2 の試作版はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。](diagrams/roadmap.ja.svg)
 
-[V2 の試作版](acceptance.ja.md#ローカル波形表示の試作版t16t17t39)では Surfer を別ウィンドウで開き、信号と手入力した tick を送れます。T16 でフォーマルのサンプルと観測時刻を対応付けるには再生記録が必要です。P13 連携時には T17・T39 で切断とクライアント間の競合を確認します。V0・V1 はビューアなしで利用できます。
+[V2 の試作版](acceptance.ja.md#ローカル波形表示の試作版t16t17t39)では Surfer を別ウィンドウで開き、信号と手入力した tick を送れます。T16 では、[MAP-03](interfaces.ja.md#5-ソース信号時間の対応)で確認できた UNR の再生だけが、フォーマルのサンプルに時刻を与えます。P13 連携時には T17・T39 で切断とクライアント間の競合を確認します。V0・V1 はビューアなしで利用できます。
 
 ## 8. 設計上の未決事項
 

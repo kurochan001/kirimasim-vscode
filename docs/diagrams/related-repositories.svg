@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="672" viewBox="0 0 960 672">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">What the extension reads from the kirimasim series</title>
-  <desc id="desc">The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0. From kirimasim-regress it reads regression.json and results.jsonl in V1. From kirimasim-uvm-template it reads the create/1 preview and result of New UVM Project, in U2. In V2 the extension opens a local Surfer through its own viewer helper; the WCP client of P13 comes later. The extension only reads these files and never rewrites them.</desc>
+  <desc id="desc">The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0, and a saved analyze run directory with its evidence in V2. From kirimasim-regress it reads regression.json and results.jsonl in V1. From kirimasim-uvm-template it reads the create/1 preview and result of New UVM Project, in U2. In V2 the extension opens a local Surfer through its own viewer helper; the WCP client of P13 comes later. The extension only reads these files and never rewrites them.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -76,7 +76,7 @@
   <rect x="318" y="374" width="370" height="56" rx="10" class="result"/>
   <rect x="640.637" y="392" width="35.3628" height="20" rx="10" class="badge"/>
   <text x="658.319" y="406.5" class="num">V0</text>
-  <text x="334" y="407" class="small"><tspan class="mono" font-size="12">scan</tspan> output: <tspan class="mono" font-size="12">manifest.json</tspan> + 3 files</text>
+  <text x="334" y="407" class="small"><tspan class="mono" font-size="12">scan</tspan> output; <tspan class="mono" font-size="12">analyze</tspan> with evidence (V2)</text>
   <path d="M690 402 H726" class="arrow"/>
   <rect x="318" y="442" width="370" height="56" rx="10" class="later"/>
   <rect x="640.637" y="460" width="35.3628" height="20" rx="10" class="badge-later"/>

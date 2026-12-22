@@ -11,14 +11,25 @@ const t = vscode.l10n.t;
 const warn = (message: string) => void vscode.window.showWarningMessage(noLinks(message));
 const stale = () => t('The selection, settings or file changed. Select the waveform again.');
 
+/** The confirmed observation point of a UNR replay (MAP-03). No other evidence gives a sample a tick. */
+interface Observation {
+  sample: number;
+  tick: string;
+  time: string;
+  /** The last tick before the edge. The waveform still has the sampled values there. */
+  before: string;
+  signals: string[];
+}
+
 interface Evidence {
   path: string;
   sha256: string | null;
+  focus?: Observation;
 }
 
 interface Selection {
   folder: vscode.WorkspaceFolder;
-  origin?: 'formal' | 'completion';
+  origin?: 'formal' | 'completion' | 'replay';
   resolve(): Promise<Evidence>;
   current(): boolean;
 }
@@ -62,12 +73,21 @@ async function select(services: Services, registry: RunRegistry, target?: Node |
     return warn(stale());
   }
   const params: Record<string, Json> = { runId };
+  const pick = async (labels: string[]) => labels.length === 1 ? 0 : (await vscode.window.showQuickPick(
+    labels.map((label, index) => ({ label, index })), { title: t('Review Waveform') }))?.index;
+  let origin: Selection['origin'] = target.type === 'item' ? 'formal' : 'completion';
   if (target.type === 'item' && target.kind === 'formal' && typeof target.item?.vcd === 'string') {
     params.itemId = target.item.itemId;
+  } else if (target.type === 'item' && target.kind === 'unr' && Array.isArray(target.item?.replays)) {
+    const index = await pick(target.item.replays.map((r) => String(r.backend)));
+    if (index === undefined) {
+      return;
+    }
+    params.itemId = target.item.itemId;
+    params.index = index;
+    origin = 'replay';
   } else if (target.type === 'run' && waveformNames(entry).length) {
-    const waves = waveformNames(entry);
-    const index = waves.length === 1 ? 0 : (await vscode.window.showQuickPick(
-      waves.map((name, index) => ({ label: quote(name), index })), { title: t('Review Waveform') }))?.index;
+    const index = await pick(waveformNames(entry).map(quote));
     if (index === undefined) {
       return;
     }
@@ -86,13 +106,30 @@ async function select(services: Services, registry: RunRegistry, target?: Node |
   } else {
     return;
   }
-  return { folder, current, origin: target.type === 'item' ? 'formal' : 'completion',
+  return { folder, current, origin,
     resolve: () => reader.request<Evidence>('results.waveform', params) };
 }
 
 type Focus = { signals: string[]; tick: string | null };
 
-async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Selection['origin']): Promise<boolean | Focus> {
+function selectable(signals: string[]): boolean {
+  return signals.length <= 32 && new Set(signals).size === signals.length && Buffer.byteLength(signals.join('')) <= 4096
+    && signals.every((s) => s && !/[\s\x00-\x1f]/.test(s) && s.length <= 256);
+}
+
+/** The signals of the witness that the viewer can take, clock first. */
+export function suggested(observation?: { signals: string[] }): string[] {
+  const out: string[] = [];
+  for (const signal of observation?.signals ?? []) {
+    if (!signal.includes(',') && selectable([...out, signal])) {
+      out.push(signal);
+    }
+  }
+  return out;
+}
+
+async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Selection['origin'],
+  observation?: Observation): Promise<boolean | Focus> {
   const open = t('Open in Surfer');
   const select = t('Select Signals…');
   const detail = [
@@ -102,8 +139,11 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Se
     t('Executable  {0}', quote(plan.executable)),
     'SHA-256  ' + plan.executableSha256,
     origin === 'formal' ? t('The VCD matches the copy read with the formal report.')
+      : origin === 'replay' ? t('The VCD matches the SHA-256 in the UNR manifest.')
       : origin === 'completion' ? t('The waveform matches the bytes the extension read when the simulation ended.')
       : t('The hash identifies the current file. Its contents at simulation time are unverified.'),
+    ...(observation ? [t('Formal sample {0} is the rising edge at {1} in this replay (tick {2}).',
+      observation.sample, observation.time, observation.tick)] : []),
     t('Surfer will open a temporary local copy. Close the viewer to remove it.'),
   ].join('\n');
   const message = t('Open this waveform in Surfer?');
@@ -114,20 +154,18 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Se
   const paths = (value: string) => value.split(',').map((name) => name.trim());
   const names = await vscode.window.showInputBox({
     title: select, prompt: t('Enter full signal paths from this waveform, separated by commas.'),
-    placeHolder: 'top.clk, top.data',
-    validateInput: (value) => {
-      const signals = paths(value);
-      return signals.length > 32 || new Set(signals).size !== signals.length
-        || signals.some((s) => !s || /[\s\x00-\x1f]/.test(s) || s.length > 256) || Buffer.byteLength(signals.join('')) > 4096
-        ? t('Enter 1 to 32 distinct paths without spaces, up to 256 characters each and 4096 bytes in total.') : undefined;
-    },
+    placeHolder: 'top.clk, top.data', value: suggested(observation).join(', '),
+    validateInput: (value) => selectable(paths(value)) ? undefined
+      : t('Enter 1 to 32 distinct paths without spaces, up to 256 characters each and 4096 bytes in total.'),
   });
   if (!names) {
     return false;
   }
   const tick = await vscode.window.showInputBox({
-    title: t('Cursor position in waveform ticks (optional)'),
-    prompt: t('Use the time unit of the file. Formal sample numbers cannot specify a time.'),
+    title: t('Cursor position in waveform ticks (optional)'), value: observation?.before,
+    prompt: observation ? t('Sample {0} is the edge at tick {1}. Tick {2} still shows its values, because the waveform changes at the edge.',
+      observation.sample, observation.tick, observation.before)
+      : t('Use the time unit of the file. Formal sample numbers cannot specify a time.'),
     validateInput: (value) => !value || (/^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) < 1n << 64n)
       ? undefined : t('Enter a nonnegative 64-bit integer or leave the field empty.'),
   });
@@ -175,7 +213,7 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
           ? t('The waveform differs from the completion record. Restore the original file or run the simulation again.')
           : stale());
       }
-      const choice = await approve(folder, plan, evidence.sha256 === null ? undefined : selection.origin);
+      const choice = await approve(folder, plan, evidence.sha256 === null ? undefined : selection.origin, evidence.focus);
       if (!choice) {
         return;
       }

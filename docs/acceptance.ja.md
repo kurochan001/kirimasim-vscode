@@ -18,7 +18,7 @@ V0・V1 は 2026年12月23日に受け入れ済みです。以下は統合版 `4
 | [V1](../scripts/check-v1.py) と [U0](#t38-の再現手順) | kirimasim 0.7.1 と kirimasim-unr `22aa3ca` | kirimasim 0.7.1・0.7.0 と kirimasim-unr `a34e720`。両環境とも各スキャンで HIT 1 件、MISS 1 件、NOT_RUN 2 件 |
 | [フォーマル検証器](#v1-フォーマル実行の確認)と [Surfer](#ローカル波形表示の試作版t16t17t39) | 両検証器が合格。Surfer は VCD・FST とも指定信号と時刻 5000 tick を受理 | ツール未導入のため省略 |
 
-[CI](../.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。上記のデスクトップ、実 CLI、リモートの試験は別途実施しています。V2 では T16 の再生記録を使った時刻対応の確認と P13 連携が残っています。
+[CI](../.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。上記のデスクトップ、実 CLI、リモートの試験は別途実施しています。V2 では P13 連携が残っています。[T16](#フォーマルのサンプルと再生t16) はこの統合の後に加えました。
 
 ## 1. 最初の画面を確認する
 
@@ -50,6 +50,8 @@ T32 の[フォーマル検証の試験](../tests/test_reader_formal.py)では、
 シミュレーションの2ファイルは [UNR の固定入力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/tests/fixtures/README.md) の再構成データです。`scan` は同じ版の UNR でこの入力を処理した出力です。生成時は UNR の一時コピーで `tests/fixtures/l0/idle*.json` を `runs/example/` に複製し、ルートから `python3 -m kirimasim_unr scan docs/example/plan.json --out scan` を実行しました。Python の版は manifest に残ります。計画と RTL は同梱していません。manifest の入力パスをこのリポジトリから自動探索しないでください。
 
 T05 の `drive` は、同じ一時コピーに `drive*.json` も複製し、計画のコピーの `simulation.result` と `simulation.coverage` のファイル名を `drive-result.json` と `drive.json` に替え、別の新規出力先 `scan-drive` に生成しました。[drive の入力](example/runs/example/drive-result.json)と [`scan-drive` ディレクトリ](example/scan-drive/manifest.json)を同梱しています。同じ手順で `scan` を作り直すと、`points.json` と `report.json` は同梱のものと一致します。
+
+[`analyze` ディレクトリ](example/analyze/manifest.json)は [T16](#フォーマルのサンプルと再生t16) 用です。kirimasim-unr [`e03afd0`](https://github.com/kurochan001/kirimasim-unr/tree/e03afd0/docs/example) で、その計画と RTL、同梱の `idle` のファイルを使い、`kirimasim-unr analyze docs/example/plan.json --out analyze` を実行した出力です。ツールは kirimasim 0.7.1、kirimasim-formal `2e6dd92`、kirimasim-formal-native `2d85e59` です。`state_11` が未決着なので、終了値は 4 です。手で直したのは1か所だけで、manifest の `conditions.executables` にあるツールの絶対パスをファイル名に縮めました。manifest は自身のハッシュを持たず、列挙されたファイルはどれも変えていません。
 
 固定データだけの検査はリポジトリ直下で `python3 tests/test_examples.py` を実行します。Python 3.12 の標準ライブラリだけを使います。改行の変換でもハッシュは変わるため、同梱の JSON は LF で保持します。
 
@@ -363,14 +365,29 @@ T37 では専用の試験接続で停止用の例を起動し、実行サービ�
 
 ### ローカル波形表示の試作版（T16・T17・T39）
 
-信頼済みのローカル環境で `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` を実行します。この[任意試験](../scripts/check-waveforms.py)は VCD と FST を生成し、3通りの開き方で元のハッシュを照合して、試験用の Surfer を4窓開きます。WCP の応答と最初のプロセスが動作中であることを確認し、自分が開いたウィンドウだけを閉じます。カーソルの表示位置と最初のウィンドウの内容は別途確認してください。
+信頼済みのローカル環境で `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` を実行します。この[任意試験](../scripts/check-waveforms.py)は VCD と FST を生成し、3通りの開き方で元のハッシュを照合して、試験用の Surfer を6窓開きます。うち2窓は T16 の再生です。WCP の応答と最初のプロセスが動作中であることを確認し、自分が開いたウィンドウだけを閉じます。カーソルの表示位置と最初のウィンドウの内容は別途確認してください。
 
 試験用のコピーで各波形を差し替えてから結果を開きます。**波形を Surfer で開く…** で警告が出て起動しないこと、元の内容に戻すと開けることを確認します。完了記録の波形ハッシュが null または不正なら起動を止めます。ハッシュ項目のない旧版は未確認と表示してプレビューできます。
 
 1. [Surfer の例](../README.ja.md#surfer-で波形を開くv2)でシミュレーションの計測設定を2番目にします。一度キャンセルしてウィンドウが開かないことを確認します。ファイルだけを開き、次に別途 `top.clk`、`top.data`、5000 tick を指定して開きます。ビューアーで2信号と 5 ns のエッジ上のカーソルを確認します。存在しない信号を混ぜ、一部だけ追加できた場合は警告が出ることを確認します。
 2. 試験用プロファイルの `kirimasim.surferPath` に存在しない実行ファイルを指定します。結果の閲覧を続けられることを確認します。設定を戻し、新しいプレビューで起動します。次の確認中に波形を差し替えると起動しません。制限モード、WSL2、Remote SSH では直接コマンドを呼んでも起動しません。
 3. VCD で `top.data` だけを表示し、10000 tick にカーソルを置いたままにします。計測設定の3番目で生成した FST で2信号と 5000 tick を指定します。必要なら Surfer 0.7.0 の **Shift+F** で時間範囲を合わせます。FST ではクロックの最初の立ち上がりで両信号が 1 になり、VCD の表示は変わらないことを確認します。[WCP 試験](../tests/test_wcp.py)で読込通知のファイル違い、切断、ID 不足、応答上限超過と新しい選択を、[ビューアー試験](../tests/test_viewer.py)でファイル上限、リンク、キャンセル、一時コピーの削除を確認します。接続先の共有は不要です。
-4. Native の `cp_10` の証拠を開き直します。サンプル2を表示し、時刻は推定しません。手順1で入力した tick 数とこのサンプルは独立です。T16 では再生記録から時刻を照合できる場合の試験が残ります。試作版には接続の共有と自動再接続はありません。
+4. Native の `cp_10` の証拠を開き直します。サンプル2を表示し、時刻は推定しません。手順1で入力した tick 数とこのサンプルは独立です。再生がある場合の試験は[次の節](#フォーマルのサンプルと再生t16)にあります。試作版には接続の共有と自動再接続はありません。
+
+### フォーマルのサンプルと再生（T16）
+
+同じワークスペースフォルダーで [`docs/example/analyze`](example/analyze/manifest.json) と、別の[フォーマル結果](example/report.json)を開きます。検証器は不要です。[読取サービスの試験](../tests/test_reader_analyze.py)とデスクトップ試験でも同じ内容を確認します。
+
+| 手順 | 期待する結果 |
+|---|---|
+| **Formal** で `cp_10` を選ぶ | サンプル2とトレースが表示され、時刻は出ない |
+| **Coverage / UNR** で `state_10` を見る | `REACHABLE` と、再生のサンプル2が 25 ns であること |
+| 詳細を開く | 検証器ごとに表が1つ。サンプル0、1、2は 5、15、25 ns で、`{hi,lo}` は `00, 01, 10`。2つの到達例は別のものなので、最後の行の `en` は `informal` が 1、`native` が 0 |
+| `state_11` を見る | `INCONCLUSIVE`。時刻も波形を開く操作もない |
+| `state_10` で **波形を Surfer で開く…** を選び、検証器と **信号を指定…** を選ぶ | クロック、`en`、`hi`、`lo` と tick 24 が入っている。Surfer は tick 24 で `hi=1`、`lo=0` を示す。`informal` の再生では、tick 25 で `hi` が 0 になる |
+| 試験用のコピーで、結果を開いたまま `native` の `wave.vcd` に改行を加える | 時刻が表示されなくなる。**結果を開き直す** と判定は残り、時刻が付くのは `informal` の再生だけになる。点には **再生は未確認** も表示され、詳細には `native` のファイルが manifest と一致しないと示される |
+
+読取サービスの試験では、証拠を編集し、manifest のハッシュもそれに合わせて更新した場合も確認します。サンプル、値、立ち上がりの時刻、クロック、DUT、検証器の報告のどれかが違えば、判定を残し、その点を `REPLAY_UNVERIFIED` とします。両方の再生を実際の Surfer で開くには、[波形の試験](#ローカル波形表示の試作版t16t17t39)を実行します。
 
 ### UVM プロジェクト連携
 

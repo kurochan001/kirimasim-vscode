@@ -1,0 +1,221 @@
+{
+  "schema": "kirimasim-unr.report/1",
+  "mode": "analyze",
+  "exit_code": 4,
+  "selected": 2,
+  "unselected": 0,
+  "unselected_by_kind": {
+    "directives": {
+      "cover-property": 0,
+      "cover-sequence": 0
+    },
+    "points": {
+      "coverpoint-bin": 0,
+      "cross-bin": 0,
+      "coverpoint-default-bin": 0
+    },
+    "unmeasured": {
+      "coverpoint-bin": 0,
+      "cross-bin": 0
+    },
+    "code": {
+      "line": 0,
+      "branch": 0,
+      "toggle": 0
+    },
+    "code_unmeasured": {
+      "line": 0,
+      "branch": 0,
+      "toggle": 0
+    }
+  },
+  "scan_counts": {
+    "HIT": 0,
+    "MISS": 2,
+    "NO_ATTEMPT": 0,
+    "UNSUPPORTED": 0,
+    "MAPPING_ERROR": 0
+  },
+  "verdict_counts": {
+    "REACHABLE": 1,
+    "UNREACHABLE": 0,
+    "INCONCLUSIVE": 1,
+    "INCONSISTENT": 0,
+    "UNSUPPORTED": 0,
+    "DISAGREEMENT": 0,
+    "ERROR": 0,
+    "NOT_RUN": 0,
+    "MAPPING_ERROR": 0
+  },
+  "results": [
+    {
+      "id": "state_10",
+      "scan": "MISS",
+      "verdict": "REACHABLE",
+      "reason": "WITNESS_REPLAYED",
+      "backends": {
+        "informal": {
+          "depth": 3,
+          "status": "COVERED",
+          "search": "evidence/4cef9a0307303b710d181edb347304e4dc826fa3431b8baa739f469883a4360b/",
+          "sample": 2,
+          "check": "evidence/763736e8abfd90aa180412b9bd146ff56220a1f2355a3756d75a4d9da8540efd/informal/",
+          "witness": "REPLAYED"
+        },
+        "native": {
+          "depth": 3,
+          "status": "COVERED",
+          "search": "evidence/2c8b539f570dc1abfdcda6bdcebcc50658f06e69ff40362cbe39786751d960d4/",
+          "sample": 2,
+          "check": "evidence/763736e8abfd90aa180412b9bd146ff56220a1f2355a3756d75a4d9da8540efd/native/",
+          "witness": "REPLAYED"
+        }
+      },
+      "evidence": [
+        "evidence/2c8b539f570dc1abfdcda6bdcebcc50658f06e69ff40362cbe39786751d960d4/",
+        "evidence/4cef9a0307303b710d181edb347304e4dc826fa3431b8baa739f469883a4360b/",
+        "evidence/763736e8abfd90aa180412b9bd146ff56220a1f2355a3756d75a4d9da8540efd/informal/",
+        "evidence/763736e8abfd90aa180412b9bd146ff56220a1f2355a3756d75a4d9da8540efd/native/"
+      ],
+      "warnings": [],
+      "message": "informal の到達例を元の DUT で再生し、サンプル 2 で初めて成り立つことを確かめました"
+    },
+    {
+      "id": "state_11",
+      "scan": "MISS",
+      "verdict": "INCONCLUSIVE",
+      "reason": "NOT_REACHED_WITHIN_DEPTH",
+      "backends": {
+        "informal": {
+          "depth": 3,
+          "status": "INCONCLUSIVE",
+          "search": "evidence/4cef9a0307303b710d181edb347304e4dc826fa3431b8baa739f469883a4360b/"
+        },
+        "native": {
+          "depth": 3,
+          "status": "NOT_REACHED",
+          "search": "evidence/2c8b539f570dc1abfdcda6bdcebcc50658f06e69ff40362cbe39786751d960d4/"
+        }
+      },
+      "evidence": [
+        "evidence/2c8b539f570dc1abfdcda6bdcebcc50658f06e69ff40362cbe39786751d960d4/",
+        "evidence/4cef9a0307303b710d181edb347304e4dc826fa3431b8baa739f469883a4360b/"
+      ],
+      "warnings": [],
+      "message": "native は深さ 3（サンプル0〜2）のすべてを調べ、到達例はありませんでした。それより先は調べていないので、到達不能の根拠にはなりません"
+    }
+  ],
+  "simulation": {
+    "tool": {
+      "name": "kirimasim",
+      "version": "0.6.1",
+      "commit": "2772e55f5980",
+      "slang": "1340a98f"
+    },
+    "seed": 0,
+    "options": [
+      "--state=4"
+    ],
+    "plusargs": [
+      "+idle"
+    ],
+    "end_reason": "finish",
+    "design": "2ccfb185e4faa153e1f02e0459244db8c4994e512126fb9152716fd6eed558b4",
+    "coverage_sha256_verified": false,
+    "warnings": {
+      "diagnostics": 0,
+      "reports": 0
+    }
+  },
+  "analysis": {
+    "backends": {
+      "informal": {
+        "status": "INCONCLUSIVE",
+        "exit_code": 4,
+        "timed_out": false,
+        "internal_budget": {
+          "per_property_s": 3,
+          "prove_total_s": 25
+        },
+        "legal_samples": 3,
+        "evidence": "evidence/4cef9a0307303b710d181edb347304e4dc826fa3431b8baa739f469883a4360b/",
+        "depth": 3,
+        "timeout_s": 45
+      },
+      "native": {
+        "status": "INCONCLUSIVE",
+        "exit_code": 4,
+        "timed_out": false,
+        "internal_budget": {
+          "per_query_s": 3
+        },
+        "evidence": "evidence/2c8b539f570dc1abfdcda6bdcebcc50658f06e69ff40362cbe39786751d960d4/",
+        "depth": 3,
+        "timeout_s": 45
+      }
+    },
+    "findings": [],
+    "inspect": {
+      "status": "CHECKED",
+      "queries": {
+        "simulation": {
+          "argv": [
+            "kirimasim",
+            "inspect",
+            "--top=tb",
+            "docs/example/fsm.sv",
+            "docs/example/tb.sv",
+            "--instance=tb.dut",
+            "--depth=all",
+            "--format=json"
+          ],
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.042
+        },
+        "dut": {
+          "argv": [
+            "kirimasim",
+            "inspect",
+            "--top=fsm",
+            "fsm.sv",
+            "--instance=fsm",
+            "--depth=all",
+            "--format=json"
+          ],
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.024
+        }
+      },
+      "instance": "tb.dut",
+      "definition": "fsm",
+      "inputs": [
+        {
+          "name": "en",
+          "width": 1
+        }
+      ],
+      "hierarchy": {
+        "instances": [
+          ""
+        ],
+        "bound": [],
+        "differences": []
+      },
+      "parameters": {
+        "names": [],
+        "overridden": [],
+        "differences": []
+      },
+      "message": "シミュレーションのインスタンスとその下の階層の定義、クロック、入力の名前と幅、パラメーターの値を計画と DUT 単独の展開に照らしました",
+      "evidence": "evidence/inspect/"
+    }
+  },
+  "warnings": [
+    {
+      "code": "SOURCE_CHANGE_NOT_DETECTABLE",
+      "message": "結果ファイルは入力の内容のハッシュを持たないので、シミュレーションの後で RTL が書き換えられても U0 は検出できません。manifest.json のハッシュは読んだ時点の値です。この結果を証明の根拠に使わないでください"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "properties": [
+    {
+      "depth": 2,
+      "engine": "informal-bmc",
+      "kind": "cover",
+      "ms": 11,
+      "name": "fsm.cp_10",
+      "status": "covered"
+    },
+    {
+      "kind": "cover",
+      "ms": 0,
+      "name": "fsm.cp_11",
+      "status": "undetermined"
+    }
+  ],
+  "schema": "informal.shell/1",
+  "summary": {
+    "bounded_proven": 0,
+    "cex": 0,
+    "covered": 1,
+    "proven": 0,
+    "total": 2,
+    "undetermined": 1,
+    "unprocessed": 0,
+    "unreachable": 0
+  },
+  "top": "fsm"
+}

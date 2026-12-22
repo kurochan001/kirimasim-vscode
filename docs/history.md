@@ -836,3 +836,28 @@ The desktop suite was not run with `8c6c966`. The generated specification was no
 On 2026-12-23 every README screenshot that predated the Project view was retaken on macOS with VS Code 1.151.1, built from `2918221`, in English and Japanese. [The overview](../README.md#quick-start) and [the comparison](../README.md#what-the-bundled-example-shows) now show all seven views. [The sample simulation](../README.md#run-the-sample-simulation) records kirimasim 0.7.1 instead of 0.6.2. Two new screenshots show [expression coverage](../README.md#expression-and-fsm-coverage) from the saved example and [Go to Source](../README.md#opening-rtl-from-coverage) after a preset 4 run with kirimasim 0.7.1. The [design](../README.md#viewing-a-saved-design-v1), [coverage](../README.md#viewing-coverage-v1) and [regression](../README.md#viewing-a-saved-regression-v1) screenshots use the saved examples. Those for [formal verification](../README.md#running-formal-verification-v1), [the U0 confirmation](../README.md#scanning-a-unr-plan-v1) and [the scan log](../README.md#reviewing-a-run-v1) come from new runs of `gate.sv` and `tb.sv` with kirimasim 0.7.1, kirimasim-unr [`1adaa75`](https://github.com/kurochan001/kirimasim-unr/commit/1adaa7524ce3ed00237ba23f1aab303aa858743a) and a local build of kirimasim-formal-native 0.1.0. VS Code refuses modal dialogs in extension test mode, so a separate helper extension opened the confirmation. Every window used a temporary profile with workspace trust disabled. The confirmation shows the temporary folder and the host name. No other image shows an absolute path.
 
 [The architecture](spec.md#3-structure-and-responsibilities) and [the related repositories](../README.md#the-kirimasim-series) diagrams no longer say that V2 reaches Surfer through the WCP client of P13, and the run box no longer lists regressions. The second diagram now includes kirimasim-uvm-template.
+
+### Times of formal samples from UNR replays (T16)
+
+On 2026-12-23 the reader learned to open a saved `kirimasim-unr analyze` output and to give a formal sample a time when its replay is confirmed. [MAP-03](interfaces.md#5-mapping-sources-signals-and-time) lists the checks and [IO-04](interfaces.md#io-04-unr) the rules for the output. The [bundled example](acceptance.md#laying-out-the-three-kinds-of-saved-results) is a real output for the FSM of the UNR example. In both replays sample 2 of `cp_10` is the edge at 25 ns. The separate formal report still shows sample 2 without a time.
+
+Work on `2edcc76` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Node.js 26.13.1 and kirimasim 0.7.1.
+
+| Check | Result |
+|---|---|
+| `./check.sh` with Python 3.14.7 | 316 Python tests, 101 TypeScript tests, 551 messages and 51 package keys passed. The Python tests also passed with 3.12.14 |
+| [Desktop suite](../test/vscode/suite.ts) without real tools | 76 trusted checks passed in each of four runs. Restricted Mode passed separately. Four runs of `2edcc76` at the same time passed their 74 checks |
+| Desktop suite with kirimasim 0.7.1 and the UVM template `63202a3` | In the last three runs, 76 trusted checks and the generated project passed. Restricted Mode passed in an earlier run of the same code |
+| [Waveform check](../scripts/check-waveforms.py) with Surfer 0.7.0 | Both replays acknowledged the clock, the three signals and tick 24, besides the earlier VCD and FST cases. The screen was not captured |
+| [U0](../scripts/check-unr.py) and [V1](../scripts/check-v1.py) scripts | Passed with kirimasim 0.7.1. U0 used kirimasim-unr `e03afd0` and returned one HIT, one MISS and two NOT_RUN verdicts |
+| Other saved `analyze` outputs | Every replayed witness in four outputs kept by kirimasim-unr was confirmed, including data from kirimasim 0.6.1, vectors and unknown initial values. New runs covered a 1 ps time unit and a witness at sample 0 whose replay needs an initial state. The latter correctly gets no time |
+
+Three desktop steps failed on the way.
+
+- The first version of the T16 steps edited a waveform, restored it and opened the same output again. A late file event then marked the new entry as changed, which is the intended safe side. It failed in all three runs with that order. The step that edits evidence now comes last.
+- `T09: a line directive in another input…` failed once in the real-tool runs: **Go to Source** did not open the RTL just after an edited input had been restored. It passed in every later run that reached it.
+- `T38 scan a separate run…` failed once without real tools: a scan record opened just after its `request.json` had been edited did not report the input mismatch. It passed in the next four runs.
+
+The last two look like the late file events recorded [earlier](#delayed-notifications-during-t38-and-t12), but neither could be reproduced and the cause is not confirmed. Another job was loading the machine at the time. Both assertions now print the state of the result.
+
+WSL2 and Remote SSH were not tested. Surfer needs a local folder, so the desktop suite now records its three viewer steps as `skip` on a remote host.

@@ -1,0 +1,25 @@
+{
+  "backend": "informal",
+  "execution": {
+    "argv": [
+      "kirimasim-formal",
+      "fsm",
+      "3",
+      "<formal.source>",
+      "informal"
+    ],
+    "exit_code": 4,
+    "timed_out": false,
+    "duration_s": 0.078
+  },
+  "executables": {
+    "kirimasim-formal": "fcc299877a6a6a2ccc2a5f60393c8cd73386c9c950d918d3014f712bcbe5fab7",
+    "informal": "8fc3ad55b4453ce3df1a5e4a211684457290269f72d103e7f5d549d587996a2d"
+  },
+  "timeout_s": 45,
+  "internal_budget": {
+    "per_property_s": 3,
+    "prove_total_s": 25
+  },
+  "note": "timeout_s は外側からの打ち切りだけに使います。検証器の内部予算は延びません"
+}

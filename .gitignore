@@ -26,3 +26,5 @@ CLAUDE.local.md
 *.fst
 *.fsdb
 *.vpd
+# The bundled replay evidence. Its manifest lists every file.
+!/docs/example/analyze/**

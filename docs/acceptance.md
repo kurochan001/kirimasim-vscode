@@ -18,7 +18,7 @@ V0 and V1 were accepted on 2026-12-23. The following results apply to the merge 
 | [V1](../scripts/check-v1.py) and [U0](#reproducing-t38) | kirimasim 0.7.1 with kirimasim-unr `22aa3ca` | kirimasim 0.7.1 and 0.7.0 with kirimasim-unr `a34e720`. Each scan on both hosts returned one HIT, one MISS and two NOT_RUN verdicts |
 | [Formal checkers](#checking-v1-formal-runs) and [Surfer](#local-waveform-preview-t16-t17-t39) | Both checkers passed. Surfer acknowledged the signals and tick 5000 for VCD and FST | Tools unavailable on this host |
 
-The [CI workflow](../.github/workflows/ci.yml) runs `./check.sh` outside VS Code. The desktop, real CLI and remote checks above are separate. V2 still needs the positive replay case in T16 and P13 integration.
+The [CI workflow](../.github/workflows/ci.yml) runs `./check.sh` outside VS Code. The desktop, real CLI and remote checks above are separate. V2 still needs P13 integration. [T16](#a-formal-sample-and-its-replay-t16) was added after this merge.
 
 ## 1. Checking the first view
 
@@ -50,6 +50,8 @@ Open the repository as the workspace, and try the [UI-09 comparison steps](spec.
 The two simulation files are reconstructions of the [fixed inputs of UNR (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/tests/fixtures/README.md). `scan` is the output of the same version of UNR processing those inputs. To generate it, `tests/fixtures/l0/idle*.json` was copied to `runs/example/` in a temporary copy of UNR, and `python3 -m kirimasim_unr scan docs/example/plan.json --out scan` was run from its root. The Python version is kept in the manifest. The plan and the RTL are not bundled. Do not search this repository automatically for the input paths in the manifest.
 
 For the `drive` case of T05, `drive*.json` were also copied into the same temporary copy, the file names of `simulation.result` and `simulation.coverage` in a copy of the plan were changed to `drive-result.json` and `drive.json`, and the output was generated into another new output location, `scan-drive`. The [drive inputs](example/runs/example/drive-result.json) and the [`scan-drive` directory](example/scan-drive/manifest.json) are bundled. Regenerating `scan` the same way gives the same `points.json` and `report.json` as the bundled ones.
+
+The [`analyze` directory](example/analyze/manifest.json) is for [T16](#a-formal-sample-and-its-replay-t16). It is the output of `kirimasim-unr analyze docs/example/plan.json --out analyze` at kirimasim-unr [`e03afd0`](https://github.com/kurochan001/kirimasim-unr/tree/e03afd0/docs/example), using its plan, its RTL and the bundled `idle` files. The tools were kirimasim 0.7.1, kirimasim-formal `2e6dd92` and kirimasim-formal-native `2d85e59`. The exit code is 4 because `state_11` stays undecided. One thing was edited by hand: the absolute tool paths in `conditions.executables` of the manifest were reduced to the file names. The manifest carries no hash of itself, and every file it lists is unchanged.
 
 To check the fixed data alone, run `python3 tests/test_examples.py` directly under the repository. It uses only the standard library of Python 3.12. Converting line endings also changes the hashes, so the bundled JSON is kept with LF.
 
@@ -363,14 +365,29 @@ Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check
 
 ### Local waveform preview (T16, T17, T39)
 
-Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts four temporary Surfer windows. It checks the WCP responses and that the first process stays alive, then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
+Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts six temporary Surfer windows, two of them for the replays of T16. It checks the WCP responses and that the first process stays alive, then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
 
 In a disposable workspace, replace each waveform before opening its result. **Open Waveform in Surfer…** must warn without launching. Restore the original bytes and retry. A null or malformed digest in the completion record blocks the action. Older runs with no digest field still offer an unverified preview.
 
 1. Follow [the Surfer example](../README.md#opening-a-waveform-in-surfer-v2) with the second simulation preset. Cancel once and check that no window opens. Open the file alone, then separately add `top.clk` and `top.data` at tick 5000. Check the two signals and the cursor at the 5 ns edge in the viewer. Repeat with an unknown signal. A partial selection must report a warning.
 2. Set `kirimasim.surferPath` to an absent executable in a disposable profile. Check that the results stay usable. Restore the setting and confirm a new preview. Replace the waveform during another confirmation and expect no launch. In Restricted Mode, WSL2 or Remote SSH, direct invocation must start no viewer.
 3. Leave a VCD window open with only `top.data` at tick 10000. Repeat the two-signal selection at tick 5000 with FST from the third preset. Use **Shift+F** in Surfer 0.7.0 to fit the time range if needed. Expect the first rising clock edge with both signals high in the FST window and no change to the VCD window. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
-4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. T16 still needs the replay-based positive case. The preview does not implement shared connections or automatic reconnection.
+4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. The replayed case is [below](#a-formal-sample-and-its-replay-t16). The preview does not implement shared connections or automatic reconnection.
+
+### A formal sample and its replay (T16)
+
+Open [`docs/example/analyze`](example/analyze/manifest.json) and the separate [formal report](example/report.json) in the same workspace folder. No checker is needed. The [reader tests](../tests/test_reader_analyze.py) and the desktop suite cover the same cases.
+
+| Step | Expected result |
+|---|---|
+| Select `cp_10` in **Formal** | Sample 2 and its trace, with no time |
+| Find `state_10` in **Coverage / UNR** | `REACHABLE` and sample 2 at 25 ns in the replay |
+| Open its details | One table for each checker. Samples 0, 1 and 2 are at 5, 15 and 25 ns, and `{hi,lo}` is `00, 01, 10`. In the last row `en` is 1 for `informal` and 0 for `native`, since the two witnesses differ |
+| Find `state_11` | `INCONCLUSIVE`, with no time and no waveform action |
+| Choose **Open Waveform in Surfer…** on `state_10`, then a checker and **Select Signals…** | The clock, `en`, `hi`, `lo` and tick 24 are filled in. Surfer shows `hi=1` and `lo=0` at tick 24. In the `informal` replay `hi` is 0 at tick 25 |
+| In a disposable copy, append a newline to the `native` `wave.vcd` while the run is open | The times are withheld. After **Reopen Results** the verdict stays and only the `informal` replay has a time. The point also shows **replay unverified**, and the details say that the `native` file does not match the manifest |
+
+The reader tests also edit the evidence and update its hashes in the manifest. A different sample, value, edge time, clock, DUT or checker report leaves the verdict in place and marks the point `REPLAY_UNVERIFIED`. To open both replays in a real Surfer, run the [waveform check](#local-waveform-preview-t16-t17-t39).
 
 ### UVM project integration
 

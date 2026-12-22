@@ -22,7 +22,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | P8, P9, P12 | Plans of the main project. P8 covers design inspection, P9 controls paused execution and P12 covers code measurements. V1 uses P8 static queries and P12 line, branch, expression and FSM data |
 | UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
 | UVM U0–U9 | [Project integration stages](uvm.md#uvm-integration-plan). U0 defines the CLI and JSON contract, U1 provides the generator, U2 adds the VS Code commands and U3 tests the two together |
-| UNR U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension shows only stages that the publisher has implemented and that were confirmed with example inputs |
+| UNR U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension runs U0 and opens saved U1 results. Proofs from U2 are not displayed yet |
 
 ## VS Code terms
 
@@ -75,6 +75,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Disconnected | The state of a run whose service exited or lost its connection. Nothing is rerun; reopening reads it again under a new `runId` |
 | Invalidation | Disabling comparisons, navigation, decorations and diagnostics that have become stale. The original result and the fact that it was invalidated stay visible |
 | Evidence | Data that back a counterexample or a witness: the native checker's `trace` or the fork's VCD |
+| Replay | A witness run again on the original DUT in the simulator. If every value and clock edge matches, each sample gets the time of its edge in that replay (MAP-03). Otherwise the point shows "replay unverified" |
 | Evidence unverified | The state in which evidence cannot be used, for example because it is missing, has the wrong number of rows, or refers to another target. The verdict is kept, and navigation to and replay of the evidence are disabled |
 | Origin (`origin`) | Where in the original file a displayed value came from, for example `properties[0]` |
 | Comparison (UI-09) | Laying out the same point from separate runs. It creates no new verification result, and clearing it returns to the display of each run |

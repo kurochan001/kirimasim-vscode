@@ -87,7 +87,10 @@ test('Surfer actions require local trust and target only waveform files or evide
     assert.match(when, /^isWorkspaceTrusted && !remoteName && !isWindows/);
   }
   assert.match(tree, /view == kirimasim\.runs && viewItem == run\.waveform/);
-  assert.match(tree, /view == kirimasim\.formal && viewItem == item\.waveform/);
+  const evidence = /view =~ \/(.+?)\/ && viewItem == item\.waveform/.exec(tree);
+  assert.ok(evidence);
+  const views = Object.values<{ id: string }[]>(contributes.views).flat().map((v) => v.id);
+  assert.deepEqual(views.filter((v) => new RegExp(evidence[1]).test(v)), ['kirimasim.formal', 'kirimasim.coverage']);
   assert.match(explorer, /resourceScheme == file/);
   assert.ok(explorer.includes('(vcd|fst|ghw)'));
 });

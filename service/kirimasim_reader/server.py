@@ -349,7 +349,7 @@ class Service:
         """Resolve only evidence belonging to this selection. The reader never starts a viewer."""
         run = self.store.get(params.get("runId"))
         opened = run.opened
-        digest = None
+        digest = focus = None
         if opened.kind == "simulation" and not params.keys() - {"runId", "index", "cwd"}:
             index = check.integer(params, "index")
             refs = opened.summary["files"]["waveforms"]
@@ -367,12 +367,22 @@ class Service:
             digest = next((s.sha256 for s in opened.sources if s.rel == rel), None)
             if not digest:
                 raise ReaderError(REFUSED, "the VCD must be a direct reference")
+        elif opened.kind == "unr" and params.keys() == {"runId", "itemId", "index"}:
+            # MAP-03: only a confirmed replay gives a sample a tick, and only in its own waveform.
+            replays = self.store.item(run, params["itemId"]).detail.get("replays", [])
+            index = check.integer(params, "index")
+            if not 0 <= index < len(replays):
+                raise ReaderError(REFUSED, "this point has no confirmed replay at that index", field="index")
+            replay = replays[index]
+            rel = replay["waveform"]
+            digest = next(s.sha256 for s in opened.sources if s.rel == rel)
+            focus = {**{k: replay[k] for k in ("sample", "tick", "time", "before")}, "signals": [replay["clock"], *replay["signals"]]}
         else:
-            raise ReaderError(INVALID_INPUT, "expected a simulation waveform or formal property")
+            raise ReaderError(INVALID_INPUT, "expected a simulation waveform, a formal property or a replayed point")
         versions: dict[str, os.stat_result] = {}
         if self._changed(opened, versions=versions) or self._changed_paths(opened, versions):
             raise ReaderError(STALE_REFERENCE, "reopen the result before using its waveform")
-        return {"path": rel, "sha256": digest}
+        return {"path": rel, "sha256": digest, **({"focus": focus} if focus else {})}
 
     def close(self, params: dict[str, Any]) -> dict[str, Any]:
         self.store.close(params.get("runId"))

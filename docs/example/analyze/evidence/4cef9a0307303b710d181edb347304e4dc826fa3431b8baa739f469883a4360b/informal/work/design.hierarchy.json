@@ -1,0 +1,32 @@
+[
+  {
+    "path": "fsm",
+    "name": "fsm",
+    "module": "fsm",
+    "signals": [
+      {
+        "name": "clk",
+        "width": 1,
+        "kind": "port",
+        "dir": "input"
+      },
+      {
+        "name": "en",
+        "width": 1,
+        "kind": "port",
+        "dir": "input"
+      },
+      {
+        "name": "hi",
+        "width": 1,
+        "kind": "variable"
+      },
+      {
+        "name": "lo",
+        "width": 1,
+        "kind": "variable"
+      }
+    ],
+    "children": []
+  }
+]

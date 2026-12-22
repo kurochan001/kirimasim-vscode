@@ -39,6 +39,8 @@ before(async () => {
   await member('unr', 'docs/example/scan', 'state_10');
   await member('unr', 'docs/example/scan', 'state_11');
   await member('drivescan', 'docs/example/scan-drive', 'state_10');
+  await member('analyze', 'docs/example/analyze', 'state_10');
+  await member('analyze', 'docs/example/analyze', 'state_11');
   await member('formal', 'docs/example/report.json', 'cp_10');
   await member('formal', 'docs/example/report.json', 'cp_11');
 });
@@ -257,4 +259,45 @@ test('T35: secret-looking values are masked', () => {
   const args = shellWords(['--token', 'private-value', '--top', 'tb', '+password=a\nb', '--api-key', '-another-value']);
   assert.doesNotMatch(args, /private-value|a\nb|another-value/);
   assert.match(args, /--top tb/);
+});
+
+test('T16: a sample has a time only in a confirmed replay', () => {
+  const view = (name: string) => ({ kind: runs[name].kind, path: name, rootName: 'r', opened: runs[name] as never });
+  const formal = detailDocument(view('formal'), members['formal:cp_10'].detail, plain);
+  assert.match(formal, /Sample: 2 \(a formal sample number, not a time\)/);
+  assert.doesNotMatch(formal, /\d ns/);
+
+  const detail = members['analyze:state_10'].detail;
+  const text = detailDocument(view('analyze'), detail, plain);
+  assert.match(text, /reachability: REACHABLE \(WITNESS_REPLAYED\)/);
+  assert.match(text, /Checker native: status COVERED · depth 3 · sample 2 · witness REPLAYED/);
+  assert.match(text, /Replay of the native witness on the original DUT: sample 2 is the rising edge at 25 ns\./);
+  const table = text.slice(text.indexOf('Replay of the native')).split('\n').slice(4, 9);
+  assert.deepEqual(table, [
+    'sample |  time | tick | en | hi | lo',
+    '-------+-------+------+----+----+---',
+    '     0 |  5 ns |    5 |  1 |  0 |  0',
+    '     1 | 15 ns |   15 |  1 |  0 |  1',
+    '     2 | 25 ns |   25 |  0 |  1 |  0',
+  ]);
+  const missed = detailDocument(view('analyze'), members['analyze:state_11'].detail, plain);
+  assert.match(missed, /reachability: INCONCLUSIVE \(NOT_REACHED_WITHIN_DEPTH\)/);
+  assert.doesNotMatch(missed, /\d ns/);
+  const notice = detailDocument(view('analyze'), { ...detail, replays: undefined,
+    notices: [{ backend: 'native', verdict: 'UNSUPPORTED', reason: 'BACKEND_REJECTED_INPUT' }] }, plain);
+  assert.match(notice, /Notice from native: UNSUPPORTED \(BACKEND_REJECTED_INPUT\)/);
+  assert.doesNotMatch(notice, /Replay of/);
+
+  const fields = Object.fromEntries(runFields(view('analyze'), plain));
+  assert.equal(fields.Kind, 'UNR analysis (U1)');
+  assert.equal(fields.Reachability, 'REACHABLE 1, INCONCLUSIVE 1');
+  assert.equal(Object.fromEntries(runFields(view('unr'), plain)).Reachability, 'not run in U0');
+});
+
+test('T16 and T31: a replay joins the measurement it analyzed and still not the formal report', () => {
+  const c = compare([members['sim:tb.dut.cp_10'], members['analyze:state_10'], members['formal:cp_10']], plain);
+  assert.deepEqual(c.rows.map((r) => r.members.map((m) => m.runKey)), [['sim', 'analyze']]);
+  assert.equal(c.mismatches.length, 0);
+  // The separate report has no DUT hash, so this replay does not date its samples.
+  assert.ok(c.unverified.some((e) => e.reasons.some((r) => r.includes('MAP-03'))));
 });

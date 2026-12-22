@@ -134,6 +134,13 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     const scan = str(item.scan);
     const counters = item.counters as { [k: string]: unknown } | null | undefined;
     const parts = [str(item.name), scan, t('reachability {0}', str(item.verdict))];
+    // MAP-03: the reader lists only replays whose observation points it confirmed.
+    const replays = Array.isArray(item.replays) ? item.replays as Array<{ [k: string]: unknown }> : [];
+    parts.push(...new Set(replays.map((r) => t('sample {0} at {1} in the replay', str(r.sample), str(r.time)))));
+    const unconfirmed = item.issues?.some((i) => i.code === 'REPLAY_UNVERIFIED');
+    if (unconfirmed) {
+      parts.push(t('replay unverified'));
+    }
     if (counters && item.kind === 'cover-sequence') {
       parts.push(t('{0} attempts · {1} matches', str(counters.attempts), str(counters.matches)));
     } else if (counters) {
@@ -141,7 +148,8 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     } else {
       parts.push(t('counters unknown'));
     }
-    const icon = scan === 'HIT' ? themed('pass', PASS) : scan === 'MISS' ? themed('circle-large-outline', WARN)
+    const icon = unconfirmed ? themed('warning', WARN)
+      : scan === 'HIT' ? themed('pass', PASS) : scan === 'MISS' ? themed('circle-large-outline', WARN)
       : scan === 'MAPPING_ERROR' ? themed('error', FAIL) : themed('circle-slash', QUIET);
     const label = str(item.id);
     return { label, description: parts.join(' · '), icon, text: `${label}: ${parts.join(', ')}` };
@@ -558,7 +566,7 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
     parts.push(t('simulation'), end ? `${str(end.reason)} ${str(end.time?.text)}` : str(o.stage));
     parts.push(...alerts);
   } else if (o.kind === 'unr') {
-    parts.push(t('UNR scan'), t('exit code {0}', str(o.exitCode)));
+    parts.push(o.mode === 'analyze' ? t('UNR analysis') : t('UNR scan'), t('exit code {0}', str(o.exitCode)));
   } else if (o.kind === 'coverage') {
     parts.push(t('coverage file'));
   } else {
@@ -673,7 +681,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
       item.contextValue = node.kind === 'regression' && node.item.hasLog ? 'item.regressionLog' : `item.${node.kind}`;
-      if (node.kind === 'formal' && node.entry.state === 'open' && typeof node.item.vcd === 'string') {
+      if (node.entry.state === 'open' && ((node.kind === 'formal' && typeof node.item.vcd === 'string')
+          || (node.kind === 'unr' && Array.isArray(node.item.replays)))) {
         item.contextValue = 'item.waveform';
       }
       item.accessibilityInformation = { label: d.text };

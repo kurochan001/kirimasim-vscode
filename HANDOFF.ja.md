@@ -12,7 +12,7 @@
 
 ## 現在の状況 · 2026年12月23日
 
-**再開地点は `main`、次の作業は V2 です。** V0・V1 は受け入れ済みです。0.7.1 の U0 スキャンとカバレッジからのソース移動を実装した 2 ブランチは統合済みです。`31d02d5` の WSL2 側の回答で、統合版 `4f28c43` が [macOS](docs/history.ja.md#macos-での統合試験) と [Windows 11＋WSL2](docs/history.ja.md#統合後の-wsl2-での試験) の両方で合格したことを確認しました。この統合に伴う再試験は完了です。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
+**再開地点は `main`、次の作業は V2 の T17・T39 です。** V0・V1 は受け入れ済みです。[T16 は macOS で合格](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)し、確認できた UNR の再生ではフォーマルのサンプルに時刻が付きます。0.7.1 の U0 スキャンとカバレッジからのソース移動を実装した 2 ブランチは統合済みです。`31d02d5` の WSL2 側の回答で、統合版 `4f28c43` が [macOS](docs/history.ja.md#macos-での統合試験) と [Windows 11＋WSL2](docs/history.ja.md#統合後の-wsl2-での試験) の両方で合格したことを確認しました。この統合に伴う再試験は完了です。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
 
 | 統合版の確認項目 | 確認した範囲 |
 |---|---|
@@ -22,9 +22,10 @@
 
 ## 次の作業は V2
 
-1. **T16**　フォーマルのサンプル番号と波形の tick を区別します。サンプルから時刻へ移動できるようにする前に、同じ観測点を識別できる再生記録を使って時刻が一致する例を検証します。[MAP-03](docs/interfaces.ja.md#5-ソース信号時間の対応)を参照してください。
-2. **T17・T39**　[ローカルの試作版](README.ja.md#surfer-で波形を開くv2)は、VCD・FST ごとに Surfer を別ウィンドウで開きます。P13 連携時にはファイルだけを開く操作、一部の信号を選べない場合の警告、既存ウィンドウとの分離を維持します。デスクトップ試験とは別に[ビューアの試験](docs/acceptance.ja.md#ローカル波形表示の試作版t16t17t39)を実施します。
-3. **波形の照合**　[本体側の任意のハッシュ](docs/interfaces.ja.md#波形のハッシュ)を利用する前に仕様を確認します。現在は拡張機能の `completion.json` で照合しています。ハッシュのない旧版の実行は引き続き未確認と表示します。
+1. **T17・T39**　[ローカルの試作版](README.ja.md#surfer-で波形を開くv2)は、VCD・FST ごとに Surfer を別ウィンドウで開きます。P13 連携時にはファイルだけを開く操作、一部の信号を選べない場合の警告、既存ウィンドウとの分離を維持します。デスクトップ試験とは別に[ビューアの試験](docs/acceptance.ja.md#ローカル波形表示の試作版t16t17t39)を実施します。
+2. **波形の照合**　[本体側の任意のハッシュ](docs/interfaces.ja.md#波形のハッシュ)を利用する前に仕様を確認します。現在は拡張機能の `completion.json` で照合しています。ハッシュのない旧版の実行は引き続き未確認と表示します。
+
+**T16 は完了し、制限は残します。** サンプルに時刻を付けてよいのは[再生の検査](service/kirimasim_reader/replay.py)だけです。単独のフォーマル結果には付けません。読取サービスは保存済みの `analyze` の出力を開きますが、`analyze` は起動しません。`UNREACHABLE` の点とレビュー候補は、V4 で条件と根拠を表示できるようになるまで拒否します。[同梱の出力](README.ja.md#保存した-unr-の解析を確認するv2)で試せます。WSL2 でもデスクトップ試験を1回実行してください。ビューアの3手順は `skip` と記録されます。
 
 ## V1 と kirimasim 0.7.1
 
@@ -61,11 +62,12 @@ npm run test:vscode
 | シミュレーション、停止、実行記録（T12・T37） | コマンドパレットの **Kirimasim: シミュレーションを実行…** で [timing.sv](test/fixtures/timing.sv)、トップ `top`、計測の1番目を選び、確認画面で **実行** を押します。**Runs** の **▶** からも同じ手順で実行できます。12 ns で終了、終了コード 0、タイミング違反2件です。[実行記録](README.ja.md#実行記録を確認するv1)から結果とログを開き直せます。 | [起動と停止](src/jobs.ts)・[実行サービス](service/kirimasim_reader/execution.py)・[記録](service/kirimasim_reader/records.py) |
 | 設計階層と計測（T13・T14・T40） | [design.sv](test/fixtures/design.sv) をトップ `demo` で解析すると4インスタンスです。[coverage.json](docs/example/coverage.json) を開くと、[coverage.sv の24行目](test/fixtures/coverage.sv#L24-L25)の分岐は true が1回、false が0回です。 | [設計](service/kirimasim_reader/design.py)・[計測](service/kirimasim_reader/measurements.py) |
 | フォーマル検証と U0（T38） | [gate.sv](test/fixtures/unr/gate.sv) では深さ3で両方の cover に到達します。[U0 スキャン](README.ja.md#unr-計画をスキャンするv1)には波形・コード計測なしの別実行を使います。HIT と MISS が各1件、到達性はどちらも NOT_RUN です。kirimasim 0.7.1 には kirimasim-unr `c78d672` 以降を使います。 | [フォーマル](service/kirimasim_reader/formal.py)・[スキャン](service/kirimasim_reader/scan.py) |
+| フォーマルのサンプルと再生（T16） | [保存済みの解析](docs/example/analyze/manifest.json)を開きます。`state_10` には再生のサンプル2が 25 ns と表示され、`state_11` は INCONCLUSIVE のままです。別のフォーマル結果の `cp_10` はサンプル2とだけ表示します。[手順](docs/acceptance.ja.md#フォーマルのサンプルと再生t16)を参照してください。 | [再生の検査](service/kirimasim_reader/replay.py)・[UNR](service/kirimasim_reader/unr.py)・[ビューア](src/waveform.ts) |
 | 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。拡張機能は回帰テストを起動しません。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
 
 ### CI と結合試験
 
-[CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。[`30564ec`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51122671089) は Ubuntu と macOS の両方で合格しました。[`2918221`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51181487267) は Ubuntu で合格し、macOS は `4f28c43` や `31d02d5` と同じく最初のステップに入る前に GitHub がキャンセルしました。最新の `main` で macOS の結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
+[CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。T16 の直前のコミット [`2edcc76`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51191570313) は、Ubuntu と macOS の両方で合格しました。`2918221` のように、macOS のジョブが最初のステップに入る前に GitHub にキャンセルされることがあります。最新の `main` で結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
 
 [統合試験の結果](docs/acceptance.ja.md#統合試験の結果)に試験済みの組み合わせがあります。実ツールでのデスクトップ試験は `KIRIMASIM_TEST_SIMULATOR` に信頼できる kirimasim 0.7.1 実行ファイルの絶対パス、`KIRIMASIM_UVM_TEMPLATE` に信頼できるローカルのテンプレートクローンを指定して `npm run test:vscode` を実行します。[U3](docs/acceptance.ja.md#uvm-プロジェクト連携)と [U0 の互換性](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)も参照してください。
 
@@ -111,6 +113,7 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 - 読取サービスは要求を1件ずつ処理します。大容量ファイルの初回読込には数秒かかり、その間ほかの要求は待ちます。
 - 比較の選択画面では、実行ごとに先頭5,000件までを表示し、上限を超えた場合は通知します。ツリーでは全件をページごとに閲覧できます。
 - macOS では、試験用の VS Code のウィンドウが検査に合格した後も閉じないことがまれにあります。そのときはランナーがウィンドウを止め、どのウィンドウかを示して失敗します。`npm run test:vscode` をやり直してください。
+- `T09: a line directive in another input…` と `T38 scan a separate run…` が、負荷の高い macOS で1回ずつ失敗し、その後はすべて合格しました。[原因は確定していません](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)。再び失敗したら、表示された結果の状態を記録してください。
 
 ## 境界と将来の作業
 

@@ -353,7 +353,7 @@
       "view/item/context": [
         {
           "command": "kirimasim.openWaveform",
-          "when": "isWorkspaceTrusted && !remoteName && !isWindows && ((view == kirimasim.runs && viewItem == run.waveform) || (view == kirimasim.formal && viewItem == item.waveform))",
+          "when": "isWorkspaceTrusted && !remoteName && !isWindows && ((view == kirimasim.runs && viewItem == run.waveform) || (view =~ /^kirimasim\\.(formal|coverage)$/ && viewItem == item.waveform))",
           "group": "inline@3"
         },
         {

@@ -29,6 +29,7 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 | [波形を見る](#surfer-で波形を開くv2) | **Runs → result.json → 波形を Surfer で開く…** | VCD または FST を記録した実行とローカルの Surfer |
 | [フォーマル検証](#フォーマル検証を実行するv1) | **コマンドパレット → Kirimasim: フォーマル検証を実行…** | 単独で検証できる DUT 1 ファイルと対応する検証器 |
 | [UNR スキャン](#unr-計画をスキャンするv1) | **コマンドパレット → Kirimasim: UNR 計画をスキャン（U0）…** | kirimasim-unr と、シミュレーションの入力に対応する計画 |
+| [到達例の時刻を見る](#保存した-unr-の解析を確認するv2) | **Runs → 結果を開く** | 同梱の [`analyze`](docs/example/analyze) ディレクトリ。検証器は不要です |
 
 [FSM の波形と回路図](#fsm-の波形と回路図)、[設計階層](#保存した設計階層を表示するv1)、[カバレッジ](#カバレッジを表示するv1)、[回帰結果](#保存した回帰結果を表示するv1)にも画面例があります。言葉の意味は[用語集](docs/glossary.ja.md)で確認できます。
 
@@ -44,7 +45,7 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 | --- | --- | --- |
 | V0 | 保存したシミュレーション、フォーマル検証、UNR U0 の結果を閲覧・比較 | 受け入れ済み。検証器を起動せずに[同梱の例](#同梱の例で確認できること)を試せます |
 | V1 | [シミュレーションの実行・停止](#kirimasim-を実行するv1)、[設計解析](#保存した設計階層を表示するv1)、[フォーマル検証](#フォーマル検証を実行するv1)、[UNR スキャン](#unr-計画をスキャンするv1) | 受け入れ済み。[カバレッジ](#カバレッジを表示するv1)、[保存した回帰結果](#保存した回帰結果を表示するv1)、[実行記録](#実行記録を確認するv1)を閲覧できます。0.7.1 では[式と FSM](#式とfsmのカバレッジ)も計測できます |
-| V2 | [Surfer で VCD・FST を開き](#surfer-で波形を開くv2)、必要に応じて信号とカーソル位置を指定 | macOS・Linux のローカル環境向け試作版。P13 連携とフォーマルのサンプルから再生時刻への対応付けは未実装 |
+| V2 | [Surfer で VCD・FST を開き](#surfer-で波形を開くv2)、必要に応じて信号とカーソル位置を指定 | macOS・Linux のローカル環境向け試作版。確認できた [UNR の再生](#保存した-unr-の解析を確認するv2)では、フォーマルのサンプルに時刻を表示。P13 連携は未実装 |
 | V3 | 本体 P14 に基づく回路図と、RTL・波形との対応 | 未着手 |
 | V4 | 一時停止した実行の値と時系列の追跡、UNR の証明の表示 | 未着手 |
 
@@ -302,7 +303,7 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 
 *[timing.sv](test/fixtures/timing.sv) では、`top.data` が立ち上がってから `top.clk` が立ち上がるまでの時間は 1 ns です。必要なセットアップ時間の 3 ns に足りず、ここで最初のタイミング違反が発生します。*
 
-**Formal** で VCD を確認できた InFormal の項目からも開けます。エクスプローラーでローカルの VCD・FST・GHW を右クリックするか、コマンドパレットで **Kirimasim: 波形を Surfer で開く…** を選んで直接ファイルを指定することもできます。Native のトレースは引き続き詳細の表に表示します。フォーマルのサンプル番号だけから波形の時刻は求められません。
+**Formal** で VCD を確認できた InFormal の項目からも開けます。エクスプローラーでローカルの VCD・FST・GHW を右クリックするか、コマンドパレットで **Kirimasim: 波形を Surfer で開く…** を選んで直接ファイルを指定することもできます。Native のトレースは引き続き詳細の表に表示します。フォーマルのサンプル番号だけから波形の時刻は求められません。[確認できた UNR の再生](#保存した-unr-の解析を確認するv2)なら時刻が分かり、その波形は **Coverage / UNR** から開けます。
 
 **ファイルの確認**　編集は先に保存してください。対象は同じワークスペースフォルダー内の空でない通常ファイルで、リンクを含まず、`kirimasim.maxFileMegabytes`（既定 64 MiB）の上限以内のものです。確認した内容を専用の一時コピーに保存し、Surfer 終了時に削除します。
 
@@ -351,6 +352,22 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 シミュレーションの `request.json` と `completion.json` は結果と同じ場所に残してください。プレビュー時に選択した RTL を実行記録と照合します。実行後に DUT やテストベンチを編集した場合は、シミュレーションを再実行して計画の出力パス2か所を更新してください。実行記録が片方だけ欠けている場合は、元のファイルを復元してください。
 
 単体の結果や終了時の照合記録がない旧版では、プレビューにシミュレーション終了時の RTL が未確認と表示されます。manifest のハッシュはスキャン時点のファイルを識別します。入力が変わると確認は無効になります。manifest に記録された入力が違う場合は警告し、自動では開きません。
+
+## 保存した UNR の解析を確認する（V2）
+
+`kirimasim-unr analyze` は、未達の点ごとにフォーマル検証器で到達例を探し、見つかった到達例を元の DUT で再生します。拡張機能は保存済みの出力を読むだけで、`analyze` を起動しません。試すには **Runs → 結果を開く** で [`docs/example/analyze`](docs/example/analyze) ディレクトリを選びます。
+
+1. **Coverage / UNR** の `state_10` に `REACHABLE · 再生のサンプル 2 は 25 ns` と表示されます。`state_11` は、どちらの検証器も指定の深さまでに到達例を見つけられなかったため、`INCONCLUSIVE` のままです。
+2. `state_10` を選びます。詳細には検証器ごとの回答と、再生ごとの表が並びます。表の列はサンプル、時刻、tick、記録された値です。
+3. macOS または Linux では、`state_10` を右クリックして **波形を Surfer で開く…** を選び、検証器を選びます。**信号を指定…** には、クロック、到達例の信号、tick 24 があらかじめ入っています。
+
+![Coverage / UNR に解析結果が表示され、state_10 は REACHABLE で、再生のサンプル 2 は 25 ns、state_11 は INCONCLUSIVE となっている。state_10 の詳細には、2つの検証器の回答と再生ごとの表がある。どちらの表でもサンプル0、1、2は 5、15、25 ns の立ち上がりで、hi と lo は 0 0、0 1、1 0 と変わる。](docs/images/v2-replay.ja.png)
+
+**値は立ち上がりの直前のもの**　各行は、クロックの立ち上がりで観測した値です。波形は立ち上がりと同時に変化します。`informal` の再生ではサンプル2の `en` が 1 なので、25 ns の位置では Surfer の表示がすでに `hi=0` に変わっています。1 tick 前なら、まだ `cp_10` が成り立つ `hi=1`、`lo=0` です。
+
+**時刻が当てはまる範囲**　25 ns はこの再生の中の時刻です。`cp_10` が未達だったシミュレーションはこの状態に達しておらず、別に開いたフォーマル結果にも引き続きサンプル2とだけ表示します。
+
+**再生を確認できない場合**　読取サービスは再生ごとに[ハッシュ、値、クロックの立ち上がり](docs/interfaces.ja.md#5-ソース信号時間の対応)を照合します。どれかが合わなければ、その再生では時刻を出さず、点に **再生は未確認** と表示し、理由を詳細に示します。判定とサンプル番号は残ります。`UNREACHABLE` の点やレビュー候補を含む解析結果は、まだ開けません。証明の表示は V4 で計画しています。
 
 ## 保存した設計階層を表示する（V1）
 
@@ -481,7 +498,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 
 拡張機能は各プロジェクトが公開するファイル形式とコマンドを利用します。各仕様の正本はそれぞれのプロジェクトで管理します。
 
-![左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは V0 で scan の実行ディレクトリ（manifest.json と3ファイル）を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。kirimasim-uvm-template からは U2 で、新しい UVM プロジェクトの create/1 のプレビューと結果を読む。V2 では専用の表示ヘルパーで手元の Surfer を開き、P13 の WCP クライアントは今後。拡張機能はこれらのファイルを読むだけで、書き換えない。](docs/diagrams/related-repositories.ja.svg)
+![左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは、V0 で scan の実行ディレクトリ（manifest.json と3ファイル）、V2 で保存済みの analyze の実行ディレクトリと証拠を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。kirimasim-uvm-template からは U2 で、新しい UVM プロジェクトの create/1 のプレビューと結果を読む。V2 では専用の表示ヘルパーで手元の Surfer を開き、P13 の WCP クライアントは今後。拡張機能はこれらのファイルを読むだけで、書き換えない。](docs/diagrams/related-repositories.ja.svg)
 
 | リポジトリ | この拡張機能との関係 |
 | --- | --- |

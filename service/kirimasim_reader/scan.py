@@ -173,7 +173,8 @@ def matches(preview: Record, manifest: Record) -> bool:
     """Bind the run to the files actually read by the scanner, without following manifest paths."""
     inputs = preview["inputs"]
     plan = inputs["plan"]
-    if (manifest.get("input_path_base") != "plan_directory" or manifest.get("argv") != preview["args"]
+    if (manifest.get("command") != "scan" or manifest.get("input_path_base") != "plan_directory"
+            or manifest.get("argv") != preview["args"]
             or manifest.get("plan") != {"path": preview["args"][1], "sha256": plan["sha256"]}):
         return False
     expected = [(role, inputs[role]["path"], inputs[role]["sha256"]) for role in ("result", "coverage")]

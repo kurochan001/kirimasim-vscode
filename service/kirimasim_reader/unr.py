@@ -1,8 +1,10 @@
-"""The run directory of ``kirimasim-unr scan`` for U0 (IO-04).
+"""The run directories of ``kirimasim-unr``: ``scan`` for U0 and ``analyze`` for U1 (IO-04).
 
 ``report.json`` alone is never judged complete. The checks run in the order of the
 figure in the interfaces: completion record, manifest, hashes, contents, exit code.
 Incomplete and inconsistent outputs raise ``ReaderError`` and are never merged.
+In ``analyze`` the verdicts are the publisher's. A replay that cannot be confirmed marks only
+its point, and the point then keeps the sample number without a time (MAP-03).
 """
 
 from __future__ import annotations
@@ -14,7 +16,8 @@ from typing import Any
 from . import check, strictjson
 from .errors import INCOMPLETE, INTEGRITY_ERROR, INVALID_INPUT, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes, Root
+from .paths import FileBytes, Root, is_child_path
+from .replay import Evidence
 from .strictjson import is_int, is_u64
 
 MANIFEST = "kirimasim-unr.manifest/1"
@@ -27,6 +30,12 @@ SCHEMAS = set(OUTPUTS.values()) | {MANIFEST}
 CLASSES = ("HIT", "MISS", "NO_ATTEMPT", "UNSUPPORTED", "MAPPING_ERROR")
 VERDICTS = ("REACHABLE", "UNREACHABLE", "INCONCLUSIVE", "INCONSISTENT", "UNSUPPORTED", "DISAGREEMENT",
             "ERROR", "NOT_RUN", "MAPPING_ERROR")
+COMMANDS = ("scan", "analyze")
+# The exit code of each verdict in analyze, worst last. A notice about another checker can only raise it.
+PRIORITY = (0, 4, 2, 3)
+VERDICT_EXIT = {"REACHABLE": 0, "INCONCLUSIVE": 4, "UNSUPPORTED": 4, "INCONSISTENT": 2, "MAPPING_ERROR": 2,
+                "DISAGREEMENT": 3, "ERROR": 3}
+BACKEND_FIELDS = ("status", "depth", "sample", "witness", "reason", "checked_samples")
 
 
 def _bad(rel: str, field: str, message: str) -> ReaderError:
@@ -44,9 +53,9 @@ def _schema(doc: Any, rel: str, expected: str) -> dict[str, Any]:
     return obj
 
 
-def _expected_verdict(scan: str, point_reason: Any) -> tuple[str, Any]:
+def _expected_verdict(scan: str, point_reason: Any, command: str = "scan") -> tuple[str, Any]:
     if scan in ("HIT", "MISS"):
-        return "NOT_RUN", "SCAN_ONLY"
+        return "NOT_RUN", "SCAN_ONLY" if command == "scan" else "ALREADY_HIT"
     if scan == "NO_ATTEMPT":
         return "NOT_RUN", "NO_ATTEMPT"
     if scan == "UNSUPPORTED":
@@ -63,8 +72,24 @@ def expected_exit(classes: set[str]) -> int:
     return 0
 
 
+def analyze_exits(rows: list[tuple[str, str, bool]]) -> tuple[int, ...]:
+    """The exit codes that fit the points of analyze, each as scan class, verdict and notices."""
+    codes = [VERDICT_EXIT.get(verdict, 4 if scan == "NO_ATTEMPT" else 0) for scan, verdict, _ in rows]
+    worst = max((PRIORITY.index(code) for code in codes), default=0)
+    return PRIORITY[worst:] if any(notices for _, _, notices in rows) else PRIORITY[worst:worst + 1]
+
+
+def _backends(result: dict[str, Any], prefix: str) -> dict[str, dict[str, Any]]:
+    """What each checker said about a point, without the evidence paths."""
+    out = {}
+    for name, raw in check.obj(check.member(result, "backends", prefix), f"{prefix}.backends").items():
+        record = check.obj(raw, f"{prefix}.backends.{name}")
+        out[name] = {k: record[k] for k in BACKEND_FIELDS if isinstance(record.get(k), (str, int))}
+    return out
+
+
 def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | None = None) -> Opened:
-    """Open a scan run directory, given as a real path inside the root."""
+    """Open a run directory of scan or analyze, given as a real path inside the root."""
     dir_rel = root.rel(directory)
 
     def rel(name: str) -> str:
@@ -90,8 +115,8 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
     try:
         _schema(manifest, manifest_file.rel, MANIFEST)
         command = check.text(manifest, "command")
-        if command != "scan":
-            raise _bad(manifest_file.rel, "command", f"command is {command!r}; U0 reads the output of scan")
+        if command not in COMMANDS:
+            raise _bad(manifest_file.rel, "command", f"command is {command!r}; the reader knows scan and analyze")
         manifest_exit = check.integer(manifest, "exit_code")
         outputs = check.array(manifest, "outputs")
         listed: dict[str, str] = {}
@@ -100,9 +125,10 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
             entry = check.obj(raw, prefix)
             name = check.text(entry, "path", prefix)
             digest = check.text(entry, "sha256", prefix)
-            if name not in OUTPUTS:
+            if name not in OUTPUTS and (command == "scan" or not is_child_path(name)):
                 raise _bad(manifest_file.rel, f"{prefix}.path",
-                           f"{name!r} is not one of the three outputs, directly in the directory")
+                           f"{name!r} is not one of the three outputs, directly in the directory" if command == "scan"
+                           else f"{name!r} is not a path inside the directory")
             if name in listed:
                 raise _bad(manifest_file.rel, f"{prefix}.path", f"{name} is listed twice")
             listed[name] = digest
@@ -144,8 +170,8 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
     report = docs["report.json"]
     try:
         mode = check.text(report, "mode")
-        if mode != "scan":
-            raise _bad(report_rel, "mode", f"mode is {mode!r}; U0 reads scan")
+        if mode != command:
+            raise _bad(report_rel, "mode", f"mode is {mode!r}, but the manifest records {command}")
         report_exit = check.integer(report, "exit_code")
         selected = check.integer(report, "selected")
         results = check.array(report, "results")
@@ -157,8 +183,12 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
         candidates = check.array(docs["review-candidates.json"], "candidates")
     except ReaderError as exc:
         raise exc.at(review_rel)
-    if candidates:
+    if candidates and command == "scan":
         raise _bad(review_rel, "candidates", "U0 has no review candidates; candidates must be empty")
+    if candidates or any(isinstance(row, dict) and row.get("verdict") == "UNREACHABLE" for row in results):
+        # Without its conditions and grounds, an unreachability proof would look like an approval (V4).
+        raise ReaderError(UNSUPPORTED_SCHEMA, "this output contains unreachability proofs, which the reader does not "
+                          "show yet", path=review_rel if candidates else report_rel)
     warnings_early: list[dict[str, Any]] = []
 
     # Provenance for UI-09. A role given more than once is left out rather than one of them chosen,
@@ -186,7 +216,10 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
             raise _bad(report_rel, f"{prefix}.id", f"result {rid} appears twice")
         by_id[rid] = (index, row)
 
+    duts = [e["sha256"] for e in inputs if e["role"] == "formal-source"]
+    evidence = Evidence(directory, root, max_depth, listed, duts[0] if len(duts) == 1 else None)
     items: list[Item] = []
+    outcomes: list[tuple[str, str, bool]] = []
     scans: Counter[str] = Counter()
     verdicts: Counter[str] = Counter()
     seen: set[str] = set()
@@ -230,13 +263,21 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
             verdict = check.text(result, "verdict", rprefix)
             reason = check.text(result, "reason", rprefix)
             result_warnings = check.strings(result, "warnings", rprefix, optional=True) or []
+            backends = _backends(result, rprefix) if command == "analyze" else {}
+            notices = check.array(result, "notices", rprefix, optional=True) or []
         except ReaderError as exc:
             raise exc.at(report_rel)
         if r_scan != scan:
             raise _bad(report_rel, f"{rprefix}.scan", f"{pid}: scan is {r_scan} in report.json but {scan} in points.json")
-        if (verdict, reason) != _expected_verdict(scan, point_reason):
+        if command == "analyze" and scan == "MISS":
+            if verdict not in VERDICT_EXIT:
+                raise _bad(report_rel, f"{rprefix}.verdict", f"{pid}: analyze cannot leave a MISS as {verdict}")
+            if verdict == "REACHABLE" and all(b.get("witness") != "REPLAYED" for b in backends.values()):
+                raise _bad(report_rel, f"{rprefix}.backends", f"{pid}: REACHABLE needs a replayed witness")
+        elif (verdict, reason) != (expected := _expected_verdict(scan, point_reason, command)):
             raise _bad(report_rel, f"{rprefix}.verdict",
-                       f"{pid}: {scan} must have verdict and reason {_expected_verdict(scan, point_reason)}, not {(verdict, reason)}")
+                       f"{pid}: {scan} must have verdict and reason {expected}, not {(verdict, reason)}")
+        outcomes.append((scan, verdict, bool(notices)))
         if scan in ("HIT", "MISS", "NO_ATTEMPT") and (kind != "cover-property" or counters is None):
             raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {scan} needs cover-property counters")
         if counters is not None and kind == "cover-sequence":
@@ -279,16 +320,33 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
         for code in dict.fromkeys(result_warnings):
             if code not in codes:
                 issues.append({"code": code, "message": name})
+        replays = []
+        for backend, answer in backends.items():
+            if answer.get("witness") != "REPLAYED":
+                continue
+            where = f"{rprefix}.backends.{backend}"
+            try:
+                replays.append(evidence.replay(label, keys["run_key"], backend, result["backends"][backend], where))
+            except ReaderError as exc:
+                issues.append({"code": "REPLAY_UNVERIFIED", "message": f"{backend}: {exc.message}"})
         listed_row: dict[str, Any] = {"id": pid, "kind": kind, "name": name, "label": label, "scan": scan,
                                       "verdict": verdict, "reason": reason, "pointReason": point_reason,
                                       "source": {"plan": plan_source, "coverage": cov_source},
                                       "counters": counters}
+        if replays:
+            listed_row["replays"] = [{k: r[k] for k in ("backend", "sample", "time")} for r in replays]
         if issues:
             listed_row["issues"] = issues
         detail = {"origin": f"{points_rel}#{prefix}", **listed_row, "message": message,
                   "warnings": point_warnings, "resultWarnings": result_warnings, **keys,
                   "provenance": {"inputs": provenance_inputs, "design": design}}
-        items.append(Item(row=listed_row, detail=detail))
+        if command == "analyze":
+            answer_text = result.get("message")
+            detail.update(backends=backends, notices=notices,
+                          message=answer_text if isinstance(answer_text, str) else message)
+        if replays:
+            detail["replays"] = replays
+        items.append(Item(row=listed_row, detail=detail, evidence=("replays",) if replays else ()))
 
     extra = sorted(set(by_id) - seen)
     if extra:
@@ -308,11 +366,12 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
                 raise _bad(report_rel, f"{table}.{name}", f"{table}.{name} is {given!r}; the {what} give {counted[name]}")
 
     # 5. The exit code.
-    expected = expected_exit(set(scans))
-    if manifest_exit != expected:
-        raise _bad(manifest_file.rel, "exit_code", f"exit_code is {manifest_exit}; the points give {expected}")
-    if report_exit != expected:
-        raise _bad(report_rel, "exit_code", f"exit_code is {report_exit}; the points give {expected}")
+    exits = (expected_exit(set(scans)),) if command == "scan" else analyze_exits(outcomes)
+    if manifest_exit not in exits:
+        raise _bad(manifest_file.rel, "exit_code",
+                   f"exit_code is {manifest_exit}; the points give {' or '.join(map(str, exits))}")
+    if report_exit != manifest_exit:
+        raise _bad(report_rel, "exit_code", f"exit_code is {report_exit}, but {manifest_exit} in manifest.json")
 
     warnings = list(warnings_early)
     for w in report.get("warnings", []) if isinstance(report.get("warnings"), list) else []:
@@ -322,7 +381,7 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
     sim = report.get("simulation") if isinstance(report.get("simulation"), dict) else {}
     tool = manifest.get("tool") if isinstance(manifest.get("tool"), dict) else {}
     summary = {
-        "mode": "scan",
+        "mode": command,
         "result": {"path": manifest_file.rel, "sha256": manifest_file.sha256},
         "exitCode": manifest_exit,
         "observedExitCode": None,
@@ -334,7 +393,8 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
         "inputs": inputs,
         "simulation": {k: (str(sim[k]) if k == "seed" and is_u64(sim[k]) else sim[k])
                        for k in ("seed", "options", "plusargs", "end_reason", "design") if k in sim},
-        "files": [manifest_file.rel, points_rel, report_rel, review_rel],
+        "files": [manifest_file.rel, points_rel, report_rel, review_rel, *evidence.sources],
     }
-    sources = [Source.from_file(manifest_file)] + [Source.from_file(f) for f in files.values()]
+    sources = [Source.from_file(manifest_file), *(Source.from_file(f) for f in files.values()),
+               *evidence.sources.values()]
     return Opened(kind="unr", summary=summary, views={"unr": items}, warnings=warnings, sources=sources, aliases=aliases)

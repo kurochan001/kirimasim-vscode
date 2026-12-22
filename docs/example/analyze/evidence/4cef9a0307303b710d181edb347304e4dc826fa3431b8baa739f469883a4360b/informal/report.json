@@ -1,0 +1,24 @@
+{
+  "assumption_depth_raw": 2,
+  "assumptions": [],
+  "backend": "informal",
+  "depth": 3,
+  "legal_samples": 3,
+  "properties": [
+    {
+      "id": "cp_10",
+      "kind": "cover",
+      "sample": 2,
+      "status": "COVERED",
+      "vcd": "work/fsm.cp_10.vcd"
+    },
+    {
+      "id": "cp_11",
+      "kind": "cover",
+      "status": "INCONCLUSIVE"
+    }
+  ],
+  "schema": "kirimasim-formal/1",
+  "status": "INCONCLUSIVE",
+  "top": "fsm"
+}

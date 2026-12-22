@@ -29,6 +29,7 @@ The extension checks that simulation, formal verification and UNR results come f
 | [See the waveform](#opening-a-waveform-in-surfer-v2) | **Runs → result.json → Open Waveform in Surfer…** | A VCD or FST run and local Surfer |
 | [Run formal verification](#running-formal-verification-v1) | **Command Palette → Kirimasim: Run Formal Verification…** | One standalone DUT and a supported checker |
 | [Scan a UNR plan](#scanning-a-unr-plan-v1) | **Command Palette → Kirimasim: Scan UNR Plan (U0)…** | kirimasim-unr and a plan with matching simulation inputs |
+| [See when a witness happens](#reviewing-a-saved-unr-analysis-v2) | **Runs → Open Results** | The bundled [`analyze`](docs/example/analyze) directory. No checker required |
 
 For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hierarchy](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1), follow the linked examples. The [glossary](docs/glossary.md) explains the terms.
 
@@ -44,7 +45,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 | --- | --- | --- |
 | V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
 | V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
-| V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Preview on local macOS and Linux. P13 integration and mapping formal samples to replay times remain open |
+| V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Preview on local macOS and Linux. A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. P13 integration remains open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
@@ -302,7 +303,7 @@ Use a trusted local workspace on macOS or Linux. Install Surfer separately. In *
 
 *In [timing.sv](test/fixtures/timing.sv), `top.data` rises just 1 ns before `top.clk`. The required setup time is 3 ns, so this is the first timing violation.*
 
-You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time.
+You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time. A [confirmed UNR replay](#reviewing-a-saved-unr-analysis-v2) does, and its waveform opens from **Coverage / UNR**.
 
 **File checks.** Save any edits first. The file must be a nonempty regular file in the same workspace folder, without links, within `kirimasim.maxFileMegabytes` (64 MiB by default). A private temporary copy keeps the approved bytes stable until Surfer exits.
 
@@ -351,6 +352,22 @@ If `runs/` is also open as a workspace folder, keep the plan and all sources in 
 Keep the simulation’s `request.json` and `completion.json` beside its result. The preview checks the selected RTL against that run. If you edited the DUT or testbench since simulation, run the simulation again and update both paths in the plan. If just one record is missing, restore it before scanning.
 
 With standalone results or older records that lack the final source check, the preview flags the RTL at simulation completion as unverified. The scan manifest identifies the files read at scan time. A changed input invalidates confirmation. If the manifest describes different inputs, the extension warns and skips automatic opening.
+
+## Reviewing a saved UNR analysis (V2)
+
+`kirimasim-unr analyze` asks the formal checkers about each missed point and replays every witness on the original DUT. The extension reads its saved output and never starts it. To try it, choose **Runs → Open Results** and select the [`docs/example/analyze`](docs/example/analyze) directory.
+
+1. In **Coverage / UNR**, `state_10` shows `REACHABLE · sample 2 at 25 ns in the replay`. `state_11` stays `INCONCLUSIVE`, since neither checker found a witness within the depth.
+2. Select `state_10`. The details list the answer of each checker and one table per replay, with the sample, its time and tick, and the recorded values.
+3. On macOS or Linux, right-click `state_10`, choose **Open Waveform in Surfer…** and pick a checker. **Select Signals…** suggests the clock, the signals of the witness and tick 24.
+
+![Coverage / UNR shows the analysis with state_10 as REACHABLE at sample 2, 25 ns in the replay, and state_11 as INCONCLUSIVE. The details of state_10 give the answers of both checkers and a table for each replay. In both, samples 0, 1 and 2 are the rising edges at 5, 15 and 25 ns, and hi and lo are 0 0, 0 1 and 1 0.](docs/images/v2-replay.png)
+
+**Read the values just before the edge.** Each row holds what the clock edge sampled. A waveform changes at the edge itself. In the `informal` replay `en` is 1 at sample 2, so at 25 ns Surfer already shows `hi=0`. One tick earlier it still shows `hi=1` and `lo=0`, the state that satisfies `cp_10`.
+
+**Where the time applies.** The 25 ns belongs to this replay. The simulation that missed `cp_10` never reached it, and a formal report opened separately still shows only sample 2.
+
+**When a replay cannot be confirmed.** The reader checks the [hashes, values and clock edges](docs/interfaces.md#5-mapping-sources-signals-and-time) of each replay. If a check fails, that replay gives no time and the point shows **replay unverified**, with the reason in its details. The verdict and sample number stay. An analysis that contains `UNREACHABLE` points or review candidates does not open yet. Displaying proofs is planned for V4.
 
 ## Viewing a saved design (V1)
 
@@ -481,7 +498,7 @@ Every document is in English and Japanese. The English version is authoritative;
 
 The extension uses the files and commands published by each project. Each project maintains its own contracts.
 
-![The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0. From kirimasim-regress it reads regression.json and results.jsonl in V1. From kirimasim-uvm-template it reads the create/1 preview and result of New UVM Project, in U2. In V2 the extension opens a local Surfer through its own viewer helper; the WCP client of P13 comes later. The extension only reads these files and never rewrites them.](docs/diagrams/related-repositories.svg)
+![The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0, and a saved analyze run directory with its evidence in V2. From kirimasim-regress it reads regression.json and results.jsonl in V1. From kirimasim-uvm-template it reads the create/1 preview and result of New UVM Project, in U2. In V2 the extension opens a local Surfer through its own viewer helper; the WCP client of P13 comes later. The extension only reads these files and never rewrites them.](docs/diagrams/related-repositories.svg)
 
 | Repository | Relation to this extension |
 | --- | --- |

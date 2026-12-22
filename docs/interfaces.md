@@ -122,7 +122,17 @@ When there is no matching row, `source.coverage`, `counters`, `point_key` and `r
 
 When U0 finds a matching `cover-sequence`, it still reports `UNSUPPORTED`. Its counters are `attempts` and `matches`. One attempt can have several matches, but zero attempts require zero matches. Keep the point warnings from `points.json` and show each warning code once even when `report.json` repeats it.
 
-Display for U1a (InFormal integration), U1b (comparison with the native checker) and U2 (proof checking) is added once the publisher has implemented them and they are confirmed with example inputs. The unimplemented `analyze` is not included in the default commands. A point that U0 merely reported as missed never becomes an exclusion candidate.
+**Analyze (U1).** The reader also opens a saved `analyze` output from U1a (InFormal integration) and U1b (comparison with the native checker). It covers cover properties only, and the extension never starts `analyze`. The checks above apply with the differences below. The repository includes [an example](example/analyze/report.json).
+
+| Item | Rule for `command=analyze` |
+|---|---|
+| Files | `outputs` lists the three files directly in the directory, and each evidence file by its path inside it |
+| Verdict | A `HIT` is `NOT_RUN / ALREADY_HIT`. A `MISS` keeps the verdict and reason of the publisher and is never `NOT_RUN`. `REACHABLE` needs a checker with `witness=REPLAYED` |
+| Exit code | The first of 3, 2, 4 and 0 that applies to a point: 3 for `DISAGREEMENT` and `ERROR`, 2 for `INCONSISTENT` and `MAPPING_ERROR`, 4 for `INCONCLUSIVE`, `UNSUPPORTED` and `NO_ATTEMPT`. Only a point with `notices` about another checker can make it worse |
+| Replay | Confirmed as in [MAP-03](#5-mapping-sources-signals-and-time). If that fails, including on a hash of an evidence file, that replay gives no time and the point shows `REPLAY_UNVERIFIED` with the checker and the reason. The verdict and any other replay stay |
+| Proofs (U2) | An output with an `UNREACHABLE` point or a review candidate is refused with `UNSUPPORTED_SCHEMA`, since the reader cannot show the conditions and grounds yet |
+
+A point that U0 merely reported as missed never becomes an exclusion candidate.
 
 ### IO-05 Hierarchy and coverage
 
@@ -291,7 +301,7 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | `results.list` | Queries by `runId`, target view, filter, `limit` and optional `cursor`. `next=null` when there is no next page |
 | `results.detail` | Returns the details, origin and evidence references for a run ID and an item ID. If an input changed after opening, `changed` gives its path and the reason, and the evidence is left out |
 | `results.close` | Releases a viewing `runId` and its cursors, and returns `closed=true`. Kept apart from stopping jobs |
-| `results.waveform` | Resolves a simulation `index` or a formal `itemId` within the given `runId`. Accepts a user-selected `cwd` only for an unknown simulation base. Returns the root-relative path and the expected SHA-256 from the simulation completion record or formal report opening. Standalone and legacy simulations without a recorded digest return a null hash. Rechecks the open result before and after confirmation |
+| `results.waveform` | Resolves a simulation `index`, a formal `itemId`, or a UNR `itemId` with the `index` of a confirmed replay, within the given `runId`. A replay also returns `focus` with the sample, its edge as `tick` and `time`, the last tick `before` that edge, and the signal paths ([MAP-03](#5-mapping-sources-signals-and-time)). Accepts a user-selected `cwd` only for an unknown simulation base. Returns the root-relative path and the expected SHA-256 from the simulation completion record or formal report opening. Standalone and legacy simulations without a recorded digest return a null hash. Rechecks the open result before and after confirmation |
 | `viewer.preview` | Checks a local `path` and the configured Surfer executable. Returns the file size, both paths and hashes, and a single-use token |
 | `viewer.open` | Consumes the token, rechecks both files and opens a private snapshot. Optional `focus` holds user-entered `signals` and a decimal string `tick` or null. A launch and a successful WCP exchange are reported separately |
 | `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. Only simulations accept `extendedCoverage`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `scan` takes only a root-relative `plan` in addition to the common fields. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
@@ -495,6 +505,19 @@ UI-09 requires both lines and both byte columns to be known before confirming a 
 **MAP-03**　Keep formal samples, times in a replayed waveform, and simulation times apart. Do not read `sample=2` as `2 ns`. Only when replaying the example records rising edges at 5, 15 and 25 ns, and the correspondence of the observation points is also confirmed, is sample 2 linked to 25 ns. When values at the same waveform time differ before and after an update, do not treat them as the same until the observation window is identified.
 
 ![The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.](diagrams/samples-and-time.svg)
+
+**Confirming a replay.** Only a replay in a UNR `analyze` output gives a formal sample a time. The [reader](../service/kirimasim_reader/replay.py) checks `check.json`, the checker's `report.json` and the replay's `wave.vcd` against the SHA-256 in `manifest.json`. All of the following must hold.
+
+| Check | What it confirms |
+|---|---|
+| `check.json` names the checker, label and sample of the point, with the verdict `REACHABLE / WITNESS_REPLAYED` | The record belongs to this witness |
+| The checker's report has that label as `COVERED` at the same sample. A native `trace` equals the replayed witness | The number is the checker's own sample |
+| There is one state per sample, in order, and every bit equals the witness. X and Z are accepted only at sample 0, for the signals in `initial_unknown` | The observation points correspond |
+| The cover has 0 successes after `sample` edges and 1 after `sample + 1` | The cover first holds at this sample |
+| The replayed `dut.sv` has the hash of the `formal-source` input | The original DUT was replayed |
+| Exactly one scalar of the testbench has the recorded ticks as its rising edges | The ticks are the clock edges of this waveform |
+
+`$timescale` turns ticks into a time: 25 ticks of 1 ns and 25000 ticks of 1 ps are both 25 ns. The recorded values are those just before the edge. A viewer placed on the edge shows the values after it, so the extension suggests the tick before. The time belongs to this replay. It is not a time in the simulation that missed the point, nor in a separate formal report.
 
 **MAP-04**　P13 waveform control is concentrated in a WCP client in the service. Until compatibility with multiple connections is confirmed, only one root uses a given Surfer endpoint. If another root or slang-server is using it, report the conflict, and never change the existing connection or settings on our own. The initial direction is from a selection in VS Code to Surfer. The opposite direction is added after the relevant events and the supported version are confirmed, with the sender and a selection number preventing loops. After a disconnect or a resume, old signal values are cleared. Four-state X/Z, bit ranges and time precision are kept.
 

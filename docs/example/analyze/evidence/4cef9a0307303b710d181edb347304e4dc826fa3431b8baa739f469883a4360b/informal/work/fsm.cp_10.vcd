@@ -1,0 +1,37 @@
+$comment informal trace of fsm.cp_10: 3 cycles $end
+$timescale 1ns $end
+$scope module fsm $end
+$var wire 1 ! clk $end
+$var reg 1 " clk $end
+$var reg 1 # en $end
+$var reg 1 $ hi $end
+$var reg 1 % lo $end
+$upscope $end
+$scope module informal $end
+$var reg 1 & fsm.cp_10 $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+1!
+0"
+1#
+0$
+0%
+0&
+$end
+#5
+0!
+#10
+1!
+1%
+#15
+0!
+#20
+1!
+1$
+0%
+1&
+#25
+0!
+#30

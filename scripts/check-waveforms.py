@@ -71,6 +71,19 @@ def window(root: Root, surfer: Path, evidence: dict, focus: dict | None = None):
         require(directory is None or not directory.exists(), "temporary snapshot was not released")
 
 
+def replays(reader: Service, directory: Path) -> list[dict]:
+    """T16: the saved UNR replays. Each has its own waveform and the last tick with the sampled values."""
+    shutil.copytree(ROOT / "docs/example/analyze", directory / "analyze")
+    run = reader.open({"path": "analyze"})["runId"]
+    point = reader.list({"runId": run, "view": "unr"})["items"][0]
+    found = [reader.waveform({"runId": run, "itemId": point["itemId"], "index": index}) for index in (0, 1)]
+    for wave in found:
+        focus = wave["focus"]
+        require((focus["sample"], focus["tick"], focus["time"], focus["before"]) == (2, "25", "25 ns", "24"),
+                "sample 2 is not the edge at 25 ns")
+    return found
+
+
 def check(directory: Path, binary: Path, surfer: Path) -> None:
     shutil.copyfile(ROOT / "test/fixtures/timing.sv", directory / "timing.sv")
     reader = Service(Root(str(directory)), max_frame_bytes=1 << 20, max_json_depth=64)
@@ -87,6 +100,11 @@ def check(directory: Path, binary: Path, surfer: Path) -> None:
             require(reply.get("focused") is True, "WCP did not confirm both signals and the cursor")
             require(child.pid != first.pid and first.poll() is None, "first viewer was lost")
             print(f"{wave['path']} acknowledged both signals and tick 5000 in a separate window")
+        for wave in replays(reader, directory):
+            focus = {"signals": wave["focus"]["signals"], "tick": wave["focus"]["before"]}
+            _, reply = stack.enter_context(window(reader.root, surfer, wave, focus))
+            require(reply.get("focused") is True, "WCP did not confirm the replayed signals and the cursor")
+            print(f"{'/'.join(wave['path'].split('/')[-4:])} acknowledged {len(focus['signals'])} signals and tick 24")
         print("File-only viewer still running")
 
 

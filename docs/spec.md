@@ -73,9 +73,9 @@ The extension implements the V0 and V1 commands and a [local V2 waveform preview
 | `kirimasim.runSimulation` | V1 | Confirms the selected run configuration and runs a simulation into a new output location |
 | `kirimasim.inspectDesign` | V1 | Gets the hierarchy from the top and the source list. Does not start a simulation |
 | `kirimasim.runFormal` | V1 | Takes the top, depth, DUT and checker. When both methods are compared, the runs and their evidence are stored separately |
-| `kirimasim.scanUnr` | V1 | Runs `scan` with the given plan. A future `analyze` will be a separate operation |
+| `kirimasim.scanUnr` | V1 | Runs `scan` with the given plan. Starting `analyze` remains a separate, future operation. Its saved output opens with `kirimasim.openResults` |
 | `kirimasim.cancelRun` | V1 | Stops only the selected run, and only if this extension started it |
-| `kirimasim.openWaveform` | V2 | Opens a local waveform or verified VCD in a new Surfer window. The user can send signal paths and a waveform tick through WCP. Inline traces stay in the details table |
+| `kirimasim.openWaveform` | V2 | Opens a local waveform, a verified VCD or the waveform of a confirmed UNR replay in a new Surfer window. The user can send signal paths and a waveform tick through WCP. A replay suggests both. Inline traces stay in the details table |
 | `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
 
 V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog`, which previews the log of a regression attempt.
@@ -165,7 +165,7 @@ V0 and V1 were accepted on 2026-12-23. [Integration tests](acceptance.md#integra
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. Both are accepted. The V2 preview opens local VCD and FST files in Surfer and can select signals and a tick. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](diagrams/roadmap.svg)
 
-The [V2 preview](acceptance.md#local-waveform-preview-t16-t17-t39) opens a separate Surfer window and can send signals and a user-entered tick. T16 still needs a replay record that maps formal samples to observation times. T17 and T39 cover disconnection and conflicting clients when integrating P13. V0 and V1 remain usable without a viewer.
+The [V2 preview](acceptance.md#local-waveform-preview-t16-t17-t39) opens a separate Surfer window and can send signals and a user-entered tick. For T16, only a UNR replay confirmed under [MAP-03](interfaces.md#5-mapping-sources-signals-and-time) gives a formal sample a time. T17 and T39 cover disconnection and conflicting clients when integrating P13. V0 and V1 remain usable without a viewer.
 
 ## 8. Open design decisions
 

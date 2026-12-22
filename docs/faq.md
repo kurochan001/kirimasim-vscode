@@ -77,6 +77,7 @@ What each display says, and what it does not:
 | `NOT_REACHED`, `INCONCLUSIVE` | Nothing was decided within the given depth | That the point is unreachable |
 | `BOUNDED_SAFE` | No violation within the given depth | Safety beyond that depth |
 | UNR `MISS / NOT_RUN` | The simulation missed the point; reachability was not checked | Whether the point can be reached |
+| UNR `REACHABLE`, sample 2 at 25 ns in the replay | A witness was replayed on the original DUT, and the cover first held at that edge | That the simulation that missed the point reached it, or that 25 ns is a time in that simulation |
 | Exit code 0 | The process ended with 0 | That the run passed |
 | Provenance unverified | A person selected the pair | That the results come from the same design |
 
@@ -90,7 +91,7 @@ Because there is no proof of unreachability. The native checker's `NOT_REACHED` 
 
 ### There is a formal witness, but UNR still says `MISS / NOT_RUN`
 
-Because U0 `scan` does not check reachability. `NOT_RUN` means the reachability verdict was not run, and the reason is `SCAN_ONLY`. A formal result opened separately never rewrites UNR's verdict. UNR itself searches for witnesses from U1a on.
+Because U0 `scan` does not check reachability. `NOT_RUN` means the reachability verdict was not run, and the reason is `SCAN_ONLY`. A formal result opened separately never rewrites UNR's verdict. UNR itself searches for witnesses with `analyze`, from U1a on. You can [open its saved output](../README.md#reviewing-a-saved-unr-analysis-v2) to see the verdicts and replays.
 
 ### It says "provenance unverified". What is missing?
 
@@ -99,6 +100,16 @@ Grounds showing that the two results came from the same design. The extension ch
 ### How many ns is sample 2?
 
 The formal result alone does not say. A sample is the number of an observation point at a clock, not a time. Only when a replayed waveform records rising edges at 5, 15 and 25 ns, and the correspondence of observation points is also confirmed, is sample 2 linked to 25 ns (MAP-03).
+
+A saved `kirimasim-unr analyze` output can hold such a replay. Open [the bundled one](../README.md#reviewing-a-saved-unr-analysis-v2) to see sample 2 at 25 ns. The time applies only to that replay. It is not added to a formal report opened separately, even for the same cover.
+
+### Why does Surfer show different values at the time of the sample?
+
+The sample holds the values just before the clock edge, and the waveform changes at the edge. Place the cursor one tick earlier. The extension suggests that tick when you open the waveform of a replay.
+
+### What does "replay unverified" mean?
+
+kirimasim-unr recorded a replay, but the extension could not confirm that its samples match the waveform. The details give the reason, such as a different value or clock edge. The verdict of kirimasim-unr stays as recorded, and the sample gets no time. Run `analyze` again into a new directory to get fresh evidence.
 
 ![The trace of the cp_10 witness in report.json has one row per sample: at samples 0, 1 and 2, en is 1, 1, 0, hi is 0, 0, 1 and lo is 0, 1, 0, so {hi,lo} is 00, 01, 10 and cp_10 holds at sample 2. The formal result has sample numbers only. A replay record of the original DUT can show the rising edges of clk at 5, 15 and 25 ns. Only when such a record exists and the observation points are confirmed to match is sample 2 linked to 25 ns. sample=2 is never read as 2 ns.](diagrams/samples-and-time.svg)
 

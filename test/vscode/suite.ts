@@ -11,7 +11,7 @@ import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
 import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
-import { openWaveform } from '../../src/waveform';
+import { openWaveform, suggested } from '../../src/waveform';
 import { changeFolders } from './t21';
 import { checkProjectRoots, checkProjects } from './projects';
 
@@ -44,6 +44,14 @@ async function step(name: string, fn: () => Promise<void>): Promise<void> {
     say(`FAIL ${name}\n${error instanceof Error ? error.stack ?? error.message : String(error)}`);
     throw error;
   }
+}
+
+/** Surfer opens only from a local folder. On a remote host, record the step as left out. */
+async function viewerStep(name: string, fn: () => Promise<void>): Promise<void> {
+  if (vscode.env.remoteName) {
+    return say(`skip ${name}`);
+  }
+  return step(name, fn);
 }
 
 async function editDocument(file: vscode.Uri, viewColumn?: vscode.ViewColumn): Promise<vscode.TextDocument> {
@@ -150,7 +158,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   await step('UVM T21 and T35 keep same-name project links separate across roots',
     () => checkProjectRoots(api, changeFolders));
 
-  await step('V2 open only the confirmed simulation file or formal VCD in a separate viewer', async () => {
+  await viewerStep('V2 open only the confirmed simulation file or formal VCD in a separate viewer', async () => {
     const output = uri('../viewer.log').fsPath;
     const launches = () => existsSync(output) ? readFileSync(output, 'utf8') : '';
     const sim = await api.open(uri('viewer/sim.json'));
@@ -273,6 +281,63 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.clearComparison');
     assert.equal(api.comparison.comparison, undefined);
     assert.equal(sim.opened.total, 2, 'clearing keeps the original results');
+  });
+
+  // This comes first. A late file event from the next step would mark a freshly opened run as changed.
+  await viewerStep('T16 review a replay at the tick of its last sample', async () => {
+    const entry = await api.open(uri('docs/example/analyze'));
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const [reached] = await children(api.coverage, run);
+    const output = uri('../viewer.log').fsPath;
+    const before = existsSync(output) ? readFileSync(output, 'utf8') : '';
+    const reviewed: unknown[] = [];
+    let done = false;
+    const opening = openWaveform(api.services, api.registry, reached, async (_, preview, origin, observation) => {
+      reviewed.push(preview.path.split('/').slice(-4).join('/'), origin, observation?.sample, observation?.tick,
+        observation?.time, observation?.before, suggested(observation).join());
+      return false;
+    }).finally(() => { done = true; });
+    await until('the choice between two replays', async () => {
+      await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+      return done || undefined;
+    });
+    await opening;
+    const dut = 'kirimasim_unr_replay.dut.';
+    assert.deepEqual(reviewed, ['informal/replay/replay-3/wave.vcd', 'replay', 2, '25', '25 ns', '24',
+      ['kirimasim_unr_replay.clk', dut + 'en', dut + 'hi', dut + 'lo'].join()]);
+    assert.equal(existsSync(output) ? readFileSync(output, 'utf8') : '', before, 'a declined review starts no viewer');
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await step('T16 only a confirmed replay gives a formal sample a time, and changed evidence withdraws it', async () => {
+    const entry = await api.open(uri('docs/example/analyze'));
+    assert.ok(entry?.opened && entry.state === 'open');
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const [reached, missed] = await children(api.coverage, run);
+    assert.ok(reached.type === 'item' && missed.type === 'item');
+    const label = String(api.coverage.getTreeItem(reached).description);
+    assert.match(label, /REACHABLE · sample 2 at 25 ns in the replay/);
+    assert.equal(api.coverage.getTreeItem(reached).contextValue, 'item.waveform');
+    assert.doesNotMatch(String(api.coverage.getTreeItem(missed).description), /sample/);
+    assert.equal(api.coverage.getTreeItem(missed).contextValue, 'item.unr');
+    const doc = await showDetails(reached);
+    assert.match(doc.getText(), /Replay of the native witness .*sample 2 is the rising edge at 25 ns/);
+    // The same cover in the separate formal report keeps its sample number alone.
+    const formal = await showDetails(await formalItem('cp_10'));
+    assert.match(formal.getText(), /Sample: 2 /);
+    assert.doesNotMatch(formal.getText(), /25 ns/);
+
+    const wave = uri(String((entry.opened.files as string[]).find((f) => f.endsWith('native/replay/replay-3/wave.vcd'))));
+    const bytes = await vscode.workspace.fs.readFile(wave);
+    await vscode.workspace.fs.writeFile(wave, Buffer.concat([bytes, Buffer.from('\n')]));
+    await until('the changed replay', () => entry.state === 'changed' || undefined);
+    const withheld = await showDetails(reached);
+    await until('the withheld times', () => /CHANGED/.test(withheld.getText()) || undefined);
+    assert.doesNotMatch(withheld.getText(), /25 ns/);
+    await vscode.workspace.fs.writeFile(wave, bytes);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
   await step('T18 and T31: a shared zero byte column cannot establish a match', async () => {
@@ -1382,7 +1447,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const count = api.registry.all().length;
       await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
       assert.equal(api.registry.all().length, count);
-      assert.equal(saved?.opened?.inputMismatch, true);
+      assert.equal(saved?.opened?.inputMismatch, true, `${saved?.state} ${saved?.note ?? ''}`);
       assert.equal(saved?.state, 'open');
       assert.ok(!fields().some((n) => n.type === 'output' && !n.streamId));
       assert.ok(fields().some((n) => n.type === 'field' && n.value.includes('does not match the confirmed inputs')));
@@ -1533,7 +1598,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
-  await step('V2 verify both waveform presets before offering Surfer', async () => {
+  await viewerStep('V2 verify both waveform presets before offering Surfer', async () => {
     const output = uri('../viewer.log').fsPath;
     let expected = readFileSync(output, 'utf8');
     for (const [preset, format] of [[1, 'vcd'], [2, 'fst']] as const) {
@@ -3134,7 +3199,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(await checked.go(), false);
       assert.equal(checked.entry.state, 'open');
       await vscode.workspace.fs.writeFile(other, Buffer.from(plain));
-      assert.equal(await checked.go(), true);
+      assert.equal(await checked.go(), true, `${kind}: ${checked.entry.state} ${checked.entry.note ?? ''}`);
       await vscode.commands.executeCommand('kirimasim.closeResults', checked.run);
     }
   });

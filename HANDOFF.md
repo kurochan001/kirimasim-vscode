@@ -12,7 +12,7 @@
 
 ## Current status · 2026-12-23
 
-**Resume on `main` with V2.** V0 and V1 are accepted. Both development branches for the 0.7.1 U0 scan and coverage navigation are merged. The WSL2 reply in `31d02d5` confirms that `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration). No integration retest is outstanding for this merge. [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
+**Resume on `main` with V2, at T17 and T39.** V0 and V1 are accepted. [T16 passed on macOS](docs/history.md#times-of-formal-samples-from-unr-replays-t16): a confirmed UNR replay gives a formal sample a time. Both development branches for the 0.7.1 U0 scan and coverage navigation are merged. The WSL2 reply in `31d02d5` confirms that `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration). No integration retest is outstanding for this merge. [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
 
 | Verified on the merge | Scope |
 |---|---|
@@ -22,9 +22,10 @@
 
 ## Next work for V2
 
-1. **T16.** Keep formal sample numbers separate from waveform ticks. Verify the positive mapping with a replay record that identifies the same observation points before linking a sample to a time. See [MAP-03](docs/interfaces.md#5-mapping-sources-signals-and-time).
-2. **T17 and T39.** The [local preview](README.md#opening-a-waveform-in-surfer-v2) opens a fresh Surfer window for each VCD or FST. Preserve file-only opening, partial selection warnings and isolation of existing windows when integrating P13. [Test the viewer](docs/acceptance.md#local-waveform-preview-t16-t17-t39) separately from the desktop suite.
-3. **Waveform identity.** Review the [optional simulator digest](docs/interfaces.md#waveform-hashes) before using it. The current preview checks the extension’s `completion.json`. Preserve the unverified status for older runs without a digest.
+1. **T17 and T39.** The [local preview](README.md#opening-a-waveform-in-surfer-v2) opens a fresh Surfer window for each VCD or FST. Preserve file-only opening, partial selection warnings and isolation of existing windows when integrating P13. [Test the viewer](docs/acceptance.md#local-waveform-preview-t16-t17-t39) separately from the desktop suite.
+2. **Waveform identity.** Review the [optional simulator digest](docs/interfaces.md#waveform-hashes) before using it. The current preview checks the extension’s `completion.json`. Preserve the unverified status for older runs without a digest.
+
+**T16 is done, and its limits stay.** Only [the replay checks](service/kirimasim_reader/replay.py) may give a sample a time. A plain formal report never gets one. The reader opens saved `analyze` outputs and does not start `analyze`. It refuses `UNREACHABLE` points and review candidates until V4 can show their conditions and grounds. Try [the bundled output](README.md#reviewing-a-saved-unr-analysis-v2). Run the desktop suite on WSL2 once, where the three viewer steps are recorded as `skip`.
 
 ## V1 with kirimasim 0.7.1
 
@@ -61,11 +62,12 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 | Simulation, cancellation and records (T12, T37) | In the Command Palette, choose **Kirimasim: Run Simulation…**, [timing.sv](test/fixtures/timing.sv), top `top` and the first preset. Click **Run** in the confirmation dialog. The **▶** button in **Runs** starts the same workflow. Expect a finish at 12 ns, exit 0 and two timing violations. Reopen the result and logs from the [run record](README.md#reviewing-a-run-v1). | [Launch and stop](src/jobs.ts) · [Runner](service/kirimasim_reader/execution.py) · [Records](service/kirimasim_reader/records.py) |
 | Hierarchy and measurements (T13, T14, T40) | Inspect [design.sv](test/fixtures/design.sv) with top `demo` for four instances. In [coverage.json](docs/example/coverage.json), the branch on [line 24 of coverage.sv](test/fixtures/coverage.sv#L24-L25) has one true hit and zero false hits. | [Design](service/kirimasim_reader/design.py) · [Measurements](service/kirimasim_reader/measurements.py) |
 | Formal verification and U0 (T38) | Both covers in [gate.sv](test/fixtures/unr/gate.sv) are reachable at depth 3. For the [U0 scan](README.md#scanning-a-unr-plan-v1), use a separate simulation without waveforms or code coverage. Expect one HIT, one MISS and two NOT_RUN reachability verdicts. With kirimasim 0.7.1, use kirimasim-unr `c78d672` or later. | [Formal](service/kirimasim_reader/formal.py) · [Scan](service/kirimasim_reader/scan.py) |
+| Formal sample and replay (T16) | Open [the saved analysis](docs/example/analyze/manifest.json). `state_10` shows sample 2 at 25 ns in the replay, and `state_11` stays INCONCLUSIVE. `cp_10` in the separate formal report shows sample 2 only. See [the steps](docs/acceptance.md#a-formal-sample-and-its-replay-t16). | [Replay checks](service/kirimasim_reader/replay.py) · [UNR](service/kirimasim_reader/unr.py) · [Viewer](src/waveform.ts) |
 | Saved regression (T15, T36) | Open the [saved example](docs/example/regression). For `wrap` at seed 23, the first attempt is a known failure and the diagnostic rerun passed. The extension does not launch regressions. | [Reader](service/kirimasim_reader/regression.py) · [Views](src/views.ts) |
 
 ### CI and integration checks
 
-[CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Both Ubuntu and macOS passed for [`30564ec`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51122671089). For [`2918221`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51181487267) Ubuntu passed and GitHub cancelled the macOS job before its first step, as it did for `4f28c43` and `31d02d5`. Rerun the macOS job on the latest `main` if it still lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
+[CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Both Ubuntu and macOS passed for [`2edcc76`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51191570313), the last commit before T16. GitHub sometimes cancels the macOS job before its first step, as it did for `2918221`. Rerun that job if the latest `main` lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
 
 [Integration results](docs/acceptance.md#integration-results) list the latest tested combinations. For the real desktop checks set `KIRIMASIM_TEST_SIMULATOR` to the absolute path of a trusted kirimasim 0.7.1 executable and `KIRIMASIM_UVM_TEMPLATE` to a trusted local template clone before running `npm run test:vscode`. See [U3](docs/acceptance.md#uvm-project-integration) and [U0 compatibility](docs/history.md#u0-scan-with-kirimasim-071-t38).
 
@@ -111,6 +113,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 - The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
 - On macOS a test window of VS Code occasionally stays open after its checks pass. The runner then stops it, names the window and fails. Rerun `npm run test:vscode`.
+- `T09: a line directive in another input…` and `T38 scan a separate run…` each failed once on a busy macOS host and passed in every later run. [The cause is not confirmed](docs/history.md#times-of-formal-samples-from-unr-replays-t16). If either fails again, keep the state that the assertion prints.
 
 ## Boundaries and future work
 

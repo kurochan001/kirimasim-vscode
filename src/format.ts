@@ -45,6 +45,12 @@ function pad(text: string, width: number, right = false): string {
   return right ? fill + text : text + fill;
 }
 
+function table(header: string[], body: string[][]): string[] {
+  const widths = header.map((h, i) => Math.max([...h].length, ...body.map((r) => [...r[i]].length)));
+  const line = (cells: string[]) => cells.map((c, i) => pad(c, widths[i], true)).join(' | ');
+  return [line(header), widths.map((w) => '-'.repeat(w)).join('-+-'), ...body.map(line)];
+}
+
 /**
  * The native checker's trace as a table of samples. Rows are samples, never times (MAP-03).
  * Keep the heading as the field name. A translated one cannot line up with the rows, as the width
@@ -56,11 +62,34 @@ export function traceTable(trace: unknown, t: Translate): string[] {
   }
   const rows = trace as Array<{ [name: string]: unknown }>;
   const names = Object.keys(rows[0]);
-  const header = ['sample', ...names];
-  const body = rows.map((row, index) => [String(index), ...names.map((n) => str(row[n]))]);
-  const widths = header.map((h, i) => Math.max([...h].length, ...body.map((r) => [...r[i]].length)));
-  const line = (cells: string[]) => cells.map((c, i) => pad(c, widths[i], true)).join(' | ');
-  return [line(header), widths.map((w) => '-'.repeat(w)).join('-+-'), ...body.map(line)];
+  return table(['sample', ...names], rows.map((row, index) => [String(index), ...names.map((n) => str(row[n]))]));
+}
+
+/** The replays the reader confirmed. Only these give a sample a time (MAP-03). */
+function replayLines(replays: unknown, t: Translate): string[] {
+  const lines: string[] = [];
+  for (const replay of Array.isArray(replays) ? replays.filter(isObject) : []) {
+    const samples = Array.isArray(replay.samples) ? replay.samples.filter(isObject) : [];
+    const values = samples.map((s) => (isObject(s.values) ? s.values : {}));
+    const names = Object.keys(values[0] ?? {});
+    lines.push('', t('Replay of the {0} witness on the original DUT: sample {1} is the rising edge at {2}.',
+      str(replay.backend), str(replay.sample), str(replay.time)),
+      t('Each row holds the values just before its edge. These times belong only to this replay.'),
+      t('Waveform  {0}', str(replay.waveform)), '',
+      ...table(['sample', 'time', 'tick', ...names], samples.map((s, i) =>
+        [str(s.sample), str(s.time), str(s.tick), ...names.map((n) => str(values[i][n]))])));
+  }
+  return lines;
+}
+
+/** What each checker said about a UNR point, with its own status and sample number. */
+function checkerLines(detail: Fields, t: Translate): string[] {
+  const lines = Object.entries(isObject(detail.backends) ? detail.backends : {}).map(([name, answer]) =>
+    t('Checker {0}: {1}', name, Object.entries(isObject(answer) ? answer : {}).map(([k, v]) => `${k} ${str(v)}`).join(' · ')));
+  for (const notice of Array.isArray(detail.notices) ? detail.notices.filter(isObject) : []) {
+    lines.push(t('Notice from {0}: {1} ({2})', str(notice.backend), str(notice.verdict), str(notice.reason)));
+  }
+  return lines;
 }
 
 /** A coverage file number is local to the producer's source table (MAP-01). */
@@ -635,13 +664,15 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     }
   } else if (run.kind === 'unr') {
     const sc = isObject(o.scanCounts) ? o.scanCounts : {};
+    const analyzed = o.mode === 'analyze';
+    const verdicts = Object.entries(isObject(o.verdictCounts) ? o.verdictCounts : {}).filter(([, count]) => count !== 0);
     const tool = isObject(o.tool) ? o.tool : {};
     rows.push(
-      [t('Kind'), t('UNR scan (U0)')],
+      [t('Kind'), analyzed ? t('UNR analysis (U1)') : t('UNR scan (U0)')],
       [t('Exit code in the manifest'), str(o.exitCode)],
       [t('Exit code of the process'), observed],
       [t('Points'), Object.entries(sc).map(([k, v]) => `${k} ${str(v)}`).join(', ')],
-      [t('Reachability'), t('not run in U0')],
+      [t('Reachability'), analyzed ? verdicts.map(([k, v]) => `${k} ${str(v)}`).join(', ') : t('not run in U0')],
       [t('Review candidates'), str(o.candidates)],
       [t('Tool'), [tool.name, tool.version].filter(Boolean).map(str).join(' ')],
     );
@@ -738,7 +769,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
         ? t('{0} attempts, {1} matches', str(counters.attempts), str(counters.matches))
         : t('{0} attempts, {1} successes, {2} vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous))),
       t('Position in the plan: {0}', str(source.plan)), coveragePosition(source.coverage, t),
-      t('Origin: {0}', str(detail.origin)),
+      t('Origin: {0}', str(detail.origin)), ...checkerLines(detail, t),
     );
     if (detail.message) {
       lines.push(t('Message: {0}', str(detail.message)));
@@ -759,6 +790,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   if (Array.isArray(detail.trace)) {
     lines.push('', t('Trace: one row per formal sample. Samples are not times (MAP-03).'), '', ...traceTable(detail.trace, t));
   }
+  lines.push(...replayLines(run.kind === 'unr' ? detail.replays : undefined, t));
   const p = isObject(detail.provenance) ? detail.provenance : undefined;
   if (p) {
     lines.push('', t('Provenance:'));

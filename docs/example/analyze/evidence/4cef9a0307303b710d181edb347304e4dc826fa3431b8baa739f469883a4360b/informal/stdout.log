@@ -1,0 +1,40 @@
+KF_ASSERT 
+KF_ASSUME 
+KF_COVER fsm.cp_10 fsm.cp_11
+KF_ALL fsm.cp_10 fsm.cp_11
+KF_LEGAL 2
+KF_PROBE 
+property                     type    status        engine     detail
+fsm.cp_10                    cover   covered       informal-bmc depth 2 in 0.01 s
+fsm.cp_11                    cover   undetermined             bound 2 reached
+  property           fsm.cp_10
+  type               cover
+  task               <embedded>
+  status             covered
+  engine             informal-bmc
+  wall time          11 ms
+  cpu time           1 ms
+  peak memory        17.1 MiB
+  depth              2 (trace)
+  deepest bound      2
+  invariant clauses  none given
+  evidence           none given
+  certificate        not asked for
+  engines:
+    informal-bmc           won            0 ms  depth 2
+
+  property           fsm.cp_11
+  type               cover
+  task               <embedded>
+  status             undetermined
+  engine             -
+  wall time          12 ms
+  cpu time           1 ms
+  peak memory        17.2 MiB
+  depth              2 (bound)
+  deepest bound      2
+  invariant clauses  none given
+  evidence           none given
+  certificate        not asked for
+  engines:
+    informal-bmc           lost           0 ms  depth 2

@@ -86,8 +86,9 @@ class UnrTests(ReaderCase):
                 write_json(scan / "manifest.json", dict(manifest, outputs=outputs))
                 self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="docs/example/scan")["path"],
                                  "docs/example/scan/manifest.json")
-        write_json(scan / "manifest.json", dict(manifest, command="analyze"))
-        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="docs/example/scan")["field"], "command")
+        for command, field in (("prove", "command"), ("analyze", "mode")):
+            write_json(scan / "manifest.json", dict(manifest, command=command))
+            self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path="docs/example/scan")["field"], field)
         write_json(scan / "manifest.json", dict(manifest, schema="kirimasim-unr.manifest/2"))
         self.fails("UNSUPPORTED_SCHEMA", "results.open", path="docs/example/scan")
 

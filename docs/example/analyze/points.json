@@ -1,0 +1,65 @@
+{
+  "schema": "kirimasim-unr.points/1",
+  "points": [
+    {
+      "id": "state_10",
+      "kind": "cover-property",
+      "name": "tb.dut.cp_10",
+      "label": "cp_10",
+      "source": {
+        "plan": [
+          0,
+          12,
+          3
+        ],
+        "coverage": [
+          0,
+          12,
+          3
+        ]
+      },
+      "counters": {
+        "attempts": 4,
+        "successes": 0,
+        "vacuous": 0
+      },
+      "scan": "MISS",
+      "reason": null,
+      "message": null,
+      "warnings": [],
+      "point_key": "3eab1153b58364a9274a1731831119d7878eacf5fe4ddd296f7a7fd52f0fa706",
+      "model_key": "c42be6b1ea5aefda9caf4940b1e0337ab2bce6b93c03e38960e6d1acfd964da7",
+      "run_key": "763736e8abfd90aa180412b9bd146ff56220a1f2355a3756d75a4d9da8540efd"
+    },
+    {
+      "id": "state_11",
+      "kind": "cover-property",
+      "name": "tb.dut.cp_11",
+      "label": "cp_11",
+      "source": {
+        "plan": [
+          0,
+          13,
+          3
+        ],
+        "coverage": [
+          0,
+          13,
+          3
+        ]
+      },
+      "counters": {
+        "attempts": 4,
+        "successes": 0,
+        "vacuous": 0
+      },
+      "scan": "MISS",
+      "reason": null,
+      "message": null,
+      "warnings": [],
+      "point_key": "b9bf87ab60e710c98a02e36e0e7f5de0963a14ad4632d32770b00703847a4255",
+      "model_key": "2522eddcef8b29f093b1f817d6e27ea0bf295d40bd31ac70cb3c65af0bcfbdee",
+      "run_key": "32508792d248805099bb34aa8f1b14e5153fd238ea9009170fe26d0555a31c18"
+    }
+  ]
+}
