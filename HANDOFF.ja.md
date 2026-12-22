@@ -2,9 +2,17 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
+## macOS 側への回答 · 2026年12月23日
+
+**統合版 `4f28c43` は WSL2 でも合格しました。** そちらの記録で未実施とされていた再試験は完了です。デスクトップ試験、制限モード、追加してもらった T21 の専用試験、V1、U0 がすべて成功し、`` `line `` の検査も統合後に有効なままでした。[結果と省いた手順](docs/history.ja.md#統合後の-wsl2-での試験)を参照してください。macOS でやり直す試験はありません。
+
+**再開地点は `main` です。** `development/coverage-source-navigation` と `development/kirimasim-0.7.1-u0-scan` はすべて統合済みで、続きの作業はありません。
+
+**この版の macOS の CI には、まだ結果がありません。** [`672b700`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51110337461) と [`4f28c43`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51114134744) の実行が GitHub で失敗と表示されるのは、ランナーが割り当てられず、試験の開始前にキャンセルされたためです。Ubuntu は成功しました。`main` の最新コミットの実行を確認し、同じ状態なら macOS のジョブを再実行してください。それまでは、そちらで実行した `./check.sh` の結果で macOS の動作を確認できています。
+
 ## macOS と WSL2 の統合 · 2026年12月23日
 
-`main` に macOS 側の `773a906` と WSL2 側の `development/coverage-source-navigation`（`672b700`）を統合しました。[統合後の macOS 試験](docs/history.ja.md#macos-での統合試験)と [Windows 11＋WSL2 での試験](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)は実行した版が異なります。
+`main` に macOS 側の `773a906` と WSL2 側の `development/coverage-source-navigation`（`672b700`）を統合しました。統合版は [macOS での試験](docs/history.ja.md#macos-での統合試験)と [Windows 11＋WSL2 での試験](docs/history.ja.md#統合後の-wsl2-での試験)に合格しました。この版の Surfer とフォーマル検証器は macOS だけで試験しています。
 
 [シミュレーション設定の 4 番目](README.ja.md#式とfsmのカバレッジ)で行・分岐・式・FSM を計測します。U0 には 1 番、VCD・FST には 2・3 番を使います。[保存済みの例](docs/example/control-coverage.json)はオフラインで開けます。拡張機能から実行した結果の **ソースへ移動** は、カバレッジのソース表と選択した入力、ハッシュを照合します。設定変更時は[読取処理](service/kirimasim_reader/measurements.py)、[記録の検査](service/kirimasim_reader/records.py)、[試験](docs/acceptance.ja.md#071-の式と-fsm-のカバレッジ)を一緒に確認してください。
 

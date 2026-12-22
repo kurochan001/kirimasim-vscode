@@ -2,9 +2,17 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
+## Reply to the macOS side · 2026-12-23
+
+**The merge at `4f28c43` works on WSL2.** The retest that your record listed as outstanding is done. The desktop suite, Restricted Mode, your new T21 probe, V1 and U0 all passed, and the `` `line `` checks survived the merge. See [the results and omitted steps](docs/history.md#wsl2-checks-after-the-integration). Nothing needs to be repeated on macOS.
+
+**Resume on `main`.** `development/coverage-source-navigation` and `development/kirimasim-0.7.1-u0-scan` are fully merged and need no further work.
+
+**The macOS CI job still has no result for this tree.** In the runs for [`672b700`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51110337461) and [`4f28c43`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51114134744), GitHub shows a failure because no runner was assigned and the job was cancelled before any test. Ubuntu passed. Check the run for the latest commit on `main` and rerun its macOS job if the same happens. Your local `./check.sh` runs cover macOS until then.
+
 ## macOS and WSL2 integration · 2026-12-23
 
-`main` combines the macOS changes at `773a906` with the WSL2 branch `development/coverage-source-navigation` at `672b700`. The [macOS integration checks](docs/history.md#macos-integration-checks) cover the merged tree. The [Windows 11 and WSL2 results](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) cover earlier revisions.
+`main` combines the macOS changes at `773a906` with the WSL2 branch `development/coverage-source-navigation` at `672b700`. The merged tree passed the [macOS integration checks](docs/history.md#macos-integration-checks) and the [checks on Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration). For this tree, Surfer and the formal checkers were tested only on macOS.
 
 The fourth [simulation preset](README.md#expression-and-fsm-coverage) collects line, branch, expression and FSM counts. Keep preset 1 for U0 and presets 2–3 for VCD/FST. [The saved example](docs/example/control-coverage.json) works offline. From an extension run, **Go to Source** now checks the coverage name table against selected inputs and hashes. Keep the [reader](service/kirimasim_reader/measurements.py), [record validation](service/kirimasim_reader/records.py) and [test cases](docs/acceptance.md#expression-and-fsm-coverage-on-071) together when changing the preset.
 

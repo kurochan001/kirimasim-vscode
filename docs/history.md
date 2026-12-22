@@ -780,3 +780,20 @@ On 2026-12-23 we combined `773a906` and `672b700` in a separate worktree and tes
 | [U3](../scripts/check-uvm.py) with template `78a6571addd3654e99273e132e74ce52552499f8` | Previewed 259 files in 47 directories, rejected a mismatched plan, verified the project marker, Word file and empty Git repository, and refused an existing destination |
 
 The merged tree keeps the stricter checks for `` `line `` across selected inputs. A later edit to an RTL file used only for coverage expires its preview and preserves the measurements. The [WSL2 tests](#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) preceded this integration. We did not rerun them on the merged tree or launch Word.
+
+See also the later [WSL2 checks after the integration](#wsl2-checks-after-the-integration).
+
+### WSL2 checks after the integration
+
+On 2026-12-23 the merged tree at `4f28c43` was tested from Windows 11 (build 26300) with VS Code 1.151.1 and Remote-WSL 1.104.7 on Ubuntu 24.04.4 x64 under WSL2. The published kirimasim 0.7.1 binary (`e7a1e0c8ec14`) was used. The temporary launcher and its disposable server data were the same as in the [first WSL2 checks](#windows-11-with-wsl2-t12-t21-t37-t38-and-u3).
+
+| Check | Result |
+|---|---|
+| [Desktop suite](../test/vscode/suite.ts) over Remote-WSL | 72 trusted checks, the generated project from template `78a6571addd3` and Restricted Mode passed. Preset 4 used the real simulator. The two Surfer steps were left out, since the preview requires a local folder |
+| [T21 probe](acceptance.md#t21-on-the-workspace-host) | Reported `wsl` and passed with `remote_a` and `remote_b`, a refused comparison and `cp_10` after removing `b`. The launcher started it instead of F5. No client copies were placed at the same paths this time |
+| `./check.sh` with Python 3.12 and 3.14 | 307 Python tests, 99 TypeScript tests, 539 messages and 51 package keys passed on each |
+| [V1](../scripts/check-v1.py) with `--check-stop --check-toggle --check-timing` | Passed with kirimasim 0.7.1 and 0.7.0. The 0.7.1 run also used `--check-extended` |
+| [U0](../scripts/check-unr.py) with kirimasim-unr `a34e720` | One HIT, one MISS and two NOT_RUN with kirimasim 0.7.1 and 0.7.0 |
+| [`` `line `` in a selected source](#line-directives-in-first-errors-and-definitions-t09) with kirimasim 0.7.1 | The first error and the definition were both still refused |
+
+Restricted Mode now expects the remote refusal itself, so the launcher no longer adjusts it. The formal checkers and Surfer were not available on this host.
