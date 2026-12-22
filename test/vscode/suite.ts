@@ -2964,6 +2964,56 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', aliased.run);
   });
 
+  await step('T09: a line directive in another input withholds first errors and definitions', async () => {
+    const other = uri('別名 [2].sv');
+    const plain = 'module other; endmodule\n';
+    const errors = uri('位置 [0].sv');
+    await vscode.workspace.fs.writeFile(errors, Buffer.from('module error_demo;\n\n\n\t/*日本😀*/ $error;\nendmodule\n'));
+    for (const kind of ['simulation', 'inspect'] as const) {
+      const launch = async (text: string) => {
+        await vscode.workspace.fs.writeFile(other, Buffer.from(text));
+        const outputs: vscode.Uri[] = [];
+        const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+          showOpenDialog: async () => [other, kind === 'simulation' ? errors : uri('test/fixtures/design.sv')],
+          showInputBox: async () => kind === 'simulation' ? 'error_demo' : 'demo',
+          showQuickPick: async (items) => items[1],
+          showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+        });
+        try {
+          await jobs.launch(kind);
+        } finally {
+          jobs.dispose();
+        }
+        assert.equal(outputs.length, 1);
+        const entry = await api.open(outputs[0]);
+        assert.ok(entry?.opened);
+        const view = kind === 'simulation' ? api.runs : api.design;
+        const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
+        assert.ok(run);
+        const node = (await children(view, run)).find((n) => n.type === (kind === 'simulation' ? 'firstError' : 'item'));
+        assert.ok(node);
+        const before = vscode.window.activeTextEditor?.document;
+        const go = async () => {
+          await vscode.commands.executeCommand('kirimasim.goToSource', node);
+          return vscode.window.activeTextEditor?.document !== before;
+        };
+        return { entry, run, go };
+      };
+      const aliased = await launch('`line 3 "位置 [0].sv" 0\n' + plain);
+      assert.equal(await aliased.go(), false);
+      assert.equal(aliased.entry.state, 'open');
+      await vscode.commands.executeCommand('kirimasim.closeResults', aliased.run);
+      // An edited input can no longer be searched. The result itself is still valid.
+      const checked = await launch(plain);
+      await vscode.workspace.fs.writeFile(other, Buffer.from('// edited\n' + plain));
+      assert.equal(await checked.go(), false);
+      assert.equal(checked.entry.state, 'open');
+      await vscode.workspace.fs.writeFile(other, Buffer.from(plain));
+      assert.equal(await checked.go(), true);
+      await vscode.commands.executeCommand('kirimasim.closeResults', checked.run);
+    }
+  });
+
   await step('IO-03 both formal methods use separate outputs and preserve their own evidence', async () => {
     const outputs = new Set<string>();
     for (const backend of ['native', 'informal']) {

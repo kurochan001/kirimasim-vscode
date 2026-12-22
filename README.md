@@ -254,7 +254,9 @@ When the simulator reports a first error, expand the result in **Runs**. Select 
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
 
-If **First error** or **Go to Source** reports that the source exceeds `kirimasim.maxFileMegabytes`, check the size and the selected file. Restore the original input if it changed. Once it fits the limit, choose **Reopen Results** and navigate again. The saved coordinates remain available while the preview and its diagnostic are hidden.
+If any source selected for the run contains `` `line ``, **First error** and **Go to Source** open nothing, because the reported file name can be wrong. A message names the source with the directive. A directive inside an included file is not detected, so check the include files if the opened line looks unrelated. The first time you open a source from a result, every selected source must still match its recorded SHA-256.
+
+If **First error** or **Go to Source** reports that the source exceeds `kirimasim.maxFileMegabytes`, check the size and the selected file. Restore the original input if it changed. Once it fits the limit, navigate again. If **Runs** marks the result as changed, choose **Reopen Results** first. The saved coordinates remain available while the preview and its diagnostic are hidden.
 
 ## Reviewing a run (V1)
 
@@ -371,7 +373,7 @@ When opening an inspection through **Runs**, the extension checks the recorded c
 
 To open the definition, run **Inspect Design…** on [design.sv](test/fixtures/design.sv) with top `demo`. In **Design**, right-click `\child.0` and choose **Go to Source**. A read-only tab opens at line 5 of the inspected input. The same action works after reopening the generated `runs/<id>/design.json` with both execution records in place.
 
-The extension checks the exact input path and SHA-256. A changed input or unsaved edit invalidates the preview. After reverting an edit, choose **Go to Source** again. After a disk change, restore the original bytes and reopen the design, or inspect the revised design again. Definitions in unrecorded includes and older results without these checks remain text only.
+The extension checks the exact input path and SHA-256. A changed input or unsaved edit invalidates the preview. After reverting an edit, choose **Go to Source** again. After a disk change, restore the original bytes and reopen the design, or inspect the revised design again. Definitions in unrecorded includes and older results without these checks remain text only. The rule for [`` `line ``](#run-options-and-cancellation) applies here too.
 
 ## Viewing coverage (V1)
 
@@ -405,7 +407,7 @@ If a result lists the same coverage file more than once, **Runs** points to the 
 
 With kirimasim 0.7.1 or later, the labels in **Code coverage** and the details of every coverage row show the source file name. Right-click a row in **Coverage / UNR** and choose **Go to Source**. A read-only tab opens at the reported line and column. This works for a simulation started from the extension while `request.json` and `completion.json` are still in its run directory. Rows of a UNR scan and of a `coverage.json` opened on its own never open RTL.
 
-The tab expires if you edit that source. The measurements stay valid, because they belong to the recorded run. To open the source again, undo the edit or run the simulation again. The first time you use **Go to Source** on a result, every source selected for the run must still match its recorded SHA-256.
+The tab expires if you edit that source. The measurements stay valid, because they belong to the recorded run. To open the source again, undo the edit or run the simulation again.
 
 In the following cases no file opens, and a message gives the reason.
 

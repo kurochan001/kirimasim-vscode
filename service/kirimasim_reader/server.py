@@ -261,7 +261,7 @@ class Service:
             data = records.source_block(self.root, opened, opened.summary.get(field), params)
         elif coverage:
             field = "coverageSource"
-            data = simulation.coverage_block(self.root, opened, item, params)
+            data = records.source_block(self.root, opened, opened.locate(item).get(field), params)
         elif params.get("definition") is True:
             field = "definitionSource"
             target = item.row.get(field) if opened.kind == "design" else None

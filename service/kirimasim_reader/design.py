@@ -83,6 +83,7 @@ def attach_inputs(root: Root, opened: Opened) -> None:
             item.detail["recordedSource"] = True
             matched.add(loc["file"])
     if matched:
+        opened.checked_inputs = inputs
         opened.sources.extend(metadata)
         opened.summary["watchedPaths"] = sorted(matched | {s.rel for s in opened.sources})
 

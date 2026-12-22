@@ -269,12 +269,12 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         if (rejected && error.body.lineDirective) {
           return t('{0} contains a `line directive, so the result can give a position the name of another file. No RTL is opened (MAP-01).', rejected);
         }
-        if (coverage && rejected && !sourcesOf(entry).includes(rejected)) {
-          // Only the RTL failed its check. The counts and their comparisons stay valid.
+        if (rejected && !sourcesOf(entry).includes(rejected)) {
+          // Only an RTL file outside the evidence failed its check. The result itself stays valid.
           this.expirePreviews(vscode.Uri.joinPath(folder.uri, rejected));
           return error.code === 'LIMIT_EXCEEDED'
             ? t('{0} exceeds the size limit. Check kirimasim.maxFileMegabytes and reopen the result.', rejected)
-            : t('{0} differs from the file that was simulated. Run the simulation again to open RTL from its coverage.', rejected);
+            : t('{0} differs from the file used for this run. Run it again to use Go to Source.', rejected);
         }
         // A request or response can also exceed the IPC limit without a file change.
         if (error.code === 'LIMIT_EXCEEDED' && error.body.path === source.path) {

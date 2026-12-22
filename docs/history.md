@@ -688,3 +688,21 @@ A repeated name or a `` `line `` in any selected input therefore opens nothing. 
 | `./check.sh` with Python 3.12 and 3.14 | 293 Python tests, 94 TypeScript tests, 521 messages and 51 package keys passed |
 
 This change was not tested on macOS.
+
+### Line directives in first errors and definitions (T09)
+
+On 2026-12-23 the search for `` `line `` moved into [the shared RTL block reader](../service/kirimasim_reader/records.py), so it now also covers **First error** and the definitions in **Design**. Before this change both could open a verified input that does not contain the reported position. See [the rule](interfaces.md#5-mapping-sources-signals-and-time).
+
+With kirimasim 0.7.1 (`e7a1e0c8ec14`), `rtl/err.sv` began with `` `line 2 "rtl/dut.sv" 0 ``. The simulator reported the error at `rtl/dut.sv:3` and `inspect` reported the definition at `rtl/dut.sv:2`. The reader now refuses both and names `rtl/err.sv`.
+
+If another selected source changed since the run, its original text cannot be searched. The first navigation then opens nothing and keeps the result. Previously, only the reported source had to be unchanged.
+
+| Check | Result |
+| --- | --- |
+| [V1 checks](../scripts/check-v1.py) with `--check-stop --check-toggle --check-timing` | Passed with kirimasim 0.7.1 and 0.7.0 |
+| [Desktop suite](../test/vscode/suite.ts) on Windows 11 with WSL2 | 69 trusted checks, the generated project and Restricted Mode passed. The two Surfer steps were left out |
+| `./check.sh` with Python 3.12 and 3.14 | 294 Python tests, 94 TypeScript tests, 521 messages and 51 package keys passed |
+
+One Restricted Mode window failed before its test when it started within seconds of another window. The temporary launcher had found the previous window's server still running and stopped the run. Waiting for that server to exit gave three passes in a row.
+
+This change was not tested on macOS.

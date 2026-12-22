@@ -416,11 +416,12 @@ def block_offset(params: Record, size: int) -> int:
     return offset
 
 
-def refuse_line_directives(root: Root, opened: Opened) -> None:
+def _refuse_line_directives(root: Root, opened: Opened) -> None:
     """MAP-01: a `line directive gives the following text the name and lines of another file.
 
-    The coverage file then names a checked input that does not contain the point. Search every
-    input at its recorded SHA-256, comments included. An included file is not in the record.
+    A coverage point, a first error or a definition can then name a checked input that does not
+    contain it. Search every input at its recorded SHA-256, comments included. An included file
+    is not in the record.
     """
     for path, digest in opened.checked_inputs.items():
         if path in opened.without_line_directive:
@@ -438,6 +439,7 @@ def source_block(root: Root, opened: Opened, target: Record | None, params: Reco
     """Read RTL only on demand, using the bound target and never a caller-supplied path."""
     if not target:
         raise ReaderError(UNRESOLVED_SOURCE, "no recorded source for this location")
+    _refuse_line_directives(root, opened)
     path = target["path"]
     size, hashes = opened.source_blocks.get(path, (0, ()))
     offset = block_offset(params, size)

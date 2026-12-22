@@ -387,33 +387,21 @@ def attach_sources(root: Root, opened: Opened) -> None:
     if not located and not tables:
         return
     inputs, metadata = records.verified_inputs(root, opened)
-    if any(not inputs.keys().isdisjoint(table.names) for table in tables):
-        # A later RTL edit does not change the counts, so the RTL is not watched with the result.
-        opened.checked_inputs = inputs
-        opened.sources.extend(s for s in metadata if s not in opened.sources)
-    if located:
-        _attach_first_error(opened, error, inputs, metadata)
-
-
-def _attach_first_error(opened: Opened, error: dict[str, Any], inputs: dict[str, str], metadata: list[Source]) -> None:
-    """MAP-02: only the exact selected input named at the diagnostic site qualifies."""
-    path = error["file"]
-    if path not in inputs:
+    located = located and error["file"] in inputs
+    if not located and all(inputs.keys().isdisjoint(table.names) for table in tables):
         return
+    opened.checked_inputs = inputs
+    opened.sources.extend(s for s in metadata if s not in opened.sources)
+    # A later RTL edit does not change the counts, so only the source of a first error is watched.
+    if not located:
+        return
+    # MAP-02: only the exact selected input named at the diagnostic site qualifies.
+    path = error["file"]
     target = {"path": path, "line": str(error["line"]), "sha256": inputs[path]}
     if error.get("column"):
         target["column"] = str(error["column"])
     opened.summary["firstErrorSource"] = target
-    opened.sources.extend(s for s in metadata if s not in opened.sources)
     opened.summary["watchedPaths"] = sorted({path} | {s.rel for s in opened.sources})
-
-
-def coverage_block(root: Root, opened: Opened, item: Item, params: dict[str, Any]) -> dict[str, Any]:
-    """Read one block of the RTL at a coverage position, after checking that the file names can be trusted."""
-    target = opened.locate(item).get("coverageSource")
-    if target:
-        records.refuse_line_directives(root, opened)
-    return records.source_block(root, opened, target, params)
 
 
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:

@@ -493,7 +493,7 @@
   "{0} bits": "{0} ビット",
   "{0} changed after it was opened; reopen it first.": "{0} は開いた後に変更されています。先に開き直してください。",
   "{0} contains a `line directive, so the result can give a position the name of another file. No RTL is opened (MAP-01).": "{0} に `line 指示子があり、結果の位置に別のファイル名が付いている可能性があります。RTL は開きません（MAP-01）。",
-  "{0} differs from the file that was simulated. Run the simulation again to open RTL from its coverage.": "{0} はシミュレーションに使ったファイルと異なります。カバレッジから RTL を開くには、シミュレーションを再実行してください。",
+  "{0} differs from the file used for this run. Run it again to use Go to Source.": "{0} は実行時のファイルと異なります。「ソースへ移動」を使うには再実行してください。",
   "{0} errors, {1} warnings": "エラー {0}、警告 {1}",
   "{0} exceeds the size limit. Check kirimasim.maxFileMegabytes and reopen the result.": "{0} がサイズの上限を超えています。kirimasim.maxFileMegabytes を確認し、結果を開き直してください。",
   "{0} files in {1} subdirectories": "ファイル {0} 件、サブディレクトリ {1} 件",

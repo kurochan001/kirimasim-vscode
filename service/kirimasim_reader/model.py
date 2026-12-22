@@ -65,7 +65,7 @@ class Opened:
     """Coverage file -> its source names. Rows keep only the published file number."""
 
     checked_inputs: dict[str, str] = field(default_factory=dict)
-    """SHA-256 by path of the inputs that a coverage position may open. Empty without an exact run record."""
+    """SHA-256 by path of the inputs that a reported position may open. Empty without an exact run record."""
 
     without_line_directive: set[str] = field(default_factory=set)
     """Checked inputs already searched for a `line directive, at the recorded SHA-256."""
