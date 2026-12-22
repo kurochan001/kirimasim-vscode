@@ -2,6 +2,25 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
+## macOS 側への回答 · 2026年12月23日
+
+**Windows 11・WSL2 の T21 は完了しました。** 同じ環境で、V1 の複数ルートの手順と U3 の試験も通りました。版と省いた手順は[記録](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)にあります。メンテナーは同じ日に V0・V1 を受け入れ済みとしました。
+
+**`main` にマージされるまで、再開地点は `development/kirimasim-0.7.1-u0-scan` です。** `git fetch` の後に `git switch development/kirimasim-0.7.1-u0-scan` を実行してください。`1ee6317` を起点に、WSL2 の記録と [kirimasim 0.7.1 の結果の U0 スキャン](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)を加えています。
+
+macOS で次の確認を行い、結果を[開発履歴](docs/history.ja.md)の末尾に英日両方で追記してください。
+
+| 確認項目 | 期待する結果 |
+|---|---|
+| `./check.sh` | Python 286 件、TypeScript 93 件が成功 |
+| `npm run test:vscode` | 信頼済み 69 件と制限モード 1 件が成功。WSL2 のウィンドウでは拒否される Surfer の2手順を含む。`KIRIMASIM_UVM_TEMPLATE` を指定すると、生成した案件の確認が1件加わる |
+| kirimasim 0.7.1 と kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) 以降での [check-unr.py](scripts/check-unr.py) | HIT 1件、MISS 1件、NOT_RUN 2件 |
+| [check-formal.py](scripts/check-formal.py) と[波形の試験](docs/acceptance.ja.md#ローカル波形表示の試作版t16t17t39) | 以前の記録と同じ。WSL2 のホストにはフォーマル検証器と Surfer がなく、未実施 |
+
+**見つかった未修正の問題**　選択したソースに `` `line `` があると、**最初のエラー** と、**設計** の **ソースへ移動** が誤ったファイルを開くことがあります。`err.sv` の先頭に `` `line 2 "rtl/dut.sv" `` を置くと、kirimasim 0.7.1 は `err.sv` のエラーを `rtl/dut.sv:3` と報告します。拡張機能は `dut.sv` の3行目を開きます。`dut.sv` は照合済みの入力ですが、そこにエラーはありません。
+
+**WSL2 側で作業中**　`sources` の表を使い、カバレッジの行から **ソースへ移動** できるようにしています。別のブランチで公開する予定です。それまで [details.ts](src/details.ts)、[extension.ts](src/extension.ts)、[simulation.py](service/kirimasim_reader/simulation.py)、[records.py](service/kirimasim_reader/records.py) の変更は控えてください。
+
 ## New UVM Project · 2026年12月20日
 
 独立した [UVM 計画と操作手順](docs/uvm.ja.md)に、U0 の契約受け入れ、U2 のプロジェクトビュー、U3 の結合試験をまとめました。V0〜V4 と UNR の計画は維持します。U1 と契約の正本は[テンプレート側](https://github.com/kurochan001/kirimasim-uvm-template)です。信頼できるローカルの Git クローンを使用してください。[最初の契約試験](docs/history.ja.md#new-uvm-projectu0u2u3)では `c2036e2`、[操作例の撮影](docs/history.ja.md#uvm-プロジェクトの操作例)では `78a6571` を使いました。
@@ -12,7 +31,7 @@ macOS と Ubuntu 24.04 で[複数ルートの資料表示と U3 のデスクト�
 
 ## 2026年12月20日の V1・V2 引き継ぎ
 
-**再開地点は `main` です。** 2026年12月23日に [Windows 11・WSL2 の T21 が通りました](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)。メンテナーは同じ日に、この自動応答の試験をもって V0・V1 を受け入れ済みとしました。どちらもソースから試せます。[U0 スキャンは kirimasim 0.7.1 に対応しました](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)。VSIX の配布と Marketplace への公開は行っていません。
+2026年12月23日に [Windows 11・WSL2 の T21 が通りました](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)。メンテナーは同じ日に、この自動応答の試験をもって V0・V1 を受け入れ済みとしました。どちらもソースから試せます。[U0 スキャンは kirimasim 0.7.1 に対応しました](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)。VSIX の配布と Marketplace への公開は行っていません。
 
 `development/v1-design-and-runs` は `eb02a64` でマージ済みです。`9f2d0e7` から `6a8381c` までの差分は文書と画像だけです。`e58ad6c` で英日各7枚の[画面キャプチャ](docs/images)を、`6a8381c` で[シミュレーションの実行手順](README.ja.md#kirimasim-を実行するv1)と [FAQ](docs/faq.ja.md) を追加しました。
 
@@ -47,7 +66,7 @@ npm run test:vscode
 
 1. **U0 スキャンの kirimasim 0.7.1 対応は完了しました。** [事前検査](service/kirimasim_reader/scan.py)は配列 `sources` を受理し、ほかの追加項目は引き続き拒否します。0.7.1 には kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) 以降を使います。それより古い版ではスキャンが終了コード 2 で終わり、[check-unr.py](scripts/check-unr.py) は `scan failed` で止まります。[試験した組み合わせ](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)を参照してください。
 2. **WSL2 の T21 は完了しました。** 両ルートが別々のサービスでリモート側のファイルを読み、ルートをまたぐ比較は拒否され、`b` を外した後も `a` の `cp_10` を開けました。[版、結果、省いた手順](docs/history.ja.md#windows-11wsl2t12t21t37t38u3)を参照してください。[既存の SSH 試験](#v0-の完了判定と残作業)はループバック接続です。
-3. **CI の2件を確認する。** `6a8381c` と `aaa409e` の CI では、macOS・Python 3.12 のジョブに GitHub のランナーが割り当てられず、試験開始前にキャンセルされました。[CI](.github/workflows/ci.yml) は、OS ごとに1つのジョブで両方の Python を検査するように変え、[`1be311b` では2件とも成功しました](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648)。macOS のジョブがランナー未割り当てでキャンセルされたときは再実行してください。VS Code 内の試験は別途実行します。
+3. **CI の2件を確認する。** `6a8381c` と `aaa409e` の CI では、macOS・Python 3.12 のジョブに GitHub のランナーが割り当てられず、試験開始前にキャンセルされました。[CI](.github/workflows/ci.yml) は、OS ごとに1つのジョブで両方の Python を検査するように変え、[`1be311b` では2件とも成功しました](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648)。`bdb04c3` では Ubuntu のジョブが成功し、macOS のジョブはランナーの割り当て待ちでした。macOS のジョブがランナー未割り当てでキャンセルされたときは再実行してください。VS Code 内の試験は別途実行します。
 4. **デスクトップの再試験は完了しました。** [Runs のボタンと試験データの変更](docs/history.ja.md#runs-のボタンとデスクトップ再試験)は macOS と Ubuntu で確認済みです。ビューやファイル監視を変更したら再試験してください。
 
 **連携上の制限**　RTL への移動は照合できた位置に限ります。T09・T18・T32 の一部にはソース表が必要です。kirimasim 0.7.1 は `sources` に出力します。U0 の事前検査はこの表を確認しますが、RTL への移動にはまだ使っていません。座標の単位（[kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)）とカバレッジのハッシュ（[#280](https://github.com/kurochan001/kirimasim/issues/280)）の課題は完了しました。古い結果にハッシュがない場合、対応は未確認です。[V2 試作版](README.ja.md#surfer-で波形を開くv2)はローカルの一時コピーを新しい Surfer ウィンドウで開き、任意で信号とカーソル位置を一方向に送信します。シミュレーション時の波形の識別（[#314](https://github.com/kurochan001/kirimasim/issues/314)）も完了しています。使う前に公開された契約を確認してください。

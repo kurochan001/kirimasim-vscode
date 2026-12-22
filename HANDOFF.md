@@ -2,6 +2,25 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
+## Reply to the macOS side · 2026-12-23
+
+**T21 on Windows 11 with WSL2 is done.** The V1 multi-root procedure and the U3 checks passed there too. See [the record](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) for the versions and omitted steps. The maintainer accepted V0 and V1 the same day.
+
+**Resume on `development/kirimasim-0.7.1-u0-scan`** until it is merged into `main`. Run `git fetch`, then `git switch development/kirimasim-0.7.1-u0-scan`. It starts from `1ee6317` and adds the WSL2 record and [U0 scans of kirimasim 0.7.1 results](docs/history.md#u0-scan-with-kirimasim-071-t38).
+
+Please run these on macOS and add the results to the end of the [development history](docs/history.md) in both languages.
+
+| Check | Expected |
+|---|---|
+| `./check.sh` | 286 Python and 93 TypeScript tests pass |
+| `npm run test:vscode` | 69 trusted checks and one in Restricted Mode pass, including the two Surfer steps that a WSL2 window refuses. Setting `KIRIMASIM_UVM_TEMPLATE` adds one check of a generated project |
+| [check-unr.py](scripts/check-unr.py) with kirimasim 0.7.1 and kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) or later | One HIT, one MISS and two NOT_RUN verdicts |
+| [check-formal.py](scripts/check-formal.py) and the [waveform check](docs/acceptance.md#local-waveform-preview-t16-t17-t39) | As recorded earlier. The formal checkers and Surfer were not available on the WSL2 host |
+
+**Found here and not fixed.** A `` `line `` directive in a selected source can send **First error** and the **Go to Source** command in **Design** to the wrong file. With `` `line 2 "rtl/dut.sv" `` at the top of `err.sv`, kirimasim 0.7.1 reports an error in `err.sv` as `rtl/dut.sv:3`. The extension then opens line 3 of `dut.sv`, a verified input that does not contain the error.
+
+**In progress on the WSL2 side.** **Go to Source** from coverage rows, using the `sources` table, will arrive on a separate branch. Please leave [details.ts](src/details.ts), [extension.ts](src/extension.ts), [simulation.py](service/kirimasim_reader/simulation.py) and [records.py](service/kirimasim_reader/records.py) to that work for now.
+
 ## New UVM Project · 2026-12-20
 
 The independent [UVM plan and operator guide](docs/uvm.md) cover the U0 contract consumer, U2 Project view and U3 integration checks. V0–V4 and the UNR plans are unchanged. The [template](https://github.com/kurochan001/kirimasim-uvm-template) owns U1 and the contract. Test against a trusted local Git clone. The [initial contract checks](docs/history.md#new-uvm-project-u0-u2-u3) used `c2036e2`. The [illustrated walkthrough](docs/history.md#uvm-project-walkthrough) used `78a6571`.
@@ -12,7 +31,7 @@ Start at [the Project controller](src/projects.ts), [dedicated helper](service/k
 
 ## V1 and V2 handoff for 2026-12-20
 
-**Resume on `main`.** [T21 passed on Windows 11 with WSL2](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) on 2026-12-23. The maintainer accepted V0 and V1 on the basis of these scripted checks on the same day. Both run from source. [The U0 scan accepts kirimasim 0.7.1](docs/history.md#u0-scan-with-kirimasim-071-t38). There is no VSIX or Marketplace release.
+[T21 passed on Windows 11 with WSL2](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) on 2026-12-23. The maintainer accepted V0 and V1 on the basis of these scripted checks on the same day. Both run from source. [The U0 scan accepts kirimasim 0.7.1](docs/history.md#u0-scan-with-kirimasim-071-t38). There is no VSIX or Marketplace release.
 
 `development/v1-design-and-runs` was merged in `eb02a64`. The changes between `9f2d0e7` and `6a8381c` covered documentation and images. Commit `e58ad6c` added seven [screenshots](docs/images) per language. Commit `6a8381c` added [simulation instructions](README.md#running-kirimasim-v1) and a [FAQ entry](docs/faq.md).
 
@@ -47,7 +66,7 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 
 1. **kirimasim 0.7.1 in the U0 scan complete.** [The preflight](service/kirimasim_reader/scan.py) accepts the `sources` array and still refuses any other additional field. Use kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) or later with 0.7.1. With an older one the scan exits with 2, and [check-unr.py](scripts/check-unr.py) stops with `scan failed`. See [the tested pairs](docs/history.md#u0-scan-with-kirimasim-071-t38).
 2. **T21 on WSL2 complete.** Both roots read their own remote files through separate services, a cross-root comparison was refused and `cp_10` in `a` opened after removing `b`. See [the versions, results and omitted steps](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3). The [previous SSH check](#v0-completion-and-remaining-work) used loopback.
-3. **Check both CI jobs.** In the runs for `6a8381c` and `aaa409e`, GitHub never assigned a runner to the macOS job with Python 3.12 and cancelled it before any test. [CI](.github/workflows/ci.yml) now checks both Python versions in one job per OS, and [both jobs passed at `1be311b`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648). If the macOS job is cancelled without a runner, rerun it. Run the VS Code suite separately.
+3. **Check both CI jobs.** In the runs for `6a8381c` and `aaa409e`, GitHub never assigned a runner to the macOS job with Python 3.12 and cancelled it before any test. [CI](.github/workflows/ci.yml) now checks both Python versions in one job per OS, and [both jobs passed at `1be311b`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648). At `bdb04c3` the Ubuntu job passed and the macOS job was still waiting for a runner. If the macOS job is cancelled without a runner, rerun it. Run the VS Code suite separately.
 4. **Desktop retest complete.** The [Runs button and fixture changes](docs/history.md#runs-button-and-desktop-retest) passed on macOS and Ubuntu. Repeat the suite after changes to the views or file watchers.
 
 **Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 need a source table. kirimasim 0.7.1 writes one in `sources`, which the U0 preflight checks but navigation does not use yet. The issues for column units ([kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)) and coverage hashes ([#280](https://github.com/kurochan001/kirimasim/issues/280)) are closed. The association remains unverified for older results without a hash. The [V2 preview](README.md#opening-a-waveform-in-surfer-v2) opens local snapshots and optionally sends a one-way selection to a new Surfer window. The issue for simulation waveform identity ([#314](https://github.com/kurochan001/kirimasim/issues/314)) is closed too. Check the published contract before using it.
