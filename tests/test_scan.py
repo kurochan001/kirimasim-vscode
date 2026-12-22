@@ -443,6 +443,24 @@ class ScanTests(ReaderCase):
             self.assertEqual(self.refused().field, "files.coverage_sha256[0]")
             launch.assert_not_called()
 
+    def test_t38_accept_optional_coverage_names_without_using_them_as_inputs(self):
+        cov = json.loads(self.coverage_path.read_bytes())
+        names = ["not-an-input.sv", "", "not-an-input.sv"]
+        write_json(self.coverage_path, cov | {"sources": names})
+        self.result["files"]["coverage_sha256"] = [sha(self.coverage_path)]
+        write_json(self.result_path, self.result)
+        checked = self.preview()
+        self.assertTrue(checked["coverageVerified"])
+        self.assertEqual(list(checked["sources"]), ["RTL 日本語; $a/spec/gate.sv", "RTL 日本語; $a/spec/tb.sv"])
+        for extra in ({"sources": []}, {"sources": [1]}, {"sources": ["/a"]}, {"sources": ["../bad"]},
+                      {"sources": ["a/./b"]}, {"sources": ["a//b"]}, {"sources": ["a\0b"]},
+                      {"sources": names, "code": {}}, {"sources": names, "unknown": []}):
+            with self.subTest(extra=extra):
+                write_json(self.coverage_path, cov | extra)
+                self.result["files"]["coverage_sha256"] = [sha(self.coverage_path)]
+                write_json(self.result_path, self.result)
+                self.assertNotEqual(self.refused().field, "files.coverage_sha256[0]")
+
     def test_coverage_checked_and_path_search_is_for_scanner_only(self):
         with patch.dict(os.environ, PATH="." + os.pathsep + str(self.root)):
             preview = Execution(self.service.root, "").preview(self.params)

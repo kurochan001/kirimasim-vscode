@@ -12,6 +12,21 @@ const path = 'docs/example/design.json';
 const { tool, instances } = JSON.parse(readFileSync(path, 'utf8'));
 const design = { kind: 'design', path, rootName: 'fixtures', opened: { total: 4, tool } };
 
+test('T13 identifies the declared parent and distinguishes raw bytes from UTF-8', () => {
+  const param = { name: 'TEXT', kind: 'value', constType: 'string', value: 'ÿ', override: 'assignment' };
+  const leaf = { kind: 'module', definition: 'label_cell', parentPath: 'byte_demo.nested' };
+  const full = designLines({ ...leaf, parentExported: true, parameters: [param] }, plain).join('\n');
+  assert.ok(full.includes('Parent instance · byte_demo.nested\n'));
+  assert.ok(full.includes('TEXT = "ÿ"'));
+  assert.ok(!full.includes('Original bytes'));
+  const filtered = designLines({
+    ...leaf, parentExported: false, parameters: [{ ...param, valueHex: 'ff' }],
+  }, plain).join('\n');
+  assert.ok(filtered.includes('Parent instance · byte_demo.nested (outside this export)'));
+  assert.ok(filtered.includes('TEXT = "ÿ"  ·  Original bytes (hex) ff'));
+  assert.ok(!designLines({ ...leaf, parentPath: undefined }, plain).join('\n').includes('Parent instance'));
+});
+
 test('T40 only a frame limit starts a second request for an instance', async () => {
   const detail = { runId: 'r1', itemId: 'p3', origin: 'instances[2]', ...instances[2] };
   const current = () => true;

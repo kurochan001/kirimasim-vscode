@@ -142,6 +142,13 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
     cov = check.obj(doc, "")
     definitions = check.text(cov, "definitions")
     design = check.text(cov, "design")
+    # P12 K1. Names describe the producer's table, never the order of CLI inputs.
+    names = check.strings(cov, "sources", optional=True)
+    if names is not None:
+        for index, name in enumerate(names):
+            if "\0" in name or (name and any(part in ("", ".", "..") for part in name.split("/"))):
+                raise ReaderError(INVALID_INPUT, "expected a coverage-relative name or an empty string",
+                                  field=f"sources[{index}]")
     directives = check.array(cov, "directives")
     info: dict[str, Any] = {"path": file.rel, "sha256": file.sha256, "definitions": definitions, "design": design}
     provenance = {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}
@@ -151,15 +158,19 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
 
     views: dict[str, list[Item]] = {"coverage": [], "bins": []}
     if definitions == "functional-1":
-        views["coverage"] = _directives(directives, provenance)
+        views["coverage"] = _directives(directives, provenance, names)
         views["bins"] = measurements.bins(cov, provenance, info)
     else:
         info["note"] = f"unsupported functional definitions {definitions!r}"
     views["code"] = measurements.code(cov, provenance, info)
+    if names is not None:
+        for items in views.values():
+            for item in items:
+                item.detail["sourceName"] = names[int(item.row["source"][0])]
     return views, info
 
 
-def _directives(directives: list[Any], provenance: dict[str, Any]) -> list[Item]:
+def _directives(directives: list[Any], provenance: dict[str, Any], names: list[str] | None) -> list[Item]:
     path = provenance["coverage"]["path"]
     items: list[Item] = []
     seen: set[tuple[str, str, tuple[int | str, ...]]] = set()
@@ -168,7 +179,7 @@ def _directives(directives: list[Any], provenance: dict[str, Any]) -> list[Item]
         row = check.obj(raw, prefix)
         kind = check.text(row, "kind", prefix)
         name = check.text(row, "name", prefix)
-        source = check.source_triple(check.member(row, "source", prefix), f"{prefix}.source")
+        source = measurements.position(row, prefix, names)
         key = (kind, name, tuple(source))
         if key in seen:
             raise check.inconsistent(prefix, f"{kind} {name} at {source} appears twice")
@@ -352,21 +363,38 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                   sources=sources, aliases=aliases)
 
 
-def attach_first_error(root: Root, opened: Opened) -> None:
-    """MAP-02: only the exact selected input named at the diagnostic site qualifies."""
+def attach_inputs(root: Root, opened: Opened) -> None:
+    """Bind reported locations to the exact inputs of a recorded V1 simulation."""
     error = opened.summary.get("firstError")
-    if not error or not error.get("file") or not error.get("line"):
+    coverage = opened.summary["coverage"]
+    # The V1 preset always has one coverage output, rooted at the recorded cwd.
+    checked = len(coverage) == 1 and coverage[0].get("verified") is True
+    if not error and not checked:
         return
     inputs, metadata = records.verified_inputs(root, opened)
-    path = error["file"]
-    if path not in inputs:
+    if not inputs:
         return
-    target = {"path": path, "line": str(error["line"]), "sha256": inputs[path]}
-    if error.get("column"):
-        target["column"] = str(error["column"])
-    opened.summary["firstErrorSource"] = target
-    opened.sources.extend(s for s in metadata if s not in opened.sources)
-    opened.summary["watchedPaths"] = sorted({path} | {s.rel for s in opened.sources})
+    watched: set[str] = set()
+
+    def bind(path: str, line: int | str, column: int | str | None) -> dict[str, str]:
+        watched.add(path)
+        target = {"path": path, "line": str(line), "sha256": inputs[path]}
+        if column:
+            target["column"] = str(column)
+        return target
+
+    if error and error.get("file") in inputs and error.get("line"):
+        opened.summary["firstErrorSource"] = bind(error["file"], error["line"], error.get("column"))
+    if checked:
+        for items in opened.views.values():
+            for item in items:
+                name = item.detail.get("sourceName")
+                _, line, column = item.row["source"]
+                if name in inputs and line:
+                    item.row["coverageSource"] = bind(name, line, column)
+    if watched:
+        opened.sources.extend(s for s in metadata if s not in opened.sources)
+        opened.summary["watchedPaths"] = sorted(watched)
 
 
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:

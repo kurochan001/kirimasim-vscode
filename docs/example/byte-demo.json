@@ -1,0 +1,102 @@
+{
+  "schema": "kirimasim.introspect/1",
+  "tool": {
+    "name": "kirimasim",
+    "version": "0.7.1",
+    "slang": "79e5421f"
+  },
+  "instances": [
+    {
+      "path": "byte_demo",
+      "definition": "byte_demo",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/byte_demo.sv",
+        "line": 12
+      },
+      "library": "work",
+      "ports": [],
+      "parameters": []
+    },
+    {
+      "path": "byte_demo.nested",
+      "parentPath": "byte_demo",
+      "definition": "pair",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/byte_demo.sv",
+        "line": 5
+      },
+      "library": "work",
+      "ports": [],
+      "parameters": []
+    },
+    {
+      "path": "byte_demo.nested.group.raw",
+      "parentPath": "byte_demo.nested",
+      "definition": "label_cell",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/byte_demo.sv",
+        "line": 2
+      },
+      "library": "work",
+      "ports": [],
+      "parameters": [
+        {
+          "name": "TEXT",
+          "local": false,
+          "override": "assignment",
+          "kind": "value",
+          "constType": "string",
+          "value": "\u00ff",
+          "valueHex": "ff"
+        }
+      ]
+    },
+    {
+      "path": "byte_demo.nested.group.utf8",
+      "parentPath": "byte_demo.nested",
+      "definition": "label_cell",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/byte_demo.sv",
+        "line": 2
+      },
+      "library": "work",
+      "ports": [],
+      "parameters": [
+        {
+          "name": "TEXT",
+          "local": false,
+          "override": "assignment",
+          "kind": "value",
+          "constType": "string",
+          "value": "\u00ff"
+        }
+      ]
+    },
+    {
+      "path": "byte_demo.\\nested.raw ",
+      "parentPath": "byte_demo",
+      "definition": "label_cell",
+      "kind": "module",
+      "location": {
+        "file": "test/fixtures/byte_demo.sv",
+        "line": 2
+      },
+      "library": "work",
+      "ports": [],
+      "parameters": [
+        {
+          "name": "TEXT",
+          "local": false,
+          "override": "none",
+          "kind": "value",
+          "constType": "string",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

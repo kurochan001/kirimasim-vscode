@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic inspection and simulation for the disposable VS Code workspace."""
 
+import hashlib
 import json
 import shutil
 import sys
@@ -48,6 +49,21 @@ shutil.copyfile(saved / "idle.json", coverage)
 doc = json.loads((saved / "idle-result.json").read_bytes())
 doc["args"] = args
 doc["files"]["coverage"] = [coverage]
+if option("--top") == "control":
+    assert args[4:] == ["--code-coverage=line,branch,expression,fsm", "./test/fixtures/control.sv"]
+    shutil.copyfile(example / "control-coverage.json", coverage)
+    doc["end"]["time"] = {"steps": "8", "precision": "1ns", "text": "8 ns"}
+elif option("--top") == "coverage_position":
+    # The first source table entry is outside the coverage root. The only CLI input is entry 1.
+    data = json.loads(Path(coverage).read_bytes())
+    data.update(sources=["", args[-1][2:]], directives=[])
+    data["code"] = {"definitions": "code-1", "kinds": ["line"], "scopes": [], "unmeasured": [],
+                    "points": [{"kind": "line", "instance": "coverage_position", "source": [1, 3, column],
+                                "ordinal": 0, "arm": "", "count": 1} for column in (17, 24)]}
+    Path(coverage).write_text(json.dumps(data))
+if option("--top") in ("control", "coverage_position"):
+    doc["files"]["coverage_sha256"] = [hashlib.sha256(Path(coverage).read_bytes()).hexdigest()]
+    doc["tool"] = {"name": "kirimasim", "version": "0.7.1"}
 if any(arg.startswith("--wave=") for arg in args):
     wave = option("--wave")
     doc["files"]["waveforms"] = [wave]

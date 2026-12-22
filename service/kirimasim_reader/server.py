@@ -139,7 +139,7 @@ class Service:
         if opened.kind == "design" and not aliases:
             design.attach_inputs(self.root, opened)
         elif opened.kind == "simulation" and not aliases and not opened.aliases:
-            simulation.attach_first_error(self.root, opened)
+            simulation.attach_inputs(self.root, opened)
         if "plan" in params:
             if opened.kind != "formal":
                 raise ReaderError(INVALID_INPUT, "a plan requires a formal report", field="plan")
@@ -242,7 +242,7 @@ class Service:
         opened = run.opened
         first_error = opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True
         item = None if first_error else self.store.item(run, item_id)
-        preview = first_error or params.get("definition") is True or params.get("log") is True
+        preview = params.get("source") is True or params.get("definition") is True or params.get("log") is True
         versions: dict[str, os.stat_result] = {}
         changed = self._changed(opened, versions=versions)
         # A later hash read can race with replacement of an earlier input.
@@ -258,6 +258,10 @@ class Service:
         if item is None:
             field = "firstErrorSource"
             data = records.source_block(self.root, opened, opened.summary.get(field), params)
+        elif params.get("source") is True:
+            field = "coverageSource"
+            target = item.row.get(field) if opened.kind == "simulation" else None
+            data = records.source_block(self.root, opened, target, params)
         elif params.get("definition") is True:
             field = "definitionSource"
             target = item.row.get(field) if opened.kind == "design" else None

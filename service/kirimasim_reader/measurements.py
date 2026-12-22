@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
@@ -12,6 +13,33 @@ from .model import Item
 from .strictjson import is_u64
 
 Record = dict[str, Any]
+Site = dict[int, tuple[str, str, str]]  # ordinal -> arm, reason, original JSON location
+
+# P12 reports the highest definition required by the selected kinds in SIR order.
+_CODE = {"line": "code-1", "branch": "code-1", "toggle": "code-2", "expression": "code-3", "fsm": "code-4"}
+_DECIMAL = r"(?:0|[1-9][0-9]*)"
+_EXPRESSION = re.compile(rf"(?:true|false|true-masked|false-masked|unknown|skipped)@{_DECIMAL}")
+_STATE = re.compile(rf"state@(?:{_DECIMAL}|other|unknown)|arc@other")
+_ARC = re.compile(rf"arc@({_DECIMAL})-({_DECIMAL})")
+_REASONS = {
+    "expression": {"constant", "constant-folded", "no-instance", "timing-control"},
+    "fsm": {"array", "mixed", "partial", "computed", "no-self", "one-value", "no-storage", "no-instance"},
+}
+
+
+def _check_arm(kind: str, arm: str, reason: str, at: str) -> None:
+    if reason:
+        if reason not in _REASONS[kind]:
+            raise c.inconsistent(at + ".reason", f"invalid unmeasured {kind} reason")
+        valid = re.fullmatch(_DECIMAL, arm) is not None if reason == "constant" else not arm
+    elif kind == "expression":
+        valid = _EXPRESSION.fullmatch(arm) is not None
+    else:
+        # State values are arbitrary-width decimal strings. A held value is not an arc.
+        arc = _ARC.fullmatch(arm)
+        valid = _STATE.fullmatch(arm) is not None or (arc is not None and arc[1] != arc[2])
+    if not valid:
+        raise c.inconsistent(at + ".arm", f"invalid {kind} arm")
 
 
 def _instance_id(value: Any, field: str) -> str:
@@ -21,8 +49,11 @@ def _instance_id(value: Any, field: str) -> str:
     return "[" + ",".join(map(str, value)) + "]"
 
 
-def _position(row: Record, prefix: str) -> list[int | str]:
-    return c.source_triple(c.member(row, "source", prefix), prefix + ".source")
+def position(row: Record, prefix: str, names: list[str] | None) -> list[int | str]:
+    source = c.source_triple(c.member(row, "source", prefix), prefix + ".source")
+    if names is not None and int(source[0]) >= len(names):
+        raise c.inconsistent(prefix + ".source[0]", "source index outside the coverage name table")
+    return source
 
 
 def _item(fields: Record, category: str, provenance: Record, prefix: str) -> Item:
@@ -77,7 +108,7 @@ def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
             if kind not in ("coverpoint-bin", "cross-bin", "coverpoint-default-bin"):
                 raise c.inconsistent(at + ".kind", "unknown functional bin kind")
             fields = {"kind": kind, "instance": instance, "group": group, "point": point,
-                      "name": c.text(row, "label", at), "source": _position(row, at),
+                      "name": c.text(row, "label", at), "source": position(row, at, doc.get("sources")),
                       **{key: c.counter(row, key, at) for key in ("bins", "weight", "at_least")}}
             if fields["at_least"] == "0":
                 raise c.inconsistent(at + ".at_least", "expected a positive bin threshold")
@@ -128,12 +159,8 @@ def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
     return items
 
 
-def _check_branches(site: dict[int, tuple[str, str, str]]) -> None:
+def _check_branches(site: Site, at: str) -> None:
     """Several decisions can share the source position of a macro invocation."""
-    last = max(site)
-    _, _, at = site[last]
-    if last >= len(site):
-        raise c.inconsistent(at + ".ordinal", f"missing branch ordinal at the position of {at}")
     # A folded decision cannot supply the missing half of a measured pair.
     by_reason: dict[str, Counter[str]] = defaultdict(Counter)
     for arm, reason, _ in site.values():
@@ -152,30 +179,73 @@ def _check_branches(site: dict[int, tuple[str, str, str]]) -> None:
             limit = count
 
 
+def _check_expressions(site: Site) -> None:
+    # Each nonconstant term requires all four known outcomes, even at zero.
+    # Count occurrences because macro expansion can repeat a term number.
+    terms: dict[str, tuple[Counter[str], str]] = {}
+    for arm, reason, at in site.values():
+        if not reason:
+            outcome, index = arm.split("@")
+            if index not in terms:
+                terms[index] = Counter(), at
+            terms[index][0][outcome] += 1
+    for index, (outcomes, at) in terms.items():
+        count = outcomes["true"]
+        if (not count or any(outcomes[key] != count for key in ("false", "true-masked", "false-masked"))
+                or outcomes["unknown"] > count or outcomes["skipped"] > count
+                or (index == "0" and outcomes["skipped"])):
+            raise c.inconsistent(at + ".arm", f"inconsistent outcomes for expression term {index}")
+
+
+def _check_fsms(site: Site) -> None:
+    # One declaration ends at arc@other. Use ordinal order even if the file
+    # rearranged the rows. Never interpret register values as host integers.
+    states: set[str] = set()
+    arms: set[str] = set()
+    for ordinal in range(len(site)):
+        arm, reason, at = site[ordinal]
+        if reason:
+            if arms:
+                raise c.inconsistent(at, "unfinished FSM before an unmeasured register")
+            continue
+        if arm in arms:
+            raise c.inconsistent(at + ".arm", "duplicate arm in one FSM")
+        arms.add(arm)
+        if arm == "arc@other":
+            if len(states) < 2:
+                raise c.inconsistent(at + ".arm", "missing FSM states")
+            states.clear()
+            arms.clear()
+        elif arc := _ARC.fullmatch(arm):
+            if arc[1] not in states or arc[2] not in states:
+                raise c.inconsistent(at + ".arm", "FSM transition refers to an unlisted state")
+        elif arm not in ("state@other", "state@unknown"):
+            states.add(arm.removeprefix("state@"))
+    if arms:
+        raise c.inconsistent(at + ".arm", "missing arc@other for FSM")
+
+
 def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
     if "code" not in doc:
         return []
     body = c.obj(doc["code"], "code")
     version = c.text(body, "definitions", "code")
     info["codeDefinitions"] = version
-    if version not in ("code-1", "code-2"):
+    if version not in _CODE.values():
         note = f"unsupported code definitions {version!r}"
         info["note"] = f"{info['note']}. {note}" if "note" in info else note
         return []
     kinds = c.strings(body, "kinds", "code")
-    # code-2 always ends with toggle, which can be the only selected kind.
-    selected = [kind for kind in ("line", "branch") if kind in kinds]
-    expected = selected + (["toggle"] if version == "code-2" else [])
-    if not kinds or kinds != expected:
+    if not kinds or kinds != [kind for kind in _CODE if kind in kinds] or _CODE[kinds[-1]] != version:
         raise c.inconsistent("code.kinds", f"invalid {version} instrumentation selection")
     info["codeKinds"] = kinds
     # Count sites per selected kind. A missing kind has no measured zeroes.
-    counts = {kind: {"executed": 0, "zero": 0, "unmeasured": 0} for kind in selected}
+    counts = {kind: {"executed": 0, "zero": 0, "unmeasured": 0} for kind in kinds if kind != "toggle"}
     info["codeCounts"] = counts
     c.strings(body, "scopes", "code")
     items: list[Item] = []
     lines = set()
-    branches = {}
+    sites: dict[tuple, Site] = {}
     for table in ("points", "unmeasured"):
         rows = c.array(body, table, "code")
         for i, value in enumerate(rows):
@@ -185,7 +255,7 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
             if kind not in kinds:
                 raise c.inconsistent(at + ".kind", "unknown or unselected code instrumentation kind")
             instance = c.text(row, "instance", at, empty=True)
-            source = _position(row, at)
+            source = position(row, at, doc.get("sources"))
             ordinal = c.counter(row, "ordinal", at)
             arm = c.text(row, "arm", at, empty=True)
             if kind == "line" and arm:
@@ -213,19 +283,31 @@ def code(doc: Record, provenance: Record, info: Record) -> list[Item]:
                     raise c.inconsistent(at + ".reason", "invalid unmeasured branch reason")
                 if (arm and reason == "loop") or (not arm and reason not in ("loop", "no-instance")):
                     raise c.inconsistent(at + ".arm", "only an unmeasured loop has an empty branch arm")
-                site = branches.setdefault((instance, tuple(source)), {})
-                number = int(ordinal)
-                if number in site:
-                    raise c.inconsistent(at, "duplicate code point")
-                site[number] = (arm, reason, at)
-            else:
+            if kind == "line":
                 identity = (instance, tuple(source), ordinal)
                 if identity in lines:
                     raise c.inconsistent(at, "duplicate code point")
                 lines.add(identity)
+            else:
+                if kind in _REASONS:
+                    _check_arm(kind, arm, reason, at)
+                site = sites.setdefault((kind, instance, tuple(source)), {})
+                number = int(ordinal)
+                if number in site:
+                    raise c.inconsistent(at, "duplicate code point")
+                site[number] = (arm, reason, at)
             counts[kind][fields["status"]] += 1
             items.append(_item(fields, "code", provenance, at))
             rows[i] = None
-    for site in branches.values():
-        _check_branches(site)
+    for (kind, _, _), site in sites.items():
+        last = max(site)
+        at = site[last][2]
+        if last >= len(site):
+            raise c.inconsistent(at + ".ordinal", f"missing {kind} ordinal at the position of {at}")
+        if kind == "branch":
+            _check_branches(site, at)
+        elif kind == "expression":
+            _check_expressions(site)
+        else:
+            _check_fsms(site)
     return items

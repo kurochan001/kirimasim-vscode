@@ -2,6 +2,7 @@
 // so that it can be tested with Node.js alone.
 
 import { ChildProcess, spawn as nodeSpawn, SpawnOptions } from 'node:child_process';
+import { once } from 'node:events';
 import { delimiter, isAbsolute } from 'node:path';
 import { LineDecoder } from './framing';
 import {
@@ -165,6 +166,9 @@ export class ServiceClient {
     });
     let hello: HelloResult;
     try {
+      // A failed spawn can still return a stdin pipe. Writing hello before
+      // the spawn event sends SIGPIPE to the extension host on ENOENT.
+      await once(child, 'spawn');
       hello = await this.request<HelloResult>('hello', {});
     } catch (error) {
       // A connection that cannot negotiate is closed, so that the next use starts a new one.

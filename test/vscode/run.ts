@@ -136,7 +136,9 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_scan.py'), scanner);
     chmodSync(scanner, 0o700);
     cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
-    cpSync(path.join(ROOT, 'test', 'fixtures', 'design.sv'), path.join(tmp, 'a', 'test', 'fixtures', 'design.sv'));
+    for (const name of ['design.sv', 'control.sv']) {
+      cpSync(path.join(ROOT, 'test', 'fixtures', name), path.join(tmp, 'a', 'test', 'fixtures', name));
+    }
     const native = path.join(tmp, 'kirimasim-formal-native');
     const fork = path.join(tmp, 'kirimasim-formal');
     for (const tool of [native, fork, path.join(tmp, 'informal')]) {

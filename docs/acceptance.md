@@ -45,6 +45,8 @@ For T28, open [the example](example/report.json) with [its plan](example/formal-
 
 Open [design.json](example/design.json) through Open Results. Expand `demo` in Design. Expect `link`, `\child.0` and `h` in that order. In the second item, expect `[31:16]`, `[0:7]`, `[0:0]`, a scalar and separate packed `[2:0][3:1]` and unpacked `[4:5]` dimensions. Check the assignment to `N`, the four bits of `MASK` and the binding to `demo.link`. In `h` the null port stays at index 1. No source code is needed to open this saved example.
 
+With kirimasim 0.7.1, follow the [two-string example](../README.md#viewing-a-saved-design-v1). Both `group.raw` and `group.utf8` have parent `byte_demo.nested` and display `ÿ`. Only the first shows the raw byte `ff`. Check that `\nested.raw` stays under `byte_demo`. Run [the CLI check](../scripts/check-v1.py) with `--check-extended`. In the export selected by `--instance=byte_demo.nested.group.raw --depth=0`, expect one root and `parentExported=false` with the original parent name. In a temporary copy of the full design, set that row's `parentPath` to `byte_demo` or change `ff` to `f`. Expect a field-specific integrity error in each case.
+
 For T13 and T24, inspect [hierarchy.sv](../test/fixtures/hierarchy.sv) with top `top` and page size 100. Expect 205 instances, one root and two children of `top`. Expand both children. In the accessible labels and tooltips check that each bank has loaded 100 of its 101 direct children. Load the second page under `left`. Only `left` should reach 101 / 101. Its last label must keep the generate scope and the escaped dot in `g[100].\u.x `, including the terminating space. The [desktop test](../test/vscode/suite.ts) also opens a copy containing only the 202 leaves. Expect root counts of 100 / 202, 200 / 202 and 202 / 202, in file order.
 
 Inspect [ports.sv](../test/fixtures/ports.sv) with top `ports_demo` and reopen the design through its run record. In `g` check the interface array `[2:3]`, modport `rd`, type assignment `K` with bounds `[4:3]`, `W=6` from `defparam` and `FLAG` with all eight bits `0x001z10`. In `u` expect two parts each for `concat` and `picked`, including the selections `c[3]` and `c[2:1]`. In a temporary JSON copy delete the final part of `concat` and open the copy directly. Expect `INTEGRITY_ERROR` at `ports[0].parts`. The [reader tests](../tests/test_reader_design.py) also omit a width and check a one-bit mismatch beyond the JavaScript safe integer range.
@@ -75,7 +77,7 @@ Open [coverage.json](example/coverage.json) and expect four functional rows and 
 
 Filter to `branch`. Expect 2 matches among 13 code rows, none among 4 functional rows and 2 among 17 rows for the run. The [desktop test](../test/vscode/suite.ts) also checks the accessible labels with an escaped instance name and the default page size of 100. Of 104 rows, 102 match. **Load more** increases the displayed count from 101 to 102. Switching to the sibling instance gives 2 matches.
 
-For T33, switch back and invoke the first **Load more** action again. It must send no request. Invoking the current action twice in quick succession sends one request and loads the last row once.
+For T33, switch back and invoke the first **Load more** action again. It must send no request. Invoking the current action twice in quick succession sends one request and loads the last row once. For the [control example](example/control-coverage.json), alternate `expression` and `fsm` ten times with the same instance and limit 3. Expect two distinct continuations. Check that a retry, including a different order of filter keys, reuses its own continuation. Another open of the same file must reject both cursors.
 
 The [CLI check](../scripts/check-v1.py) filters by the inspected path of `demo.\child.0` with and without its final space. Both spellings select only the unmeasured continuous assignment in `leaf`.
 
@@ -93,7 +95,21 @@ kirimasim --state=4 --top=coverage_demo --result=toggle/result.json --coverage=t
 
 Open `mixed/result.json` and check that **Runs** says **Toggle coverage is not shown (code-2)** alongside the line and branch summaries. Open `toggle/result.json` and expect the same message and four functional rows, with no line or branch summary. The [desktop test](../test/vscode/suite.ts) inserts two toggle rows before the other points. Details of the false arm must still show its original position `mixed.json#code.points[7]`.
 
-For T07, T26 and RUN-03, run a temporary `module top; initial begin $warning("test"); assert (0); $finish; end endmodule` with the four-state preset. With kirimasim 0.6.2 expect `finish`, exit 0, one error, one assertion failure and one warning. Check **Error reported**, **Assertion failures 1** and **Warning reported** on the simulation row in both **Runs** and **Coverage / UNR**, including its tooltip and accessible label. Open the result through its run record and check the same fields. The [desktop suite](../test/vscode/suite.ts) also checks results without `first_error`, an unknown failure count, two timing violations and an information-only run.
+#### Expression and FSM coverage on 0.7.1
+
+Run the following with an absolute path to a trusted kirimasim. The desktop test uses this binary only for the fourth preset in its temporary profile. Other simulator tests keep their fixtures.
+
+```bash
+python3 -I -B scripts/check-v1.py "$KIRIMASIM" --check-extended --check-toggle --check-timing --check-stop
+KIRIMASIM_TEST_SIMULATOR="$KIRIMASIM" npm run test:vscode
+```
+
+1. Filter [the saved example](example/control-coverage.json) by `expression`, then `fsm`, with instance `control`. Expect 9 rows each. Verify 6 positive and 3 zero expression outcomes, 5 positive and 4 zero FSM counts. Check `skipped@1 = 1`, `true-masked@0 = 1`, `arc@2-0 = 0` and no source preview.
+2. Simulate [control.sv](../test/fixtures/control.sv) as `control` with preset 4. Check the exact code option and absence of `--wave`. Verify the same rows after reopening. **Go to Source** must select the expression at line 10, column 17 and the state at line 6, column 11, both one-based. No diagnostic should appear.
+3. The CLI check also mixes toggle with expression (`code-3`) and with both expression and FSM (`code-4`). The reader must retain the original ordinals and indices. In disposable copies, try an unknown kind, a repeated identity, a self arc and a contradictory version. Expect `INTEGRITY_ERROR` on supported malformed sections. A future version suppresses only its section.
+4. With 0.6.2 or 0.7.0, approve preset 4 once. Expect exactly one run, exit 2, a readable result and two verified streams. Open `stderr.log` from the record and check the [unsupported option message](faq.md#why-did-the-expression-and-fsm-run-exit-with-code-2).
+
+For T07, T26 and RUN-03, run a temporary `module top; initial begin $warning("test"); assert (0); $finish; end endmodule` with the four-state preset. With kirimasim 0.7.1 or 0.6.2 expect `finish`, exit 0, one error, one assertion failure and one warning. Check **Error reported**, **Assertion failures 1** and **Warning reported** on the simulation row in both **Runs** and **Coverage / UNR**, including its tooltip and accessible label. Open the result through its run record and check the same fields. The [desktop suite](../test/vscode/suite.ts) also checks results without `first_error`, an unknown failure count, two timing violations and an information-only run.
 
 For a simulator that reports `timing_violations`, run `python3 -I -B scripts/check-v1.py /path/to/kirimasim --check-timing`. In [timing.sv](../test/fixtures/timing.sv) each data change precedes a rising clock edge by 1 ns. The setup requirement is 3 ns. Run the same file with top `top` and the four-state preset. Expect **Timing violations 2** and a warning icon on both views. Expand the result and check that `$warning`, `$error` and the exit code are all zero. Reopen through the saved record and check again.
 
@@ -122,6 +138,8 @@ The same CLI check runs a macro containing two `if` statements, a `repeat` loop 
 For a result that accepts multiple coverage files, run the [desktop test](../test/vscode/suite.ts) with a temporary copy of [coverage.json](example/coverage.json), a hard link, another spelling of the name and an independent copy. Check **Runs** for a reference to `files.coverage[0]` on the hard link. Expect 8 bins and 26 code rows if the spelling refers to the original, or 12 and 39 if it names a separate file. The [reader tests](../tests/test_reader_simulation.py) also pair an incorrect hash on the first name with the correct hash on the hard link. Expect `finish` with no measurements from that file.
 
 ### Source coordinates (T14, T18 and T31)
+
+With the 0.7.1 source table, the CLI checks all four bins and thirteen code rows from `coverage.sv`. Check a directive in [gate.sv](../test/fixtures/unr/gate.sv) with [the U0 test](../scripts/check-unr.py). The DUT is first on the command line and second in the table. Both covers must point to the DUT. Test an empty entry, an unselected include, a missing digest, a changed record and a dirty UTF-8 editor. No stale preview may appear. A malformed name or out-of-range index must also stop the U0 preview.
 
 The same CLI check defines a macro that deliberately calls `$error` in a temporary include file. Its invocation follows a tab and a comment containing Japanese text and an emoji. Expect the first error at `pos.sv` line 4, byte column 17 (UTF-16 offset 10). Code coverage must distinguish `[0,4,17]` from the next statement at `[0,4,24]`. The desktop suite compares two copies of a directive at `[0,12,0]`. Expect no shared row, an unverified column and the original triple in Details. File number 0 is valid. The CLI check also reopens both the macro result (exit 0) and an elaboration error in a CRLF source (exit 2) through their execution records. Verify the reported path, line, byte column and complete source bytes.
 
@@ -197,7 +215,7 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | T20 | V4 · MAP-04 | Pause a run and resume it. Values of the previous run arrive after switching to another run | Stop points and signal values match, and no old annotation remains |
 | T21 | V0 · ENV-01–02 | Files with the same basename in 2 roots, also checked on WSL and SSH | Only the specified root and host are read. A local file with the same name is not opened |
 | T22 | V0 · ENV-03 | Invoke a command directly in an untrusted folder | Description and text viewing only. Neither Python nor an external CLI is started |
-| T23 | V0 · ENV-04–06 | Python missing, an invalid reference, a link outside the allowed scope, data containing a command URI | The reason is stated. The text can be checked without executing or sending the reference |
+| T23 | V0 · ENV-04–06 | Python missing, an invalid reference, a link outside the allowed scope, data containing a command URI | The reason is stated. A missing interpreter sends no `hello` and leaves no pending request on reader, runner, viewer or project connections. The text can be checked without executing or sending the reference |
 | T24 | V0 · UI-01–03 | Keyboard only, high contrast, details after filtering | States can be read as text, and the count shown matches the total of targets |
 | T25 | V3 · ENV-07 | Invalid Webview messages, signal names containing HTML, a huge graph | Invalid operations are refused. Signal names are shown as text, and drawing can be cancelled |
 | T26 | V0 · IO-02 | `assertion_failures=null` with 1 error; 1 failure with 1 error; a timing violation treated as a warning; a cut-off under `--max-time-ok` | Unknown and 0 are told apart. Failures are not counted twice. Warnings and cut-offs are shown even with exit code 0 |
@@ -273,6 +291,12 @@ For T32, use **Reopen Results** on both views. Expect the mismatch to remain in 
 For T08, corrupt `points.json` in a disposable U0 scan before automatic opening. Restore the points and append a newline to `manifest.json`. **Reopen Results** must keep the same entry quarantined until the original manifest is restored. The next reload must show the scan and its observed exit code.
 
 The service tests also reverse two source arguments and check that the run keeps its logs without a result link. For U0, a process exit of 2 with consistent scan data for exit 0 must keep the scan readable. The reader opens the manifest only once per request.
+
+### T21 on the workspace host
+
+Open the checkout in a trusted WSL2 or Remote SSH development window. Install the development dependencies there with `npm ci`. In **Run and Debug**, choose **Check T21 on the Workspace Host** and press F5. [The preparation task](../test/vscode/prepareT21.ts) regenerates only test fixtures under `out/test/vscode/t21/` after compilation. Review any trust prompt. The [probe](../test/vscode/t21.ts) requires a trusted folder and starts readers on demand. It runs no simulator.
+
+Expect the Debug Console to report `wsl` or `ssh-remote`, the host platform and kernel, two different tops (`remote_a`, `remote_b`), a refused cross-root comparison and `cp_10` after removing `b`. A local launch reports `local` and counts only as a rehearsal. Record the Windows and WSL versions separately for WSL2. To check client isolation, also place unmodified [report.json](example/report.json) copies in separate client-side `a` and `b` folders at the corresponding paths. The client copies must keep top `fsm`. Never use folders shared across the two hosts for this check.
 
 ### Multiple workspace folders and Remote SSH (T12, T21, T35 and T37)
 

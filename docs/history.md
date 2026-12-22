@@ -626,3 +626,62 @@ Both runs of `./check.sh` verified 508 messages and 51 package keys in Japanese.
 On Ubuntu, VS Code logged `Unexpected SIGPIPE` before and after the fix. The trusted extension host exited with code 0. The cause remains undetermined. UVM on WSL2 and Remote SSH, and opening Word in the system application, remain untested.
 
 On macOS, [the V1 checks](../scripts/check-v1.py) passed with kirimasim 0.7.0 (`954ba4bb6bd9`) and `--check-stop --check-toggle --check-timing`. They covered inspection of 4,096 ports, reopening results, rejection of changed coverage, two timing violations at exit 0 and both log hashes after manual and timed stops. The Windows 11 and WSL2 part of T21 remains open.
+
+### kirimasim 0.7.1 and coverage navigation
+
+On 2026-12-22 we started from `1ee631735ce7`. The [0.7.1 tag](https://github.com/kurochan001/kirimasim/commit/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157) was built in separate directories with AppleClang 21 and Clang 18.1.3, using the pinned slang revision `79e5421f`. The [fourth measurement preset](../README.md#expression-and-fsm-coverage) uses P12 M4/M5. Earlier presets retain their command lines. To reproduce the [saved counters](example/control-coverage.json), copy [control.sv](../test/fixtures/control.sv) to the same relative path in a disposable directory and run there.
+
+```bash
+kirimasim --state=4 --top=control --result=result.json --coverage=control-coverage.json --code-coverage=line,branch,expression,fsm ./test/fixtures/control.sv
+```
+
+| Check | Result |
+|---|---|
+| [V1](../scripts/check-v1.py) with `--check-extended --check-toggle --check-timing --check-stop` on both hosts | Reopened a 4,096-port design, 4 bins, 13 line/branch rows and 9 rows each for expression and FSM. Checked macro byte columns, two timing violations at exit 0, stop and timeout with both log hashes |
+| [U0](../scripts/check-unr.py) with kirimasim-unr `22aa3ca122c3b5b45b9cd4cf3998257bdcb09066` | The old preflight rejected the added `sources` field. Both hosts now resolve both cover statements to the second name in the table, the first CLI input. One HIT, one MISS and two NOT_RUN. Changed inputs, changed coverage and waveform runs were refused |
+| [Desktop](../test/vscode/suite.ts) with real CLI and [UVM template](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8) | 73 checks passed on macOS 27.3 arm64 with VS Code 1.151.1 and Ubuntu 24.04.5 arm64 with VS Code 1.90.0 under Xvfb in an offline container. Verified the actual simulator path and commit for preset 4. [U3](../scripts/check-uvm.py) checked 259 files and 47 directories. A new window opened the generated README |
+| [Formal](../scripts/check-formal.py) and [waveforms](../scripts/check-waveforms.py) on macOS | Native and InFormal each returned COVERED, FAILED, INCONCLUSIVE and INCONSISTENT. Surfer 0.7.0 acknowledged both signals at tick 5000 in separate VCD and FST windows. The first viewer remained open |
+
+We also collected 148 distinct coverage outputs from 11 CLI test scripts at the tag. The reader paged through all 38,815 displayed rows, including 18,837 expression outcomes and 226 FSM rows. Toggle rows remain excluded. The [reader tests](../tests/test_reader_simulation.py) reject incomplete groups while accepting multiple expansions at a single macro position.
+
+The [T21 launch configuration](acceptance.md#t21-on-the-workspace-host) passed locally on both hosts. Windows 11 with WSL2 remains open. U3 still needs WSL2 and a check in Word.
+
+**T23.** During the missing-Python step, the client wrote `hello` to the failed child's pipe before learning that the interpreter was missing. A diagnostic run on Ubuntu reproduced `Unexpected SIGPIPE` immediately after that write. [The client](../src/client.ts) now waits for the spawn event. [The regression test](../test/client.test.ts) counts zero writes for all four roles. Both ordinary desktop suites passed without the signal. A separate instrumented Ubuntu run lost the VS Code 1.90 file watcher while removing a root and timed out waiting for a restored regression file. Three further Ubuntu runs with fresh profiles and ordinary logging each passed all 73 steps. The cause of the watcher failure remains unknown.
+
+### Remote SSH with kirimasim 0.7.1 and the UVM template
+
+On 2026-12-22, VS Code 1.151.1 and Remote SSH 0.128.0 on macOS connected to a disposable Ubuntu 24.04 arm64 container over SSH. The guest used Python 3.12.3, a loopback-only SSH listener and no external network. The workspace host reported `ssh-remote` and `file` URIs. We scripted dialog choices in test windows.
+
+- [T21](acceptance.md#t21-on-the-workspace-host) passed twice, including with identical absolute paths on both hosts. The guest returned `remote_a` and `remote_b`, refused comparison across roots and kept `cp_10` available after removing b. Both client copies retained their original SHA-256.
+- With the [control example](../test/fixtures/control.sv) at different offsets in two copies of `制御 回路.sv`, the fourth preset ran four times. Eight rounds of switching between expression and FSM filters showed the expected line and column in the correct copy. Twice we changed b, verified that its preview expired, removed b, added it back and reran the simulation. The connection to a stayed open.
+- [U3](acceptance.md#uvm-project-integration) used template `78a6571addd3654e99273e132e74ce52552499f8`. Both confirmation dialogs identified the remote host. Dismissing either left the destination absent. The approved commands used the plan ID. Creation under a Japanese name with spaces worked with Git off and on. The new repository had no refs, staged files or remotes. [Same-name projects](../test/vscode/projects.ts) retained separate links across roots. We captured the requested URI and launched [a second window](../test/vscode/openProject.ts) on that folder. The five links and README returned without launching a reader or simulation. We tested the Word link only as a file on disk.
+- In [Restricted Mode](../test/vscode/suite.ts), direct commands for projects, reports, execution and waveforms left the configured Python wrapper unused. The test now expects the remote viewer's local-folder requirement. On a local host it expects the trust refusal.
+
+### Compatibility checks and repeated paging on 2026-12-22
+
+[The V1 checks](../scripts/check-v1.py) with `--check-stop --check-timing --check-toggle` and [U0](../scripts/check-unr.py) also passed on macOS with [0.6.2](https://github.com/kurochan001/kirimasim/commit/e5be7a7c9d8d8797bce68a61c6c311992b898bc2) and [0.7.0](https://github.com/kurochan001/kirimasim/commit/2171f3d256e4306b1ca9483a030ffec7d1b45700). Both rejected preset 4 with exit 2. VS Code recorded one execution, opened the result and showed the [diagnostic in the verified stderr log](faq.md#why-did-the-expression-and-fsm-run-exit-with-code-2). With 0.7.1 both desktop hosts reproduced all 5,011 bytes of [the example](example/control-coverage.json).
+
+| Check | Hosts and results |
+|---|---|
+| [check.sh](../check.sh) | macOS with Python 3.12.14 and 3.14.7, Ubuntu with 3.12.3. Each passed 297 Python tests, 98 TypeScript tests, 527 messages and 51 package keys |
+| [VS Code suite](../test/vscode/run.ts) | 73 steps on each host by default, 74 each with the real simulator for the fourth preset and the real template for U3. Both trusted and restricted workspaces passed |
+| [Repeated paging](acceptance.md#bin-and-code-coverage-t14) | Alternating `expression` and `fsm` on instance `control` with a limit of 3 for 20,000 first-page requests left 2 cursor entries, down from 20,000. On macOS, live allocations traced from the first list call fell from 7,777 KiB to under 1 KiB. This excludes opening the file and the rest of the service |
+| [Large standalone file](../scripts/benchmark-reader.py) | A single macOS run with 580,000 directives took 5.605 s to open, peaked at 940.2 MiB and took 1.37 ms for ten pages. Adding a one-name source table to the same generator gave 5.604 s, 940.4 MiB and 1.43 ms. These observations do not establish a performance bound |
+
+### Parent paths and original string bytes in 0.7.1
+
+On 2026-12-22 we captured 16 distinct JSON designs from the [0.7.1 inspect tests](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/tests/cli/run_inspect_tests.py). The [reader](../service/kirimasim_reader/design.py) returned 82 instances in order, including 7 with a parent outside the export. It retained all 22 `valueHex` fields along with the display strings. We left the [0.6.2 example](example/design.json) available for checking files without parent links.
+
+The [new example](example/byte-demo.json) came from `kirimasim inspect --top=byte_demo test/fixtures/byte_demo.sv --depth=all --format=json` with two-space JSON indentation. macOS and Ubuntu produced identical examples. In [the desktop suite](../test/vscode/suite.ts) the two cells displayed the same string and the raw byte was visible only on `group.raw`. On both platforms `--check-extended` also checked a filtered export and a simulation ending in `finish` with exit 0, one warning, one error and one assertion failure on both direct and linked opens.
+
+### Long sessions with two roots on 2026-12-22
+
+We used disposable test drivers with [control.sv](../test/fixtures/control.sv) under the same Japanese filename in two roots. An extra line in b distinguished the positions. Each driver ran against the working copy at its start. The desktop run covered successful launches. We checked the later missing-Python fix and inspect changes separately in the final desktop suites.
+
+| Host | Duration and workload | Checks |
+|---|---|---|
+| macOS reader before cursor reuse | 153 min, 206 rounds, 21 replacements in b | Two connections paged through nine rows in groups of three, alternating expression and FSM filters. Each checked the source digest and bytes. A cursor from the other connection, a changed source, a closed run and a retired cursor after reopening were all rejected |
+| macOS reader with cursor reuse | 139 min, 279 rounds, 28 replacements in b | The same checks passed. Repeating the first page in a and switching back to a previous filter returned the same continuation |
+| Ubuntu, VS Code 1.90.0 | 127 min, 64 rounds, 15 simulations | Revisited `skipped@1` and `arc@2-0` in both roots, checking file contents and selection. On 13 changes to b, its preview expired. Removing b, restoring it and rerunning preserved the connection and correct source selection in a |
+
+[Reader tests](../tests/test_reader_ipc.py) and [desktop tests](../test/vscode/suite.ts) cover the individual operations without the delays. These observations apply to local hosts. Windows 11 with WSL2 remains open.

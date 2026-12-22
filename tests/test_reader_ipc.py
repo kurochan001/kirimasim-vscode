@@ -147,6 +147,33 @@ class ExchangeTests(ReaderCase):
         self.fails("STALE_REFERENCE", "results.detail", runId=run, itemId="p1")
         self.fails("STALE_REFERENCE", "results.close", runId=run)
 
+    def test_t33_reuse_only_identical_continuations_within_one_run(self):
+        path = "docs/example/control-coverage.json"
+        run = self.ok("results.open", path=path)["runId"]
+        other = self.ok("results.open", path=path)["runId"]
+        filters = [{"kind": kind, "instance": "control"} for kind in ("expression", "fsm")]
+
+        def page(rid, filt, limit=3, cursor=None):
+            return self.ok("results.list", runId=rid, view="code", filter=filt, limit=limit, cursor=cursor)
+
+        first = [page(run, f) for f in filters]
+        self.assertNotEqual(first[0]["next"], first[1]["next"])
+        for _ in range(10):
+            for f, original in zip(filters, first):
+                self.assertEqual(page(run, dict(reversed(f.items()))), original)
+        current = self.service.store.get(run)
+        self.assertEqual(len(current.cursors), 2)
+        token = first[0]["next"]
+        next_page = page(run, filters[0], cursor=token)
+        self.assertNotEqual(next_page["next"], token)
+        self.assertEqual(page(run, filters[0], limit=6)["next"], next_page["next"])
+        self.assertEqual(page(run, filters[0], limit=1, cursor=token)["items"], next_page["items"][:1])
+        other_token = page(other, filters[0])["next"]
+        self.assertNotEqual(other_token, token)
+        self.fails("STALE_REFERENCE", "results.list", runId=other, view="code", filter=filters[0], cursor=token)
+        self.ok("results.close", runId=run)
+        self.assertEqual(page(other, filters[0], cursor=other_token)["items"], next_page["items"])
+
     def test_t33_cursor_cannot_alias_a_page_after_reconnection(self):
         from kirimasim_reader.server import Service
         run = self.ok("results.open", path="docs/example/report.json")["runId"]

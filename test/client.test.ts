@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
@@ -207,9 +208,26 @@ test('a response over the limit closes the connection', async () => {
   await rejects(fake('big', { maxFrameBytes: 1000 }).start(), 'LIMIT_EXCEEDED');
 });
 
-test('T23: missing or old Python is reported as unavailable', async () => {
-  const missing = await rejects(client({ python: '/nonexistent/python3' }).start(), 'UNAVAILABLE');
-  assert.match(missing.message, /Python was not found/);
+test('T23: missing Python never receives a hello on its failed pipe', async (t) => {
+  for (const role of [{}, { runner: '' }, { viewer: '' }, { uvm: '' }]) {
+    let writes = () => 0;
+    const c = client({ ...role, python: '/nonexistent/python3', spawn: (program, args, options) => {
+      const child = spawn(program, args, options);
+      if (child.stdin) {
+        const write = t.mock.method(child.stdin, 'write', () => true);
+        writes = () => write.mock.callCount();
+      }
+      return child;
+    } });
+    const failure = await rejects(c.start(), 'UNAVAILABLE');
+    assert.match(failure.message, /Python was not found/);
+    assert.equal(writes(), 0);
+    assert.equal(c.pendingCount, 0);
+    assert.equal(c.state, 'closed');
+  }
+});
+
+test('T23: old Python is reported as unavailable', async () => {
   const logs: string[] = [];
   const old = await rejects(fake('old', {}, logs).start(), 'UNAVAILABLE');
   assert.match(old.message, /Python 3\.12 or later is required/);

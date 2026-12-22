@@ -299,6 +299,90 @@ class RecordTests(ReaderCase):
         write_json(self.completion, self.status)
         return rtl
 
+    def coverage_run(self, *, name=None, line=2, column=17, hashed=True, table=True):
+        rtl = self.simulation_error()
+        path = next(iter(self.plan["sources"]))
+        other = "other.sv"
+        (self.root / other).write_text("module other; endmodule\n")
+        self.plan["sources"][other] = sha(self.root / other)
+        self.plan["args"].append("./" + other)
+        write_json(self.request, self.plan)
+        doc = json.loads((self.root / "docs/example/coverage.json").read_bytes())
+        if table:
+            doc["sources"] = [other, path if name is None else name, ""]
+        doc["directives"] = [{"name": "demo.hit", "kind": "cover-property", "attempts": 1,
+                              "successes": 1, "vacuous": 0, "source": [1, line, column]}]
+        for row in doc["points"]:
+            row["source"][0] = 1
+        doc["unmeasured"][0]["source"][0] = 2
+        file = self.folder / "coverage.json"
+        write_json(file, doc)
+        result = json.loads((self.root / "docs/example/runs/example/idle-result.json").read_bytes())
+        result.update(args=self.plan["args"], tool={"name": "kirimasim", "version": "0.7.1"},
+                      files={"coverage": [self.rel + "/coverage.json"], "waveforms": []})
+        if hashed:
+            result["files"]["coverage_sha256"] = [sha(file)]
+        write_json(self.root / self.plan["result"], result)
+        self.status.update(exitCode=0, version="0.7.1", requestSha256=sha(self.request),
+                           resultSha256=sha(self.root / self.plan["result"]))
+        write_json(self.completion, self.status)
+        return rtl
+
+    def test_t09_coverage_indices_follow_the_name_table_and_never_the_argument_order(self):
+        rtl = self.coverage_run()
+        path = next(iter(self.plan["sources"]))
+        for options in ({}, {"fromExecution": self.open()["runId"]}):
+            with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                run = self.ok("results.open", path=self.plan["result"], **options)
+                self.assertIn(path, run["watchedPaths"])
+                self.assertIn(self.rel + "/request.json", run["watchedPaths"])
+                for view, expected in (("coverage", path), ("bins", path), ("code", "other.sv")):
+                    rows = self.all_items(run["runId"], view)
+                    self.assertEqual(rows[0]["coverageSource"]["path"], expected)
+                    if view == "bins":
+                        self.assertNotIn("coverageSource", rows[-1])
+                row = self.all_items(run["runId"], "coverage")[0]
+                ref = {"runId": run["runId"], "itemId": row["itemId"]}
+                detail = self.ok("results.detail", **ref)
+                self.assertEqual(detail["sourceName"], path)
+                self.assertNotIn("coverageSource", detail)
+                self.assertFalse(any(call.args[0].endswith(".sv") for call in read.call_args_list))
+            block = self.ok("results.detail", **ref, source=True, path="other.sv", line="1")["coverageSource"]
+            self.assertEqual((block["path"], block["line"], block["column"]), (path, "2", "17"))
+            self.assertEqual(base64.b64decode(block["base64"]), rtl.read_bytes())
+            self.fails("UNRESOLVED_SOURCE", "results.detail", **ref, definition=True)
+
+    def test_t18_unverified_coverage_cannot_select_rtl_even_with_a_matching_file_number(self):
+        for options in ({"name": ""}, {"name": "pos.sv"}, {"name": "include.svh"}, {"line": 0},
+                        {"hashed": False}, {"table": False}):
+            with self.subTest(options=options):
+                self.coverage_run(**options)
+                run = self.ok("results.open", path=self.plan["result"])
+                row = self.all_items(run["runId"], "coverage")[0]
+                self.assertNotIn("coverageSource", row)
+                self.fails("UNRESOLVED_SOURCE", "results.detail", runId=run["runId"], itemId=row["itemId"], source=True)
+        self.coverage_run(column=0)
+        run = self.ok("results.open", path=self.plan["result"])
+        self.assertNotIn("column", self.all_items(run["runId"], "coverage")[0]["coverageSource"])
+        write_json(self.completion, self.status | {"sourcesVerified": False})
+        for path in (self.plan["result"], self.rel + "/coverage.json"):
+            run = self.ok("results.open", path=path)
+            self.assertNotIn("coverageSource", self.all_items(run["runId"], "coverage")[0])
+
+    def test_t32_recheck_coverage_records_and_rtl_on_navigation(self):
+        rtl = self.coverage_run()
+        run = self.ok("results.open", path=self.plan["result"])
+        ref = {"runId": run["runId"], "itemId": self.all_items(run["runId"], "coverage")[0]["itemId"], "source": True}
+        before = rtl.read_bytes()
+        rtl.write_bytes(before + b" ")
+        self.fails("STALE_REFERENCE", "results.detail", **ref)
+        rtl.write_bytes(before)
+        for file in (self.request, self.completion, self.folder / "coverage.json", self.folder / "result.json"):
+            with self.subTest(file=file.name), self.replace_during_read(rtl, file, file.read_bytes()):
+                stale = self.ok("results.detail", **ref)
+                self.assertEqual(stale["changed"]["path"], self.rel + "/" + file.name)
+                self.assertNotIn("coverageSource", stale)
+
     def test_t14_fixed_coverage_output_cannot_be_redirected_even_with_a_matching_digest(self):
         self.simulation_error()
         result = self.plan["result"]
@@ -724,6 +808,28 @@ class RecordTests(ReaderCase):
         self.assertTrue(record["inputMismatch"])
         self.assertNotIn("artifact", record)
         self.assertEqual(len(record["streams"]), 1)
+
+    def test_t12_reopen_only_the_exact_extended_preset_even_when_both_records_agree(self):
+        self.simulation_error()
+        result = self.root / self.plan["result"]
+        selection = "--code-coverage=line,branch,expression,fsm"
+        for options in ([selection], [selection, "--wave=" + self.rel + "/waves.vcd"],
+                        ["--code-coverage=line,branch,fsm,expression"], [selection, selection]):
+            with self.subTest(options=options):
+                args = self.plan["args"][:-1] + options + self.plan["args"][-1:]
+                write_json(self.request, self.plan | {"args": args})
+                write_json(result, self.doc | {"args": args})
+                write_json(self.completion, self.status | {"resultSha256": sha(result),
+                                                           "requestSha256": sha(self.request)})
+                record = self.open()
+                if options == [selection]:
+                    self.assertTrue(record["extendedCoverage"])
+                    self.assertTrue(record["instrument"])
+                    self.assertNotIn("waveFormat", record)
+                    self.assertIn("artifact", record)
+                else:
+                    self.assertTrue(record["inputMismatch"])
+                    self.assertNotIn("artifact", record)
 
     def test_io01_reopening_keeps_the_recorded_exit_separate_and_watches_the_record(self):
         self.simulation_error()

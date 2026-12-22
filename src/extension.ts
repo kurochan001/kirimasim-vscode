@@ -702,7 +702,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) {
       return;
     }
-    if (node?.type === 'firstError' || (node?.type === 'item' && node.kind === 'design' && node.item.definitionSource)) {
+    if (node?.type === 'firstError' || (node?.type === 'item' &&
+        (node.kind === 'design' ? node.item.definitionSource : node.item.coverageSource))) {
       const reason = await details.showSource(node);
       if (reason) {
         void warn(reason);
@@ -722,7 +723,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       const source = Array.isArray(item.source) ? item.source
         : (item.source as { coverage?: unknown } | undefined)?.coverage;
       message = Array.isArray(source)
-        ? t('{0} · {1}. The result has no source table, so no file is opened (MAP-01).',
+        ? t('{0} · {1}. No verified simulation input matches this position. Check the source name and run records (MAP-01).',
           String(item.name), coveragePosition(source, t))
         : t('{0} has no position in the result.', String(item.name ?? item.id));
     }
@@ -746,7 +747,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) {
       return;
     }
-    const kinds = ['cover-property', 'cover-sequence', 'coverpoint-bin', 'cross-bin', 'coverpoint-default-bin', 'line', 'branch'];
+    const kinds = ['cover-property', 'cover-sequence', 'coverpoint-bin', 'cross-bin', 'coverpoint-default-bin',
+      'line', 'branch', 'expression', 'fsm'];
     const pick = await vscode.window.showQuickPick([{ label: t('All kinds'), value: '' }, ...kinds.map((s) => ({ label: s, value: s }))],
       { title: t('Show Points of the Kind') });
     if (!pick) {

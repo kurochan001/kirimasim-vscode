@@ -53,12 +53,31 @@ def _matches(row: dict[str, Any], filt: Filter) -> bool:
     return True
 
 
+@dataclass(frozen=True, slots=True)
+class Cursor:
+    view: str
+    filter: Filter
+    order: str
+    offset: int
+
+
 @dataclass
 class Run:
     run_id: str
     opened: Opened
     # Cache at most the current selection of each view. Cursors remain independent.
     selections: dict[str, tuple[Filter, array]] = field(default_factory=dict)
+    cursors: dict[str, Cursor] = field(default_factory=dict)
+    tokens: dict[Cursor, str] = field(default_factory=dict)
+
+    def token(self, cursor: Cursor) -> str:
+        # Repeated first pages and retries need only one token per continuation.
+        # Random names keep old tokens invalid even if a new connection reuses r1.
+        if cursor not in self.tokens:
+            name = "c" + secrets.token_hex(16)
+            self.cursors[name] = cursor
+            self.tokens[cursor] = name
+        return self.tokens[cursor]
 
     def indices(self, view: str, filt: Filter) -> range | array:
         items = self.opened.views[view]
@@ -80,19 +99,9 @@ class Run:
         raise KeyError(view)
 
 
-@dataclass(frozen=True)
-class Cursor:
-    run_id: str
-    view: str
-    filter: Filter
-    order: str
-    offset: int
-
-
 class Store:
     def __init__(self) -> None:
         self.runs: dict[str, Run] = {}
-        self.cursors: dict[str, Cursor] = {}
         self._run_ids = itertools.count(1)
 
     def add(self, opened: Opened) -> Run:
@@ -113,8 +122,6 @@ class Store:
     def close(self, run_id: Any) -> None:
         run = self.get(run_id)
         del self.runs[run.run_id]
-        for name in [n for n, c in self.cursors.items() if c.run_id == run.run_id]:
-            del self.cursors[name]
 
     def page(self, params: dict[str, Any]) -> dict[str, Any]:
         run = self.get(params.get("runId"))
@@ -140,11 +147,11 @@ class Store:
         offset = 0
         if "cursor" in params and params["cursor"] is not None:
             name = params["cursor"]
-            cursor = self.cursors.get(name) if isinstance(name, str) else None
+            cursor = run.cursors.get(name) if isinstance(name, str) else None
             if cursor is None:
-                raise ReaderError(STALE_REFERENCE, f"cursor {name!r} is not valid in this connection", field="cursor",
+                raise ReaderError(STALE_REFERENCE, f"cursor {name!r} is not valid for this run", field="cursor",
                                   retryable=True)
-            if (cursor.run_id, cursor.view, cursor.filter, cursor.order) != (run.run_id, view, filt, order):
+            if (cursor.view, cursor.filter, cursor.order) != (view, filt, order):
                 raise ReaderError(STALE_REFERENCE, f"cursor {name} was made for other conditions", field="cursor",
                                   retryable=True)
             offset = cursor.offset
@@ -160,10 +167,7 @@ class Store:
         chunk = matched[offset: offset + limit]
         nxt = None
         if offset + limit < len(matched):
-            # A new connection also starts at r1. Its first cursor must never
-            # accept an old connection's first cursor under the same conditions.
-            nxt = "c" + secrets.token_hex(16)
-            self.cursors[nxt] = Cursor(run.run_id, view, filt, order, offset + limit)
+            nxt = run.token(Cursor(view, filt, order, offset + limit))
         return {
             "runId": run.run_id,
             "total": len(items),

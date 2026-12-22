@@ -76,6 +76,45 @@ test('T14 Runs names omitted toggle coverage even when no line or branch was sel
   assert.equal(fields['Code coverage · [1] toggle.json'], 'Toggle coverage is not shown (code-2)');
 });
 
+test('T14 expression and FSM counts stay with their file when toggle data are omitted', () => {
+  const file = { state: 'loaded', definitions: 'functional-1' };
+  const expression = { executed: 6, zero: 3, unmeasured: 0 };
+  const opened = { coverage: [
+    { ...file, reference: 'terms.json', codeDefinitions: 'code-3', codeKinds: ['expression'], codeCounts: { expression } },
+    { ...file, reference: 'all.json', codeDefinitions: 'code-4', codeKinds: ['toggle', 'expression', 'fsm'],
+      codeCounts: { expression, fsm: { executed: 5, zero: 4, unmeasured: 2 } } },
+  ] };
+  const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
+  assert.equal(fields['Expression outcomes · [0] terms.json'], 'Positive count 6 · zero count 3 · unmeasured 0');
+  assert.equal(fields['FSM states and transitions · [0] terms.json'], undefined);
+  assert.equal(fields['FSM states and transitions · [1] all.json'], 'Positive count 5 · zero count 4 · unmeasured 2');
+  assert.equal(fields['Code coverage · [1] all.json'], 'Toggle coverage is not shown (code-4)');
+});
+
+test('T14 explain zero counters, short circuits and wide states without losing the original arm', () => {
+  const run = { kind: 'coverage', rootName: 'a', path: 'coverage.json', opened: {} };
+  const item = { category: 'code', instance: 'control', ordinal: '0', source: [0, 10, 17], status: 'zero', count: '0' };
+  const wide = (2n ** 90n + 1n).toString();
+  for (const [kind, arm, expected] of [
+    ['expression', 'true@10', 'term 10 was true and determined the result'],
+    ['expression', 'false-masked@0', 'term 0 was false without determining the result'],
+    ['expression', 'skipped@1', 'short circuits that skipped term 1'],
+    ['expression', 'unknown@0', 'unknown truth value'],
+    ['fsm', 'state@' + wide, 'the new sample is state ' + wide],
+    ['fsm', 'state@unknown', 'a value with X or Z'],
+    ['fsm', 'state@other', 'outside the state set'],
+    ['fsm', 'arc@other', 'without a listed arc'],
+    ['fsm', 'arc@' + wide + '-2', 'from state ' + wide + ' to state 2'],
+  ]) {
+    const text = detailDocument(run, { ...item, kind, arm }, plain);
+    assert.ok(text.includes(arm) && text.includes(expected) && text.includes('Count 0'), text);
+  }
+  const unmeasured = detailDocument(run, { ...item, kind: 'expression', arm: '0', reason: 'constant',
+    status: 'unmeasured', count: undefined }, plain);
+  assert.match(unmeasured, /Unmeasured \(constant\)/);
+  assert.doesNotMatch(unmeasured, /Counts /);
+});
+
 test('T14 Runs identifies unsupported functional definitions independently of code coverage', () => {
   const file = { state: 'loaded', definitions: 'functional-99', note: 'unsupported functional definitions' };
   const opened = { coverage: [

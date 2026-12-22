@@ -113,6 +113,16 @@ test('T18: one-based UTF-8 byte columns become UTF-16 offsets only at character 
   }
 });
 
+test('T18: coverage source blocks cannot substitute a definition or the other statement on a line', async () => {
+  const target = { itemId: 'p1', coverage: true, path: 'top.sv', line: '3', column: '17', sha256: stream.sha256 };
+  const read = async (offset: number) => ({
+    ...block(offset), coverageSource: { ...target, ...block(offset).log as object },
+  });
+  assert.deepEqual(await verifiedBytes(target, 'r1', read, () => true), data);
+  assert.equal(await verifiedBytes({ ...target, column: '24' }, 'r1', read, () => true), undefined);
+  assert.equal(await verifiedBytes({ ...target, coverage: false }, 'r1', read, () => true), undefined);
+});
+
 test('T18: a first error preview cannot switch columns or use definition blocks', async () => {
   const target = { itemId: 'firstError', path: 'pos.sv', line: '4', column: '17', sha256: stream.sha256 };
   const read = async (offset: number) => ({

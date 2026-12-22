@@ -626,3 +626,62 @@ CLI の結合試験が通りました。デスクトップ試験では実テン�
 Ubuntu では修正前後とも VS Code が `Unexpected SIGPIPE` を記録しました。信頼済みワークスペースの拡張ホストは終了コード 0 で終了し、ログの原因は未特定です。WSL2 と Remote SSH での UVM 操作、OS の既定アプリでの Word ファイル表示は未確認です。
 
 macOS では kirimasim 0.7.0（`954ba4bb6bd9`）で [V1 試験](../scripts/check-v1.py)に `--check-stop --check-toggle --check-timing` を指定して成功しました。4,096 ポートの設計解析、結果の再表示、変更されたカバレッジの拒否、終了コード 0 でのタイミング違反 2 件、手動停止と時間制限による停止後の両ログのハッシュを確認しました。T21 の Windows 11＋WSL2 は引き続き未確認です。
+
+### kirimasim 0.7.1 とカバレッジからのソース移動
+
+2026年12月22日に `1ee631735ce7` から開始しました。[0.7.1 のタグ](https://github.com/kurochan001/kirimasim/commit/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157)を別々のディレクトリで AppleClang 21 と Clang 18.1.3 を使ってビルドしました。slang は指定の `79e5421f` です。[計測設定の 4 番目](../README.ja.md#式とfsmのカバレッジ)で P12 M4・M5 を使い、既存の設定の引数は維持します。[保存した計測値](example/control-coverage.json)を再現するには、一時ディレクトリに同じ相対パスで [control.sv](../test/fixtures/control.sv) をコピーし、そこで実行します。
+
+```bash
+kirimasim --state=4 --top=control --result=result.json --coverage=control-coverage.json --code-coverage=line,branch,expression,fsm ./test/fixtures/control.sv
+```
+
+| 試験 | 結果 |
+|---|---|
+| 両環境で [V1](../scripts/check-v1.py) に `--check-extended --check-toggle --check-timing --check-stop` を指定 | 4,096 ポートの設計、bin 4 件、行・分岐 13 件、式・FSM 各 9 件を再表示。マクロのバイト単位の列、終了コード 0 のタイミング違反 2 件、手動停止と時間制限時の両ログのハッシュを確認 |
+| kirimasim-unr `22aa3ca122c3b5b45b9cd4cf3998257bdcb09066` による [U0](../scripts/check-unr.py) | 追加された `sources` を従来の事前検査が拒否していた。修正後は両環境で 2 つの cover 文をソース表の 2 番目、CLI 入力の先頭のファイルに対応付けた。HIT 1 件、MISS 1 件、NOT_RUN 2 件。入力変更、計測ファイルの差し替え、波形付き実行を拒否 |
+| 実 CLI と [UVM テンプレート](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8)の[デスクトップ試験](../test/vscode/suite.ts) | macOS 27.3 arm64・VS Code 1.151.1 と、オフラインの Ubuntu 24.04.5 arm64 コンテナ・Xvfb・VS Code 1.90.0 で各 73 件合格。設定 4 番ではシミュレーターの実行パスとコミットも確認。[U3](../scripts/check-uvm.py) で 259 ファイルと 47 ディレクトリを確認し、新規ウィンドウで生成先の README を表示 |
+| macOS の[フォーマル検証](../scripts/check-formal.py)と[波形](../scripts/check-waveforms.py) | Native、InFormal の両方で COVERED、FAILED、INCONCLUSIVE、INCONSISTENT を確認。Surfer 0.7.0 は VCD と FST を別ウィンドウで開き、両方で 2 信号と tick 5000 を受理。最初のウィンドウも維持 |
+
+同じタグの CLI 試験スクリプト 11 本から異なるカバレッジ出力を 148 ファイル収集しました。表示対象の 38,815 行すべてをページ送りで取得し、式の評価結果 18,837 行、FSM 226 行を確認しました。トグルの行は引き続き表示対象外です。[読取試験](../tests/test_reader_simulation.py)で項目の欠落を拒否し、同じマクロ位置に複数の展開があっても受け付けることを確認しました。
+
+[T21 の起動設定](acceptance.ja.md#ワークスペースホストでの-t21)は両ホストのローカル実行で合格しました。Windows 11＋WSL2 は未確認です。U3 は WSL2 と Word での確認が残ります。
+
+**T23**　Python 不在の試験で、起動失敗が分かる前にクライアントが子プロセスのパイプに `hello` を書き込んでいました。Ubuntu でその直後の `Unexpected SIGPIPE` を再現し、[クライアント](../src/client.ts)が起動成功を待つように修正しました。[回帰試験](../test/client.test.ts)で 4 種類の接続すべての送信が 0 回になり、通常のデスクトップ試験は両環境でこのシグナルなしで通りました。別の診断用の Ubuntu 試験では、ルート削除時に VS Code 1.90 のファイル監視プロセスが異常終了し、復元した回帰結果の通知待ちで時間切れになりました。 その後、通常のログ設定で新しいプロファイルを使い、Ubuntu でさらに 3 回実行して各 73 件が通りました。監視プロセスが終了した原因は未確定です。
+
+### Remote SSH での kirimasim 0.7.1 と UVM テンプレート
+
+2026年12月22日、macOS の VS Code 1.151.1 と Remote SSH 0.128.0 から、一時的な Ubuntu 24.04 arm64 コンテナに SSH で接続しました。ゲストは Python 3.12.3 を使用し、SSH はループバックだけで待ち受け、外部ネットワーク接続を無効にしました。ワークスペース側の拡張機能ホストは `ssh-remote`、URI は `file` でした。試験用ウィンドウではダイアログの選択を自動化しました。
+
+- [T21](acceptance.ja.md#ワークスペースホストでの-t21) は 2 回通りました。両ホストで絶対パスも合わせた試験で、ゲストの `remote_a` と `remote_b` を表示し、ルートをまたぐ比較を拒否し、b を外した後も `cp_10` を開けました。クライアント側の 2 ファイルの SHA-256 は変わりませんでした。
+- 2 つの `制御 回路.sv` の異なる行に[制御回路の例](../test/fixtures/control.sv)を置き、4 番目の設定で計 4 回実行しました。式と FSM の絞り込みを 8 回切り替え、それぞれのルートで正しいファイルの行と列に移動できました。b の変更でプレビューが無効になることを確認し、b の削除・再追加・再実行を 2 回行いました。a の接続は維持されました。
+- [U3](acceptance.ja.md#uvm-プロジェクト連携) はテンプレート `78a6571addd3654e99273e132e74ce52552499f8` を使用しました。2 回の確認画面にリモートホストが表示され、どちらで取り消しても生成先は作成されませんでした。承認後はプラン ID を照合しました。日本語と空白を含む場所で Git 初期化の有無を両方試し、新規リポジトリに参照、ステージ済みファイル、リモートがないことを確認しました。ルート間で[同名のプロジェクト](../test/vscode/projects.ts)のリンクが混ざらず、新規ウィンドウに渡す URI を取得して[別ウィンドウ](../test/vscode/openProject.ts)で開くと、読取サービスやシミュレーションを起動せずに 5 件のリンクと README を表示できました。Word 文書はファイルの存在まで確認しました。
+- [制限モード](../test/vscode/suite.ts)ではプロジェクト、結果、実行、波形の各コマンドを直接呼んでも、設定した Python のラッパーは起動しませんでした。Surfer の拒否理由は、リモートではローカルフォルダーが必要なこと、ローカルではワークスペースが未信頼であることを検査するようにしました。
+
+### 旧版との互換性と繰り返しのページ取得（2026年12月22日）
+
+macOS で [0.6.2](https://github.com/kurochan001/kirimasim/commit/e5be7a7c9d8d8797bce68a61c6c311992b898bc2) と [0.7.0](https://github.com/kurochan001/kirimasim/commit/2171f3d256e4306b1ca9483a030ffec7d1b45700) を使い、[V1](../scripts/check-v1.py) の `--check-stop --check-timing --check-toggle` と [U0](../scripts/check-unr.py) が通りました。両方とも 4 番目の設定を終了コード 2 で拒否しました。VS Code に残る実行記録は各 1 件で、結果を開き、[照合済みの標準エラーログにある診断](faq.ja.md#式と-fsm-の計測で終了コード-2-が出たらどうしますか)を表示できました。0.7.1 では macOS と Ubuntu の両方で出力が[同梱の例](example/control-coverage.json)の 5,011 バイトと完全に一致しました。
+
+| 試験 | 環境と結果 |
+|---|---|
+| [check.sh](../check.sh) | macOS の Python 3.12.14 と 3.14.7、Ubuntu の 3.12.3 でそれぞれ Python 297 件、TypeScript 98 件、メッセージ 527 件、パッケージキー 51 件に合格 |
+| [VS Code の試験](../test/vscode/run.ts) | 両環境で既定の 73 件と、4 番目の設定に実シミュレーター、U3 に実テンプレートを使った 74 件が合格。信頼済み環境と制限モードの両方を確認 |
+| [繰り返しのページ取得](acceptance.ja.md#bin-とコードカバレッジt14) | インスタンス `control`、上限 3 件で `expression` と `fsm` を交互に指定し、先頭ページを 2 万回取得。保持するカーソルは 2 万件から 2 件に減少。macOS で一覧取得開始から追跡したメモリの残存量は 7,777 KiB から 1 KiB 未満に減少。ファイルを開く処理やサービス全体のメモリは対象外 |
+| [大きな単体ファイル](../scripts/benchmark-reader.py) | macOS で指示文 58 万件を 1 回計測し、読込 5.605 秒、ピーク 940.2 MiB、10 ページの取得 1.37 ms。同じ生成処理で名前 1 件のソース表を付けた場合は 5.604 秒、940.4 MiB、1.43 ms。各 1 回の実測値で、上限を保証するものではありません |
+
+### 0.7.1 の親インスタンスと文字列の元バイト
+
+2026年12月22日、[0.7.1 の inspect 試験](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/tests/cli/run_inspect_tests.py)から、異なる設計の JSON を 16 ファイル収集しました。[読取サービス](../service/kirimasim_reader/design.py)で 82 インスタンスを順に取得し、親が出力対象外の 7 件を確認しました。`valueHex` がある 22 件すべてで、元のバイト列と表示文字列の両方を保持しました。親の記録がない設計の試験用に[0.6.2 の例](example/design.json)を残しています。
+
+[新しい例](example/byte-demo.json)は `kirimasim inspect --top=byte_demo test/fixtures/byte_demo.sv --depth=all --format=json` の出力を空白 2 文字で字下げしました。macOS と Ubuntu の出力が一致しました。[VS Code の試験](../test/vscode/suite.ts)では、同じ文字列を表示する 2 つのセルのうち `group.raw` だけに元のバイト列が表示されました。両環境で `--check-extended` を使って階層の部分出力も確認しました。また、`finish` で終了コード 0 でも警告、エラー、アサーション失敗が各 1 件あるシミュレーションについて、結果ファイルを直接開いた場合と実行記録から開いた場合の両方で件数を確認しました。
+
+### 2 ルートでの長時間試験（2026年12月22日）
+
+一時的な試験スクリプトで、2 つのルートに[制御回路の例](../test/fixtures/control.sv)を同じ日本語のファイル名で置き、b だけ行を増やして区別しました。各試験は開始時点の作業コピーで実施しました。長時間のデスクトップ試験では正常に起動する場合を扱いました。その後の Python 不在時の修正と設計解析の変更は、最終版のデスクトップ試験で別途確認しました。
+
+| 環境 | 時間と回数 | 確認内容 |
+|---|---|---|
+| macOS 読取サービス、カーソル再利用前 | 153 分、206 周、b の差し替え 21 回 | 2 接続で式と FSM の絞り込みを交互に使い、9 行を 3 行ずつ取得。ソースのハッシュとバイト列を照合し、他方の接続のカーソル、変更済みソース、解放した実行、再読込前のカーソルを拒否 |
+| macOS 読取サービス、カーソル再利用後 | 139 分、279 周、b の差し替え 28 回 | 同じ試験に合格。a で先頭ページを繰り返し取得した場合と、前の絞り込みに戻した場合は同じ継続用カーソルを取得 |
+| Ubuntu、VS Code 1.90.0 | 127 分、64 周、シミュレーション 15 回 | 両ルートで `skipped@1` と `arc@2-0` のソースの内容と選択位置を確認。b を変更した 13 回ともプレビューが無効になり、b を削除・再追加して再実行しても a の接続と正しいソース位置を維持 |
+
+個々の操作は待ち時間を省いた[読取試験](../tests/test_reader_ipc.py)と[デスクトップ試験](../test/vscode/suite.ts)でも検査します。長時間試験はローカル環境で実施しました。Windows 11＋WSL2 は未確認です。

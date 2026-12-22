@@ -23,6 +23,7 @@ BLOCK = 512 * 1024  # Leave room for base64 and metadata in a 1 MiB frame.
 LOCATION = re.compile(r"(runs/[0-9a-f]{32})(?:/(?:request|completion)\.json)?")
 RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
+EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
 
 
 @dataclass(slots=True)
@@ -198,7 +199,10 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
             if summary["operation"] in ("inspect", "simulation"):
                 args = doc.get("args")
                 if summary["operation"] == "simulation":
-                    summary["instrument"] = isinstance(args, list) and "--code-coverage=line,branch" in args
+                    extended = isinstance(args, list) and EXTENDED_COVERAGE in args
+                    summary["instrument"] = extended or (isinstance(args, list) and "--code-coverage=line,branch" in args)
+                    if extended:
+                        summary["extendedCoverage"] = True
                     if isinstance(args, list) and "--wave=" + directory + "/waves.fst" in args:
                         summary["waveFormat"] = "fst"
                 if (args != expected_simulator_args(summary)
@@ -270,7 +274,7 @@ def planned_waveform(output: str, args: list[str]) -> str | None:
 
 
 def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, instrument: bool,
-                   wave_format: str = "vcd") -> tuple[list[str], str]:
+                   wave_format: str = "vcd", *, extended: bool = False) -> tuple[list[str], str]:
     """Fixed command shapes shared by the preview and record checks."""
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
     if kind == "inspect":
@@ -279,7 +283,9 @@ def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, ins
     else:
         result = output + "/result.json"
         args = ["--state=4", "--top=" + top, "--result=" + result, "--coverage=" + output + "/coverage.json"]
-        if instrument:
+        if extended:
+            args.append(EXTENDED_COVERAGE)
+        elif instrument:
             args += ["--code-coverage=line,branch", "--wave=" + output + "/waves." + wave_format]
         args += files
     return args, result
@@ -288,7 +294,8 @@ def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, ins
 def expected_simulator_args(fields: Record) -> list[str]:
     """Reconstruct the fixed argument list without returning request arguments to the editor."""
     args, _ = simulator_args(fields["operation"], fields["top"], fields["sourcePaths"], fields["directory"],
-                             fields.get("instrument", False), fields.get("waveFormat", "vcd"))
+                             fields.get("instrument", False), fields.get("waveFormat", "vcd"),
+                             extended=fields.get("extendedCoverage", False))
     return args
 
 

@@ -145,6 +145,9 @@ function parameterLine(param: Fields, t: Translate): string {
     }
   } else {
     value = param.constType === 'string' ? JSON.stringify(param.value) : String(param.value);
+    if (typeof param.valueHex === 'string') {
+      value += '  ·  ' + t('Original bytes (hex) {0}', param.valueHex);
+    }
   }
   const declaration = param.local ? 'localparam' : 'parameter';
   const kind = param.kind === 'type' ? ' type' : '';
@@ -153,6 +156,11 @@ function parameterLine(param: Fields, t: Translate): string {
 
 export function designLines(detail: Record<string, unknown>, t: Translate): string[] {
   const lines = [`${detail.kind} ${detail.definition}`];
+  if (typeof detail.parentPath === 'string') {
+    lines.push(detail.parentExported === false
+      ? t('Parent instance · {0} (outside this export)', detail.parentPath)
+      : t('Parent instance · {0}', detail.parentPath));
+  }
   for (const key of ['library', 'timescale', 'bind']) {
     if (detail[key] !== undefined) {
       lines.push(`${key} = ${detail[key]}`);

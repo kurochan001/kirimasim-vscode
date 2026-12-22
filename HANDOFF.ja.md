@@ -2,6 +2,14 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
+## V1 と kirimasim 0.7.1 · 2026年12月22日
+
+[シミュレーション設定の 4 番目](README.ja.md#式とfsmのカバレッジ)で行・分岐・式・FSM を計測します。U0 には 1 番、VCD・FST には 2・3 番を使います。[保存済みの例](docs/example/control-coverage.json)はオフラインで開けます。拡張機能から実行した結果の **ソースへ移動** は、カバレッジのソース表と選択した入力、ハッシュを照合します。設定変更時は[読取処理](service/kirimasim_reader/measurements.py)、[記録の検査](service/kirimasim_reader/records.py)、[試験](docs/acceptance.ja.md#071-の式と-fsm-のカバレッジ)を一緒に確認してください。
+
+[設計ビュー](README.ja.md#保存した設計階層を表示するv1)は `parentPath` と `valueHex` を保持します。0.7.1 の実行ファイルを `KIRIMASIM` に設定し、`python3 -I -B scripts/check-v1.py "$KIRIMASIM" --check-extended --check-timing --check-toggle --check-stop` を実行してください。階層や文字列の表示を変更したら[バイト列の例](docs/example/byte-demo.json)も確認します。[旧版の例](docs/example/design.json)では親情報のないファイルを引き続き試せます。
+
+**次の受け入れ試験**は [Windows 11＋WSL2 での T21](docs/acceptance.ja.md#ワークスペースホストでの-t21) です。WSL に接続した開発ウィンドウで **Check T21 on the Workspace Host** を起動します。macOS と Ubuntu のローカル環境と Remote SSH で同じ試験が通りました。[Remote SSH の試験](docs/history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート)ではカバレッジからのソース移動、UVM プロジェクト作成と制限モードも確認しました。
+
 ## New UVM Project · 2026年12月20日
 
 独立した [UVM 計画と操作手順](docs/uvm.ja.md)に、U0 の契約受け入れ、U2 のプロジェクトビュー、U3 の結合試験をまとめました。V0〜V4 と UNR の計画は維持します。U1 と契約の正本は[テンプレート側](https://github.com/kurochan001/kirimasim-uvm-template)です。信頼できるローカルの Git クローンを使用してください。[最初の契約試験](docs/history.ja.md#new-uvm-projectu0u2u3)では `c2036e2`、[操作例の撮影](docs/history.ja.md#uvm-プロジェクトの操作例)では `78a6571` を使いました。
@@ -50,7 +58,7 @@ npm run test:vscode
 3. **CI の2件を確認する。** `6a8381c` と `aaa409e` の CI では、macOS・Python 3.12 のジョブに GitHub のランナーが割り当てられず、試験開始前にキャンセルされました。[CI](.github/workflows/ci.yml) は、OS ごとに1つのジョブで両方の Python を検査するように変え、[`1be311b` では2件とも成功しました](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648)。macOS のジョブがランナー未割り当てでキャンセルされたときは再実行してください。VS Code 内の試験は別途実行します。
 4. **デスクトップの再試験は完了しました。** [Runs のボタンと試験データの変更](docs/history.ja.md#runs-のボタンとデスクトップ再試験)は macOS と Ubuntu で確認済みです。ビューやファイル監視を変更したら再試験してください。
 
-**連携上の制限**　RTL への移動は照合できた位置に限ります。ソース表が必要な T09・T18・T32 の一部は未対応です。座標の単位は [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) で追跡中です。古い結果にハッシュがない場合、対応は未確認です。[V2 試作版](README.ja.md#surfer-で波形を開くv2)はローカルの一時コピーを新しい Surfer ウィンドウで開き、任意で信号とカーソル位置を一方向に送信します。シミュレーション時の波形の識別は [#314](https://github.com/kurochan001/kirimasim/issues/314) で追跡中です。
+**連携上の制限**　RTL への移動は照合できた位置に限ります。ソース表や選択した入力のハッシュがない場合は座標だけを表示します。座標の単位は [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279)、カバレッジのハッシュは [#280](https://github.com/kurochan001/kirimasim/issues/280) で追跡中です。古い結果にハッシュがない場合、対応は未確認です。[V2 試作版](README.ja.md#surfer-で波形を開くv2)はローカルの一時コピーを新しい Surfer ウィンドウで開き、任意で信号とカーソル位置を一方向に送信します。シミュレーション時の波形の識別は [#314](https://github.com/kurochan001/kirimasim/issues/314) で追跡中です。
 
 ### 検証記録
 
@@ -103,16 +111,16 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 | T22 | 自動化済み | 制限モードでの VS Code の試験 |
 | T23 | 自動化済み | `test_reader_ipc`（参照とコマンド URI）、`client.test`（Python がない、または古い）、`compare.test`（コマンドリンクの形のラベルも通知ではテキストのまま） |
 | T31 | 自動化済み | `compare.test`、VS Code の試験 |
-| T09 | 一部 | ファイル番号だけでは RTL を開きません。[V1 の定義の試験](docs/acceptance.ja.md#解析した設計の定義を開くui-04t09t32)で同名ファイルと変更後の RTL を確認しました。カバレッジのソース表はまだありません |
-| T32 | 一部 | 変更・削除・未保存の入力、glob の文字を含む名前、外部へのリンクで証拠を表示しないこと。詳細のタブは、表示するたびと、入力に未保存の編集が付いたり消えたりしたときに読み直し、再接続の後に別の項目を表示しないこと（`test_reader_ipc`、VS Code の試験）。V1 では変更時に定義とエラーのプレビューを無効にし、該当する診断を消します。値を表示する装飾は未実装です |
+| T09 | 一部 | ファイル番号だけでは RTL を開きません。[V1 の定義の試験](docs/acceptance.ja.md#解析した設計の定義を開くui-04t09t32)で同名ファイルと変更後の RTL を確認しました。0.7.1 のカバレッジは照合できた実行時の入力だけに移動します |
+| T32 | 一部 | 変更・削除・未保存の入力、glob の文字を含む名前、外部へのリンクで証拠を表示しないこと。詳細のタブは、表示するたびと、入力に未保存の編集が付いたり消えたりしたときに読み直し、再接続の後に別の項目を表示しないこと（`test_reader_ipc`、VS Code の試験）。V1 では変更時に定義・エラー・カバレッジのプレビューを無効にし、該当する診断を消します。値を表示する装飾は未実装です |
 | T35 | 自動・対話試験 | 読取中のルート削除と仮想ルート（VS Code の試験）。秘密に見える引数を画面で伏せること。標準エラーの原文、例外の本文、未知の応答 ID を診断ログに残さないこと（`compare.test`、`client.test`、`test_reader_ipc`）。信頼付与は上記の対話試験で確認 |
-| T18 | 一部 | [位置の試験](docs/acceptance.ja.md#ソース座標t14t18t31)で UTF-8 のバイト単位の列番号、マクロ呼び出し、不明な座標を確認。V1 では最初のエラーの照合済みソースで UTF-16 の該当位置への移動を確認。ソース表のないカバレッジでは元の座標を表示 |
+| T18 | 一部 | [位置の試験](docs/acceptance.ja.md#ソース座標t14t18t31)で UTF-8 のバイト単位の列番号、マクロ呼び出し、不明な座標を確認。V1 では最初のエラーやカバレッジの行の照合済みソースで UTF-16 の該当位置への移動を確認。ソース表のないカバレッジでは元の座標を表示 |
 | T21 | 一部 | 同じファイルを持つ手元の2つのルートが、それぞれのサービスを使うこと（VS Code の試験）。SSH は下記の試験が通り、WSL2 は未試験です |
 | T24 | 自動試験とキー操作 | ハイコントラスト、絞り込み後の件数、読み上げ用ラベルを検査。Xvfb 上でキー操作により cover-property と `tb.dut` で絞り込み、Formal で End と Enter を使って `cp_11` を開き、詳細の `NOT_REACHED` を確認 |
 
 ### V0 の完了判定と残作業
 
-手元の例で[仕様書第7節](docs/spec.ja.md#7-実装順と完了条件)の閲覧に関する条件を満たしました。T09、T18、T32 のうち RTL のソース表を必要とする操作は現行の入力形式では対象外です。T21 の WSL2 の確認が残るため、V0 は実装中とします。Windows 11 から同じ相対パスのファイルを持つリモート側の2ルートを開き、サービスのホストと参照先を照合し、一方を外しても他方を使えることを確認します。
+手元の例で[仕様書第7節](docs/spec.ja.md#7-実装順と完了条件)の閲覧に関する条件を満たしました。T21 の WSL2 の確認が残るため、V0 は実装中とします。Windows 11 から同じ相対パスのファイルを持つリモート側の2ルートを開き、サービスのホストと参照先を照合し、一方を外しても他方を使えることを確認します。
 
 T21 の SSH 部分は macOS の VS Code 1.151.0 と Remote SSH 0.128.0 から Ubuntu 24.04.5 arm64 に接続して通りました。Linux 側の拡張機能ホストでは `remoteName=ssh-remote`、URI は `file` でした。両ホストの同じ絶対パスの下に `a/report.json` と `b/report.json` を用意しました。Mac では元のトップ `fsm` を保持し、Linux 側だけ `remote_a`、`remote_b` に変えました。別々のサービスが Linux 側のトップを読み、ルートをまたぐ比較を拒否しました。b の削除後はそのサービスだけが解放され、a では引き続き `cp_10` の詳細を取得できました。
 

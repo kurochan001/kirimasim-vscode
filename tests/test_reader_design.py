@@ -130,6 +130,46 @@ class DesignTests(ReaderCase):
         self.assertEqual(children("p1"), [])
         self.assertEqual([i["name"] for i in self.all_items(run, "design")], paths)
 
+    def test_t13_parent_outside_selection_and_string_bytes(self):
+        root, leaf = self.doc["instances"][0], self.doc["instances"][2]
+        leaf.update(path="demo.nested.group.raw", parentPath="demo.nested")
+        string = dict(kind="value", name="TEXT", local=False, override="assignment", constType="string", value="ÿ")
+        leaf["parameters"] = [dict(string, valueHex="ff"), dict(string, name="UTF8")]
+        parent = dict(root, path="demo.nested", parentPath="demo")
+        for rows, included, label in [
+                ([leaf], False, "demo.nested.group.raw"),
+                ([leaf, root], False, "nested.group.raw"),
+                ([leaf, root, parent], True, "group.raw")]:
+            with self.subTest(rows=len(rows)):
+                self.doc["instances"] = rows
+                run = self.ok("results.open", path=self.put("selected.json", self.doc))["runId"]
+                item = self.ok("results.detail", runId=run, itemId="p1")
+                self.assertEqual((item["parentPath"], item["parentExported"]), ("demo.nested", included))
+                raw, utf8 = item["parameters"]
+                self.assertEqual(raw["value"], utf8["value"])
+                self.assertEqual(bytes.fromhex(raw["valueHex"]), b"\xff")
+                self.assertNotIn("valueHex", utf8)
+                self.assertEqual(utf8["value"].encode(), b"\xc3\xbf")
+                self.assertEqual(self.all_items(run, "design")[0]["label"], label)
+
+    def test_t13_reject_contradictory_parent_and_malformed_bytes(self):
+        for parent in ("demo", "demo.other", "demo.nested.raw", "demo.nested.\\partial"):
+            with self.subTest(parent=parent):
+                base = self.doc["instances"][0]
+                doc = dict(self.doc, instances=[base, dict(base, path="demo.nested", parentPath="demo"),
+                                                dict(base, path="demo.nested.raw", parentPath=parent)])
+                error = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", doc))
+                self.assertEqual(error["field"], "instances[2].parentPath")
+        for bad in ("ff1", "FF", "gg", "00 ff", "ff\n"):
+            with self.subTest(bad=bad):
+                p = dict(kind="value", name="S", override="none", local=True, constType="string", value="ÿ", valueHex=bad)
+                self.doc["instances"][0]["parameters"] = [p]
+                error = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", self.doc))
+                self.assertEqual(error["field"], "instances[0].parameters[0].valueHex")
+        self.doc["instances"][0]["parameters"] = []
+        self.doc["instances"][2]["parameters"][0]["valueHex"] = "ff"
+        self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", self.doc))
+
     def test_partial_information_and_new_fields(self):
         instance = self.doc["instances"][2]
         port = instance["ports"][0]

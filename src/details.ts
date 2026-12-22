@@ -162,8 +162,10 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const client = this.services.current(entry.rootKey);
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
     const firstError = node.type === 'firstError';
+    const coverage = !firstError && node.kind !== 'design';
     const itemId = firstError ? 'firstError' : node.item.itemId;
-    const target = firstError ? entry.opened?.firstErrorSource : node.item.definitionSource;
+    const target = firstError ? entry.opened?.firstErrorSource
+      : coverage ? node.item.coverageSource : node.item.definitionSource;
     const blocked = t('The run or its inputs changed or have unsaved edits. Check the files and reopen the result.');
     const unavailable = t('The recorded source or line could not be verified. Check the reported location.');
     if (!folder || !client || !isObject(target) || typeof target.path !== 'string' || typeof target.line !== 'string'
@@ -171,7 +173,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         || typeof target.sha256 !== 'string' || !sourcesOf(entry).includes(target.path)) {
       return unavailable;
     }
-    const source = { itemId, path: target.path, line: target.line, column: target.column, sha256: target.sha256 };
+    const source = { itemId, coverage, path: target.path, line: target.line, column: target.column, sha256: target.sha256 };
     const line = Number(source.line) - 1;
     if (!Number.isSafeInteger(line) || line < 0) {
       return unavailable;
@@ -179,14 +181,14 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const inRoot = (rel: string) =>
       vscode.workspace.getWorkspaceFolder(vscode.Uri.joinPath(folder.uri, rel))?.uri.toString() === entry.rootKey;
     const current = () => vscode.workspace.isTrusted && this.registry.get(entry.key) === entry && entry.state === 'open'
-      && entry.opened?.kind === (firstError ? 'simulation' : 'design') && entry.runId === runId && entry.connection === connection
+      && entry.opened?.kind === (firstError || coverage ? 'simulation' : 'design') && entry.runId === runId && entry.connection === connection
       && client.connection === connection && this.services.current(entry.rootKey) === client
       && inRoot(source.path) && !this.dirtySources(entry).length;
     if (!current()) {
       return blocked;
     }
     try {
-      const action = firstError ? 'source' : 'definition';
+      const action = firstError || coverage ? 'source' : 'definition';
       const bytes = await verifiedBytes(source, runId, async (offset) => {
         const response = await client.request<DetailResult>('results.detail', { runId, itemId, [action]: true, offset });
         if (current() && response.changed) {

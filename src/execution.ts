@@ -8,7 +8,8 @@ import { CLIENT_CODES, ServiceError } from './protocol';
 export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
-  | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean; waveFormat?: 'vcd' | 'fst' }
+  | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean;
+      waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean }
   | { kind: 'scan'; plan: string }
   | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';

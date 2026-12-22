@@ -49,24 +49,34 @@ def matches_request(request: Record, doc: Record) -> bool:
     instances = doc.get("instances")
     if not isinstance(instances, list):
         return False
-    found = False
+    paths: set[str] = set()
+    links: dict[str, str] = {}
     for item in instances:
         if not isinstance(item, dict) or not isinstance(path := item.get("path"), str):
             return False
+        if path in paths:
+            return False
+        paths.add(path)
         if path == top:
-            if found or item.get("definition") != top:
+            if "parentPath" in item or item.get("definition") != top:
                 return False
-            found = True
         elif not path.startswith(prefix) or path == prefix:
             return False
-    return found
+        elif "parentPath" in item:
+            links[path] = item["parentPath"]
+    if links:
+        # The runner always asks for --depth=all. A filtered export is not its result.
+        parents = _published_parents(paths)
+        if any(parents[path] != parent for path, parent in links.items()):
+            return False
+    return top in paths
 
 
 def attach_inputs(root: Root, opened: Opened) -> None:
     """Bind only exact definition filenames. Never infer an include or a basename."""
     roots = opened.children.get("", [])
     items = opened.views["design"]
-    if len(roots) != 1:
+    if len(roots) != 1 or any(item.detail.get("parentExported") is False for item in items):
         return
     top = items[roots[0]].row
     if top["name"] != top["definition"]:
@@ -215,11 +225,16 @@ def _parameters(o: Record, field: str) -> list[Record]:
                 param["value"] = _integral_value(c.obj(c.member(p, "value", prefix), at), at)
             else:
                 param["value"] = c.text(p, "value", prefix, empty=True)
+        if "valueHex" in p:
+            raw = c.text(p, "valueHex", prefix)
+            if param.get("constType") != "string" or len(raw) % 2 or not re.fullmatch("[0-9a-f]+", raw):
+                raise c.inconsistent(prefix + ".valueHex", "expected lowercase hexadecimal bytes for a string")
+            param["valueHex"] = raw
         params.append(param)
     return params
 
 
-def _hierarchy(items: list[Item]) -> dict[str, list[int]]:
+def _published_parents(paths: set[str]) -> dict[str, str]:
     """Find the closest *published* parent, including in a filtered, out-of-order export.
 
     Sort complete paths with a trailing separator so descendants are contiguous.
@@ -228,15 +243,33 @@ def _hierarchy(items: list[Item]) -> dict[str, list[int]]:
     """
     stack: list[str] = []
     parents: dict[str, str] = {}
-    for prefix in sorted(item.row["name"] + "." for item in items):
+    for prefix in sorted(path + "." for path in paths):
         while stack and not prefix.startswith(stack[-1]):
             stack.pop()
         parents[prefix[:-1]] = stack[-1][:-1] if stack else ""
         stack.append(prefix)
+    return parents
+
+
+def _hierarchy(items: list[Item], paths: set[str]) -> dict[str, list[int]]:
+    parents = _published_parents(paths)
     children: dict[str, list[int]] = {}
     for index, item in enumerate(items):
         path = item.row["name"]
-        parent = parents[path]
+        ancestor = parents[path]
+        parent = item.detail.get("parentPath", ancestor)
+        if "parentPath" in item.detail:
+            # A partial selection can skip an intervening instance. Keep its
+            # real name in the detail and use the visible ancestor for paging.
+            included = parent in paths
+            if (not path.startswith(parent + ".") or path == parent + "."
+                    or "\\" in parent.rpartition(" ")[2]
+                    or (included and parent != ancestor)
+                    or (not included and ancestor and not parent.startswith(ancestor + "."))):
+                raise c.inconsistent(f"instances[{index}].parentPath", "parent disagrees with the exported hierarchy")
+            item.detail["parentExported"] = included
+            if not included:
+                parent = ancestor
         children.setdefault(parent, []).append(index)
         item.row["label"] = path[len(parent) + 1:] if parent else path
     for item in items:
@@ -261,7 +294,7 @@ def read(doc: Record, file: FileBytes) -> Opened:
         seen.add(path)
         identity = {"name": path, "definition": c.text(instance, "definition", field),
                     "kind": _choice(instance, "kind", field, ("module", "interface", "program"))}
-        detail = {**identity, "origin": field, **_strings(instance, field, "library", "timescale", "bind")}
+        detail = {**identity, "origin": field, **_strings(instance, field, "parentPath", "library", "timescale", "bind")}
         if "location" in instance:
             at = field + ".location"
             loc = c.obj(instance["location"], at)
@@ -269,6 +302,6 @@ def read(doc: Record, file: FileBytes) -> Opened:
         detail["ports"] = _ports(instance, "ports", field)
         detail["parameters"] = _parameters(instance, field)
         items.append(Item({**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}, detail))
-    children = _hierarchy(items)
+    children = _hierarchy(items, seen)
     summary["roots"] = len(children.get("", ()))
     return Design("design", summary, {"design": items}, sources=[Source.from_file(file)], children=children)

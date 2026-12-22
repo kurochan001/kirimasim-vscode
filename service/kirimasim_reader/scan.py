@@ -141,8 +141,9 @@ def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes
     _require(expected is None or expected == measurement.sha256, "files.coverage_sha256[0]",
              "the exact coverage bytes recorded by the simulator")
     cov = _document(measurement, simulation.COVERAGE_SCHEMA)
-    _require(cov.keys() == {"schema", "definitions", "design", "instances", "points", "unmeasured", "directives"}
-             and cov.get("definitions") == "functional-1", "simulation.coverage", "functional-1 coverage only")
+    required = {"schema", "definitions", "design", "instances", "points", "unmeasured", "directives"}
+    _require(cov.keys() - {"sources"} == required and cov.get("definitions") == "functional-1",
+             "simulation.coverage", "functional-1 coverage only")
     _require(bool(re.fullmatch("[a-f0-9]{64}", check.text(cov, "design"))), "design", "a coverage design hash")
     simulation.read_coverage(cov, measurement)
     sources = {root.rel(path): read(path, field="simulation.sources").sha256 for path in paths}

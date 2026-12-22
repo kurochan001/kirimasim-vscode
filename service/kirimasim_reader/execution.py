@@ -92,7 +92,7 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
     kind = check.text(params, "kind")
     allowed = {
         "inspect": {"sources", "top", "instrument"},
-        "simulation": {"sources", "top", "instrument", "waveFormat"},
+        "simulation": {"sources", "top", "instrument", "waveFormat", "extendedCoverage"},
         "scan": {"plan"},
         "formal": {"sources", "top", "depth", "backend"},
     }
@@ -164,11 +164,15 @@ def _simulator(inputs: LaunchInputs, params: Record, kind: str, output: str) -> 
     instrument = check.boolean(params, "instrument") if "instrument" in params else False
     if kind != "simulation" and instrument:
         raise ReaderError(INVALID_INPUT, "inspect takes no measurement options", field="instrument")
+    extended = check.boolean(params, "extendedCoverage") if "extendedCoverage" in params else False
+    if extended and (not instrument or "waveFormat" in params):
+        raise ReaderError(INVALID_INPUT, "extended coverage requires instrumentation without a waveform",
+                          field="extendedCoverage")
     wave_format = params.get("waveFormat", "vcd")
     if wave_format not in ("vcd", "fst") or ("waveFormat" in params and not instrument):
         raise ReaderError(INVALID_INPUT, "choose vcd or fst with line and branch coverage", field="waveFormat")
     sources = _sources(inputs, params)
-    args, result = simulator_args(kind, top, sources, output, instrument, wave_format)
+    args, result = simulator_args(kind, top, sources, output, instrument, wave_format, extended=extended)
     return {"top": top, "sources": sources, "args": args, "result": result}
 
 

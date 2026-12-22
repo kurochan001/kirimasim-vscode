@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" viewBox="0 0 1000 396">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">Reading expression and FSM counters in control.sv</title>
+  <desc id="desc">The first four rising edges of control.sv occur at 1, 3, 5 and 7 ns. The first skips valid, the second masks the true value of ready, and the last two change the state from IDLE to BUSY to DONE. The run ends at 8 ns before a return to IDLE.</desc>
+  <style>
+    text {font-family:system-ui,"Hiragino Sans","Noto Sans CJK JP",sans-serif;fill:#18354b}
+    .title {font-size:23px;font-weight:700}
+    .label,.note {font-size:16px}
+    .time,.value,.arm,.state,.note {text-anchor:middle}
+    .value,.arm,.state,.signal {font-family:ui-monospace,Menlo,Consolas,monospace}
+    .time,.value,.state {font-size:19px;font-weight:650}
+    .signal,.arm {font-size:16px}
+    .arm {fill:#73401d}
+    .state {fill:#065944}
+    .legend {font-size:16px;fill:#455f73}
+  </style>
+  <rect width="1000" height="396" rx="14" fill="#f7fafc"/>
+  <text x="30" y="39" class="title">control.sv  /  Four rising edges of clk</text>
+  <text x="790" y="38" class="signal">IDLE 0   BUSY 1   DONE 2</text>
+  <rect x="176" y="60" width="188" height="254" rx="9" fill="#fff" stroke="#c9d9e5"/>
+  <rect x="177" y="205" width="186" height="65" fill="#fff2df"/>
+  <text x="270" y="88" class="time">1 ns</text>
+  <rect x="372" y="60" width="188" height="254" rx="9" fill="#fff" stroke="#c9d9e5"/>
+  <rect x="373" y="205" width="186" height="65" fill="#fff2df"/>
+  <text x="466" y="88" class="time">3 ns</text>
+  <rect x="568" y="60" width="188" height="254" rx="9" fill="#fff" stroke="#c9d9e5"/>
+  <rect x="569" y="205" width="186" height="65" fill="#dff5ee"/>
+  <text x="662" y="88" class="time">5 ns</text>
+  <rect x="764" y="60" width="188" height="254" rx="9" fill="#fff" stroke="#c9d9e5"/>
+  <rect x="765" y="205" width="186" height="65" fill="#dff5ee"/>
+  <text x="858" y="88" class="time">7 ns</text>
+  <path stroke="#d1dee6" d="M20 101H952M20 165H952M20 270H952"/>
+  <text x="26" y="126" class="signal">ready</text>
+  <text x="270" y="126" class="value">0</text>
+  <text x="466" y="126" class="value">1</text>
+  <text x="662" y="126" class="value">1</text>
+  <text x="858" y="126" class="value">1</text>
+  <text x="26" y="154" class="signal">valid</text>
+  <text x="270" y="154" class="value">0</text>
+  <text x="466" y="154" class="value">0</text>
+  <text x="662" y="154" class="value">1</text>
+  <text x="858" y="154" class="value">1</text>
+  <text x="26" y="192" class="signal">ready &amp;&amp; valid</text>
+  <text x="270" y="192" class="value">0</text>
+  <text x="466" y="192" class="value">0</text>
+  <text x="662" y="192" class="value">1</text>
+  <text x="858" y="192" class="value">—</text>
+  <text x="26" y="298" class="label">After the edge</text>
+  <text x="270" y="298" class="value">IDLE</text>
+  <text x="466" y="298" class="value">IDLE</text>
+  <text x="662" y="298" class="state">BUSY</text>
+  <text x="858" y="298" class="state">DONE</text>
+  <text x="26" y="242" class="label">Counter</text>
+  <text x="270" y="230" class="arm">skipped@1</text>
+  <text x="466" y="230" class="arm">true-masked@0</text>
+  <text x="662" y="230" class="state">arc@0-1</text>
+  <text x="858" y="230" class="state">arc@1-2</text>
+  <text x="270" y="255" class="note">valid skipped</text>
+  <text x="466" y="255" class="note">ready masked</text>
+  <text x="662" y="255" class="note">IDLE → BUSY</text>
+  <text x="858" y="255" class="note">BUSY → DONE</text>
+  <text x="30" y="345" class="legend">At 7 ns the state is BUSY before the edge. The condition in IDLE is skipped entirely (—).</text>
+  <text x="30" y="374" class="legend">At 8 ns the run ends. The return from DONE to IDLE has a count of zero.</text>
+</svg>

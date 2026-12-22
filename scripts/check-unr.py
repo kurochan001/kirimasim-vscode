@@ -88,6 +88,17 @@ def check(directory: Path, simulator: Path, scanner: Path) -> None:
             measurement = directory / preview["output"] / "coverage.json"
             raw = measurement.read_bytes()
             has_hash = "coverage_sha256" in json.loads(original)["files"]
+            if has_hash and "sources" in json.loads(raw):
+                opened = reader.open({"path": finished["result"]})
+                rows = reader.list({"runId": opened["runId"], "view": "coverage"})["items"]
+                require(len(rows) == 2, "expected both cover directives")
+                for row in rows:
+                    ref = {"runId": opened["runId"], "itemId": row["itemId"], "source": True}
+                    target = reader.detail(ref)["coverageSource"]
+                    require(target["path"] == sources[0] and target["column"] == "3"
+                            and target["line"] == ("2" if row["name"].endswith(".cp_enabled") else "3"),
+                            "coverage location did not identify the DUT")
+                print("T09 checked both DUT locations using the simulator's source table")
             if has_hash:
                 try:
                     measurement.write_bytes(raw + b"\n")

@@ -98,6 +98,30 @@ def check_stop(binary: Path, root: Path, reason: str) -> None:
     print(f'T37 confirmed {reason} stop, recorded exit {saved["recordedExitCode"]}, both log hashes verified')
 
 
+def check_string_bytes(reader: Service, opened: dict, *, partial: bool) -> None:
+    run = opened["runId"]
+    items = reader.list({"runId": run, "view": "design"})["items"]
+    by_path = {item["name"]: item for item in items}
+    parent = "byte_demo.nested"
+
+    def detail(path: str) -> dict:
+        return reader.detail({"runId": run, "itemId": by_path[path]["itemId"]})
+
+    path = parent + ".group.raw"
+    raw = detail(path)
+    require(raw["parentPath"] == parent and raw["parentExported"] == (not partial), "wrong parent for raw")
+    require(raw["parameters"][0]["valueHex"] == "ff", "lost raw string bytes")
+    if partial:
+        require(len(items) == 1 and items[0]["label"] == path, "selection invented a parent")
+        return
+    require(by_path[path]["label"] == "group.raw", "lost the generate scope")
+    require(detail("byte_demo.\\nested.raw ")["parentPath"] == "byte_demo", "split escaped instance name")
+    utf8 = detail(parent + ".group.utf8")["parameters"][0]
+    require("valueHex" not in utf8 and utf8["value"] == raw["parameters"][0]["value"] == "ÿ",
+            "confused raw ff with UTF-8 c3bf")
+    print("T13 checked parentPath and valueHex in partial and full designs")
+
+
 def check_port_parts(reader: Service, opened: dict) -> None:
     """T13/T40. Reopen a concatenation, interface array and parameter overrides."""
     ref = {"runId": opened["runId"]}
@@ -182,7 +206,29 @@ def check_measurements(reader: Service, opened: dict, instrument: bool) -> None:
     print("T14 checked the same bins with and without code coverage, both branch arms and unmeasured sites")
 
 
-def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing: bool = False) -> None:
+def check_control(reader: Service, opened: dict, *, fsm: bool, recorded: bool = False) -> None:
+    info = opened["coverage"][0]
+    require(info.get("codeDefinitions") == ("code-4" if fsm else "code-3"), "unexpected coverage version")
+    require(info["verified"], "expected a coverage digest")
+    arms = {"expression": {"true@0": 1, "false@0": 1, "true-masked@0": 1, "false-masked@0": 0,
+                           "true@1": 1, "false@1": 1, "true-masked@1": 0, "false-masked@1": 0, "skipped@1": 1}}
+    if fsm:
+        arms["fsm"] = {"state@0": 1, "state@1": 1, "state@2": 1, "state@other": 0, "state@unknown": 0,
+                       "arc@0-1": 1, "arc@1-2": 1, "arc@2-0": 0, "arc@other": 0}
+    require(set(info["codeCounts"]) == {"line", "branch", *arms}, "unexpected kinds in the summary")
+    for kind, expected in arms.items():
+        rows = reader.list({"runId": opened["runId"], "view": "code",
+                            "filter": {"kind": kind, "instance": "control"}})["items"]
+        require(len(rows) == len(expected) and {r["arm"]: int(r["count"]) for r in rows} == expected,
+                f"wrong {kind} measurements")
+        for row in rows:
+            require(row["source"] == ([0, 10, 17] if kind == "expression" else [0, 6, 11]), f"wrong {kind} position")
+            require(("coverageSource" in row) == recorded, "source binding requires an extension record")
+    print(f"T14 {info['codeDefinitions']} checked {', '.join(arms)} with line and branch counts")
+
+
+def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing: bool = False,
+          check_extended: bool = False) -> None:
     def run(*args: str) -> bytes:
         result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=30)
@@ -336,11 +382,28 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
     if check_timing:
         (root / "timing.sv").write_bytes((ROOT / "test/fixtures/timing.sv").read_bytes())
         cases.append(("simulation", "top", "timing.sv", 0, False))
+    if check_extended:
+        (root / "byte_demo.sv").write_bytes((ROOT / "test/fixtures/byte_demo.sv").read_bytes())
+        (root / "part.json").write_bytes(run("inspect", "--top=byte_demo", "byte_demo.sv",
+                                             "--instance=byte_demo.nested.group.raw", "--depth=0", "--format=json"))
+        check_string_bytes(reader, reader.open({"path": "part.json"}), partial=True)
+        cases.append(("inspect", "byte_demo", "byte_demo.sv", 0, False))
+        (root / "reports.sv").write_text(
+            'module top; initial begin $warning("test"); assert (0); $finish; end endmodule\n', encoding="ascii")
+        cases.append(("simulation", "top", "reports.sv", 0, False))
+        (root / "control.sv").write_bytes((ROOT / "test/fixtures/control.sv").read_bytes())
+        for option in ("expression", "expression,fsm"):
+            run("--state=4", "--top=control", f"--result=run/{option}.json", f"--coverage={option}.json",
+                "--code-coverage=line,branch,toggle," + option, "control.sv")
+            mixed = reader.open({"path": f"run/{option}.json"})
+            check_control(reader, mixed, fsm="fsm" in option)
+        cases.append(("simulation", "control", "control.sv", 0, True))
     for kind, top, filename, expected_exit, instrument in cases:
         job = Execution(reader.root, str(binary))
         try:
+            extra = {"extendedCoverage": True} if filename == "control.sv" else {}
             preview = job.preview({"kind": kind, "top": top, "sources": [filename],
-                                   "instrument": instrument, "timeoutSeconds": 30})
+                                   "instrument": instrument, "timeoutSeconds": 30, **extra})
             require(not (root / preview["output"]).exists(), "preview had side effects")
             ref = {"runId": preview["runId"]}
             state = job.start(ref)
@@ -372,6 +435,8 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
                 check_wide_design(reader, reopened)
             elif filename == "ports.sv":
                 check_port_parts(reader, reopened)
+            elif filename == "byte_demo.sv":
+                check_string_bytes(reader, reopened, partial=False)
             elif kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
                 require(state.get("sourcesVerified") is True, "inspect inputs changed")
@@ -386,6 +451,30 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
             elif filename == "coverage.sv":
                 require(live["coverage"] == reopened["coverage"], "coverage changed on reopen")
                 check_measurements(reader, reopened, instrument)
+                if "sources" in strictjson.loads((root / preview["output"] / "coverage.json").read_bytes()):
+                    rtl = (root / filename).read_bytes()
+                    for view in (("bins", "code") if instrument else ("bins",)):
+                        rows = reader.list({"runId": reopened["runId"], "view": view})["items"]
+                        for row in rows:
+                            _, line, column = row["source"]
+                            require(row["coverageSource"] == {"path": filename, "sha256": hashlib.sha256(rtl).hexdigest(),
+                                    "line": str(line), "column": str(column)}, "incorrect coverage mapping")
+                        block = reader.detail({"runId": reopened["runId"], "itemId": rows[0]["itemId"],
+                                               "source": True})["coverageSource"]
+                        require(base64.b64decode(block["base64"]) == rtl, "wrong RTL")
+                        print(f"T18 verified {len(rows)} {view} positions in {filename}")
+            elif filename == "control.sv":
+                require(record.get("extendedCoverage") and not reopened["files"]["waveforms"],
+                        "unexpected measurement preset on reopen")
+                check_control(reader, reopened, fsm=True, recorded=True)
+            elif filename == "reports.sv":
+                for result in (live, reopened):
+                    counts = result["reports"]
+                    require(result["end"]["reason"] == "finish" and result["exitCode"] == 0
+                            and counts["warning"] == counts["error"] == counts["assertion_failures"] == "1"
+                            and {"ERRORS_REPORTED", "ASSERTION_FAILURES"} <= {note["code"] for note in result["notes"]},
+                            "exit 0 hid the warning or assertion failure")
+                print("T07, T26 verified a warning and an assertion failure at exit 0 on both opens")
             elif filename == "timing.sv":
                 for result in (live, reopened):
                     reports = result["reports"]
@@ -437,10 +526,12 @@ if __name__ == "__main__":
     parser.add_argument("--check-stop", action="store_true", help="also test manual cancellation and timeout")
     parser.add_argument("--check-toggle", action="store_true", help="also read line and branch counts from code-2")
     parser.add_argument("--check-timing", action="store_true", help="also check timing violations at exit zero")
+    parser.add_argument("--check-extended", action="store_true", help="test inspect metadata, reports and expression/FSM coverage (kirimasim 0.7.1+)")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
         binary = options.binary.resolve(strict=True)
-        check(binary, Path(directory), check_toggle=options.check_toggle, check_timing=options.check_timing)
+        check(binary, Path(directory), check_toggle=options.check_toggle, check_timing=options.check_timing,
+              check_extended=options.check_extended)
         if options.check_stop:
             for reason in ("requested", "timeout"):
                 check_stop(binary, Path(directory), reason)

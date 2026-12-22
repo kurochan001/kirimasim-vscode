@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, linkSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
@@ -12,6 +12,7 @@ import { ServiceError } from '../../src/protocol';
 import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
 import { openWaveform } from '../../src/waveform';
+import { changeFolders } from './t21';
 import { checkProjectRoots, checkProjects } from './projects';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
@@ -33,18 +34,6 @@ async function until<T>(what: string, fn: () => Promise<T | undefined> | T | und
     }
     await new Promise((r) => setTimeout(r, 100));
   }
-}
-
-/** Change the workspace folders and wait for the change, before any further change is allowed. */
-async function changeFolders(start: number, deleteCount: number, ...add: Array<{ uri: vscode.Uri; name?: string }>): Promise<void> {
-  const changed = new Promise<void>((resolve) => {
-    const sub = vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      sub.dispose();
-      resolve();
-    });
-  });
-  assert.ok(vscode.workspace.updateWorkspaceFolders(start, deleteCount, ...add), 'the folder change is accepted');
-  await Promise.race([changed, new Promise((_, reject) => setTimeout(() => reject(new Error('no folder change')), 15_000))]);
 }
 
 async function step(name: string, fn: () => Promise<void>): Promise<void> {
@@ -1156,6 +1145,32 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
     assert.deepEqual(await children(api.design), []);
     assert.deepEqual(await children(api.design, top), []);
+  });
+
+  await step('T13 keep a generate scope, escaped name and raw string bytes in 0.7.1', async () => {
+    const entry = await api.open(uri('docs/example/byte-demo.json'));
+    const run = (await children(api.design)).find(n => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const rows = async (node: Node, count: number) => until('design children', async () => {
+      const items = (await children(api.design, node)).filter(n => n.type === 'item');
+      return items.length === count ? items : undefined;
+    });
+    try {
+      const [top] = await rows(run, 1);
+      const [nested, escaped] = await rows(top, 2);
+      assert.equal(api.design.getTreeItem(escaped).label, '\\nested.raw ');
+      const [raw, utf8] = await rows(nested, 2);
+      assert.equal(api.design.getTreeItem(raw).label, 'group.raw');
+      assert.equal(api.design.getTreeItem(utf8).label, 'group.utf8');
+      const bytes = (await showDetails(raw)).getText();
+      assert.ok(bytes.includes('Parent instance · byte_demo.nested'));
+      assert.ok(bytes.includes('TEXT = "ÿ"  ·  Original bytes (hex) ff'));
+      const text = (await showDetails(utf8)).getText();
+      assert.ok(text.includes('TEXT = "ÿ"') && !text.includes('Original bytes'));
+      assert.ok((await showDetails(escaped)).getText().includes('Parent instance · byte_demo\n'));
+    } finally {
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
   });
 
   await step('T13 and T24 count roots and direct children independently across design pages', async () => {
@@ -2767,6 +2782,116 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(root.type === 'item' && !root.item.definitionSource);
   });
 
+  await step('T14 run and filter expression and FSM coverage and follow the selected transition', async () => {
+    const config = vscode.workspace.getConfiguration('kirimasim');
+    const simulator = process.env.KIRIMASIM_TEST_SIMULATOR;
+    const previous = config.inspect<string>('executablePath')?.globalValue;
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async output => { outputs.push(output); }, {
+      showOpenDialog: async () => [uri('test/fixtures/control.sv')],
+      showInputBox: async () => 'control',
+      showQuickPick: async items => items.find(i => i.label === 'Line, branch, expression and FSM coverage'),
+      showWarningMessage: async (_, options, ...buttons) => {
+        assert.match(options.detail ?? '', /--code-coverage=line,branch,expression,fsm/);
+        assert.doesNotMatch(options.detail ?? '', /--wave=/);
+        return buttons[0];
+      },
+    });
+    try {
+      if (simulator) { await config.update('executablePath', simulator, vscode.ConfigurationTarget.Global); }
+      await jobs.launch('simulation');
+    } finally {
+      jobs.dispose();
+      if (simulator) { await config.update('executablePath', previous, vscode.ConfigurationTarget.Global); }
+    }
+    assert.equal(outputs.length, 1);
+    const entry = await api.open(outputs[0]);
+    assert.ok(entry?.opened);
+    if (simulator) {
+      const request = vscode.Uri.joinPath(outputs[0], '..', 'request.json');
+      assert.equal(JSON.parse(readFileSync(request.fsPath, 'utf8')).executable, realpathSync(simulator));
+      const tool = entry.opened.tool as { name: string; version: string; commit?: string };
+      assert.equal(tool.name, 'kirimasim');
+      assert.match(tool.version, /^\d+\.\d+\.\d+/);
+      say(`T14 real kirimasim ${tool.version} ${tool.commit ?? ''}`);
+    }
+    const run = (await children(api.coverage)).find(n => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    try {
+      const summary = Object.fromEntries(api.runs.getChildren(run)
+        .flatMap(n => n.type === 'field' ? [[n.label, n.value]] : []));
+      assert.equal(summary['Expression outcomes'], 'Positive count 6 · zero count 3 · unmeasured 0');
+      assert.equal(summary['FSM states and transitions'], 'Positive count 5 · zero count 4 · unmeasured 0');
+      const [group] = await children(api.coverage, run);
+      for (const [kind, arm, count, line, column] of [
+        ['expression', 'skipped@1', 1, 9, 16], ['fsm', 'arc@2-0', 0, 5, 10],
+      ] as const) {
+        api.coverage.setFilter({ kind, instance: 'control' });
+        const rows = await children(api.coverage, group);
+        assert.equal(rows.length, 9);
+        const row = rows.find(n => n.type === 'item' && n.item.arm === arm);
+        assert.ok(row);
+        assert.equal(api.coverage.getTreeItem(row).description, 'Count ' + count);
+        assert.ok((await showDetails(row)).getText().includes(arm));
+        await vscode.commands.executeCommand('kirimasim.goToSource', row);
+        const active = vscode.window.activeTextEditor!;
+        assert.equal(active.document.uri.path, '/test/fixtures/control.sv');
+        assert.ok(active.selection.start.isEqual(new vscode.Position(line, column)));
+      }
+    } finally {
+      api.coverage.setFilter({});
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+  });
+
+  await step('T09, T18 and T32: select coverage RTL by table index and revoke it on an unsaved edit', async () => {
+    const source = uri('計測 [1].sv');
+    const text = ['module coverage_position;', '  initial begin',
+      '\t/*日本😀*/ a = 0; $display("again");', '  end', 'endmodule', ''].join('\r\n');
+    await vscode.workspace.fs.writeFile(source, Buffer.from(text));
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async output => { outputs.push(output); }, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'coverage_position',
+      showQuickPick: async items => items[1],
+      showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+    });
+    try {
+      await jobs.launch('simulation');
+    } finally {
+      jobs.dispose();
+    }
+    assert.equal(outputs.length, 1);
+    const entry = await api.open(outputs[0]);
+    assert.ok(entry?.opened);
+    const run = (await children(api.coverage)).find(n => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const [group] = await children(api.coverage, run);
+    const [first, second] = await children(api.coverage, group);
+    assert.match((await showDetails(first)).getText(), /Source name in coverage file · 計測 \[1\].sv/);
+    const go = (node: Node) => vscode.commands.executeCommand('kirimasim.goToSource', node);
+    for (const [node, token] of [[first, 'a = 0'], [second, '$display']] as const) {
+      await go(node);
+      const preview = vscode.window.activeTextEditor!;
+      assert.equal(preview.document.uri.scheme, 'kirimasim-detail');
+      assert.equal(preview.document.uri.path, '/計測 [1].sv');
+      assert.equal(preview.selection.start.line, 2);
+      assert.equal(preview.selection.start.character, preview.document.lineAt(2).text.indexOf(token));
+      assert.equal(vscode.languages.getDiagnostics(preview.document.uri).length, 0);
+    }
+    const checked = vscode.window.activeTextEditor!.document;
+    const edited = await editDocument(source, vscode.ViewColumn.Beside);
+    try {
+      await until('coverage preview revoked', () => checked.getText().includes('Source preview expired'));
+      await go(second);
+      assert.equal(vscode.window.activeTextEditor?.document, edited);
+    } finally {
+      await vscode.window.showTextDocument(edited);
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+  });
+
   await step('T18 and T32: navigate to a checked UTF-16 position and revoke its diagnostic', async () => {
     const source = uri('位置 [0].sv');
     const text = ['`include "diag.svh"', 'module error_demo;', '  initial begin',
@@ -3244,7 +3369,10 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, 'docs/example/regression'));
     await vscode.commands.executeCommand('kirimasim.openRegressionLog');
     await vscode.commands.executeCommand('kirimasim.openWaveform', vscode.Uri.joinPath(folder.uri, 'wave.vcd'));
-    assert.throws(() => api.services.viewer(folder), /trusted|信頼/);
+    // The viewer rejects remote folders before checking trust on the local host.
+    const refusal = vscode.env.remoteName ? vscode.l10n.t('Surfer requires a local workspace folder.')
+      : vscode.l10n.t('The workspace is not trusted.');
+    assert.throws(() => api.services.viewer(folder), { name: 'ServiceError', message: refusal });
     await vscode.commands.executeCommand('kirimasim.openRunOutput', { type: 'output' });
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'item', kind: 'design', item: { definitionSource: {} } });
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'firstError' });

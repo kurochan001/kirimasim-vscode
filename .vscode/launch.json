@@ -8,6 +8,18 @@
       "args": ["--extensionDevelopmentPath=${workspaceFolder}", "${workspaceFolder}/docs/example"],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
       "preLaunchTask": "npm: compile"
+    },
+    {
+      "name": "Check T21 on the Workspace Host",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "--extensionTestsPath=${workspaceFolder}/out/test/vscode/t21.js",
+        "${workspaceFolder}/out/test/vscode/t21/t21.code-workspace"
+      ],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "npm: prepare:t21"
     }
   ]
 }

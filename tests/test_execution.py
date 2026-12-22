@@ -42,6 +42,8 @@ elif args[0] == "inspect":
     name = "another" if top == "wrong_top" else top
     doc = {"schema": "kirimasim.introspect/1", "tool": {"version":"0.6.2","name":"kirimasim","slang":"demo"},
            "instances": [{"path": name, "definition": name, "kind": "module", "ports": [], "parameters": []}]}
+    if top == "partial":
+        doc["instances"].append(dict(doc["instances"][0], path="partial.child.leaf", parentPath="partial.child"))
     print(json.dumps(doc).ljust(1024 * 1024 if top == "padded" else 0))
 else:
     path = next(a.split("=", 1)[1] for a in args if a.startswith("--result="))
@@ -126,7 +128,9 @@ class ExecutionTests(ReaderCase):
                       {"sources": ["command:bad.sv"]}, {"output": "chosen"}, {"timeoutSeconds": True},
                       {"kind": "inspect", "instrument": True}, {"kind": "inspect", "waveFormat": "vcd"},
                       {"waveFormat": "fst"}, {"instrument": True, "waveFormat": "../other"},
-                      {"instrument": True, "waveFormat": None}):
+                      {"instrument": True, "waveFormat": None}, {"extendedCoverage": True},
+                      {"kind": "inspect", "extendedCoverage": True}, {"instrument": True, "extendedCoverage": "fsm"},
+                      {"instrument": True, "extendedCoverage": True, "waveFormat": "fst"}):
             with self.subTest(change=delta), self.assertRaises(ReaderError):
                 job.preview(self.params | delta)
         ref = {"runId": job.preview(self.params)["runId"]}
@@ -587,6 +591,17 @@ class ExecutionTests(ReaderCase):
         self.assertFalse(result["sourcesVerified"])
         self.assertFalse(json.loads((folder / "completion.json").read_bytes())["sourcesVerified"])
         self.assertEqual(self.ok("results.open", path=result["result"])["kind"], "design")
+
+    def test_t13_inspect_all_cannot_claim_a_filtered_subtree(self):
+        job, ref, folder = self.prepare(kind="inspect", top="partial")
+        job.start(ref)
+        result = self.done(job, ref)
+        self.assertTrue(result["inputMismatch"])
+        self.assertNotIn("result", result)
+        design = self.ok("results.open", path=str(folder.relative_to(self.root) / "design.json"))
+        item = self.ok("results.detail", runId=design["runId"], itemId="p2")
+        self.assertFalse(item["parentExported"])
+        self.assertNotIn("recordedSource", item)
 
     def test_t13_wrong_top_never_becomes_the_inspection_result(self):
         job, ref, folder = self.prepare(kind="inspect", top="wrong_top")

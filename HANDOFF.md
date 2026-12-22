@@ -2,6 +2,14 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
+## V1 with kirimasim 0.7.1 · 2026-12-22
+
+The fourth [simulation preset](README.md#expression-and-fsm-coverage) collects line, branch, expression and FSM counts. Keep preset 1 for U0 and presets 2–3 for VCD/FST. [The saved example](docs/example/control-coverage.json) works offline. From an extension run, **Go to Source** now checks the coverage name table against selected inputs and hashes. Keep the [reader](service/kirimasim_reader/measurements.py), [record validation](service/kirimasim_reader/records.py) and [test cases](docs/acceptance.md#expression-and-fsm-coverage-on-071) together when changing the preset.
+
+[Design](README.md#viewing-a-saved-design-v1) now preserves `parentPath` and `valueHex`. Run `python3 -I -B scripts/check-v1.py "$KIRIMASIM" --check-extended --check-timing --check-toggle --check-stop` against 0.7.1. Include [the byte example](docs/example/byte-demo.json) when checking hierarchy or string rendering. The older [design example](docs/example/design.json) still exercises files without parent links.
+
+**Next acceptance check** is [T21 on Windows 11 with WSL2](docs/acceptance.md#t21-on-the-workspace-host). Launch **Check T21 on the Workspace Host** in the WSL development window. The same test passed locally on macOS and Ubuntu and over Remote SSH. The [remote tests](docs/history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template) also covered coverage navigation, UVM creation and Restricted Mode.
+
 ## New UVM Project · 2026-12-20
 
 The independent [UVM plan and operator guide](docs/uvm.md) cover the U0 contract consumer, U2 Project view and U3 integration checks. V0–V4 and the UNR plans are unchanged. The [template](https://github.com/kurochan001/kirimasim-uvm-template) owns U1 and the contract. Test against a trusted local Git clone. The [initial contract checks](docs/history.md#new-uvm-project-u0-u2-u3) used `c2036e2`. The [illustrated walkthrough](docs/history.md#uvm-project-walkthrough) used `78a6571`.
@@ -50,7 +58,7 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 3. **Check both CI jobs.** In the runs for `6a8381c` and `aaa409e`, GitHub never assigned a runner to the macOS job with Python 3.12 and cancelled it before any test. [CI](.github/workflows/ci.yml) now checks both Python versions in one job per OS, and [both jobs passed at `1be311b`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/50316597648). If the macOS job is cancelled without a runner, rerun it. Run the VS Code suite separately.
 4. **Desktop retest complete.** The [Runs button and fixture changes](docs/history.md#runs-button-and-desktop-retest) passed on macOS and Ubuntu. Repeat the suite after changes to the views or file watchers.
 
-**Integration limits.** RTL navigation is limited to verified positions. Parts of T09, T18 and T32 still need a source table. Track column units in [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) and coverage hashes in [#280](https://github.com/kurochan001/kirimasim/issues/280). The association remains unverified for older results without a hash. The [V2 preview](README.md#opening-a-waveform-in-surfer-v2) opens local snapshots and optionally sends a one-way selection to a new Surfer window. Track simulation waveform identity in [#314](https://github.com/kurochan001/kirimasim/issues/314).
+**Integration limits.** RTL navigation is limited to verified positions. Files without a table or selected input hashes retain their coordinates. Track column units in [kirimasim #279](https://github.com/kurochan001/kirimasim/issues/279) and coverage hashes in [#280](https://github.com/kurochan001/kirimasim/issues/280). The association remains unverified for older results without a hash. The [V2 preview](README.md#opening-a-waveform-in-surfer-v2) opens local snapshots and optionally sends a one-way selection to a new Surfer window. Track simulation waveform identity in [#314](https://github.com/kurochan001/kirimasim/issues/314).
 
 ### Verification record
 
@@ -103,16 +111,16 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 | T22 | Automated | The VS Code suite in Restricted Mode |
 | T23 | Automated | `test_reader_ipc` (references and a command URI), `client.test` (Python missing or too old), `compare.test` (a label shaped like a command link stays text in notifications) |
 | T31 | Automated | `compare.test`, the VS Code suite |
-| T09 | Partly | File numbers alone never open RTL. [V1 definition tests](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) check identical basenames and changed RTL. Coverage still lacks a source table |
-| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V1 also revokes definition and error previews and removes the affected diagnostic. Value decorations remain unimplemented |
+| T09 | Partly | File numbers alone never open RTL. [V1 definition tests](docs/acceptance.md#inspecting-a-definition-ui-04-t09-and-t32) check identical basenames and changed RTL. 0.7.1 coverage links only to exact recorded inputs |
+| T32 | Partly | A changed, deleted or unsaved input, a name with glob characters, and a link to the outside withhold the evidence; a details tab is read again when shown or when an input gains or loses unsaved edits, and never shows another item after a reconnect (`test_reader_ipc`, the VS Code suite). V1 also revokes definition, error and coverage previews and removes the affected diagnostic. Value decorations remain unimplemented |
 | T35 | Automated and interactive | Removing a root while reading and a virtual root (the VS Code suite). The argument display masks likely secrets. Diagnostic logs omit raw stderr, exception text and unexpected response IDs (`compare.test`, `client.test`, `test_reader_ipc`). See the trust test above |
-| T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. V1 reaches the UTF-16 offset for a checked first error. Coverage without a source table keeps the original coordinates |
+| T18 | Partly | The [position tests](docs/acceptance.md#source-coordinates-t14-t18-and-t31) cover UTF-8 byte columns, macro calls and unknown coordinates. V1 reaches the UTF-16 offset for a checked first error or coverage row. Coverage without a source table keeps the original coordinates |
 | T21 | Partly | Two local roots holding the same files each use their own service (the VS Code suite). The SSH check below passed. WSL2 is outstanding |
 | T24 | Automated and keyboard check | The suite checks high contrast, filtered counts and accessible labels. Under Xvfb, keyboard input selected cover-property and `tb.dut`, then opened `cp_11` with End and Enter in Formal. Its details showed `NOT_REACHED` |
 
 ### V0 completion and remaining work
 
-The local examples satisfy the viewing criteria in [section 7](docs/spec.md#7-implementation-order-and-completion-criteria). The portions of T09, T18 and T32 that require an RTL source table remain outside the current input formats. Keep V0 in progress pending T21 on WSL2. From Windows 11, open two remote roots containing the same paths, verify the remote service and file identities, and confirm that removing one root leaves the other usable.
+The local examples satisfy the viewing criteria in [section 7](docs/spec.md#7-implementation-order-and-completion-criteria). Keep V0 in progress pending T21 on WSL2. From Windows 11, open two remote roots containing the same paths, verify the remote service and file identities, and confirm that removing one root leaves the other usable.
 
 T21 passed with Remote SSH 0.128.0 in VS Code 1.151.0 on macOS connected to Ubuntu 24.04.5 arm64. The Linux workspace extension host reported `remoteName=ssh-remote` and `file` URIs. Both machines had `a/report.json` and `b/report.json` under the same absolute directory. The Mac copies used the original `fsm` top. Only the Linux copies had their top changed to `remote_a` and `remote_b`. Both remote tops were read using separate services. A comparison across roots was refused. Removing b released its service and a still returned `cp_10`.
 

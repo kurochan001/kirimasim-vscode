@@ -370,6 +370,106 @@ class SimulationTests(ReaderCase):
             self.assertEqual(opened["viewCounts"]["code"], len(code["points"]) + len(code["unmeasured"]))
             self.assertEqual(opened["viewCounts"]["bins"], 4)
 
+    def test_t14_expression_and_fsm_points_keep_their_arms_counts_and_original_rows(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        code = cov["code"]
+        code.update(definitions="code-3", kinds=["line", "branch", "toggle", "expression"])
+        site = {"instance": "control", "source": [0, 10, 17]}
+        code["points"].insert(0, dict(site, kind="toggle", ordinal=0, arm="rise@0", count=0))
+        arms = ["true@0", "false@0", "true-masked@0", "false-masked@0", "unknown@0", "true@1",
+                "false@1", "true-masked@1", "false-masked@1", "skipped@1"]
+        code["points"][1:1] = [dict(site, kind="expression", ordinal=i, arm=arm, count=i)
+                                for i, arm in enumerate(arms)]
+        code["unmeasured"].append(dict(site, kind="expression", ordinal=10, arm="2", reason="constant"))
+        run = self.ok("results.open", path=self.put("expression.json", cov))
+        counts = run["coverage"][0]["codeCounts"]
+        self.assertEqual(counts["expression"], {"executed": 9, "zero": 1, "unmeasured": 1})
+        self.assertEqual(counts["line"]["executed"], 9)
+        self.assertEqual(counts["branch"]["zero"], 1)
+        self.assertNotIn("toggle", counts)
+        self.assertNotIn("fsm", counts)
+        self.assertEqual(run["viewCounts"], {"bins": 4, "coverage": 0, "code": 24})
+        rows = self.ok("results.list", runId=run["runId"], view="code", filter={"kind": "expression"})["items"]
+        self.assertEqual([r["arm"] for r in rows], arms + ["2"])
+        self.assertEqual(rows[-1]["reason"], "constant")
+        self.assertNotIn("count", rows[-1])
+        self.assertEqual(self.ok("results.detail", runId=run["runId"], itemId=rows[9]["itemId"])["origin"],
+                         "expression.json#code.points[10]")
+
+        code.update(definitions="code-4")
+        code["kinds"].append("fsm")
+        states = ["state@0", "state@1", "state@other", "state@unknown", "arc@0-1", "arc@1-0", "arc@other"]
+        for i, arm in enumerate(states):
+            code["points"].append(dict(site, kind="fsm", ordinal=i, arm=arm, count=2**64 - 1 if i == 4 else 0))
+        code["unmeasured"].append(dict(site, kind="fsm", ordinal=7, arm="", reason="computed"))
+        run = self.ok("results.open", path=self.put("fsm.json", cov))
+        self.assertEqual(run["coverage"][0]["codeCounts"]["fsm"], {"executed": 1, "zero": 6, "unmeasured": 1})
+        rows = self.ok("results.list", runId=run["runId"], view="code", filter={"kind": "fsm", "instance": "control"})["items"]
+        self.assertEqual([r["arm"] for r in rows], states + [""])
+        self.assertEqual(rows[4]["count"], "18446744073709551615")
+        self.assertEqual(rows[-1]["status"], "unmeasured")
+
+    def test_t14_reject_mixed_versions_invalid_arms_and_duplicate_extended_points(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        code = cov["code"]
+        code.update(definitions="code-4", kinds=["fsm"], points=[], unmeasured=[])
+        run = self.ok("results.open", path=self.put("empty.json", cov))
+        self.assertEqual(run["coverage"][0]["codeCounts"], {"fsm": {"executed": 0, "zero": 0, "unmeasured": 0}})
+        for kinds in (["expression"], ["fsm", "fsm"], ["fsm", "line"], ["line", "other", "fsm"]):
+            code["kinds"] = kinds
+            self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", cov))
+        for kind, version, valid, invalid in (
+            ("expression", "code-3", "true@0", ("false@01", "skipped", "masked@0", "unknown@-1", "true@０")),
+            ("fsm", "code-4", "state@0", ("arc@0-0", "state@-1", "arc@unknown", "arc@1-", "state@01")),
+        ):
+            row = dict(kind=kind, instance="control", ordinal=0, source=[0, 1, 2], arm=valid, count=1)
+            code.update(definitions=version, kinds=[kind], unmeasured=[])
+            for arm in invalid:
+                code["points"] = [dict(row, arm=arm)]
+                error = self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", cov))
+                self.assertEqual(error["field"], "code.points[0].arm")
+            code["points"] = [row, row]
+            self.fails("INTEGRITY_ERROR", "results.open", path=self.put("duplicate.json", cov))
+            code["points"] = []
+            for reason, arm in (("loop", ""), ("constant", ""), ("no-instance", "0")):
+                code["unmeasured"] = [dict(row, reason=reason, arm=arm)]
+                del code["unmeasured"][0]["count"]
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.put("bad.json", cov))
+
+    def test_t14_extended_groups_sharing_a_macro_position_keep_separate_counts(self):
+        cov = json.loads((EXAMPLE / "control-coverage.json").read_text())
+        code = cov["code"]
+        for kind in ("expression", "fsm"):
+            with self.subTest(kind=kind):
+                original = [row for row in code["points"] if row["kind"] == kind]
+                self.assertEqual(len(original), 9)
+                repeated = [dict(row, ordinal=row["ordinal"] + 9, count=0) for row in original]
+                # Rows in the file can be out of ordinal order. Two expansions
+                # can have the same source, instance and arm names.
+                test = dict(code, points=list(reversed(original + repeated)), unmeasured=[])
+                run = self.ok("results.open", path=self.put("expanded.json", dict(cov, code=test)))
+                rows = self.all_items(run["runId"], "code")
+                self.assertEqual([int(row["ordinal"]) for row in rows], list(reversed(range(18))))
+                broken = dict(test, points=original[1:])
+                self.fails("INTEGRITY_ERROR", "results.open", path=self.put("gap.json", dict(cov, code=broken)))
+                truncated = dict(test, points=original[:-1])
+                path = self.put("truncated.json", dict(cov, code=truncated))
+                if kind == "fsm":
+                    self.fails("INTEGRITY_ERROR", "results.open", path=path)  # required arc@other
+                else:
+                    # A saved counter table cannot say whether the last term can be skipped.
+                    self.assertEqual(self.ok("results.open", path=path)["viewCounts"]["code"], 8)
+
+    def test_t14_reject_incomplete_expression_outcomes_and_unlisted_fsm_states(self):
+        cov = json.loads((EXAMPLE / "control-coverage.json").read_text())
+        code = cov["code"]
+        for before, after in (("true@1", "true@0"), ("skipped@1", "skipped@0"),
+                              ("arc@1-2", "arc@1-3"), ("state@2", "state@0"), ("arc@other", "arc@2-1")):
+            with self.subTest(arm=after):
+                points = [dict(r, arm=after) if r["arm"] == before else r for r in code["points"]]
+                path = self.put("inconsistent.json", dict(cov, code=dict(code, points=points)))
+                self.fails("INTEGRITY_ERROR", "results.open", path=path)
+
     def test_t14_code_points_survive_unknown_functional_definitions(self):
         cov = json.loads((EXAMPLE / "coverage.json").read_text())
         cov["definitions"] = "functional-99"

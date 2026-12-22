@@ -486,6 +486,7 @@
   },
   "scripts": {
     "compile": "tsc -p .",
+    "prepare:t21": "tsc -p . && node out/test/vscode/prepareT21.js",
     "watch": "tsc -p . --watch",
     "test": "tsc -p . && node --test \"out/test/*.test.js\" && node scripts/check-l10n.mjs",
     "test:vscode": "tsc -p . && node out/test/vscode/run.js"

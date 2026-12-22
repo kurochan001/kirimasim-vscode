@@ -96,9 +96,11 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Attempts, successes, vacuous successes | `attempts`, `successes` and `vacuous`. A vacuous success is one in which the antecedent never held; it does not count as a real hit |
 | Full hierarchical name | The name formed by joining instance names from the top module, for example `tb.dut.cp_10` |
 | plusarg | A run-time argument such as `+idle`. In the example, `+idle` selects a stimulus that holds the input |
-| `source=[file,line,column]` | The number in the publisher's source table, and the line and column. The first element is a number, not a file name, so without the source table the file cannot be identified |
-| Source table | The publisher's list of source files, into which the first element of `source` is a number. V0 inputs carry none, so **Go to Source** opens no file and says why (MAP-01) |
-| Code coverage | V1 shows execution counts for lines and branch arms from `code-1` and `code-2`. It omits toggle counts |
+| `source=[file,line,column]` | In kirimasim coverage, the zero-based file index followed by a one-based line and UTF-8 byte column. A zero line or column is unknown |
+| Source table | In kirimasim 0.7.1, `sources[file]` names the source relative to the coverage root. An empty name denotes a file outside that root. Navigation also requires a verified simulation input (MAP-01) |
+| Code coverage | V1 reads line, branch, expression and finite state machine (FSM) counters in `code-1` through `code-4`. Toggle counts are omitted |
+| Expression outcome | A term may determine the result, be masked, be unknown or be skipped by short-circuit evaluation. [Example](../README.md#expression-and-fsm-coverage) |
+| FSM arc | A transition between two states. In `arc@0-1`, 0 is the previous state and 1 the new state. Holding a value adds no arc |
 
 ## Formal verification
 

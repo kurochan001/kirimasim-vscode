@@ -16,7 +16,7 @@ Not as a release (as of 2026-12-14). V0 is being implemented, and it can be trie
 
 ### What will it be able to do?
 
-V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. The V0 inputs lack a source table, so **Go to Source** explains why it cannot open the RTL. The V1 preview adds [saved inspect output](example/design.json), [bin and code coverage](example/coverage.json) and [regression results](example/regression). You can also [inspect a design, simulate it and stop a run](../README.md#running-kirimasim-v1), [run bounded formal verification](../README.md#running-formal-verification-v1) or [scan a UNR plan](../README.md#scanning-a-unr-plan-v1). The V2 preview [opens local waveforms in Surfer](../README.md#opening-a-waveform-in-surfer-v2). Schematics are planned. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
+V0 opens saved simulation results, results of both formal methods and UNR U0 scan output. In the bundled example, you can compare the simulation miss for `cp_10` with a witness found by formal verification. Those examples lack a source table, so **Go to Source** explains why it cannot open the RTL. The V1 preview adds [saved inspect output](example/design.json), [bin and code coverage](example/coverage.json) and [regression results](example/regression). You can also [inspect a design, simulate it and stop a run](../README.md#running-kirimasim-v1), [run bounded formal verification](../README.md#running-formal-verification-v1) or [scan a UNR plan](../README.md#scanning-a-unr-plan-v1). The V2 preview [opens local waveforms in Surfer](../README.md#opening-a-waveform-in-surfer-v2). Schematics are planned. The list of stages is in [section 7 of the specification](spec.md#7-implementation-order-and-completion-criteria).
 
 ### Where is the button to start a simulation?
 
@@ -24,7 +24,11 @@ Open a trusted folder and click **▶** in the **Runs** title bar of the Kirimas
 
 ### Why is there no waveform after the sample run?
 
-The first measurement preset is for a run without a waveform. Choose the [VCD or FST preset](../README.md#run-options-and-cancellation) for a new run, then open the waveform from its `result.json`. See [the two setup violations](../README.md#reading-the-timing-violations) for the clock edges to check.
+Presets 1 and 4 produce no waveform. Choose the [VCD or FST preset](../README.md#run-options-and-cancellation) for a new run, then open the waveform from its `result.json`. See [the two setup violations](../README.md#reading-the-timing-violations) for the clock edges to check.
+
+### Why did the expression and FSM run exit with code 2?
+
+Choose **View Run Record** and open `stderr.log`. If the message for `--code-coverage` lists only line, branch and toggle, the selected executable predates expression and FSM coverage. We reproduced this with 0.6.2 and 0.7.0. Set `kirimasim.executablePath` on the workspace host to a trusted kirimasim 0.7.1 and [run preset 4](../README.md#expression-and-fsm-coverage) again. The extension keeps the failed run and never silently switches presets. Other errors can also return 2, so check the message first.
 
 ### Does it replace the CLIs of kirimasim and the checkers?
 
@@ -106,7 +110,9 @@ Because the original file recorded it as unknown, or the value is missing. For e
 
 ### I cannot jump to the source
 
-Because there are no grounds for the position. The first element of `source=[file,line,column]` is not a file name but a number in the publisher's source table; without the source table or a mapping table, the file cannot be determined. The extension also never jumps from a label-only formal result to another instance with the same name. When it cannot navigate, it shows the information needed and the original coordinates.
+The file number in `source=[file,line,column]` indexes the producer’s table. It can differ from the position in your source selection. For a formal result, a matching label alone cannot identify the instance.
+
+For a simulation with kirimasim 0.7.1, expand **Coverage / UNR** under the simulation result. Opening `coverage.json` alone cannot establish which RTL was used. Keep `request.json`, `completion.json`, `result.json` and `coverage.json` together. The extension checks the recorded arguments, hashes and source name. Save or revert changes and rerun if the input has changed. A missing table, empty name, unselected include or zero line leaves only the reported coordinates. See [the example](../README.md#expression-and-fsm-coverage).
 
 In **Design**, use **Go to Source** on the result of [Inspect Design](../README.md#viewing-a-saved-design-v1). Keep `request.json`, `completion.json` and `design.json` together in their original run directory. The preview requires the selected source at its original path with the same bytes. A matching basename in another directory is insufficient. If a preview expires, revert unsaved changes and try the command again. If the files on disk changed, reopen the restored design or run a new inspection.
 
@@ -132,6 +138,10 @@ Kirimasim counts UTF-8 bytes from one. VS Code's API counts UTF-16 code units fr
 ### Every file is called `report.json`. How are they told apart?
 
 By the `schema` field inside: `kirimasim-formal/1` for formal and `kirimasim-unr.report/1` for UNR. An unknown version, a missing required field, a duplicate key or broken JSON quarantines only that input, and the file name, the field at fault and the reason are shown. Other results already shown stay.
+
+### Why is a skipped expression counted?
+
+Each term has its own counters. In `ready && valid`, when `ready` is false, short-circuiting increments `skipped@1` without evaluating `valid`. With `ready` true and `valid` false, `true-masked@0` increments because `ready` did not determine the result. See [the four clock edges](../README.md#expression-and-fsm-coverage). These counts do not establish MC/DC or prove that a transition is unreachable.
 
 ### Why are coverage counts missing from a completed simulation?
 

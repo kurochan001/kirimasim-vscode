@@ -355,6 +355,44 @@ export function measurementStatus(item: Record<string, unknown>, t: Translate): 
   return t('Hits {0} · threshold {1} · {2}', str(item.hits), str(item.at_least), result);
 }
 
+/** Explain what the counter measures even when it is zero. Keep wide state values as strings. */
+function counterMeaning(item: Fields, t: Translate): string | undefined {
+  if (item.category !== 'code' || item.status === 'unmeasured' || typeof item.arm !== 'string') {
+    return;
+  }
+  const [outcome, value] = item.arm.split('@');
+  if (!value) {
+    return;
+  }
+  if (item.kind === 'expression') {
+    switch (outcome) {
+      case 'true': case 'false':
+        return t('Counts evaluations where term {0} was {1} and determined the result.', value, outcome);
+      case 'true-masked': case 'false-masked':
+        return t('Counts evaluations where term {0} was {1} without determining the result.', value, outcome.split('-')[0]);
+      case 'skipped':
+        return t('Counts short circuits that skipped term {0}.', value);
+      case 'unknown':
+        return t('Counts evaluations where term {0} had an unknown truth value.', value);
+    }
+  }
+  if (item.kind === 'fsm') {
+    if (outcome === 'arc') {
+      if (value === 'other') {
+        return t('Counts transitions between recognized states without a listed arc.');
+      }
+      const [from, to] = value.split('-');
+      return t('Counts transitions from state {0} to state {1}. Holding a state adds nothing.', from, to);
+    }
+    if (outcome === 'state') {
+      const state = value === 'unknown' ? t('a value with X or Z')
+        : value === 'other' ? t('a known value outside the state set') : t('state {0}', value);
+      return t('Counts the first sample and changes of value when the new sample is {0}.', state);
+    }
+  }
+  return undefined;
+}
+
 type RunField = [label: string, value: string, action?: 'firstError'];
 
 function coverageName(file: Fields, index: number, files: unknown[]): string {
@@ -379,11 +417,15 @@ function measurementFields(files: unknown[], t: Translate): RunField[] {
         str(bins.covered), str(bins.below), str(bins.default), str(bins.unmeasured))]);
     }
     if (isObject(file.codeCounts)) {
-      for (const kind of ['line', 'branch']) {
+      const labels = { line: t('Line points'), branch: t('Branch arms'),
+        expression: t('Expression outcomes'), fsm: t('FSM states and transitions') };
+      for (const [kind, name] of Object.entries(labels)) {
         const counts = file.codeCounts[kind];
         if (isObject(counts)) {
-          rows.push([label(kind === 'line' ? t('Line points') : t('Branch arms')),
-            t('Executed {0} · zero count {1} · unmeasured {2}', str(counts.executed), str(counts.zero), str(counts.unmeasured))]);
+          const values = [str(counts.executed), str(counts.zero), str(counts.unmeasured)];
+          rows.push([label(name), kind === 'expression' || kind === 'fsm'
+            ? t('Positive count {0} · zero count {1} · unmeasured {2}', ...values)
+            : t('Executed {0} · zero count {1} · unmeasured {2}', ...values)]);
         }
       }
       if (Array.isArray(file.codeKinds) && file.codeKinds.includes('toggle')) {
@@ -621,6 +663,10 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     }
   } else if (measurement) {
     lines.push(t('Kind: {0}', str(detail.kind)), measurementStatus(detail, t));
+    const meaning = counterMeaning(detail, t);
+    if (meaning) {
+      lines.push(meaning);
+    }
     if (detail.category === 'bins') {
       lines.push(`bins = ${str(detail.bins)}    at_least = ${str(detail.at_least)}    weight = ${str(detail.weight)}`);
     }
@@ -668,6 +714,9 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       lines.push(t('{0} attempts, {1} successes, {2} vacuous', str(detail.attempts), str(detail.successes), str(detail.vacuous)));
     }
     lines.push(coveragePosition(detail.source, t), t('Origin: {0}', str(detail.origin)));
+  }
+  if (typeof detail.sourceName === 'string' && detail.sourceName) {
+    lines.push(t('Source name in coverage file · {0}', logText(detail.sourceName)));
   }
   const issues = issueLines(detail.issues, t);
   if (issues.length) {

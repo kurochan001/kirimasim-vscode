@@ -43,12 +43,12 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines and branches, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines, branches, expressions and FSMs, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
 | V2 | Waveform integration with Surfer | [Local file opening and optional signal and cursor control](#opening-a-waveform-in-surfer-v2) in preview. P13 integration and replay mapping remain open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
-![Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
+![Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line, branch, expression and FSM coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
 
 The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
 
@@ -68,7 +68,7 @@ See the [illustrated guide](docs/uvm.md), [first documents](docs/uvm.md#getting-
 
 1. Choose saved results of simulation, formal verification and UNR.
 2. Lay the points the simulation missed beside the witnesses the checkers found.
-3. Check the original source coordinates, if present. V0 inputs lack a source table, so **Go to Source** explains why the extension cannot open the RTL.
+3. Check the original source coordinates, if present. These sample files lack a source table, so **Go to Source** explains why the extension cannot open the RTL.
 
 Try this with [the bundled FSM](#what-the-bundled-example-shows). You can [check the fixed data](#checking-the-fixed-data) independently of the extension.
 
@@ -167,7 +167,7 @@ V0 only reads files. Open a result with **Kirimasim: Open Results…**, and the 
 | Close Results | Releases the chosen runs in the service. It deletes no file, and clears the comparison only if it involves them |
 | Reopen Results | Reads a changed, disconnected or quarantined run again under a new `runId` |
 | Show Details | Opens the details of an item as read-only text, with the `trace` as a table of samples |
-| Go to Source | Opens the source only when the position can be determined. V0 inputs carry no source table, so it explains why it cannot |
+| Go to Source | Opens a checked RTL preview for a design definition, first error or [coverage row](#expression-and-fsm-coverage). Otherwise explains what is missing |
 | Filter… | Filter Formal by status. In Coverage / UNR choose a kind, then enter the exact instance path (e.g. `tb.dut`). Leave it blank for all instances. The view shows the displayed, matching and total counts |
 | Open as Text | Opens the original file, or reveals the run directory |
 | Show Log | Shows the Kirimasim log. It records codes and events, not parameters or raw error text |
@@ -193,7 +193,7 @@ What moves an opened run between open, changed, disconnected and quarantined is 
 
 ## Running kirimasim (V1)
 
-Use a trusted workspace and a trusted kirimasim on the extension host. Set `kirimasim.executablePath` in that host's user settings to an absolute path, or leave it empty to search absolute directories on `PATH`. The [V1 checks](scripts/check-v1.py) passed with kirimasim 0.6.2 and 0.7.0. Opening saved files requires no CLI.
+Use **kirimasim 0.7.1** on the extension host to try every simulation preset. Open a trusted workspace. Set `kirimasim.executablePath` in that host’s user settings to the absolute path of a trusted executable. Leave it empty to search absolute directories on `PATH`. We also checked [earlier presets with 0.6.2 and 0.7.0](docs/history.md#compatibility-checks-and-repeated-paging-on-2026-12-22). Opening saved files requires no CLI.
 
 ### Run the sample simulation
 
@@ -229,6 +229,7 @@ The shaded intervals start at 2 ns and 8 ns. The red dots mark the changes to `d
 | 1 · Four-state simulation and coverage | No waveform | `result.json` and `coverage.json` for a matching [UNR U0 scan](#scanning-a-unr-plan-v1) |
 | 2 · VCD | Line and branch coverage, `waves.vcd` | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
 | 3 · FST | Line and branch coverage, `waves.fst` | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
+| 4 · Line, branch, expression and FSM coverage | kirimasim 0.7.1 or later, no waveform | [Inspect short circuits and state transitions](#expression-and-fsm-coverage). Use preset 1 separately for U0 |
 
 Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
 
@@ -357,6 +358,8 @@ Use **Kirimasim: Open Results…** on [design.json](docs/example/design.json). I
 
 The example comes from `kirimasim inspect --top=demo test/fixtures/design.sv --depth=all --format=json` with kirimasim 0.6.2. Opening saved JSON starts no CLI. The file contains no source fingerprints, so the reported definition location is text only. A static design is excluded from verification comparisons.
 
+**Compare two strings in kirimasim 0.7.1.** Open [byte-demo.json](docs/example/byte-demo.json) or inspect [byte_demo.sv](test/fixtures/byte_demo.sv) with top `byte_demo`. Expand `byte_demo → nested`. Select `group.raw` and then `group.utf8`. Both show `TEXT = "ÿ"`. The first also shows **Original bytes (hex) ff**. The second contains the UTF-8 bytes `c3bf`. The parent of both cells is `byte_demo.nested`. The escaped name `\nested.raw` is a separate child of `byte_demo`.
+
 For a concatenated port, **Port parts** shows how many entries follow. Read the indented entries in declaration order. For example, inspect [ports.sv](test/fixtures/ports.sv) with top `ports_demo` and open `u`. The eight-bit port `concat` contains `a[3:1]` and `b[7:3]`. The port `picked` contains two selections from `c`.
 
 Select `ports_demo` itself to compare `NEG` and `POS`. Both have the bits `1101`. The reported decimal values are `-3` and `13`. If the decimal value conflicts with the bits, **Runs** quarantines the design and identifies `value.dec`. For a decimal too long to check, **Design** shows both original strings with a warning.
@@ -385,7 +388,7 @@ Each group shows how many rows you have loaded, how many match and how many it c
 
 If **Coverage / UNR** shows **Unreadable coverage file**, check **Runs** for the file and reason. A missing bin or branch arm can hide a missed target, even when its hit count was zero. The reader excludes the affected file and keeps the simulation summary and other readable files. Restore the original output and choose **Reopen Results**.
 
-The reader supports `functional-1` bins and the lines and branches in `code-1` and `code-2`. If a saved file includes `toggle`, **Runs** indicates that toggle coverage is omitted. The extension’s simulation presets still select only lines and branches when code coverage is enabled.
+The reader supports `functional-1` bins and selected line, branch, expression and FSM points in `code-1` through `code-4`. **Runs** flags omitted `toggle` rows. The remaining rows keep their original indices.
 
 If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses only cover statements from coverage files. Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
 
@@ -398,6 +401,18 @@ When you open a simulation result, **Runs** shows whether each coverage file mat
 When a saved simulation lists several coverage files, **Coverage / UNR** shows the reference index before each measurement and the recorded path after its counts. For example, `[2]` identifies the third entry in `files.coverage`. Look up the same index in **Runs**. The number stays the same if an earlier file is missing or you filter the list. In **Compare Results…**, type part of the path to find cover statements from that file.
 
 If a result lists the same coverage file more than once, **Runs** points to the first reference, such as `files.coverage[0]`. A hard link or a different spelling of the same file adds no measurements. Separate copies count independently, even when their hashes match.
+
+### Expression and FSM coverage
+
+**Try it without a CLI.** Open [control-coverage.json](docs/example/control-coverage.json) from kirimasim 0.7.1. In **Coverage / UNR → Filter…**, select `expression` and enter `control` as the instance. Open `skipped@1` in **Code coverage**. The term numbers in `ready && valid` start at 0, so the count of 1 means that short-circuiting skipped `valid` once. Switch the filter to `fsm` to inspect `arc@2-0`.
+
+![The first four rising edges of control.sv occur at 1, 3, 5 and 7 ns. The first skips valid, the second masks the true value of ready, and the last two change the state from IDLE to BUSY to DONE. The run ends at 8 ns before a return to IDLE.](docs/diagrams/control-coverage.svg)
+
+**Runs** shows a positive count for 6 of 9 expression outcomes and 5 of 9 FSM states and transitions. A state held over multiple samples does not accumulate visits. The zero for `arc@2-0` means this run never took that transition. Its reachability is still unknown.
+
+**Run the example and open the RTL.** Repeat the [simulation steps](#run-the-sample-simulation) with [control.sv](test/fixtures/control.sv), top `control` and preset 4. Check `--code-coverage=line,branch,expression,fsm` before selecting **Run**. In the resulting simulation, right-click a row and choose **Go to Source**. The expression points to line 10 and the FSM to the state declaration on line 6.
+
+Keep the result, coverage and both execution records in their original run directory. Navigation requires a matching coverage hash, a source name in the table and unchanged RTL selected for that run. A standalone coverage file shows the reported coordinates and name only.
 
 ## Viewing a saved regression (V1)
 

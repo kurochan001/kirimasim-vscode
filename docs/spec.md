@@ -53,8 +53,8 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 |---|---|---|
 | UI-01 | Runs | Workspace, run ID, kind, top, state, exit code, input source and tool version. Past runs can be selected again |
 | UI-02 | Formal | Asserts and covers are separated. Shows label, checker, verdict, depth, sample, assumptions and evidence. Navigation per property |
-| UI-03 | Coverage / UNR | Filter by kind and instance. Separate columns for measured counts, scan class, reachability, warnings and review state |
-| UI-04 | Design | Hierarchy, modules, parameters, port directions and declared ranges. Opens the corresponding source |
+| UI-03 | Coverage / UNR | Filter by kind and instance, including expression outcomes and FSM states and transitions. Separate columns for measured counts, scan class, reachability, warnings and review state |
+| UI-04 | Design | Show the hierarchy, module definitions, parameters, port directions and declared ranges. Keep the reported parent even outside the export. Show original bytes when a string has `valueHex`. Open a verified definition |
 | UI-05 | Regression | Regressions and tests are told apart. Shows failures, skips, interruptions, reproduction conditions and links to logs |
 | UI-06 | Editor / Problems | Highlights only positions backed by grounds. Current values are added as decorations; the source text is not edited. Diagnostics without a position or severity are kept in Output |
 | UI-07 | Waveform / Schematic | Hands the given signal and time to Surfer. Follows signals, drivers, loads and sources from a selection in the schematic |
@@ -93,6 +93,10 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 ## 5. Running and storing
 
 **RUN-01**　Before a V1 run, preview the workspace, the execution host, the resolved executable, the top, the source order, the options and the output location. If target files have unsaved changes, the user chooses between saving and retrying, and running with the version on disk. Nothing is saved without asking.
+
+For kirimasim 0.7.1, a fourth simulation preset requests line, branch, expression and FSM measurements together without a waveform. The first three presets retain their order and options. Use the first for UNR U0. A rejected option ends that attempt. A retry with other options requires a new preview and approval.
+
+UI-03 keeps positive, zero and unmeasured rows separate, including short-circuited terms. UI-06 opens a read-only preview on request from an eligible cover, bin or code row. Resolve the file through the [recorded input checks](interfaces.md#5-mapping-sources-signals-and-time). Invalidate the preview on an input change. A coverage count alone never creates a diagnostic.
 
 The choice applies to the same open documents at their reviewed versions. Recheck them before starting and check each target again before saving it. Closing and reopening a document can reuse a version number. If two unsaved documents point to one input, offer only the disk version or cancellation. Results and measurements stay read-only.
 
@@ -154,12 +158,12 @@ V0–V4 in the table below are this repository's proposal. M0–M5 of P14 are a 
 | Stage | Features and prerequisites | Completion criteria |
 |---|---|---|
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0 | Missed points and witnesses side by side, with conditions and provenance shown. Broken input identified. No checker needs to be started |
-| V1 | Running and stopping, `inspect`, coverage including lines and branches, saved regression results. The supported version is confirmed for each CLI | Every generated result can be opened again. Stops and failures are distinguished, and hierarchy and ranges are preserved |
+| V1 | Running and stopping, `inspect`, coverage including lines, branches, expressions and FSMs, saved regression results. The supported version is confirmed for each CLI | Every generated result can be opened again. Stops and failures are distinguished, and hierarchy and ranges are preserved |
 | V2 | Integration with P13. Opening files and cursor control through WCP are verified separately | In supported environments, signals and times are matched. V0 and V1 work without Surfer |
 | V3 | Schematic measured in P14 M0. M1–M3 depend on the contracts for the design DB, connectivity and waveform queries | The correspondence between the RTL, schematic and waveform of a selected signal is reproduced. Nothing is annotated when the correspondence cannot be established |
 | V4 | Paused values and tracing over time, once P9 and P14 M4–M5 are in place. Displaying UNR proofs depends separately on U2 | Stop points and values are matched, and old values are cleared on resume. The conditions and grounds of a proof can be traced |
 
-![Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line and branch coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](diagrams/roadmap.svg)
+![Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line, branch, expression and FSM coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](diagrams/roadmap.svg)
 
 The measurement plan for P14 M0 can be studied in parallel with the implementation of V0. Completing V0 requires no schematic, no Surfer and no new feature of the native checker. How each stage is judged is defined in the [acceptance tests](acceptance.md).
 

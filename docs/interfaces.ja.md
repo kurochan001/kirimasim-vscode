@@ -11,6 +11,7 @@
 | 提供元 | 確認した契約 |
 |---|---|
 | kirimasim | [CLI](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/CLI.ja.md)、[設計照会](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/INTROSPECTION_SPEC.ja.md)、[カバレッジ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md) |
+| kirimasim 0.7.1 | [P8 の親インスタンスと文字列のバイト列](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/INTROSPECTION_SPEC.ja.md)、[P12 K1・M4・M5](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md) と[カウンターの意味](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/VALUE_SEMANTICS.ja.md) |
 | kirimasim-formal | [InFormal フォークの追加 CLI](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/kirima/README.ja.md)、[判定と VCD 参照の出力](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/crates/informal-cli/src/bin/kirimasim-formal.rs) |
 | kirimasim-formal-native | [slang＋Z3 版](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.ja.md)、[判定と trace の出力](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
 | kirimasim-formal-tests | [両検証器の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
@@ -126,6 +127,10 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 [保存した inspect 出力](example/design.json)を開くと `results.open` は `kind=design` を返します。`results.list` で `view=design` を指定し、`filter={}` で全件をファイル順に、`{"parent":""}` で最上位のインスタンスを、`{"parent":"p1"}` で項目 `p1` の直下の子を取得します。このフィルターは単独で使います。親はファイルにある最も近い祖先です。インスタンス一覧にない generate スコープを子の表示名に残し、完全パスは `name` に保持します。幅、範囲の両端、定義の行番号は10進文字列で返します。単独の保存ファイルからはソースの同一性を確認できないため、位置は文字だけで示します。
 
+**0.7.1 のインスタンス詳細**　`parentPath` があれば直上の親インスタンスを示し、`parentExported` はその親がファイルに含まれるかを示します。部分出力では出力対象外の親も詳細に残し、行はファイル内で最も近い祖先の下、祖先がなければルートに置きます。全階層の `--depth=all` 実行では、名前のある親がすべて含まれる必要があります。ファイル内で親子関係が矛盾すれば `INTEGRITY_ERROR` になります。親情報のない旧ファイルは従来の表示を維持します。エスケープ名の終端の空白も含め、完全な名前を照合します。
+
+文字列パラメーターでは表示用の `value` と、1 バイトあたり小文字の 16 進数 2 桁の `valueHex` があればその値も保持します。元のバイト列には `valueHex` の全体を使います。0.7.1 の出力でこの項目がない場合は表示値を UTF-8 に符号化します。古いファイルでは[文字列の例](example/byte-demo.json)で示した違いを復元できないことがあります。
+
 `parent` で絞り込んだ場合、`total` は出力された設計全体の件数、`matched` はルートまたは指定した親の直下の子の件数です。読み込んだルートの件数は `matched`、各インスタンスの直下で読み込んだ子の件数はその行の `children` を分母に表示します。どちらも現在のビューで対応する親のページだけを数えます。
 
 **大きなインスタンス（T13・T40）**　設計の詳細が1フレームの上限 1 MiB を超えた場合、拡張機能は同じ `runId`、`itemId` に `designBlock=true` とバイト単位の `offset=0` を付けて `results.detail` を再要求します。この4項目だけを使います。応答には両 ID、`origin` と、`path`、`size`、`sha256`、`offset`、`next`、`base64` を含む `designBlock` が入ります。パスは設計ファイルを指します。バイト数と SHA-256 の対象は、両 ID を含む通常の詳細応答の `result` 全体を UTF-8 にした JSON です。`next` が `null` になるまで次のブロックを取得します。各ブロックは base64 変換前で最大 512 KiB です。拡張機能は両 ID、パス、オフセット、全体のサイズとハッシュを照合してから、結合したバイト列をデコードします。1つのパラメーターが複数ブロックにまたがっても構いません。
@@ -156,28 +161,35 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 行の欠落を検出した場合、単体で開く操作と U0 スキャンの事前確認では、ハッシュが一致していても `INTEGRITY_ERROR` になります。シミュレーション結果から開いた場合は `COVERAGE_UNREADABLE` を報告し、該当ファイルだけを `unreadable` にします。そのファイルの計測値は一覧と集計から除外します。
 
-`code-1` の `kinds` には `line`、`branch` の片方または両方をこの順で指定します。`code-2`（kirimasim `00e538d1f030` で確認）では末尾に `toggle` が付き、`toggle` 単独の場合もあります。`coverage[i].codeKinds` にこの選択を保持します。リーダーはトグルの行の共通フィールドを検査し、`points` と `unmeasured` の添字を詰めずにその行を読み飛ばします。V1 では個別の信号遷移を解釈しません。`toggle` 単独の場合は `codeCounts` が `{}` となり、**Runs** に表示対象外の旨を示します。
+`line`、`branch`、`toggle`、`expression`、`fsm` から 1 種類以上をこの順で重複なく選びます。最後が行か分岐なら `code.definitions` は `code-1`、トグルなら `code-2`、式なら `code-3`、FSM なら `code-4` です。選択を `coverage[i].codeKinds` に保持します。V1 はトグルの共通欄を検査して行を除外し、後の行の番号を変えません。トグルだけなら `codeCounts` は `{}` です。**Runs** に省略したことを表示します。
 
-どちらの定義でも、インスタンスとソース位置の3要素が同じ分岐では、計測済みと未計測の行を合わせると `ordinal` は0からの連番になります。行の順序は問いません。計測済みの行と、理由別に分けた未計測の行をそれぞれ検査します。`true` と `false` は対になり、`case` には0からの10進連番と、暗黙の場合を含む `default` があります。同じマクロ呼び出し位置に複数の分岐がある場合、項目0の出現回数は `default` 以下で、以降の項目も直前の項目の回数以下です。ループは `arm` が空で計測値がありません。インスタンス外の行はパスが空で、理由が `no-instance` です。分岐全体が欠落しても、欠番や対の不整合が残らない場合はこの検査で検出できません。
+| 種類 | [control-coverage.json](example/control-coverage.json) など 0.7.1 の `arm` の意味 |
+|---|---|
+| `expression` | `true@i`、`false@i`、`true-masked@i`、`false-masked@i`、`unknown@i`、`skipped@i` の i は 0 始まりの項番号。定数の項は項番号だけを持ち、理由は `constant`。位置は式全体の先頭。MC/DC は推定しない |
+| `fsm` | `state@v`、`arc@v-w` の状態値は任意幅の符号なし 10 進表記。`state@unknown`、`state@other`、`arc@other` も区別する。位置はレジスターの宣言。値を保持している間は状態も遷移も加算しない |
 
-このスキーマ内で `definitions` と `code.definitions` を個別に判定します。機能カバレッジの定義が未対応なら cover 文と bin を、コード計測の定義が未対応なら行と分岐の測定点を除外します。`coverage[i].note` にはそのファイル内の未対応の定義名をすべて記載します。必須フィールドと対応済みの各欄の行は引き続き検査し、対応済みの行に不正があればファイル全体を除外します。
+4 種類の定義すべてで、インスタンスとソース位置の3要素が同じ分岐では、計測済みと未計測の行を合わせると `ordinal` は0からの連番になります。行の順序は問いません。計測済みの行と、理由別に分けた未計測の行をそれぞれ検査します。`true` と `false` は対になり、`case` には0からの10進連番と、暗黙の場合を含む `default` があります。同じマクロ呼び出し位置に複数の分岐がある場合、項目0の出現回数は `default` 以下で、以降の項目も直前の項目の回数以下です。ループは `arm` が空で計測値がありません。インスタンス外の行はパスが空で、理由が `no-instance` です。分岐全体が欠落しても、欠番や対の不整合が残らない場合はこの検査で検出できません。
+
+式と FSM も、同じ位置の未計測行を含めて序数が 0 から連続することを確認します。マクロによる項番号の重複を考慮し、各計測対象の項で必須の 4 種類の評価結果がそろうことを検査します。各 FSM には異なる状態が 2 個以上必要です。各遷移の始点と終点が状態一覧にあり、末尾に `arc@other` があることを確認します。任意の評価結果の欠落は回数だけでは判断できません。
+
+このスキーマ内で `definitions` と `code.definitions` を個別に判定します。機能カバレッジの定義が未対応なら cover 文と bin を、コード計測の定義が未対応ならコードの測定点を除外します。`coverage[i].note` にはそのファイル内の未対応の定義名をすべて記載します。必須フィールドと対応済みの各欄の行は引き続き検査し、対応済みの行に不正があればファイル全体を除外します。
 
 | 場所 | 意味と注意 |
 |---|---|
 | `directives` | `cover-property` の `attempts`、`successes`、`vacuous` は別の値です。`cover-sequence` の `matches` と混ぜません |
 | `points` と `unmeasured` | `instance`・`point`・`bin` を識別し、`hits` と `at_least`、未計測の理由を表示。default bin は達成率に含めない |
-| `code.points` | `code-1` と `code-2` の行・分岐。種別、インスタンス、ソース位置、`ordinal` で識別し、`arm` と `count` を表示 |
+| `code.points` | `code-1`〜`code-4` の行・分岐・式・FSM。種別、インスタンス、ソース位置、`ordinal` で識別し、`arm` と `count` を表示 |
 | `code.unmeasured` | `reason` を表示。実行回数ゼロの測定点と区別 |
 
-[カバレッジの例](example/coverage.json)を開くと、`results.open` は独立した3つの一覧の件数を `viewCounts` に返します。`results.list` の `view=coverage` は cover 文だけ、`view=bins` は機能カバレッジの bin と未計測の項目、`view=code` は行・分岐の計測値と未計測の箇所を返します。UI-09 の対象は cover 文だけです。`filter.instance` に、bin では5個の数値からなる ID を空白なしの文字列（例 `[0,1,0,1,0]`）で、コードでは RTL のパスで指定します。default bin だけを持つ測定点で、default のヒットと通常の bin に対する `no-bins` が同時に記録される場合は両方を保持します。シミュレーション結果が中断・打ち切りやエラー終了を示すときは `coveragePartial` を true にします。カバレッジ単体から完了状態を推定しません。
+[カバレッジの例](example/coverage.json)を開くと、`results.open` は独立した3つの一覧の件数を `viewCounts` に返します。`results.list` の `view=coverage` は cover 文だけ、`view=bins` は機能カバレッジの bin と未計測の項目、`view=code` は対応するコード計測値と未計測の箇所を返します。UI-09 の対象は cover 文だけです。`filter.instance` に、bin では5個の数値からなる ID を空白なしの文字列（例 `[0,1,0,1,0]`）で、コードでは RTL のパスで指定します。default bin だけを持つ測定点で、default のヒットと通常の bin に対する `no-bins` が同時に記録される場合は両方を保持します。シミュレーション結果が中断・打ち切りやエラー終了を示すときは `coveragePartial` を true にします。カバレッジ単体から完了状態を推定しません。
 
 拡張機能は `coveragePartial=true` の場合に、計測値の一覧、アクセシビリティ用のラベル、詳細、比較の選択画面と比較対象ごとの行で、途中までの計測値に `end.reason` を添えます。プロセスの終了コードにかかわらず、打ち切りやエラー終了が対象です。UI-09 では各比較対象が独自の計測状態を持ちます。短い表示名が重なる場合は、ワークスペースフォルダーからの相対パスと閲覧 ID で区別します。表示名や完了状態は測定点の対応判定に使いません。
 
-`results.open` の応答では、`coverage` 配列に読み込んだファイルごとに最大2種類の集計を含めます。機能カバレッジの行があれば、`binCounts` に各 bin のしきい値を達成した通常の bin（`covered`）、未達の通常の bin（`below`）、default bin（`default`）、未計測の項目（`unmeasured`）の件数を入れます。どちらのコード計測の定義でも、`codeCounts` に選択した種別（`line`、`branch`）ごとのオブジェクトを入れます。各種別で実行あり（`executed`）、実行回数ゼロ（`zero`）、未計測の理由あり（`unmeasured`）の測定点を数えます。分岐は方向ごとに1件です。
+`results.open` の応答では、`coverage` 配列に読み込んだファイルごとに最大2種類の集計を含めます。機能カバレッジの行があれば、`binCounts` に各 bin のしきい値を達成した通常の bin（`covered`）、未達の通常の bin（`below`）、default bin（`default`）、未計測の項目（`unmeasured`）の件数を入れます。`codeCounts` に `toggle` 以外の選択した種別ごとのオブジェクトを入れます。各種別で回数が正（`executed`）、回数ゼロ（`zero`）、未計測の理由あり（`unmeasured`）の測定点を数えます。分岐の各方向、項の評価結果、状態、遷移を個別に数えます。
 
-選択した `line` または `branch` に測定点がなければ3項目の件数はすべて0です。`code` 欄がない場合や未対応の定義では `codeCounts` を省きます。計測値を非表示にしたファイルでは両方の集計を省きます。集計はファイル全体を対象とし、絞り込み、ページ送り、実行全体の `viewCounts` から独立しています。
+表示対象の種別 に測定点がなければ3項目の件数はすべて0です。`code` 欄がない場合や未対応の定義では `codeCounts` を省きます。計測値を非表示にしたファイルでは両方の集計を省きます。集計はファイル全体を対象とし、絞り込み、ページ送り、実行全体の `viewCounts` から独立しています。
 
-本体の確認版には P12 M1・M2 があります。旧版や計測無効時は `code` がなくても正常です。行・分岐のゼロ件を UNR U0 の対象に変換しません。同一行の複数の文や分岐方向を潰しません。64ビットのカウンターは Python で整数として読み、画面には10進文字列で渡します。
+旧版や計測無効時は `code` がなくても正常です。計測回数ゼロのコード測定点を UNR U0 の対象に変換しません。同一行の複数の文や分岐方向を潰しません。64ビットのカウンターは Python で整数として読み、画面には10進文字列で渡します。
 
 ### IO-06 回帰テスト
 
@@ -216,17 +228,18 @@ Unicode のケースフォールディングと NFD 正規化で一致するデ�
 
 ## 3. CLI 起動の仕様案
 
-下記は V1 で組み立てる引数の例です。`run-01` は新規の実行用親ディレクトリです。記録済みの `args` は参照用です。再実行は対応する設定項目を検査して引数を組み立て直し、利用者の確認を経て新しい出力先を使います。別々のコマンドの例であり、一括実行スクリプトではありません。
+下記は V1 で組み立てる引数の例です。`run-01`、`run-02` はそれぞれ新規の出力先です。記録済みの `args` は参照用です。再実行は対応する設定項目を検査して引数を組み立て直し、利用者の確認を経て新しい出力先を使います。別々のコマンドの例であり、一括実行スクリプトではありません。
 
 ```text
 kirimasim --state=4 --top=tb --result=run-01/result.json --coverage=run-01/coverage.json --code-coverage=line,branch --wave=run-01/waves.vcd fsm.sv tb.sv +idle
+kirimasim --state=4 --top=control --result=run-02/result.json --coverage=run-02/coverage.json --code-coverage=line,branch,expression,fsm ./control.sv
 kirimasim inspect --top=tb fsm.sv tb.sv --depth=all --format=json
 kirimasim-formal fsm 3 fsm.sv run-01/informal
 kirimasim-formal-native fsm 3 fsm.sv run-01/native
 kirimasim-unr scan docs/example/plan.json --out run-01/scan
 ```
 
-最初の例は波形とコードカバレッジ用です。**この結果をそのまま U0 の `scan` には使えません。** [U0 の入力検査](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/coverage.py) は `--wave` と `--code-coverage` を受け付けません。元の `args` を書き換えたり、オプションを黙って落としたりしません。
+最初の例では波形とコードカバレッジを取得し、2 番目の例では波形を出さず式と FSM も計測します。**どちらもコード計測を含むので、U0 の `scan` には別の実行が必要です。** [U0 の入力検査](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/coverage.py) は `--wave` と `--code-coverage` を受け付けません。元の `args` を書き換えたり、オプションを黙って落としたりしません。
 
 最後の例には [UNR 例題の計画](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/plan.json) が指定する次の実行が必要です。UNR リポジトリ直下に新規の `runs/example` を用意し、出力が既にあれば停止します。
 
@@ -240,7 +253,7 @@ U0 スキャンでは計画の所属するワークスペースフォルダー�
 
 実行記録が片方でもあれば両方を要求し、要求と結果のハッシュ、作業ディレクトリ、引数、正常終了、選択したソースのハッシュを照合します。不一致や `sourcesVerified=false` の場合は起動しません。実行記録がある場合のみプレビューの `simulationRecords` に両記録のハッシュを、`simulationSourcesVerified` に終了時の照合の有無を返します。終了コードが 0 のシミュレーションでも終了時に選択した全ソースを再確認します。終了時の照合記録がない場合や両記録がない場合は、終了時の RTL が未確認と表示します。照合対象は明示的に選択したソースだけです。
 
-V1 の U0 事前検査は計画内の参照を計画のディレクトリから解決し、相対パスの `--result` の末尾全体からシミュレーションの作業ディレクトリを復元します。参照はすべてリンクを経由せず同じワークスペースフォルダー内に収まる必要があります。トップ、ソース順、seed、唯一のカバレッジ出力は保存済みの結果と一致しなければなりません。U0 は `--top=`、`--result=`、`--coverage=`、任意の `--state=4`、`--seed=`、`--fail-on-error` を受け付けます。プラス引数は元の結果に残します。未対応のオプション名はまとめて表示し、値は転送しません。完走、レポートのカウンター、機能カバレッジの形式も検査します。計画の詳細な検査と対象の分類はスキャナーが行います。
+V1 の U0 事前検査は計画内の参照を計画のディレクトリから解決し、相対パスの `--result` の末尾全体からシミュレーションの作業ディレクトリを復元します。参照はすべてリンクを経由せず同じワークスペースフォルダー内に収まる必要があります。トップ、ソース順、seed、唯一のカバレッジ出力は保存済みの結果と一致しなければなりません。U0 は `--top=`、`--result=`、`--coverage=`、任意の `--state=4`、`--seed=`、`--fail-on-error` を受け付けます。プラス引数は元の結果に残します。未対応のオプション名はまとめて表示し、値は転送しません。完走、レポートのカウンター、機能カバレッジの形式も検査します。計画の詳細な検査と対象の分類はスキャナーが行います。 機能カバレッジだけのファイルでは、任意の `sources` 表も受け付けます。kirimasim 0.7.1 と kirimasim-unr `22aa3ca122c3` で確認済みです。波形とコード計測のオプションは引き続き U0 の対象外です。
 
 ### UVM create/1
 
@@ -268,7 +281,7 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 
 | メソッド | 意味 |
 |---|---|
-| `hello` | サービスが提供する操作 `capabilities` を返す。その操作だけを有効化。通信版は各メッセージの `v` で示す |
+| `hello` | Python プロセスの起動成功後にだけ送る。起動失敗時は標準入力に書き込まず、拡張機能側で `UNAVAILABLE` を返す。サービスが提供する操作 `capabilities` を返す。その操作だけを有効化。通信版は各メッセージの `v` で示す |
 | `results.open` | ルートからの相対パス `path` を受けて形式を検査し、`runId`、種別、件数、警告を返す。関連ファイルの基準が必要なら利用者が確認したルート内の `cwd` を指定 |
 | `results.list` | `runId`、対象ビュー、絞り込み、`limit`、任意の `cursor` で参照。次ページがなければ `next=null` |
 | `results.detail` | 実行 ID と項目 ID から詳細、出典、証拠の参照を返す。開いた後で入力が変わっていれば、`changed` にそのパスと理由を入れ、証拠は返さない |
@@ -276,7 +289,7 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 | `results.waveform` | 指定した `runId` 内のシミュレーションの `index` またはフォーマルの `itemId` から波形を特定。シミュレーションの基準が不明な場合だけユーザー指定の `cwd` を受け付ける。ルートからの相対パスと、シミュレーション完了記録またはフォーマルレポート読込時の SHA-256 を返す。ハッシュがない単体・旧版のシミュレーション結果は null。確認の前後に開いている結果を再検査 |
 | `viewer.preview` | ローカルの `path` と設定した Surfer の実行ファイルを確認。ファイルサイズ、両方のパスとハッシュ、1回限りのトークンを返す |
 | `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` にはユーザー入力の `signals` と、10進文字列または null の `tick` を指定する。起動と WCP 通信の成否は別々に返す |
-| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` の場合、`waveFormat` は `vcd`（既定）または `fst`。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
+| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
 
@@ -393,7 +406,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 ![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
 
 - `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
-- `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。
+- `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。 同じ実行内で条件と次の開始位置が同じなら、読取サービスはカーソルを再利用します。ページサイズだけは変更できます。実行の表示を閉じるとその実行のカーソルをまとめて解放します。
 - 拡張機能は要求ごとに接続、ビューと選択の世代を記録します。実行、項目、フィルターを切り替えるたびに世代を進めます。「続きを読む」は `cursor` を受け取ったページに結び付け、次のページを要求する直前に世代を進めます。同じ操作を繰り返しても要求は1回だけ送ります。A → B → A と戻った場合も古い A の操作と応答は破棄します。完了済みの `id` への重複応答や未知の `id` で画面を更新しません。
 
 ビューが `coverage` と `unr` の場合、`filter.instance` は測定点の完全名から末尾のラベルを除いたパスと完全一致で照合します。`tb.u` は `tb.u.cp` に一致し、`tb.u.child.cp` には一致しません。エスケープ識別子内のドットは識別子の一部です。`coverage`、`unr`、`code` では、出力されたインスタンスパスをそのまま指定するか、末尾のエスケープ識別子を終える空白だけを省略できます。途中の空白、角括弧、ドットは区別します。`cursor` は元のフィルターを保持するため、次のページも同じ表記で要求します。全件を対象にするときはこの欄を省きます。空のパスや `formal` への指定は `INVALID_INPUT` です。
@@ -451,6 +464,10 @@ V0 の実装と試験では次の上限を使います。
 ## 5. ソース・信号・時間の対応
 
 **MAP-01**　ワークスペース、設計の識別値、トップ、インスタンス、ソース対応表、信号またはプロパティ、ビット範囲を確認します。`source=[file,line,column]` の先頭は発行元のソース表の番号です。計画のソース配列の添字と決めつけません。ソース表や明示的対応表がないときは、位置を推測してエディタを開くことを避けます。ラベルだけのフォーマル出力から同名の別インスタンスへ移動しません。
+
+0.7.1 の `kirimasim.coverage/1` の任意欄 `sources` は、カバレッジのルートを基準とした `/` 区切りの相対名を順に格納する配列です。名前の重複を許し、ルート外は空文字とします。絶対パス、空のパス要素、`.`、`..`、NUL、対応する行の範囲外の添字を拒否します。`results.detail` の `sourceName` は表示用で、名前だけを移動や比較の根拠にしません。
+
+V1 の実行記録があり、唯一のカバレッジ出力のハッシュが一致した場合、元の作業ディレクトリで選択した入力と表の名前を完全一致で照合します。要求、完了、入力を最初のエラーと同じ方法で検査します。正の行番号があれば `results.list` に `coverageSource`（パス、SHA-256、行、任意の列）を含めます。その実行と項目を指定し、`source=true` とバイトオフセットを付けて `results.detail` を要求すると、読取側がパスを決定し、根拠を再確認して `coverageSource` に照合済みのデータを返します。対象の入力も記録や出力と一緒に監視します。単体のファイルや選択外の include に移動先はありません。
 
 **MAP-02**　座標の起点と列の単位を発行元の版ごとに確認し、VS Code の0始まりの行と UTF-16 単位の列に変換します。列の変換根拠がなく、ファイルと行だけが確実なら行だけを示します。マクロ展開、include、同一行の複数文、編集後の RTL を試験します。
 

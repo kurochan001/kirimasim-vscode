@@ -153,15 +153,18 @@ export class Jobs implements vscode.Disposable {
     if (kind === 'inspect') {
       return this.execute(folder, { kind, top, sources, instrument: false }, sources);
     }
-    const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst' }> = [
+    const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean }> = [
       { label: t('Four-state simulation and coverage') },
       { label: t('Also collect line and branch coverage and VCD (incompatible with U0 scan)'), waveFormat: 'vcd' },
       { label: t('Also collect line and branch coverage and FST (incompatible with U0 scan)'), waveFormat: 'fst' },
+      { label: t('Line, branch, expression and FSM coverage'),
+        description: t('kirimasim 0.7.1 or later · no waveform · incompatible with U0 scan'), extendedCoverage: true },
     ];
     const preset = await this.dialogs.showQuickPick(presets, { title: t('Select measurements') });
     if (preset) {
-      const { waveFormat } = preset;
-      return this.execute(folder, { kind, top, sources, instrument: !!waveFormat, waveFormat }, sources);
+      const { waveFormat, extendedCoverage } = preset;
+      return this.execute(folder, { kind, top, sources, instrument: !!waveFormat || !!extendedCoverage,
+        waveFormat, extendedCoverage }, sources);
     }
   }
 
