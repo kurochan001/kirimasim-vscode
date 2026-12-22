@@ -803,3 +803,16 @@ Restricted Mode now expects the remote refusal itself, so the launcher no longer
 On 2026-12-23 we updated the [handoff](../HANDOFF.md) and [integration results](acceptance.md#integration-results) to reflect the WSL2 reply at `31d02d5`. The [earlier verification record](https://github.com/kurochan001/kirimasim-vscode/blob/31d02d5421c74b1e6d1c81a15ae01382b9ac02db/HANDOFF.md#verification-record) preserves the checks of `9f2d0e7` and `6a8381c` with kirimasim 0.6.2.
 
 In the CI runs for [`672b700`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51110337461) and [`4f28c43`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51114134744), Ubuntu passed. GitHub cancelled the macOS jobs before assigning a runner. The [local macOS checks](#macos-integration-checks) covered the merge.
+
+### Desktop suite with a newer UVM template
+
+On 2026-12-23 `30564ec` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Python 3.14.7 and Node.js 26.13.1 after `npm ci`. Preset 4 used the published kirimasim 0.7.1 binary for macOS arm64 (`e7a1e0c8ec14`). U3 used a disposable clone of [template `63202a3b9f37`](https://github.com/kurochan001/kirimasim-uvm-template/tree/63202a3b9f37ddd02de600563b202ee2b0198dde), 59 commits after `78a6571`.
+
+| Run | Result |
+|---|---|
+| Without real tools | 74 trusted checks and Restricted Mode passed |
+| First run with real tools | 74 trusted checks, U3 creation with the real template and Restricted Mode passed. In the window that opens the generated project, the extension host exited with code 0 within two seconds, but VS Code itself did not exit within 60 seconds. The Restricted Mode window then did not exit within 180 seconds. Both were killed, and the suite failed |
+| Second run with real tools | 74 trusted checks, the generated project and README in a new window, and Restricted Mode passed. Every window exited within seconds |
+| Third run with real tools, after the change below | Same as the second run |
+
+When the new window failed, [the runner](../test/vscode/run.ts) printed nothing about it. It now prints that window's report and the reason, such as a timeout or an exit code. No process was left behind after any run. `./check.sh` passed with 307 Python tests, 99 TypeScript tests, 539 messages and 51 package keys. The formal checkers, Surfer and the V1 and U0 scripts were not run this time.

@@ -33,8 +33,13 @@ function openGenerated(tmp: string, user: string): boolean {
     '--extensionDevelopmentPath=' + ROOT, '--extensionTestsPath=' + path.join(__dirname, 'openProject.js'),
   ], { env: { ...process.env, KIRIMASIM_TEST_PROJECT: project, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
     stdio: 'inherit', timeout: 60_000, killSignal: 'SIGKILL' });
-  if (result.status !== 0 || !existsSync(report)) { return false; }
-  process.stdout.write(readFileSync(report, 'utf8'));
+  const text = existsSync(report) ? readFileSync(report, 'utf8') : '';
+  process.stdout.write(text);
+  if (result.error || result.status !== 0 || !text) {
+    const reason = result.error?.message ?? result.signal ?? (result.status !== 0 ? `exit ${result.status}` : 'no report');
+    console.error(`VS Code (generated project) failed: ${reason}`);
+    return false;
+  }
   return true;
 }
 
