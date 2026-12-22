@@ -64,9 +64,18 @@ export function traceTable(trace: unknown, t: Translate): string[] {
 }
 
 /** A coverage file number is local to the producer's source table (MAP-01). */
-export function coveragePosition(source: unknown, t: Translate): string {
+export function coveragePosition(source: unknown, t: Translate, file?: unknown): string {
   if (!Array.isArray(source)) {
     return t('Coverage position unavailable');
+  }
+  if (typeof file === 'string' && file) {
+    if (String(source[1]) === '0') {
+      return t('Reported source {0} (line unavailable)', file);
+    }
+    if (String(source[2]) === '0') {
+      return t('Reported source {0}, line {1} (byte column unavailable)', file, str(source[1]));
+    }
+    return t('Reported source {0}, line {1}, byte column {2}', file, str(source[1]), str(source[2]));
   }
   const raw = str(source);
   if (String(source[1]) === '0') {
@@ -76,6 +85,33 @@ export function coveragePosition(source: unknown, t: Translate): string {
     return t('Coverage position {0} (line {1}, byte column unavailable)', raw, str(source[1]));
   }
   return t('Coverage position {0} (file number, one-based line, one-based UTF-8 byte column)', raw);
+}
+
+/** Why a coverage row opens no RTL, or undefined when Go to Source can check a recorded input. */
+export function sourceIssue(item: Record<string, unknown>, t: Translate): string | undefined {
+  if (item.coverageSource) {
+    return undefined;
+  }
+  if (typeof item.sourceFile !== 'string') {
+    return t('The result has no source table, so no file is opened (MAP-01).');
+  }
+  if (!item.sourceFile) {
+    return t('The source file is outside the coverage root, so the result does not name it (MAP-01).');
+  }
+  if (item.sourceRepeated) {
+    return t('The source table uses this name more than once, so the position is ambiguous (MAP-01).');
+  }
+  if (Array.isArray(item.source) && String(item.source[1]) === '0') {
+    return t('The result gives no line, so no file is opened (MAP-02).');
+  }
+  return t('This file is not a checked input of the recorded run, so it is not opened (MAP-01).');
+}
+
+/** The position of a coverage row, and what Go to Source does with it when the result names files. */
+function sourceLines(detail: Fields, t: Translate): string[] {
+  const position = coveragePosition(detail.source, t, detail.sourceFile);
+  return detail.sourceFile === undefined ? [position]
+    : [position, sourceIssue(detail, t) ?? t('Go to Source checks the simulated file against its recorded SHA-256 before opening.')];
 }
 
 export function coverageAssociation(verified: boolean, t: Translate): string {
@@ -336,7 +372,8 @@ export function measurementLabel(item: Record<string, unknown>, t: Translate): s
     const point = `${str(item.group)} ${str(item.instance)} · ${str(item.name)} #${str(item.point)}`;
     return item.bin === undefined ? point : `${point} · bin ${str(item.bin)}`;
   }
-  const position = Array.isArray(item.source) ? item.source.join(':') : '-';
+  const position = !Array.isArray(item.source) ? '-'
+    : item.sourceFile ? [item.sourceFile, ...item.source.slice(1)].join(':') : item.source.join(':');
   const arm = item.arm ? ` · ${str(item.arm)}` : '';
   return `${str(item.kind)} ${item.instance || t('no instance')} · ${position} #${str(item.ordinal)}${arm}`;
 }
@@ -670,7 +707,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     if (detail.category === 'bins') {
       lines.push(`bins = ${str(detail.bins)}    at_least = ${str(detail.at_least)}    weight = ${str(detail.weight)}`);
     }
-    lines.push(coveragePosition(detail.source, t), t('Origin: {0}', str(detail.origin)));
+    lines.push(...sourceLines(detail, t), t('Origin: {0}', str(detail.origin)));
   } else if (run.kind === 'design') {
     lines.push(t('Origin: {0} in {1}', str(detail.origin), run.path));
     for (const line of designLines(detail, t)) {
@@ -713,10 +750,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     } else {
       lines.push(t('{0} attempts, {1} successes, {2} vacuous', str(detail.attempts), str(detail.successes), str(detail.vacuous)));
     }
-    lines.push(coveragePosition(detail.source, t), t('Origin: {0}', str(detail.origin)));
-  }
-  if (typeof detail.sourceName === 'string' && detail.sourceName) {
-    lines.push(t('Source name in coverage file · {0}', logText(detail.sourceName)));
+    lines.push(...sourceLines(detail, t), t('Origin: {0}', str(detail.origin)));
   }
   const issues = issueLines(detail.issues, t);
   if (issues.length) {

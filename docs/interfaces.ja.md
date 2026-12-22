@@ -11,11 +11,11 @@
 | 提供元 | 確認した契約 |
 |---|---|
 | kirimasim | [CLI](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/CLI.ja.md)、[設計照会](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/INTROSPECTION_SPEC.ja.md)、[カバレッジ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md) |
-| kirimasim 0.7.1 | [P8 の親インスタンスと文字列のバイト列](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/INTROSPECTION_SPEC.ja.md)、[P12 K1・M4・M5](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md) と[カウンターの意味](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/VALUE_SEMANTICS.ja.md) |
+| kirimasim 0.7.1 | [P8 の親インスタンスと文字列のバイト列](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/INTROSPECTION_SPEC.ja.md)、[P12 のソース名と K1・M4・M5](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/ASSERTION_COVERAGE_SPEC.ja.md) と[カウンターの意味](https://github.com/kurochan001/kirimasim/blob/e7a1e0c8ec14e071816d09c5d89eeeda22cd0157/docs/spec/VALUE_SEMANTICS.ja.md) |
 | kirimasim-formal | [InFormal フォークの追加 CLI](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/kirima/README.ja.md)、[判定と VCD 参照の出力](https://github.com/kurochan001/kirimasim-formal/blob/2e6dd928f2a91f3792948bd2de36adc9cdc6eb3f/crates/informal-cli/src/bin/kirimasim-formal.rs) |
 | kirimasim-formal-native | [slang＋Z3 版](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.ja.md)、[判定と trace の出力](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
 | kirimasim-formal-tests | [両検証器の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
-| kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py) |
+| kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py)、[ソース名の読取](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
 | kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
 | 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) は計画承認済み、[P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) は提案段階 |
 
@@ -60,7 +60,7 @@ U0 の事前検査では形式不備と不一致を拒否します。プレビ�
 
 リンクを含まない `runs/<id>/result.json` では、読取サービスが要求と結果のハッシュ、元のワークスペースと作業ディレクトリ、ツール名と版、終了コード、ソースの順序や計測オプションを含む引数全体を照合します。`sourcesVerified=true` で行番号が正の値であり、`first_error.file` が選択した入力と完全に一致するとき、`results.open` は `firstErrorSource` に `path`、`sha256`、1始まりの `line`、任意のバイト単位の `column` を返します。両座標は10進文字列です。カバレッジの行数には含めません。
 
-RTL を要求するのは `results.detail` に `runId`、`itemId="firstError"`、`source=true`、0から始まるバイト位置 `offset` を明示したときだけです。応答の `firstErrorSource` には IO-05 の定義プレビューと同じ照合済みブロックを使います。Runs には元の座標が残ります。列を確認でき、メッセージが空でなく、種別が `error` または `fatal` なら、その実行で最後に開いたプレビューのエラーを「問題」に1件表示します。入力の編集、実行結果を閉じる操作、切断時には対象の診断だけを消します。
+RTL を要求するのは `results.detail` に `runId`、`itemId="firstError"`、`source=true`、0から始まるバイト位置 `offset` を明示したときだけです。[`` `line `` 指示子の規則](#5-ソース信号時間の対応)も適用します。応答の `firstErrorSource` には IO-05 の定義プレビューと同じ照合済みブロックを使います。Runs には元の座標が残ります。列を確認でき、メッセージが空でなく、種別が `error` または `fatal` なら、その実行で最後に開いたプレビューのエラーを「問題」に1件表示します。入力の編集、実行結果を閉じる操作、切断時には対象の診断だけを消します。
 
 ### IO-03 フォーマル検証
 
@@ -143,7 +143,7 @@ U1a の InFormal 連携、U1b の独自版比較、U2 の証明検査は、発�
 
 リンクを含まない `runs/<id>/design.json` では、読取サービスが同じディレクトリの `request.json` と `completion.json` を検査してから移動先を提示します。inspect が成功し、`sourcesVerified=true` で、リクエストと結果のハッシュ、作業ディレクトリ、トップ、引数の順序と内容が一致することが条件です。定義行が正の値で `location.file` が選択した入力と完全に一致すれば、一覧の項目に `path`、`line`、`sha256` を含む `definitionSource` が付きます。結果を開くときと一覧取得時には RTL を読みません。対応情報がない場合や矛盾する場合も階層は読めます。
 
-**ソースへ移動** では、`results.detail` に `runId`、`itemId`、`definition=true`、0から始まるバイト位置 `offset` を指定します。読取サービスは記録済みの項目から対象を決めます。設計と実行記録を再検査し、リンクをたどらずに RTL を開き、入力のハッシュと照合します。応答の `definitionSource` はログのブロック形式に1始まりの `line` を追加したものです。各ブロックは最大512 KiB で、ファイルサイズの上限も適用します。拡張機能は結合後の SHA-256 を検査し、UTF-8 のテキストを読み取り専用タブで指定行に開きます。項目の失効、未保存の編集、ファイル変更、切断によって移動は無効になります。URI だけでタブを開き直しても RTL は要求しません。
+**ソースへ移動** では、`results.detail` に `runId`、`itemId`、`definition=true`、0から始まるバイト位置 `offset` を指定します。読取サービスは記録済みの項目から対象を決めます。設計と実行記録を再検査し、リンクをたどらずに RTL を開き、入力のハッシュと照合します。[`` `line `` 指示子の規則](#5-ソース信号時間の対応)も適用します。応答の `definitionSource` はログのブロック形式に1始まりの `line` を追加したものです。各ブロックは最大512 KiB で、ファイルサイズの上限も適用します。拡張機能は結合後の SHA-256 を検査し、UTF-8 のテキストを読み取り専用タブで指定行に開きます。項目の失効、未保存の編集、ファイル変更、切断によって移動は無効になります。URI だけでタブを開き直しても RTL は要求しません。
 
 ソースと実行ログのプレビューでは、読取のたびに、元のファイル記述子を開いたまま、記録されたパスをリンクをたどらずに再度開きます。ファイルの識別情報、サイズ、更新時刻、状態変更時刻を照合し、不一致ならプレビューの内容を返さず `STALE_REFERENCE` を返します。`LIMIT_EXCEEDED` に選択したソースのパスがある場合は、その実行のソースプレビューと診断を無効にします。パスを伴わない通信フレームの上限超過では両方を残します。
 
@@ -239,7 +239,7 @@ kirimasim-formal-native fsm 3 fsm.sv run-01/native
 kirimasim-unr scan docs/example/plan.json --out run-01/scan
 ```
 
-最初の例では波形とコードカバレッジを取得し、2 番目の例では波形を出さず式と FSM も計測します。**どちらもコード計測を含むので、U0 の `scan` には別の実行が必要です。** [U0 の入力検査](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/coverage.py) は `--wave` と `--code-coverage` を受け付けません。元の `args` を書き換えたり、オプションを黙って落としたりしません。
+最初の例では波形とコードカバレッジを取得し、2 番目の例では波形を出さず式と FSM も計測します。**どちらもコード計測を含むので、U0 の `scan` には別の実行が必要です。** 拡張機能の事前検査は `--wave` と `--code-coverage` をどちらも拒否します。kirimasim-unr も `--wave` を拒否します。新しい版は[コードカバレッジを受理します](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py)が、拡張機能はまだ利用しません。元の `args` を書き換えたり、オプションを黙って落としたりしません。
 
 最後の例には [UNR 例題の計画](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/example/plan.json) が指定する次の実行が必要です。UNR リポジトリ直下に新規の `runs/example` を用意し、出力が既にあれば停止します。
 
@@ -253,7 +253,11 @@ U0 スキャンでは計画の所属するワークスペースフォルダー�
 
 実行記録が片方でもあれば両方を要求し、要求と結果のハッシュ、作業ディレクトリ、引数、正常終了、選択したソースのハッシュを照合します。不一致や `sourcesVerified=false` の場合は起動しません。実行記録がある場合のみプレビューの `simulationRecords` に両記録のハッシュを、`simulationSourcesVerified` に終了時の照合の有無を返します。終了コードが 0 のシミュレーションでも終了時に選択した全ソースを再確認します。終了時の照合記録がない場合や両記録がない場合は、終了時の RTL が未確認と表示します。照合対象は明示的に選択したソースだけです。
 
-V1 の U0 事前検査は計画内の参照を計画のディレクトリから解決し、相対パスの `--result` の末尾全体からシミュレーションの作業ディレクトリを復元します。参照はすべてリンクを経由せず同じワークスペースフォルダー内に収まる必要があります。トップ、ソース順、seed、唯一のカバレッジ出力は保存済みの結果と一致しなければなりません。U0 は `--top=`、`--result=`、`--coverage=`、任意の `--state=4`、`--seed=`、`--fail-on-error` を受け付けます。プラス引数は元の結果に残します。未対応のオプション名はまとめて表示し、値は転送しません。完走、レポートのカウンター、機能カバレッジの形式も検査します。計画の詳細な検査と対象の分類はスキャナーが行います。 機能カバレッジだけのファイルでは、任意の `sources` 表も受け付けます。kirimasim 0.7.1 と kirimasim-unr `22aa3ca122c3` で確認済みです。波形とコード計測のオプションは引き続き U0 の対象外です。
+V1 の U0 事前検査は計画内の参照を計画のディレクトリから解決し、相対パスの `--result` の末尾全体からシミュレーションの作業ディレクトリを復元します。参照はすべてリンクを経由せず同じワークスペースフォルダー内に収まる必要があります。トップ、ソース順、seed、唯一のカバレッジ出力は保存済みの結果と一致しなければなりません。U0 は `--top=`、`--result=`、`--coverage=`、任意の `--state=4`、`--seed=`、`--fail-on-error` を受け付けます。プラス引数は元の結果に残します。未対応のオプション名はまとめて表示し、値は転送しません。完走、レポートのカウンター、機能カバレッジの形式も検査します。計画の詳細な検査と対象の分類はスキャナーが行います。拡張機能は U0 で波形とコード計測のオプションを拒否します。
+
+kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sources` に持ちます。事前検査が受け付ける追加項目はこの配列だけです。各要素は、空文字列か、カバレッジのルートからの相対名でなければなりません。空の要素、`.`、`..` を含むパスは拒否します。並びは設計に従うため、記録された引数の順序とは異なる場合があります。同じ名前の重複や、インクルードされたファイルの名前もあり得ます。カバレッジ内のファイル番号には、すべて対応する要素が必要です。事前検査はこれらのファイルを開かず、計画とも照合しません。
+
+このカバレッジのスキャンには kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) 以降が必要です。それより前の版は終了コード 2 で終わり、`stderr.log` に `sources` と記録します。変更の前後でどちらもバージョンが 0.1.0.dev0 のため、事前検査では区別できません。
 
 ### UVM create/1
 
@@ -353,7 +357,7 @@ V1 の U0 事前検査は計画内の参照を計画のディレクトリから�
 
 `results.detail` に閲覧 ID、項目 ID、`log=true`、0から始まるバイト位置 `offset` を渡します。応答の `log` は最大512 KiB のデータを `base64` で返します。`offset`、全体の `size`、ファイルの `sha256`、次の位置 `next`（末尾は null）が付きます。読取サービスは各ブロックを実行記録を開いた時点の内容と照合します。ログが複数のブロックに分かれる場合は最後のブロックを返す前にファイル全体を再照合します。すでに返した部分が変わっていれば、完了記録にハッシュのない旧形式でも `STALE_REFERENCE` を返します。拡張機能は結合したバイト列を検査してから UTF-8 として復号し、よく使われる形式の認証情報を伏せて表示します。
 
-ログ、定義元、最初のエラーのプレビューでは、`results.detail` が各ブロックの読取前に実行の入力を照合します。バイト列を返す前に、同じファイルの識別情報・サイズ・タイムスタンプを再確認します。完了記録がなかった場合は `completion.json` が引き続き存在しないことを確認します。変更があれば `changed.path` と `changed.reason` を返し、本文を返しません。1 ブロックで収まる場合も対象です。この検査はファイル変更通知を必要とせず、ファイルをロックしません。
+ログ、定義元、最初のエラー、カバレッジのソースのプレビューでは、`results.detail` が各ブロックの読取前に実行の入力を照合します。バイト列を返す前に、同じファイルの識別情報・サイズ・タイムスタンプを再確認します。完了記録がなかった場合は `completion.json` が引き続き存在しないことを確認します。変更があれば `changed.path` と `changed.reason` を返し、本文を返しません。1 ブロックで収まる場合も対象です。この検査はファイル変更通知を必要とせず、ファイルをロックしません。
 
 EOF は停止要求です。ワーカーは新規の POSIX プロセスグループを管理し、TERM を送り、0.5秒待って必要ならリーダーを回収する前に KILL を送ります。グループの消滅とストリームの終了を確かめます。リーダーの回収後にそのグループに停止信号は送りません。グループから離脱したプロセスは対象外です。
 
@@ -465,9 +469,21 @@ V0 の実装と試験では次の上限を使います。
 
 **MAP-01**　ワークスペース、設計の識別値、トップ、インスタンス、ソース対応表、信号またはプロパティ、ビット範囲を確認します。`source=[file,line,column]` の先頭は発行元のソース表の番号です。計画のソース配列の添字と決めつけません。ソース表や明示的対応表がないときは、位置を推測してエディタを開くことを避けます。ラベルだけのフォーマル出力から同名の別インスタンスへ移動しません。
 
-0.7.1 の `kirimasim.coverage/1` の任意欄 `sources` は、カバレッジのルートを基準とした `/` 区切りの相対名を順に格納する配列です。名前の重複を許し、ルート外は空文字とします。絶対パス、空のパス要素、`.`、`..`、NUL、対応する行の範囲外の添字を拒否します。`results.detail` の `sourceName` は表示用で、名前だけを移動や比較の根拠にしません。
+**カバレッジのソース（MAP-01・MAP-02）**　カバレッジファイルは、任意の配列 `sources` にソースファイル名を持てます。kirimasim は 0.7.1 から出力します。i 番目の要素が、ファイル番号 i の名前をカバレッジのルートからの相対名で表します。空文字列はルート外のファイルを表します。区切りは `/` で、絶対パス、空のパス要素、`.`、`..`、NUL は使えません。名前の形式が不正な場合や、対応する要素のないファイル番号がある場合は、そのカバレッジファイル全体を読み取り不可とします。
 
-V1 の実行記録があり、唯一のカバレッジ出力のハッシュが一致した場合、元の作業ディレクトリで選択した入力と表の名前を完全一致で照合します。要求、完了、入力を最初のエラーと同じ方法で検査します。正の行番号があれば `results.list` に `coverageSource`（パス、SHA-256、行、任意の列）を含めます。その実行と項目を指定し、`source=true` とバイトオフセットを付けて `results.detail` を要求すると、読取側がパスを決定し、根拠を再確認して `coverageSource` に照合済みのデータを返します。対象の入力も記録や出力と一緒に監視します。単体のファイルや選択外の include に移動先はありません。
+この配列があると、`results.list` と `results.detail` のカバレッジの各行に、記録された名前を `sourceFile` で返します。同じ名前の要素が複数あるときは `sourceRepeated=true` を付けます。元の `source` の3要素は変えません。次の条件をすべて満たす場合だけ、`path`、1始まりの `line`、任意のバイト単位の `column`、`sha256` を持つ `coverageSource` を加えます。
+
+- `result.json` が **最初のエラー** と同じ実行記録2件の照合に合格し、`sourcesVerified=true` である。
+- カバレッジファイルが、シミュレーション結果に記録された SHA-256 と一致する。
+- 名前が `sources` に1回だけ現れ、選択した入力と完全に一致する。行番号は正の値である。
+
+結果を開くときと一覧を返すときは RTL を読みません。**ソースへ移動** では、`runId`、`itemId`、`source=true`、バイト単位の `offset` を指定して `results.detail` を送ります。応答の `coverageSource` は `definitionSource` と同じブロック形式です。
+
+RTL が記録されたハッシュと異なるときは `STALE_REFERENCE`、ファイルの上限を超えるときは `LIMIT_EXCEEDED` を、`path` を付けて返します。後から編集しても計測値は変わらないため、カバレッジの参照だけでは RTL を `watchedPaths` に含めません。最初のエラーに対応するファイルは引き続き監視します。拡張機能はそのファイルのプレビューだけを無効にし、結果と比較は残します。
+
+**`` `line `` 指示子（MAP-01）**　`` `line `` は、それ以降の記述に別のファイルの名前と行番号を付けます。そのため、報告された位置が、実際には該当箇所のない選択済み入力を指すことがあります。読取サービスは、カバレッジの行、最初のエラー、定義の RTL の最初のブロックを返す前に、選択した全入力を `request.json` の SHA-256 と照合しながら `` `line `` を探します。コメントとマクロ本体も対象です。見つかると `path` と `lineDirective=true` を付けて `UNRESOLVED_SOURCE` を返します。各入力の検索は、開いた結果ごとに1回です。
+
+記録されたハッシュと異なる入力は、元の内容が分からないため `STALE_REFERENCE` を返します。その入力が `watchedPaths` になければ、拡張機能は何も開かず、結果は残します。インクルードされたファイルは実行記録にないため、その中の指示子は検出できません。カバレッジでは、名前を付けられた入力自身の要素も `sources` にあれば、名前の重複から判別できます。
 
 **MAP-02**　座標の起点と列の単位を発行元の版ごとに確認し、VS Code の0始まりの行と UTF-16 単位の列に変換します。列の変換根拠がなく、ファイルと行だけが確実なら行だけを示します。マクロ展開、include、同一行の複数文、編集後の RTL を試験します。
 

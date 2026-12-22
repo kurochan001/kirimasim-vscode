@@ -21,6 +21,7 @@ LOG_LIMIT = 8 * 1024 * 1024
 RECORD_LIMIT = 2 * 1024 * 1024
 BLOCK = 512 * 1024  # Leave room for base64 and metadata in a 1 MiB frame.
 LOCATION = re.compile(r"(runs/[0-9a-f]{32})(?:/(?:request|completion)\.json)?")
+LINE_DIRECTIVE = re.compile(rb"`line(?![0-9A-Za-z_$])")
 RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
@@ -422,10 +423,30 @@ def block_offset(params: Record, size: int) -> int:
     return offset
 
 
+def _refuse_line_directives(root: Root, opened: Opened) -> None:
+    """MAP-01: a `line directive gives the following text the name and lines of another file.
+
+    A coverage point, a first error or a definition can then name a checked input that does not
+    contain it. Search every input at its recorded SHA-256, comments included. An included file
+    is not in the record.
+    """
+    for path, digest in opened.checked_inputs.items():
+        if path in opened.without_line_directive:
+            continue
+        source = root.read(os.path.join(root.real, path), preview=True)
+        if source.sha256 != digest:
+            raise ReaderError(STALE_REFERENCE, "the source differs from the recorded input", path=path)
+        if LINE_DIRECTIVE.search(source.data):
+            raise ReaderError(UNRESOLVED_SOURCE, "a `line directive can give a position the name of another file",
+                              path=path, lineDirective=True)
+        opened.without_line_directive.add(path)
+
+
 def source_block(root: Root, opened: Opened, target: Record | None, params: Record) -> Record:
     """Read RTL only on demand, using the bound target and never a caller-supplied path."""
     if not target:
         raise ReaderError(UNRESOLVED_SOURCE, "no recorded source for this location")
+    _refuse_line_directives(root, opened)
     path = target["path"]
     size, hashes = opened.source_blocks.get(path, (0, ()))
     offset = block_offset(params, size)

@@ -64,6 +64,15 @@ elif option("--top") == "coverage_position":
 if option("--top") in ("control", "coverage_position"):
     doc["files"]["coverage_sha256"] = [hashlib.sha256(Path(coverage).read_bytes()).hexdigest()]
     doc["tool"] = {"name": "kirimasim", "version": "0.7.1"}
+if option("--top") == "source_table":
+    # File numbers index the names in this file, as kirimasim 0.7.1 writes them.
+    cov = json.loads(Path(coverage).read_bytes())
+    cov["sources"] = [arg[2:] for arg in args if arg.startswith("./")]
+    cov["directives"][0]["source"] = [0, 4, 17]
+    cov["directives"][1]["source"] = [1, 1, 0]
+    data = json.dumps(cov).encode()
+    Path(coverage).write_bytes(data)
+    doc["files"]["coverage_sha256"] = [hashlib.sha256(data).hexdigest()]
 if any(arg.startswith("--wave=") for arg in args):
     wave = option("--wave")
     doc["files"]["waveforms"] = [wave]

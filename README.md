@@ -38,17 +38,17 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ## Development status
 
-**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. V0 is in development. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS and Ubuntu. The Remote SSH multi-root check passed from macOS to Ubuntu. WSL2 is still untested. See the [development handoff](HANDOFF.md#progress) for test coverage.
+**Draft specification 0.2 · 2026-12-14**　You can [try V0 from source](#building-and-testing). The TypeScript extension and the Python reader open the bundled simulation, formal and UNR examples. The maintainer accepted V0 and V1 on 2026-12-23. There is no Marketplace release or VSIX package. The integration suite passes in desktop VS Code on macOS and Ubuntu. The Remote SSH multi-root check passed from macOS to Ubuntu. The [WSL2 checks](docs/history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) passed from Windows 11 without the local Surfer preview. See the [development handoff](HANDOFF.md#progress) for test coverage.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | In progress. Try the bundled examples from source |
-| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines, branches, expressions and FSMs, saved regression results | [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
+| V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0. No checker is started | Accepted on 2026-12-23. Try the bundled examples from source |
+| V1 | Running and stopping, hierarchy through `inspect`, coverage including lines, branches, expressions and FSMs, saved regression results | Accepted on 2026-12-23. [Design](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1) available, plus [confirmed inspection, simulation and cancellation](#running-kirimasim-v1), [both formal methods](#running-formal-verification-v1) and [U0 scan](#scanning-a-unr-plan-v1). [Reopen run records and logs](#reviewing-a-run-v1) |
 | V2 | Waveform integration with Surfer | [Local file opening and optional signal and cursor control](#opening-a-waveform-in-surfer-v2) in preview. P13 integration and replay mapping remain open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
-![Five stages from left to right. V0, in progress, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1 runs and inspects designs, adds line, branch, expression and FSM coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
+![Five stages from left to right. V0, accepted, views and compares saved simulation, formal and UNR U0 results and needs nothing new: no checker, Surfer or schematic. V1, also accepted, runs and inspects designs, adds line, branch, expression and FSM coverage and regression results, and needs the supported version of each CLI, P8 M1 and P12. V2 hands signals and times to Surfer and needs P13 of the main project. V3 links the RTL, schematic and waveform of a selected signal and needs the P14 M0 measurement and the M1 to M3 contracts. V4 traces paused values over time and needs P9 and P14 M4 to M5, and UNR U2 for proofs. V0 to V4 are this repository's proposal; M0 to M5 of P14 are a separate plan of the main project.](docs/diagrams/roadmap.svg)
 
 The completion criteria are in [section 7 of the specification](docs/spec.md#7-implementation-order-and-completion-criteria). V0–V4 are this repository's proposed stages, separate from M0–M5 of P14 in the main project.
 
@@ -167,7 +167,7 @@ V0 only reads files. Open a result with **Kirimasim: Open Results…**, and the 
 | Close Results | Releases the chosen runs in the service. It deletes no file, and clears the comparison only if it involves them |
 | Reopen Results | Reads a changed, disconnected or quarantined run again under a new `runId` |
 | Show Details | Opens the details of an item as read-only text, with the `trace` as a table of samples |
-| Go to Source | Opens a checked RTL preview for a design definition, first error or [coverage row](#expression-and-fsm-coverage). Otherwise explains what is missing |
+| Go to Source | Opens a checked RTL preview for a design definition, first error or [coverage row](#opening-rtl-from-coverage). Otherwise explains what is missing |
 | Filter… | Filter Formal by status. In Coverage / UNR choose a kind, then enter the exact instance path (e.g. `tb.dut`). Leave it blank for all instances. The view shows the displayed, matching and total counts |
 | Open as Text | Opens the original file, or reveals the run directory |
 | Show Log | Shows the Kirimasim log. It records codes and events, not parameters or raw error text |
@@ -255,7 +255,9 @@ When the simulator reports a first error, expand the result in **Runs**. Select 
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
 
-If **First error** or **Go to Source** reports that the source exceeds `kirimasim.maxFileMegabytes`, check the size and the selected file. Restore the original input if it changed. Once it fits the limit, choose **Reopen Results** and navigate again. The saved coordinates remain available while the preview and its diagnostic are hidden.
+If any source selected for the run contains `` `line ``, **First error** and **Go to Source** open nothing, because the reported file name can be wrong. A message names the source with the directive. A directive inside an included file is not detected, so check the include files if the opened line looks unrelated. The first time you open a source from a result, every selected source must still match its recorded SHA-256.
+
+If **First error** or **Go to Source** reports that the source exceeds `kirimasim.maxFileMegabytes`, check the size and the selected file. Restore the original input if it changed. Once it fits the limit, navigate again. If **Runs** marks the result as changed, choose **Reopen Results** first. The saved coordinates remain available while the preview and its diagnostic are hidden.
 
 ## Reviewing a run (V1)
 
@@ -333,6 +335,8 @@ When you [review a saved run](#reviewing-a-run-v1), **Runs** checks the recorded
 
 **Kirimasim: Scan UNR Plan (U0)…** accepts a saved `kirimasim-unr.plan/1` in a trusted workspace. Set `kirimasim.unrPath` on the extension host to the absolute path of a trusted `kirimasim-unr`. An empty setting searches absolute directories on `PATH`. The extension follows the [U0 input contract](docs/interfaces.md#3-proposed-cli-invocations) even if a newer scanner supports other options.
 
+For simulations from kirimasim 0.7.1, use kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) or later. If the scan ends with exit code 2 and `stderr.log` names `sources`, update the scanner.
+
 To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` under a disposable workspace root and open that root in VS Code.
 
 1. Run a simulation with `gate.sv` then `tb.sv`, top `tb`, and the first measurement preset. Use a separate run for waveforms or code coverage.
@@ -372,7 +376,7 @@ When opening an inspection through **Runs**, the extension checks the recorded c
 
 To open the definition, run **Inspect Design…** on [design.sv](test/fixtures/design.sv) with top `demo`. In **Design**, right-click `\child.0` and choose **Go to Source**. A read-only tab opens at line 5 of the inspected input. The same action works after reopening the generated `runs/<id>/design.json` with both execution records in place.
 
-The extension checks the exact input path and SHA-256. A changed input or unsaved edit invalidates the preview. After reverting an edit, choose **Go to Source** again. After a disk change, restore the original bytes and reopen the design, or inspect the revised design again. Definitions in unrecorded includes and older results without these checks remain text only.
+The extension checks the exact input path and SHA-256. A changed input or unsaved edit invalidates the preview. After reverting an edit, choose **Go to Source** again. After a disk change, restore the original bytes and reopen the design, or inspect the revised design again. Definitions in unrecorded includes and older results without these checks remain text only. The rule for [`` `line ``](#run-options-and-cancellation) applies here too.
 
 ## Viewing coverage (V1)
 
@@ -414,6 +418,21 @@ If a result lists the same coverage file more than once, **Runs** points to the 
 
 Keep the result, coverage and both execution records in their original run directory. Navigation requires a matching coverage hash, a source name in the table and unchanged RTL selected for that run. A standalone coverage file shows the reported coordinates and name only.
 
+### Opening RTL from coverage
+
+With kirimasim 0.7.1 or later, the labels in **Code coverage** and the details of every coverage row show the source file name. Right-click a row in **Coverage / UNR** and choose **Go to Source**. A read-only tab opens at the reported line and column. This works for a simulation started from the extension while `request.json` and `completion.json` are still in its run directory. Rows of a UNR scan and of a `coverage.json` opened on its own never open RTL.
+
+The tab expires if you edit that source. The measurements stay valid, because they belong to the recorded run. To open the source again, undo the edit or run the simulation again.
+
+In the following cases no file opens, and a message gives the reason.
+
+- The point is in an included file, in a file outside the workspace folder, or in a file you did not select for the run.
+- The result has no source table (kirimasim 0.7.0 or earlier), or its records are missing or do not match.
+- The source table names the file more than once.
+- A selected source contains `` `line ``, even in a comment. That directive can give a point the name and line of another file.
+
+The extension cannot detect a `` `line `` directive inside an included file. If the opened line does not match the measurement, check the include files.
+
 ## Viewing a saved regression (V1)
 
 Use **Open Results…** on [the regression directory](docs/example/regression), its `regression.json` or its `results.jsonl`. Expand **Regression** and then **Tests**. The example has a known failure of `wrap` with seed 23. A diagnostic rerun passed. Both attempts remain visible. In **Runs**, check the plan digest, the selection and the number of attempts read. **Finished** describes the run's completion. The extension never infers a verdict for the whole plan.
@@ -449,7 +468,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
 | [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
-| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development and the remaining WSL2 check |
+| [Development handoff](HANDOFF.md) | V0 and V1 status, how to resume development and the open checks |
 | [Development history](docs/history.md) | The original plan and the verification record of each change |
 
 ## The kirimasim series

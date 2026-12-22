@@ -52,7 +52,7 @@ def _instance_id(value: Any, field: str) -> str:
 def position(row: Record, prefix: str, names: list[str] | None) -> list[int | str]:
     source = c.source_triple(c.member(row, "source", prefix), prefix + ".source")
     if names is not None and int(source[0]) >= len(names):
-        raise c.inconsistent(prefix + ".source[0]", "source index outside the coverage name table")
+        raise c.inconsistent(prefix + ".source", "source index outside the coverage name table")
     return source
 
 

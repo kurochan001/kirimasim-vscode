@@ -685,3 +685,98 @@ We used disposable test drivers with [control.sv](../test/fixtures/control.sv) u
 | Ubuntu, VS Code 1.90.0 | 127 min, 64 rounds, 15 simulations | Revisited `skipped@1` and `arc@2-0` in both roots, checking file contents and selection. On 13 changes to b, its preview expired. Removing b, restoring it and rerunning preserved the connection and correct source selection in a |
 
 [Reader tests](../tests/test_reader_ipc.py) and [desktop tests](../test/vscode/suite.ts) cover the individual operations without the delays. These observations apply to local hosts. Windows 11 with WSL2 remains open.
+
+### Windows 11 with WSL2 (T12, T21, T37, T38 and U3)
+
+On 2026-12-23 we tested `1ee6317` without source changes. VS Code 1.151.1 on Windows 11 Pro (build 26300) opened Ubuntu 24.04.4 on x64 in WSL 3.0.5.0 (kernel 6.18.58.1) through the WSL extension 1.104.7. The extension host reported `remoteName=wsl` and `linux`, with `file` URIs. The reader ran on Python 3.14.0 inside WSL. Each window used a disposable Windows profile. T21 used the existing VS Code Server data in WSL, and the runs reported in the other rows used a disposable server data directory. Dialog choices were scripted.
+
+| Check | Result |
+| --- | --- |
+| T21 with `report.json` in `a` and `b` | Activation started no reader. **Open Results…** showed `remote_a` and `remote_b` through two Python processes in WSL. A comparison across roots was refused. Removing `b` ended only its process, and `cp_10` in `a` opened on the original connection. Windows copies at the same absolute paths kept the `fsm` top. They never appeared and their hashes did not change |
+| [Multi-root procedure](acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) with `a/runs` open, using the published kirimasim 0.7.0 (`2171f3d256e4`) | Both projects were inspected and simulated from their own sources. Live and saved results agreed, also after a reconnect, and the nested reader stayed idle. Sources across roots were refused. An unsaved edit in `b` changed only its own confirmation. Stopping `b` left `a` running. Both cancellations recorded exit −15 and two verified logs |
+| T38 in the same window with kirimasim-unr `ac8f5778` | The instrumented run was refused. The plain run gave one HIT, one MISS and two NOT_RUN verdicts |
+| [Desktop suite](../test/vscode/suite.ts) with [template `78a6571`](https://github.com/kurochan001/kirimasim-uvm-template/tree/78a6571addd3654e99273e132e74ce52552499f8) | 67 trusted checks, the generated project in a second window and Restricted Mode passed |
+| `./check.sh` with Python 3.12.3 and 3.14.0, Node.js 25.2.1 | 284 Python and 93 TypeScript tests passed, with 508 messages and 51 package keys translated |
+| [UVM CLI check](../scripts/check-uvm.py) with Python 3.12.3 and 3.14.0 | Preview (259 files, 47 subdirectories), refusal of another plan ID, creation and refusal of an existing destination passed |
+
+A temporary launcher outside the repository passed the suite to Windows VS Code. It left out the two Surfer steps, since the preview requires a local folder. In Restricted Mode the viewer gave that reason before the trust message, so the launcher adjusted this one expectation. Everything else in the suite ran unchanged. When both modes started at once, the Restricted Mode window failed before its checks. It passed when run alone.
+
+The maintainer accepted V0 and V1 on the basis of these scripted checks on the same day.
+
+**kirimasim 0.7.1.** With the published release (`e7a1e0c8ec14`) and a later build (`4a2ea6648b75`), [the V1 checks](../scripts/check-v1.py) passed with `--check-stop --check-toggle --check-timing`. The U0 scan did not start. Coverage now has a top-level `sources` array, and [the preflight](../service/kirimasim_reader/scan.py) accepts only the earlier set of fields. It answers `REFUSED` at `simulation.coverage`, and [the U0 check](../scripts/check-unr.py) stops with `unexpected RTL preflight failure`. Run directly on the files of a plain simulation, kirimasim-unr `ac8f5778` refused `sources` with exit 2 and `a34e720` finished with exit 0. No code was changed for this.
+
+The formal checkers, UVM over Remote SSH and opening Word in the system application were not tested here.
+
+### U0 scan with kirimasim 0.7.1 (T38)
+
+On 2026-12-23 [the preflight](../service/kirimasim_reader/scan.py) began to accept the `sources` array that kirimasim 0.7.1 adds to its coverage. It checks the form of each name. It does not open the files or compare the list with the plan, because the simulator writes the names in design order. In the sample, `tb.sv` comes before `gate.sv`, the reverse of the arguments. Any other additional field is still refused, and so are `--coverage-root`, `--code-coverage` and `--wave`. The files in `docs/example` are unchanged.
+
+We ran [the U0 check](../scripts/check-unr.py) with the published Linux x64 releases of kirimasim.
+
+| kirimasim-unr | kirimasim 0.7.0 (`2171f3d256e4`) | kirimasim 0.7.1 (`e7a1e0c8ec14`) |
+| --- | --- | --- |
+| `ac8f5778` | One HIT, one MISS, two NOT_RUN | Scanner exit 2. `stderr.log` names `sources` |
+| [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) | One HIT, one MISS, two NOT_RUN | One HIT, one MISS, two NOT_RUN |
+| [`a34e720`](https://github.com/kurochan001/kirimasim-unr/commit/a34e720897bd37dc67fb26634644b2dc38128abc) | One HIT, one MISS, two NOT_RUN | One HIT, one MISS, two NOT_RUN |
+
+`c78d672` is the first kirimasim-unr that reads this array. Its parent `a3044d8` refused the same file. All of them report version 0.1.0.dev0.
+
+The [multi-root procedure](acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) then passed in full from Windows 11 to WSL2 with kirimasim 0.7.1 and kirimasim-unr `a34e720`. It covered T38, both cancellations and removal of a root. The setup was the same as in the previous entry, with disposable server data and scripted dialogs. In the desktop suite, 67 trusted checks, the generated project and Restricted Mode passed with the same two Surfer steps left out. `./check.sh` passed on Python 3.12.3 and 3.14.0 with 286 Python tests, 93 TypeScript tests, 508 messages and 51 package keys.
+
+### Go to Source from coverage (T09, T18 and T32)
+
+On 2026-12-23 **Go to Source** began to open RTL from coverage rows, using the `sources` table of kirimasim 0.7.1. See [the conditions](interfaces.md#5-mapping-sources-signals-and-time). Code coverage labels and the details of every row show the file name instead of the file number. The [U0 preflight](../service/kirimasim_reader/scan.py) now shares the check of the table, so it also refuses a file number without an entry. The files in `docs/example` are unchanged.
+
+We measured the published kirimasim 0.7.1 (`e7a1e0c8ec14`, Linux x64) before choosing the conditions.
+
+| Input | `sources` and positions |
+| --- | --- |
+| Cover properties, covergroups and assignments from macros, including nested macros and macros from an included file | The position is the outermost macro call. The selected file has one entry |
+| One file included by two modules | Two entries with the same name. The points are in the included file |
+| `` `line 7 "rtl/dut.sv" `` in another selected source | A second entry `rtl/dut.sv`. A point in the other source is reported at line 8 of `rtl/dut.sv` |
+| The same directive in an included file, naming a selected source without points | One entry with the wrong name. The records cannot reveal this |
+
+A repeated name or a `` `line `` in any selected input therefore opens nothing. The last row remains a known limit. **First error** and the definitions in **Design** have no such guard yet. With `` `line 2 "rtl/dut.sv" `` at the top of `err.sv`, the reader offered `rtl/dut.sv` for both.
+
+| Check | Result |
+| --- | --- |
+| Three sources with kirimasim 0.7.1, including a UTF-8 BOM, tabs, Japanese text, emoji, macros, a covergroup and an included file | Each row outside the included file opened the recorded bytes at the start of its statement or macro call. The three rows in the included file opened nothing |
+| [V1 checks](../scripts/check-v1.py) with `--check-stop --check-toggle --check-timing` | Passed with 0.7.1 and with 0.7.0 (`2171f3d256e4`), which has no source table |
+| [Desktop suite](../test/vscode/suite.ts) on Windows 11 with WSL2, as in the previous entry | 68 trusted checks, the generated project and Restricted Mode passed. The two Surfer steps were left out |
+| [U0 check](../scripts/check-unr.py) with kirimasim-unr `a34e720` | One HIT, one MISS and two NOT_RUN verdicts with both 0.7.1 and 0.7.0 |
+| `./check.sh` with Python 3.12 and 3.14 | 293 Python tests, 94 TypeScript tests, 521 messages and 51 package keys passed |
+
+For the subsequent macOS run, see [the integration checks](#macos-integration-checks).
+
+### Line directives in first errors and definitions (T09)
+
+On 2026-12-23 the search for `` `line `` moved into [the shared RTL block reader](../service/kirimasim_reader/records.py), so it now also covers **First error** and the definitions in **Design**. Before this change both could open a verified input that does not contain the reported position. See [the rule](interfaces.md#5-mapping-sources-signals-and-time).
+
+With kirimasim 0.7.1 (`e7a1e0c8ec14`), `rtl/err.sv` began with `` `line 2 "rtl/dut.sv" 0 ``. The simulator reported the error at `rtl/dut.sv:3` and `inspect` reported the definition at `rtl/dut.sv:2`. The reader now refuses both and names `rtl/err.sv`.
+
+If another selected source changed since the run, its original text cannot be searched. The first navigation then opens nothing and keeps the result. Previously, only the reported source had to be unchanged.
+
+| Check | Result |
+| --- | --- |
+| [V1 checks](../scripts/check-v1.py) with `--check-stop --check-toggle --check-timing` | Passed with kirimasim 0.7.1 and 0.7.0 |
+| [Desktop suite](../test/vscode/suite.ts) on Windows 11 with WSL2 | 69 trusted checks, the generated project and Restricted Mode passed. The two Surfer steps were left out |
+| `./check.sh` with Python 3.12 and 3.14 | 294 Python tests, 94 TypeScript tests, 521 messages and 51 package keys passed |
+
+One Restricted Mode window failed before its test when it started within seconds of another window. The temporary launcher had found the previous window's server still running and stopped the run. Waiting for that server to exit gave three passes in a row.
+
+For the subsequent macOS run, see [the integration checks](#macos-integration-checks).
+
+### macOS integration checks
+
+On 2026-12-23 we combined `773a906` and `672b700` in a separate worktree and tested it on macOS 27.3 arm64 with VS Code 1.151.1 and Node.js 26.13.1. We built kirimasim from the release tag `v0.7.1` (`e7a1e0c8ec14`).
+
+| Check | Result |
+|---|---|
+| `./check.sh` with Python 3.12.14 and 3.14.7 | Each passed 307 Python and 99 TypeScript tests. All 539 messages and 51 package keys have Japanese translations |
+| [Desktop suite](../test/vscode/suite.ts) and [T21](acceptance.md#t21-on-the-workspace-host) | 74 trusted checks and one in Restricted Mode passed. The run with the real simulator for preset 4 and the real UVM template also opened the generated README in a new window. T21 separately verified root isolation and access after removing one root |
+| [V1](../scripts/check-v1.py) with `--check-stop --check-toggle --check-timing --check-extended` | Opened RTL for 3 macro rows and verified the locations of 4 bins and 13 code rows. Verified expression and FSM counts, parent paths, string bytes, timing violations and both stops |
+| [U0](../scripts/check-unr.py) with kirimasim-unr `22aa3ca122c3` | Verified the two DUT positions. One HIT, one MISS and two NOT_RUN verdicts |
+| [Formal](../scripts/check-formal.py) and [Surfer](../scripts/check-waveforms.py) | Native and InFormal each returned COVERED, FAILED, INCONCLUSIVE and INCONSISTENT. Surfer acknowledged two signals and tick 5000 for both VCD and FST |
+| [U3](../scripts/check-uvm.py) with template `78a6571addd3654e99273e132e74ce52552499f8` | Previewed 259 files in 47 directories, rejected a mismatched plan, verified the project marker, Word file and empty Git repository, and refused an existing destination |
+
+The merged tree keeps the stricter checks for `` `line `` across selected inputs. A later edit to an RTL file used only for coverage expires its preview and preserves the measurements. The [WSL2 tests](#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) preceded this integration. We did not rerun them on the merged tree or launch Word.

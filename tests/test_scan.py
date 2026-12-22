@@ -461,6 +461,42 @@ class ScanTests(ReaderCase):
                 write_json(self.result_path, self.result)
                 self.assertNotEqual(self.refused().field, "files.coverage_sha256[0]")
 
+    def test_t38_source_names_follow_the_design_and_are_never_opened(self):
+        cov = json.loads(self.coverage_path.read_bytes())
+        self.assertNotIn("sources", cov)
+        for names in (["RTL/tb.sv", "RTL/gate.sv"], ["gate.sv", "gate.sv"], ["", "missing/include.svh"], [""]):
+            with self.subTest(names=names), \
+                    patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+                write_json(self.coverage_path, cov | {"sources": names})
+                preview = self.preview()
+                self.assertEqual(preview["inputs"]["coverage"]["sha256"], sha(self.coverage_path))
+                self.assertEqual(list(preview["sources"]), ["RTL 日本語; $a/spec/gate.sv", "RTL 日本語; $a/spec/tb.sv"])
+                self.assertCountEqual({os.path.basename(call.args[0]) for call in read.call_args_list},
+                                      ["--plan.json", "result.json", "coverage.json", "gate.sv", "tb.sv"])
+        self.launch(preview)
+
+    def test_t38_refuse_a_malformed_source_table_or_another_coverage_field(self):
+        cov = json.loads(self.coverage_path.read_bytes())
+        for names, field in [(None, "sources"), ("gate.sv", "sources"), ({}, "sources"), ([["gate.sv"]], "sources[0]"),
+                             (["gate.sv", 1], "sources[1]"),
+                             *(([name], "sources[0]") for name in ("/gate.sv", "a/../b.sv", "./b.sv", "a//b.sv", "a/", "a\0b"))]:
+            with self.subTest(names=names):
+                write_json(self.coverage_path, cov | {"sources": names})
+                error = self.refused()
+                self.assertEqual((error.code, error.field), ("INVALID_INPUT", field))
+        write_json(self.coverage_path, cov | {"sources": []})
+        error = self.refused()
+        self.assertEqual((error.code, error.field), ("INTEGRITY_ERROR", "directives[0].source"))
+        for extra in ({"coverage_root": "."}, {"sources": ["gate.sv"], "code": {}}):
+            with self.subTest(extra=extra):
+                write_json(self.coverage_path, cov | extra)
+                error = self.refused()
+                self.assertEqual((error.code, error.field), ("REFUSED", "simulation.coverage"))
+        self.result["args"].append("--coverage-root=.")
+        write_json(self.result_path, self.result)
+        write_json(self.coverage_path, cov | {"sources": ["gate.sv"]})
+        self.assertEqual(self.refused().extra["unsupportedOptions"], ["--coverage-root"])
+
     def test_coverage_checked_and_path_search_is_for_scanner_only(self):
         with patch.dict(os.environ, PATH="." + os.pathsep + str(self.root)):
             preview = Execution(self.service.root, "").preview(self.params)

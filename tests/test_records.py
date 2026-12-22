@@ -7,7 +7,7 @@ import shutil
 from unittest.mock import patch
 
 from support import ReaderCase, sha, write_json
-from kirimasim_reader.records import BLOCK, LOG_LIMIT
+from kirimasim_reader.records import BLOCK, LOG_LIMIT, simulator_args
 
 
 class RecordTests(ReaderCase):
@@ -334,7 +334,7 @@ class RecordTests(ReaderCase):
         for options in ({}, {"fromExecution": self.open()["runId"]}):
             with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
                 run = self.ok("results.open", path=self.plan["result"], **options)
-                self.assertIn(path, run["watchedPaths"])
+                self.assertNotIn(path, run["watchedPaths"])
                 self.assertIn(self.rel + "/request.json", run["watchedPaths"])
                 for view, expected in (("coverage", path), ("bins", path), ("code", "other.sv")):
                     rows = self.all_items(run["runId"], view)
@@ -344,8 +344,8 @@ class RecordTests(ReaderCase):
                 row = self.all_items(run["runId"], "coverage")[0]
                 ref = {"runId": run["runId"], "itemId": row["itemId"]}
                 detail = self.ok("results.detail", **ref)
-                self.assertEqual(detail["sourceName"], path)
-                self.assertNotIn("coverageSource", detail)
+                self.assertEqual(detail["sourceFile"], path)
+                self.assertEqual(detail["coverageSource"], row["coverageSource"])
                 self.assertFalse(any(call.args[0].endswith(".sv") for call in read.call_args_list))
             block = self.ok("results.detail", **ref, source=True, path="other.sv", line="1")["coverageSource"]
             self.assertEqual((block["path"], block["line"], block["column"]), (path, "2", "17"))
@@ -360,7 +360,11 @@ class RecordTests(ReaderCase):
                 run = self.ok("results.open", path=self.plan["result"])
                 row = self.all_items(run["runId"], "coverage")[0]
                 self.assertNotIn("coverageSource", row)
-                self.fails("UNRESOLVED_SOURCE", "results.detail", runId=run["runId"], itemId=row["itemId"], source=True)
+                params = {"runId": run["runId"], "itemId": row["itemId"], "source": True}
+                if options.get("table") is False:
+                    self.assertNotIn("coverageSource", self.ok("results.detail", **params))
+                else:
+                    self.fails("UNRESOLVED_SOURCE", "results.detail", **params)
         self.coverage_run(column=0)
         run = self.ok("results.open", path=self.plan["result"])
         self.assertNotIn("column", self.all_items(run["runId"], "coverage")[0]["coverageSource"])
@@ -478,6 +482,42 @@ class RecordTests(ReaderCase):
             write_json(self.completion, self.status | {"resultSha256": sha(self.root / result),
                                                        "requestSha256": sha(self.request)})
             self.assertNotIn("firstErrorSource", self.ok("results.open", path=result))
+
+    def test_t09_a_line_directive_in_any_input_withholds_first_errors_and_definitions(self):
+        other = self.root / "other.sv"
+        for action, field in (("definition", "definitionSource"), ("source", "firstErrorSource")):
+            other.write_bytes(b"module other; endmodule\n")
+            rtl = self.inspection() if action == "definition" else self.simulation_error()
+            name = rtl.relative_to(self.root).as_posix()
+            kind = self.plan["kind"]
+
+            def reopen():
+                paths = {"other.sv": sha(other), name: sha(rtl)}
+                args, _ = simulator_args(kind, self.plan["top"], paths, self.rel, False)
+                write_json(self.request, self.plan | {"sources": paths, "args": args})
+                result = self.root / self.plan["result"]
+                if kind == "simulation":
+                    write_json(result, self.doc | {"args": args})
+                write_json(self.completion, self.status | {"resultSha256": sha(result), "requestSha256": sha(self.request)})
+                run = self.ok("results.open", path=self.plan["result"])
+                return {"runId": run["runId"], "itemId": "p1" if action == "definition" else "firstError", action: True}
+
+            with self.subTest(action=action):
+                self.assertIn(field, self.ok("results.detail", **reopen()))
+                for source, path in ((other, "other.sv"), (rtl, name)):
+                    original = source.read_bytes()
+                    source.write_bytes(original + b'`line 2 "x.sv" 0\n')
+                    error = self.fails("UNRESOLVED_SOURCE", "results.detail", **reopen())
+                    self.assertEqual((error["path"], error["lineDirective"]), (path, True))
+                    source.write_bytes(original)
+                # The other input can hide a directive only until it has been searched once.
+                ref = reopen()
+                other.write_bytes(b"// edited\n")
+                self.assertEqual(self.fails("STALE_REFERENCE", "results.detail", **ref)["path"], "other.sv")
+                other.write_bytes(b"module other; endmodule\n")
+                self.assertIn(field, self.ok("results.detail", **ref))
+                other.write_bytes(b"// edited\n")
+                self.assertIn(field, self.ok("results.detail", **ref))
 
     def test_t32_simulation_source_change_or_link_blocks_navigation(self):
         rtl = self.simulation_error()

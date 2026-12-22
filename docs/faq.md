@@ -12,7 +12,7 @@ Answers to common questions. The grounds are in the specification; where this FA
 
 ### Can I install it now?
 
-Not as a release (as of 2026-12-14). V0 is being implemented, and it can be tried from the source: open the repository in VS Code and start **Run Extension**, as the [README](../README.md#building-and-testing) explains. There is no VSIX of the extension, and nothing is published on the Marketplace. The progress is in the [development handoff](../HANDOFF.md#progress).
+Not as a release (as of 2026-12-23). V0 and V1 can be tried from the source: open the repository in VS Code and start **Run Extension**, as the [README](../README.md#building-and-testing) explains. There is no VSIX of the extension, and nothing is published on the Marketplace. The progress is in the [development handoff](../HANDOFF.md#progress).
 
 ### What will it be able to do?
 
@@ -112,7 +112,9 @@ Because the original file recorded it as unknown, or the value is missing. For e
 
 The file number in `source=[file,line,column]` indexes the producer’s table. It can differ from the position in your source selection. For a formal result, a matching label alone cannot identify the instance.
 
-For a simulation with kirimasim 0.7.1, expand **Coverage / UNR** under the simulation result. Opening `coverage.json` alone cannot establish which RTL was used. Keep `request.json`, `completion.json`, `result.json` and `coverage.json` together. The extension checks the recorded arguments, hashes and source name. Save or revert changes and rerun if the input has changed. A missing table, empty name, unselected include or zero line leaves only the reported coordinates. See [the example](../README.md#expression-and-fsm-coverage).
+For a simulation with kirimasim 0.7.1 or later, expand **Coverage / UNR** under the simulation result. Opening `coverage.json` alone cannot establish which RTL was used. Keep `request.json`, `completion.json`, `result.json` and `coverage.json` together. The extension checks the recorded arguments, hashes and source name. Save or revert changes and rerun if the input has changed. A missing table, empty name, unselected include or zero line leaves only the reported coordinates. See [the example](../README.md#expression-and-fsm-coverage).
+
+Before the first preview, all selected sources must match their recorded hashes. A `` `line `` directive can change the reported file name, so even a comment containing it blocks navigation. See [Opening RTL from coverage](../README.md#opening-rtl-from-coverage).
 
 In **Design**, use **Go to Source** on the result of [Inspect Design](../README.md#viewing-a-saved-design-v1). Keep `request.json`, `completion.json` and `design.json` together in their original run directory. The preview requires the selected source at its original path with the same bytes. A matching basename in another directory is insufficient. If a preview expires, revert unsaved changes and try the command again. If the files on disk changed, reopen the restored design or run a new inspection.
 
@@ -171,7 +173,7 @@ V0 targets desktop VS Code 1.90 or later and Python 3.12 or later. See the [test
 |---|---|
 | macOS, desktop VS Code 1.151.0 | `check.sh` and the suite inside VS Code pass, on arm64 with Python 3.12 and 3.14 |
 | Linux | `check.sh` and the suite in VS Code 1.90.0 passed on Ubuntu 24.04 arm64 with Xvfb |
-| WSL2 opened from Windows 11 | A target, not tried yet |
+| WSL2 opened from Windows 11 | [Passed on 2026-12-23](history.md#windows-11-with-wsl2-t12-t21-t37-t38-and-u3) with VS Code 1.151.1 on x64. The Surfer preview needs a local folder |
 | Remote SSH | T21 passed from macOS to Ubuntu 24.04 with VS Code 1.151.0 |
 | VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
 | Native Windows, without WSL2 | Not supported. The reader depends on POSIX directory handling, so the extension asks you to open the folder in WSL2 |

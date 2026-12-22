@@ -73,7 +73,8 @@ export function logText(text: string): string {
 
 interface SourceTarget {
   itemId: string;
-  coverage?: boolean;
+  /** The field of the response that holds the block. */
+  field: 'firstErrorSource' | 'definitionSource' | 'coverageSource';
   path: string;
   line: string;
   column?: string;
@@ -117,8 +118,7 @@ export async function verifiedBytes(
     }
     const detail = await read(offset);
     const block = 'design' in target ? detail.designBlock : !('path' in target) ? detail.log
-      : target.itemId === 'firstError' ? detail.firstErrorSource
-      : target.coverage ? detail.coverageSource : detail.definitionSource;
+      : detail[target.field];
     if (!current() || detail.changed || detail.runId !== runId || detail.itemId !== target.itemId || !isObject(block)
       || block.sha256 !== target.sha256 || block.offset !== offset || typeof block.base64 !== 'string'
       || typeof block.size !== 'number' || !Number.isSafeInteger(block.size) || block.size < 0

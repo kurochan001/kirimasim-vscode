@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import os
 import re
+from collections import Counter
 from typing import Any
 
 from . import check, measurements, records, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
-from .model import Item, Opened, Source
+from .model import Item, Opened, Source, SourceTable
 from .paths import FileBytes, ReadFiles, Root, is_relative_path
 
 SCHEMA = "kirimasim.result/1"
@@ -136,19 +137,26 @@ def coverage_digest(hashes: list[Any] | None, index: int) -> str | None:
     return value
 
 
-def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
-                  verified: bool = False) -> tuple[dict[str, list[Item]], dict[str, Any]]:
+def source_names(cov: dict[str, Any]) -> list[str] | None:
+    """Check the spelling of the optional source table. The names are never opened here.
+
+    They follow the design, not the recorded arguments. One can repeat, belong to an
+    included file, or be empty for a file outside the coverage root.
+    """
+    names = check.strings(cov, "sources", optional=True)
+    for i, name in enumerate(names or []):
+        if name and ("\0" in name or any(part in ("", ".", "..") for part in name.split("/"))):
+            raise ReaderError(INVALID_INPUT, f"sources[{i}] is not relative to the coverage root", field=f"sources[{i}]")
+    return names
+
+
+def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *, verified: bool = False,
+                  ) -> tuple[dict[str, list[Item]], dict[str, Any], SourceTable | None]:
     """Build independent lists so only directives participate in UI-09 comparisons."""
     cov = check.obj(doc, "")
+    names = source_names(cov)
     definitions = check.text(cov, "definitions")
     design = check.text(cov, "design")
-    # P12 K1. Names describe the producer's table, never the order of CLI inputs.
-    names = check.strings(cov, "sources", optional=True)
-    if names is not None:
-        for index, name in enumerate(names):
-            if "\0" in name or (name and any(part in ("", ".", "..") for part in name.split("/"))):
-                raise ReaderError(INVALID_INPUT, "expected a coverage-relative name or an empty string",
-                                  field=f"sources[{index}]")
     directives = check.array(cov, "directives")
     info: dict[str, Any] = {"path": file.rel, "sha256": file.sha256, "definitions": definitions, "design": design}
     provenance = {"coverage": {"path": file.rel, "sha256": file.sha256}, "design": design}
@@ -163,11 +171,10 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
     else:
         info["note"] = f"unsupported functional definitions {definitions!r}"
     views["code"] = measurements.code(cov, provenance, info)
-    if names is not None:
-        for items in views.values():
-            for item in items:
-                item.detail["sourceName"] = names[int(item.row["source"][0])]
-    return views, info
+    if names is None:
+        return views, info, None
+    repeated = frozenset(name for name, count in Counter(names).items() if count > 1)
+    return views, info, SourceTable(tuple(names), repeated, verified)
 
 
 def _directives(directives: list[Any], provenance: dict[str, Any], names: list[str] | None) -> list[Item]:
@@ -297,6 +304,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
     _attach_waveform(root, summary, sources)
 
     views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
+    tables: dict[str, SourceTable] = {}
     coverage_out = []
     run_output = _run_coverage(source.rel, args)
     seen_coverage: ReadFiles = {}
@@ -342,7 +350,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 cov_doc = strictjson.loads(file.data, max_depth=max_depth)
                 if not isinstance(cov_doc, dict) or cov_doc.get("schema") != COVERAGE_SCHEMA:
                     raise ReaderError(INVALID_INPUT, f"{file.rel} is not {COVERAGE_SCHEMA}", path=file.rel)
-                cov_views, info = read_coverage(cov_doc, file, source, verified=expected is not None)
+                cov_views, info, table = read_coverage(cov_doc, file, source, verified=expected is not None)
             except ReaderError as exc:
                 entry["state"] = "refused" if exc.code == REFUSED else "unreadable"
                 entry["reason"] = exc.message
@@ -355,52 +363,45 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 entry.update(state="loaded", verified=expected is not None, **info)
                 sources.append(Source.from_file(file))
                 aliases.update(links)
+                if table:
+                    tables[file.rel] = table
                 for view, items in cov_views.items():
                     views[view].extend(items)
     summary["coverage"] = coverage_out
     _summarize(views, summary)
     return Opened(kind="simulation", summary=summary, views=views, warnings=warnings,
-                  sources=sources, aliases=aliases)
+                  sources=sources, aliases=aliases, source_tables=tables)
 
 
-def attach_inputs(root: Root, opened: Opened) -> None:
-    """Bind reported locations to the exact inputs of a recorded V1 simulation."""
-    error = opened.summary.get("firstError")
-    coverage = opened.summary["coverage"]
-    # The V1 preset always has one coverage output, rooted at the recorded cwd.
-    checked = len(coverage) == 1 and coverage[0].get("verified") is True
-    if not error and not checked:
+def attach_sources(root: Root, opened: Opened) -> None:
+    """Bind reported positions to the inputs of an exact run record, without opening any RTL."""
+    error = opened.summary.get("firstError") or {}
+    located = bool(error.get("file") and error.get("line"))
+    tables = opened.source_tables.values()
+    if not located and not tables:
         return
     inputs, metadata = records.verified_inputs(root, opened)
-    if not inputs:
+    located = located and error["file"] in inputs
+    if not located and all(inputs.keys().isdisjoint(table.names) for table in tables):
         return
-    watched: set[str] = set()
-
-    def bind(path: str, line: int | str, column: int | str | None) -> dict[str, str]:
-        watched.add(path)
-        target = {"path": path, "line": str(line), "sha256": inputs[path]}
-        if column:
-            target["column"] = str(column)
-        return target
-
-    if error and error.get("file") in inputs and error.get("line"):
-        opened.summary["firstErrorSource"] = bind(error["file"], error["line"], error.get("column"))
-    if checked:
-        for items in opened.views.values():
-            for item in items:
-                name = item.detail.get("sourceName")
-                _, line, column = item.row["source"]
-                if name in inputs and line:
-                    item.row["coverageSource"] = bind(name, line, column)
-    if watched:
-        opened.sources.extend(s for s in metadata if s not in opened.sources)
-        opened.summary["watchedPaths"] = sorted(watched)
+    opened.checked_inputs = inputs
+    opened.sources.extend(s for s in metadata if s not in opened.sources)
+    # A later RTL edit does not change the counts, so only the source of a first error is watched.
+    if not located:
+        return
+    # MAP-02: only the exact selected input named at the diagnostic site qualifies.
+    path = error["file"]
+    target = {"path": path, "line": str(error["line"]), "sha256": inputs[path]}
+    if error.get("column"):
+        target["column"] = str(error["column"])
+    opened.summary["firstErrorSource"] = target
+    opened.summary["watchedPaths"] = sorted({path} | {s.rel for s in opened.sources})
 
 
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:
-    views, info = read_coverage(doc, source)
+    views, info, table = read_coverage(doc, source)
     summary = {"coverage": [{"reference": source.rel, "state": "loaded", **info}], "observedExitCode": None}
     _summarize(views, summary)
-    return Opened(kind="coverage", summary=summary, views=views,
-                  sources=[Source.from_file(source)])
+    return Opened(kind="coverage", summary=summary, views=views, sources=[Source.from_file(source)],
+                  source_tables={source.rel: table} if table else {})
 

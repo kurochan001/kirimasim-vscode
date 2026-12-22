@@ -2868,7 +2868,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(run);
     const [group] = await children(api.coverage, run);
     const [first, second] = await children(api.coverage, group);
-    assert.match((await showDetails(first)).getText(), /Source name in coverage file · 計測 \[1\].sv/);
+    assert.match((await showDetails(first)).getText(), /Reported source 計測 \[1\].sv/);
     const go = (node: Node) => vscode.commands.executeCommand('kirimasim.goToSource', node);
     for (const [node, token] of [[first, 'a = 0'], [second, '$display']] as const) {
       await go(node);
@@ -2997,6 +2997,145 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     } finally {
       other.dispose();
       await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+  });
+
+  await step('T09, T18 and T32: open RTL from coverage and expire only its preview after an edit', async () => {
+    const files = [uri('表 [1].sv'), uri('表 [2].sv')];
+    const text = ['module source_table;', '  logic a;', '  // two points', '\t/*日本😀*/ c1: cover property (p); c2: cover property (q);',
+      'endmodule', ''].join('\r\n');
+    const write = (file: vscode.Uri, value: string) => vscode.workspace.fs.writeFile(file, Buffer.from(value));
+    await write(files[0], text);
+    await write(files[1], 'module other; endmodule\n');
+    const simulate = async () => {
+      const outputs: vscode.Uri[] = [];
+      const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+        showOpenDialog: async () => files,
+        showInputBox: async () => 'source_table',
+        showQuickPick: async (items) => items[1],
+        showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+      });
+      try {
+        await jobs.launch('simulation');
+      } finally {
+        jobs.dispose();
+      }
+      assert.equal(outputs.length, 1);
+      const entry = await api.open(outputs[0]);
+      assert.ok(entry?.opened);
+      const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+      assert.ok(run);
+      const items = (await children(api.coverage, run)).filter((n) => n.type === 'item');
+      assert.equal(items.length, 2);
+      return { entry, run, items, go: (index: number) => vscode.commands.executeCommand('kirimasim.goToSource', items[index]) };
+    };
+    const { entry, run, items, go } = await simulate();
+    assert.match((await showDetails(items[0])).getText(),
+      /Reported source 表 \[1\]\.sv, line 4, byte column 17\nGo to Source checks/);
+    const open = async (index: number, file: vscode.Uri, content: string, position: vscode.Position) => {
+      await go(index);
+      const editor = vscode.window.activeTextEditor;
+      assert.ok(editor);
+      assert.equal(editor.document.uri.scheme, 'kirimasim-detail');
+      assert.equal(editor.document.uri.path, '/' + file.path.split('/').pop());
+      assert.equal(editor.document.getText(), content);
+      assert.ok(editor.selection.start.isEqual(position));
+      return editor.document;
+    };
+    const expired = (doc: vscode.TextDocument) => doc.isClosed || doc.getText().includes('Source preview expired');
+    const first = await open(0, files[0], text, new vscode.Position(3, 10));
+    assert.equal(first.lineAt(3).text.slice(10, 13), 'c1:');
+    // Column 0 leaves only the line. Keep both previews open for the edits below.
+    await vscode.window.showTextDocument(first, { preview: false });
+    const other = await open(1, files[1], 'module other; endmodule\n', new vscode.Position(0, 0));
+    await vscode.window.showTextDocument(other, { preview: false });
+
+    const dirty = await editDocument(files[0], vscode.ViewColumn.Beside);
+    await until('edited source preview expired', () => expired(first));
+    await go(0);
+    assert.equal(vscode.window.activeTextEditor?.document, dirty);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    await until('source edit reverted', () => !dirty.isDirty);
+    assert.ok(!expired(other));
+    const again = await open(0, files[0], text, new vscode.Position(3, 10));
+    await vscode.window.showTextDocument(again, { preview: false });
+
+    await write(files[0], '// changed\n' + text);
+    await until('changed source preview expired', () => expired(again));
+    const active = vscode.window.activeTextEditor?.document;
+    await go(0);
+    assert.equal(vscode.window.activeTextEditor?.document, active);
+    // The counts belong to the run, so an RTL edit keeps the result and the other preview.
+    assert.equal(entry.state, 'open');
+    assert.ok(!expired(other));
+    await write(files[0], text);
+    await until('restored source reopened', async () => {
+      // The notification for the write above can still arrive and expire the first attempt.
+      await go(0);
+      const doc = vscode.window.activeTextEditor?.document;
+      return doc !== active && doc?.uri.scheme === 'kirimasim-detail' && doc.getText() === text;
+    });
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    await until('previews of a closed run expired', () => expired(other));
+
+    // A `line directive in one input makes every reported name uncertain.
+    await write(files[1], '`line 3 "表 [1].sv" 0\nmodule other; endmodule\n');
+    const aliased = await simulate();
+    const before = vscode.window.activeTextEditor?.document;
+    await aliased.go(0);
+    await aliased.go(1);
+    assert.equal(vscode.window.activeTextEditor?.document, before);
+    assert.equal(aliased.entry.state, 'open');
+    await vscode.commands.executeCommand('kirimasim.closeResults', aliased.run);
+  });
+
+  await step('T09: a line directive in another input withholds first errors and definitions', async () => {
+    const other = uri('別名 [2].sv');
+    const plain = 'module other; endmodule\n';
+    const errors = uri('位置 [0].sv');
+    await vscode.workspace.fs.writeFile(errors, Buffer.from('module error_demo;\n\n\n\t/*日本😀*/ $error;\nendmodule\n'));
+    for (const kind of ['simulation', 'inspect'] as const) {
+      const launch = async (text: string) => {
+        await vscode.workspace.fs.writeFile(other, Buffer.from(text));
+        const outputs: vscode.Uri[] = [];
+        const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+          showOpenDialog: async () => [other, kind === 'simulation' ? errors : uri('test/fixtures/design.sv')],
+          showInputBox: async () => kind === 'simulation' ? 'error_demo' : 'demo',
+          showQuickPick: async (items) => items[1],
+          showWarningMessage: async (_, _options, ...buttons) => buttons[0],
+        });
+        try {
+          await jobs.launch(kind);
+        } finally {
+          jobs.dispose();
+        }
+        assert.equal(outputs.length, 1);
+        const entry = await api.open(outputs[0]);
+        assert.ok(entry?.opened);
+        const view = kind === 'simulation' ? api.runs : api.design;
+        const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
+        assert.ok(run);
+        const node = (await children(view, run)).find((n) => n.type === (kind === 'simulation' ? 'firstError' : 'item'));
+        assert.ok(node);
+        const before = vscode.window.activeTextEditor?.document;
+        const go = async () => {
+          await vscode.commands.executeCommand('kirimasim.goToSource', node);
+          return vscode.window.activeTextEditor?.document !== before;
+        };
+        return { entry, run, go };
+      };
+      const aliased = await launch('`line 3 "位置 [0].sv" 0\n' + plain);
+      assert.equal(await aliased.go(), false);
+      assert.equal(aliased.entry.state, 'open');
+      await vscode.commands.executeCommand('kirimasim.closeResults', aliased.run);
+      // An edited input can no longer be searched. The result itself is still valid.
+      const checked = await launch(plain);
+      await vscode.workspace.fs.writeFile(other, Buffer.from('// edited\n' + plain));
+      assert.equal(await checked.go(), false);
+      assert.equal(checked.entry.state, 'open');
+      await vscode.workspace.fs.writeFile(other, Buffer.from(plain));
+      assert.equal(await checked.go(), true);
+      await vscode.commands.executeCommand('kirimasim.closeResults', checked.run);
     }
   });
 

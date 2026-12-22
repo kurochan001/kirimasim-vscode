@@ -172,7 +172,7 @@ class Store:
             "runId": run.run_id,
             "total": len(items),
             "matched": len(matched),
-            "items": [{"itemId": f"p{first_id + i}", **items[i].row} for i in chunk],
+            "items": [{"itemId": f"p{first_id + i}", **items[i].row, **run.opened.locate(items[i])} for i in chunk],
             "next": nxt,
         }
 
