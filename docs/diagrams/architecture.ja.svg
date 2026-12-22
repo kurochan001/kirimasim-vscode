@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="645.2" viewBox="0 0 960 645.2">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">構成と、各部分が加わる段階</title>
-  <desc id="desc">VS Code のウィンドウには、V0 から使うエディタとツリー表示、V3 で加わる回路図の Webview がある。これらは TypeScript の拡張機能とやり取りする。拡張機能は Workspace Extension としてワークスペース側（ローカル、WSL2、SSH の接続先）で動く。拡張機能と Python の読取サービスは、待受ポートを使わず、標準入出力で1行1件の JSON をやり取りする。サービスは V0 で保存済みレポートを読み、V1 で kirimasim、2つのフォーマル検証器、UNR、回帰を実行・停止し、V2 で P13 の WCP クライアントから Surfer を操作し、V3・V4 で P8、P9、P14 の設計照会と実行制御を使う。V0 に必要なのは拡張機能、読取サービス、保存済みレポートだけ。</desc>
+  <desc id="desc">VS Code のウィンドウには、V0 から使うエディタとツリー表示、V3 で加わる回路図の Webview がある。これらは TypeScript の拡張機能とやり取りする。拡張機能は Workspace Extension としてワークスペース側（ローカル、WSL2、SSH の接続先）で動く。拡張機能と Python の読取サービスは、待受ポートを使わず、標準入出力で1行1件の JSON をやり取りする。サービスは V0 で保存済みレポートを読み、V1 で kirimasim、2つのフォーマル検証器、UNR の scan を実行・停止し、V2 では P13 の WCP クライアントができるまで専用の表示ヘルパーで手元の Surfer を開き、V3・V4 で P8、P9、P14 の設計照会と実行制御を使う。V0 に必要なのは拡張機能、読取サービス、保存済みレポートだけ。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -102,15 +102,15 @@
   <text x="446.319" y="504.1" class="num">V1</text>
   <text x="286" y="527.6" class="step">実行と停止</text>
   <text x="286" y="549.6" class="detail">kirimasim、2つのフォーマ</text>
-  <text x="286" y="569.2" class="detail">ル検証器、UNR、回帰</text>
+  <text x="286" y="569.2" class="detail">ル検証器、UNR の scan</text>
   <path d="M595 459.6 V497.6" class="arrow both planned"/>
   <rect x="492" y="499.6" width="206" height="105.6" rx="10" class="later"/>
   <rect x="650.637" y="489.6" width="35.3628" height="20" rx="10" class="badge-later"/>
   <text x="668.319" y="504.1" class="num">V2</text>
   <text x="508" y="527.6" class="step">Surfer</text>
-  <text x="508" y="549.6" class="detail">P13 の WCP クライアント</text>
-  <text x="508" y="569.2" class="detail">経由。最初はローカル</text>
-  <text x="508" y="588.8" class="detail">接続だけ</text>
+  <text x="508" y="549.6" class="detail">専用の表示ヘルパーで</text>
+  <text x="508" y="569.2" class="detail">手元にプレビュー。P13 の</text>
+  <text x="508" y="588.8" class="detail">WCP クライアントは今後</text>
   <path d="M740 459.6 V477.6 H817 V497.6" class="arrow both planned"/>
   <rect x="714" y="499.6" width="206" height="105.6" rx="10" class="later"/>
   <rect x="847.558" y="489.6" width="60.4424" height="20" rx="10" class="badge-later"/>

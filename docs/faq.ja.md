@@ -136,8 +136,11 @@ Kirimasim は UTF-8 のバイト数を1から数えます。VS Code の API は 
 | フォーマル検証 | 検証器の `report.json`（`kirimasim-formal/1`） |
 | UNR | `scan` の実行ディレクトリかその `manifest.json`。`report.json` だけでは完了と判断しません |
 | カバレッジだけ | kirimasim が `--coverage` で書いたファイル（`kirimasim.coverage/1`）。結果なしで測定点を示します |
+| 設計階層 | `kirimasim inspect` が書いた `design.json`（`kirimasim.introspect/1`）。[保存した設計階層を表示する](../README.ja.md#保存した設計階層を表示するv1)を参照 |
+| 回帰テスト | kirimasim-regress の出力ディレクトリ、その `regression.json` または `results.jsonl`。[保存した回帰結果を表示する](../README.ja.md#保存した回帰結果を表示するv1)を参照 |
+| 拡張機能から始めた実行 | 実行ディレクトリ `runs/<id>/`、その `request.json` または `completion.json`。[実行記録を確認する](../README.ja.md#実行記録を確認するv1)を参照 |
 
-このリポジトリの `docs/example` に3種類の例があります。試す手順は[受け入れ試験第1節](acceptance.ja.md#1-最初の画面を確認する)にあります。
+このリポジトリの `docs/example` には、実行記録を除く各種類の保存済みの例があります。試す手順は[受け入れ試験第1節](acceptance.ja.md#1-最初の画面を確認する)にあります。
 
 ### ファイル名がどれも `report.json` です。どうやって見分けますか？
 

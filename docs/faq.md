@@ -136,8 +136,11 @@ Kirimasim counts UTF-8 bytes from one. VS Code's API counts UTF-16 code units fr
 | Formal verification | The checker's `report.json` (`kirimasim-formal/1`) |
 | UNR | The run directory of `scan`, or its `manifest.json`. `report.json` alone is never judged complete |
 | Coverage alone | The file kirimasim wrote with `--coverage` (`kirimasim.coverage/1`). It shows the points without a result |
+| Design hierarchy | The `design.json` written by `kirimasim inspect` (`kirimasim.introspect/1`). See [Viewing a saved design](../README.md#viewing-a-saved-design-v1) |
+| Regression | The kirimasim-regress output directory, its `regression.json` or its `results.jsonl`. See [Viewing a saved regression](../README.md#viewing-a-saved-regression-v1) |
+| A run started from the extension | Its directory `runs/<id>/`, its `request.json` or its `completion.json`. See [Reviewing a run](../README.md#reviewing-a-run-v1) |
 
-`docs/example` in this repository has an example of each of the three. The steps to try them are in [section 1 of the acceptance tests](acceptance.md#1-checking-the-first-view).
+`docs/example` in this repository has an example of each saved result except a run record. The steps to try them are in [section 1 of the acceptance tests](acceptance.md#1-checking-the-first-view).
 
 ### Every file is called `report.json`. How are they told apart?
 

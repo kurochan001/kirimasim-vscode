@@ -27,14 +27,14 @@ The extension checks that simulation, formal verification and UNR results come f
 | [Create a UVM project](#new-uvm-project) | **Project → New UVM Project** | Git, a trusted template clone and a parent folder |
 | [Run a simulation](#run-the-sample-simulation) | **Runs → ▶ Run Simulation…** | kirimasim, [`timing.sv`](test/fixtures/timing.sv) and top `top` |
 | [See the waveform](#opening-a-waveform-in-surfer-v2) | **Runs → result.json → Open Waveform in Surfer…** | A VCD or FST run and local Surfer |
-| [Run formal verification](#running-formal-verification-v1) | **Run Formal Verification…** | One standalone DUT and a supported checker |
-| [Scan a UNR plan](#scanning-a-unr-plan-v1) | **Scan UNR Plan (U0)…** | kirimasim-unr and a plan with matching simulation inputs |
+| [Run formal verification](#running-formal-verification-v1) | **Command Palette → Kirimasim: Run Formal Verification…** | One standalone DUT and a supported checker |
+| [Scan a UNR plan](#scanning-a-unr-plan-v1) | **Command Palette → Kirimasim: Scan UNR Plan (U0)…** | kirimasim-unr and a plan with matching simulation inputs |
 
 For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hierarchy](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1), follow the linked examples. The [glossary](docs/glossary.md) explains the terms.
 
-![VS Code with the Kirimasim view open on the bundled example. The Runs view lists report.json (formal, fsm, INCONCLUSIVE), idle-result.json (simulation, finish 40 ns) and scan (UNR scan, exit code 0). The Formal view shows no asserts, cp_10 COVERED at sample 2 and cp_11 NOT_REACHED within depth 3. The Coverage / UNR view shows tb.dut.cp_10 and tb.dut.cp_11 with 4 attempts and 0 successes each, and the scan points state_10 and state_11 as MISS with reachability NOT_RUN. The editor shows the read-only details of cp_10: kind cover, verdict COVERED, sample 2, and its trace as a table of samples 0 to 2 for en, hi and lo.](docs/images/v0-formal.png)
+![VS Code with the Kirimasim side bar open on the bundled example. It lists seven views: Project, Runs, Formal, Coverage / UNR, Design, Regression and Comparison. The Runs view lists report.json (formal, fsm, INCONCLUSIVE), idle-result.json (simulation, finish 40 ns) and scan (UNR scan, exit code 0). The Formal view shows no asserts, cp_10 COVERED at sample 2 and cp_11 NOT_REACHED within depth 3. The Coverage / UNR view shows tb.dut.cp_10 and tb.dut.cp_11 with 4 attempts and 0 successes each, and the scan points state_10 and state_11 as MISS with reachability NOT_RUN. The editor shows the read-only details of cp_10: kind cover, verdict COVERED, sample 2, and its trace as a table of samples 0 to 2 for en, hi and lo.](docs/images/v0-formal.png)
 
-*V0 running from source in VS Code 1.150 on macOS, with the [bundled example](docs/example) open. More in [Using V0](#using-v0).*
+*Built from source and running in VS Code 1.151.1 on macOS, with the [bundled example](docs/example) open. More in [Using V0](#using-v0).*
 
 ## Development status
 
@@ -144,7 +144,7 @@ The diagram shows the V0 architecture. The table lists the current source and do
 
 | Path | Contents |
 | --- | --- |
-| [`service/`](service) | Python readers, path and response checks, execution and UVM project services, and IPC-01 |
+| [`service/`](service) | Python readers, path and response checks, execution and UVM project services, the local Surfer viewer helper, and IPC-01 |
 | [`src/`](src) | VS Code commands, views, service client, run controls and [UVM project actions](src/projects.ts) |
 | [`tests/`](tests) | Python tests of the fixed data, the readers and the protocol |
 | [`test/`](test) | TypeScript tests of the client, the comparison, the displayed text and the manifest, and the suite that runs inside VS Code |
@@ -209,7 +209,7 @@ If you are [running from source](#building-and-testing), run `npm ci` in the rep
 
 Expect `finish` at 12 ns, exit code 0 and **Timing violations 2**. At 4 ns and 10 ns, `data` changes just 1 ns before a rising clock edge. The highlighted `$setup` check requires 3 ns.
 
-![Runs shows two timing violations at the end of a 12 ns simulation. The editor highlights the setup check in timing.sv.](docs/images/v1-simulation.png)
+![Runs expands result.json of a simulation that finished at 12 ns with exit code 0. Its fields include the tool kirimasim 0.7.1, the arguments, zero assertion failures and two timing violations, with a TIMING_VIOLATIONS warning at the end. The editor highlights the setup check on line 5 of timing.sv.](docs/images/v1-simulation.png)
 
 ### Reading the timing violations
 
@@ -283,7 +283,7 @@ Select a log to read it in a read-only editor. Each selection checks the file ag
 
 In the [U0 scan example](#scanning-a-unr-plan-v1), select **Open stdout.log**. The scanner reports one HIT and one MISS in Japanese. **Coverage / UNR** identifies the two points.
 
-![Runs shows the completed scan and its read-only stdout.log preview. Coverage / UNR lists cp_enabled as MISS and cp_disabled as HIT.](docs/images/v1-run-log.png)
+![Runs expands the execution record of a finished scan with exit code 0. It offers manifest.json, stdout.log (234 bytes) and stderr.log (0 bytes), then lists the input, run and execution IDs, operation, top, process state, start and end times and the recorded exit code. The editor shows the read-only stdout.log, where the scanner reports in Japanese one HIT and one MISS among two points. Coverage / UNR lists enabled (tb.dut.cp_enabled) as MISS and disabled (tb.dut.cp_disabled) as HIT, both with reachability NOT_RUN.](docs/images/v1-run-log.png)
 
 If a log is a hard link to a record or a result file in the same run, **Runs** names both files and hides the log. When `stdout.log` and `stderr.log` point to one file, you can open each stream whose own recorded hash matches. Restore the original files separately and choose **Reopen Results**.
 
@@ -325,7 +325,7 @@ Try [gate.sv](test/fixtures/unr/gate.sv), top `gate`, depth 3. Both covers are r
 
 Select `cp_enabled` in **Formal**. The Native trace shows `enable = 1` at sample 0. The [U0 scan](#scanning-a-unr-plan-v1) of the simulation still shows a MISS for `tb.dut.cp_enabled`.
 
-![Formal shows both covers as COVERED. The trace for cp_enabled shows enable set to 1, while Coverage / UNR shows zero successes in four simulation attempts.](docs/images/v1-formal.png)
+![Runs lists the scan manifest and the formal report for top gate. Formal shows both covers as COVERED at sample 0. The trace for cp_enabled shows enable set to 1, while Coverage / UNR shows the scan point enabled as MISS with zero successes in four simulation attempts.](docs/images/v1-formal.png)
 
 A matched `report.json` opens even when the checker exits with a counterexample or an undecided verdict. Check the process exit code, overall verdict and each property separately. With no report, inspect the run's `stderr.log`. A target list can be compared separately with **Open Formal Report with Plan…**.
 
@@ -344,7 +344,7 @@ To try it, copy [the sample files](test/fixtures/unr) to `test/fixtures/unr/` un
 3. Check the executable, source order, plan, simulation result and coverage file. Unsaved results and coverage can only be used as stored on disk. The confirmation covers the inputs named by the saved plan.
 4. The scanner creates `runs/<id>/scan/`. The example gives a HIT for `cp_disabled` and a MISS for `cp_enabled`. Both have verdict `NOT_RUN`. A scan classifies observations and makes no reachability decision.
 
-![The U0 confirmation dialog lists gate.sv before tb.sv, the plan, both simulation files and the new output directory. It confirms that the coverage file matches the SHA-256 in the simulation result.](docs/images/v1-unr-preview.png)
+![The U0 confirmation dialog over plan.json lists the workspace folder, the host, the scanner executable, top tb, gate.sv before tb.sv, the arguments, the new output directory, a time limit of 600 s, the plan and both simulation files. It confirms that the coverage file matches the SHA-256 in the simulation result and that the selected RTL matches the simulation request and completion checks.](docs/images/v1-unr-preview.png)
 
 If `runs/` is also open as a workspace folder, keep the plan and all sources in the original project. Use `result.json` and `coverage.json` from the same `runs/<id>/` directory. The preview lists unsaved edits to either file even when its editor belongs to the nested folder.
 
@@ -410,6 +410,8 @@ If a result lists the same coverage file more than once, **Runs** points to the 
 
 **Try it without a CLI.** Open [control-coverage.json](docs/example/control-coverage.json) from kirimasim 0.7.1. In **Coverage / UNR → Filter…**, select `expression` and enter `control` as the instance. Open `skipped@1` in **Code coverage**. The term numbers in `ready && valid` start at 0, so the count of 1 means that short-circuiting skipped `valid` once. Switch the filter to `fsm` to inspect `arc@2-0`.
 
+![Runs lists the counts of control-coverage.json: 24 executed lines, 4 executed branch arms, 6 of 9 expression outcomes and 5 of 9 FSM states and transitions with a positive count. Coverage / UNR is filtered to the expression points of the instance control and shows nine rows for line 10, column 17 of control.sv, three of them with a count of 0. The editor shows the details of skipped@1: count 1, which counts short circuits that skipped term 1. Because the file was opened on its own, the details say the source is not opened.](docs/images/v1-expression.png)
+
 ![The first four rising edges of control.sv occur at 1, 3, 5 and 7 ns. The first skips valid, the second masks the true value of ready, and the last two change the state from IDLE to BUSY to DONE. The run ends at 8 ns before a return to IDLE.](docs/diagrams/control-coverage.svg)
 
 **Runs** shows a positive count for 6 of 9 expression outcomes and 5 of 9 FSM states and transitions. A state held over multiple samples does not accumulate visits. The zero for `arc@2-0` means this run never took that transition. Its reachability is still unknown.
@@ -421,6 +423,10 @@ Keep the result, coverage and both execution records in their original run direc
 ### Opening RTL from coverage
 
 With kirimasim 0.7.1 or later, the labels in **Code coverage** and the details of every coverage row show the source file name. Right-click a row in **Coverage / UNR** and choose **Go to Source**. A read-only tab opens at the reported line and column. This works for a simulation started from the extension while `request.json` and `completion.json` are still in its run directory. Rows of a UNR scan and of a `coverage.json` opened on its own never open RTL.
+
+![A simulation of control.sv started from the extension with preset 4. Coverage / UNR lists its nine expression rows, labelled control.sv:10:17 with the term outcome and count. After Go to Source on skipped@1, control.sv is open with the cursor at line 10, column 17, on ready in the condition of if (ready && valid).](docs/images/v1-coverage-source.png)
+
+*The second half of [Expression and FSM coverage](#expression-and-fsm-coverage), run with kirimasim 0.7.1. Compare the labels with the standalone file above, which keeps the path reported by the simulator.*
 
 The tab expires if you edit that source. The measurements stay valid, because they belong to the recorded run. To open the source again, undo the edit or run the simulation again.
 
@@ -475,7 +481,7 @@ Every document is in English and Japanese. The English version is authoritative;
 
 The extension uses the files and commands published by each project. Each project maintains its own contracts.
 
-![The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0. From kirimasim-regress it reads regression.json and results.jsonl in V1. Surfer is reached in V2 through the WCP client of P13. The extension only reads these files and never rewrites them.](docs/diagrams/related-repositories.svg)
+![The repositories on the left write the files in the middle, which the extension on the right reads. From kirimasim it reads kirimasim.result/1 and kirimasim.coverage/1 in V0, and kirimasim.introspect/1 from inspect in V1. From kirimasim-formal it reads kirimasim-formal/1 with VCD evidence, and from kirimasim-formal-native kirimasim-formal/1 with an inline trace, both in V0; kirimasim-formal-tests defines the shared result format of the two checkers. From kirimasim-unr it reads the scan run directory, manifest.json and three files, in V0. From kirimasim-regress it reads regression.json and results.jsonl in V1. From kirimasim-uvm-template it reads the create/1 preview and result of New UVM Project, in U2. In V2 the extension opens a local Surfer through its own viewer helper; the WCP client of P13 comes later. The extension only reads these files and never rewrites them.](docs/diagrams/related-repositories.svg)
 
 | Repository | Relation to this extension |
 | --- | --- |

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="604" viewBox="0 0 960 604">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="672" viewBox="0 0 960 672">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">拡張機能が kirimasim シリーズから読むもの</title>
-  <desc id="desc">左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは V0 で scan の実行ディレクトリ（manifest.json と3ファイル）を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。Surfer には V2 で P13 の WCP クライアントからつなぐ。拡張機能はこれらのファイルを読むだけで、書き換えない。</desc>
+  <desc id="desc">左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは V0 で scan の実行ディレクトリ（manifest.json と3ファイル）を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。kirimasim-uvm-template からは U2 で、新しい UVM プロジェクトの create/1 のプレビューと結果を読む。V2 では専用の表示ヘルパーで手元の Surfer を開き、P13 の WCP クライアントは今後。拡張機能はこれらのファイルを読むだけで、書き換えない。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -50,7 +50,7 @@
     .badge-later { fill: #8a9aa5; }
     </style>
   </defs>
-  <rect x="1" y="1" width="958" height="602" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <rect x="1" y="1" width="958" height="670" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
   <text x="32" y="46" class="heading">拡張機能が kirimasim シリーズから読むもの</text>
   <text x="32" y="74" class="note">拡張機能はこれらのファイルを読むだけで、書き換えません。バッジは段階です。</text>
   <rect x="318" y="102" width="370" height="56" rx="10" class="result"/>
@@ -83,6 +83,11 @@
   <text x="658.319" y="474.5" class="num">V1</text>
   <text x="334" y="475" class="small"><tspan class="mono" font-size="12">regression.json</tspan>, <tspan class="mono" font-size="12">results.jsonl</tspan></text>
   <path d="M690 470 H726" class="arrow planned"/>
+  <rect x="318" y="510" width="370" height="56" rx="10" class="later"/>
+  <rect x="640.637" y="528" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="658.319" y="542.5" class="num">U2</text>
+  <text x="334" y="543" class="small"><tspan class="mono" font-size="12">create/1</tspan> のプレビューと結果</text>
+  <path d="M690 538 H726" class="arrow planned"/>
   <rect x="32" y="102" width="250" height="124" rx="10" class="box"/>
   <text x="48" y="170" class="step">kirimasim</text>
   <path d="M284 130 H316" class="arrow"/>
@@ -99,16 +104,19 @@
   <rect x="32" y="442" width="250" height="56" rx="10" class="box"/>
   <text x="48" y="476" class="step">kirimasim-regress</text>
   <path d="M284 470 H316" class="arrow"/>
-  <rect x="728" y="102" width="200" height="396" rx="12" class="self"/>
-  <text x="828" y="296" class="step middle">kirimasim-vscode</text>
-  <text x="828" y="318" class="small middle">読むだけ</text>
-  <rect x="32" y="516" width="656" height="64" rx="10" class="group"/>
-  <text x="48" y="544" class="step">kirimasim-formal-tests</text>
-  <text x="48" y="566" class="detail">2つのフォーマル検証器に共通の結果の形式を定める</text>
-  <rect x="728" y="516" width="200" height="64" rx="10" class="later"/>
-  <rect x="880.637" y="506" width="35.3628" height="20" rx="10" class="badge-later"/>
-  <text x="898.319" y="520.5" class="num">V2</text>
-  <text x="744" y="544" class="step">Surfer</text>
-  <text x="744" y="566" class="detail">P13 の WCP クライアント</text>
-  <path d="M828 514 V500" class="arrow both planned"/>
+  <rect x="32" y="510" width="250" height="56" rx="10" class="box"/>
+  <text x="48" y="544" class="step">kirimasim-uvm-template</text>
+  <path d="M284 538 H316" class="arrow"/>
+  <rect x="728" y="102" width="200" height="464" rx="12" class="self"/>
+  <text x="828" y="330" class="step middle">kirimasim-vscode</text>
+  <text x="828" y="352" class="small middle">読むだけ</text>
+  <rect x="32" y="584" width="656" height="64" rx="10" class="group"/>
+  <text x="48" y="612" class="step">kirimasim-formal-tests</text>
+  <text x="48" y="634" class="detail">2つのフォーマル検証器に共通の結果の形式を定める</text>
+  <rect x="728" y="584" width="200" height="64" rx="10" class="later"/>
+  <rect x="880.637" y="574" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <text x="898.319" y="588.5" class="num">V2</text>
+  <text x="744" y="612" class="step">Surfer</text>
+  <text x="744" y="634" class="detail">手元で表示。P13 は今後</text>
+  <path d="M828 582 V568" class="arrow both planned"/>
 </svg>

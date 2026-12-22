@@ -65,7 +65,7 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 
 ### CI and integration checks
 
-[CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Ubuntu passed for [`4f28c43`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51114134744) and [`31d02d5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51118714944). GitHub cancelled both macOS jobs before the first step. Rerun the macOS job on the latest `main` if it still lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
+[CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Both Ubuntu and macOS passed for [`30564ec`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51122671089). For [`2918221`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51181487267) Ubuntu passed and GitHub cancelled the macOS job before its first step, as it did for `4f28c43` and `31d02d5`. Rerun the macOS job on the latest `main` if it still lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
 
 [Integration results](docs/acceptance.md#integration-results) list the latest tested combinations. For the real desktop checks set `KIRIMASIM_TEST_SIMULATOR` to the absolute path of a trusted kirimasim 0.7.1 executable and `KIRIMASIM_UVM_TEMPLATE` to a trusted local template clone before running `npm run test:vscode`. See [U3](docs/acceptance.md#uvm-project-integration) and [U0 compatibility](docs/history.md#u0-scan-with-kirimasim-071-t38).
 
@@ -110,6 +110,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
 - The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
+- On macOS a test window of VS Code occasionally stays open after its checks pass. The runner then stops it, names the window and fails. Rerun `npm run test:vscode`.
 
 ## Boundaries and future work
 

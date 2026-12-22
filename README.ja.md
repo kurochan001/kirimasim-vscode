@@ -27,14 +27,14 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 | [UVM 案件を作る](#new-uvm-project) | **プロジェクト → UVM プロジェクトを新規作成** | Git、テンプレートのクローン、親フォルダー |
 | [シミュレーション](#サンプルでシミュレーションを実行する) | **Runs → ▶ シミュレーションを実行…** | kirimasim、[`timing.sv`](test/fixtures/timing.sv)、トップ名 `top` |
 | [波形を見る](#surfer-で波形を開くv2) | **Runs → result.json → 波形を Surfer で開く…** | VCD または FST を記録した実行とローカルの Surfer |
-| [フォーマル検証](#フォーマル検証を実行するv1) | **フォーマル検証を実行…** | 単独で検証できる DUT 1 ファイルと対応する検証器 |
-| [UNR スキャン](#unr-計画をスキャンするv1) | **UNR 計画をスキャン（U0）…** | kirimasim-unr と、シミュレーションの入力に対応する計画 |
+| [フォーマル検証](#フォーマル検証を実行するv1) | **コマンドパレット → Kirimasim: フォーマル検証を実行…** | 単独で検証できる DUT 1 ファイルと対応する検証器 |
+| [UNR スキャン](#unr-計画をスキャンするv1) | **コマンドパレット → Kirimasim: UNR 計画をスキャン（U0）…** | kirimasim-unr と、シミュレーションの入力に対応する計画 |
 
 [FSM の波形と回路図](#fsm-の波形と回路図)、[設計階層](#保存した設計階層を表示するv1)、[カバレッジ](#カバレッジを表示するv1)、[回帰結果](#保存した回帰結果を表示するv1)にも画面例があります。言葉の意味は[用語集](docs/glossary.ja.md)で確認できます。
 
-![同梱の例を開いた Kirimasim のビューを表示した VS Code。Runs ビューには report.json（フォーマル、fsm、INCONCLUSIVE）、idle-result.json（シミュレーション、finish 40 ns）、scan（UNR の scan、終了値 0）が並ぶ。Formal ビューには assert がなく、cp_10 はサンプル2で COVERED、cp_11 は深さ3まで NOT_REACHED。Coverage / UNR ビューでは tb.dut.cp_10 と tb.dut.cp_11 がともに試行4・成功0で、scan の測定点 state_10 と state_11 は MISS、到達性 NOT_RUN。エディターには cp_10 の読み取り専用の詳細があり、種類 cover、判定 COVERED、サンプル2と、en、hi、lo のサンプル0〜2を表にした trace を示す。](docs/images/v0-formal.ja.png)
+![同梱の例を開いた Kirimasim のサイドバーを表示した VS Code。プロジェクト、Runs、Formal、Coverage / UNR、設計、回帰テスト、比較の7つのビューが並ぶ。Runs ビューには report.json（フォーマル、fsm、INCONCLUSIVE）、idle-result.json（シミュレーション、finish 40 ns）、scan（UNR の scan、終了値 0）が並ぶ。Formal ビューには assert がなく、cp_10 はサンプル2で COVERED、cp_11 は深さ3まで NOT_REACHED。Coverage / UNR ビューでは tb.dut.cp_10 と tb.dut.cp_11 がともに試行4・成功0で、scan の測定点 state_10 と state_11 は MISS、到達性 NOT_RUN。エディターには cp_10 の読み取り専用の詳細があり、種類 cover、判定 COVERED、サンプル2と、en、hi、lo のサンプル0〜2を表にした trace を示す。](docs/images/v0-formal.ja.png)
 
-*macOS の VS Code 1.150（日本語の表示言語）で、[同梱の例](docs/example)を開き、V0 をソースから動かした画面です。操作は [V0 の使い方](#v0-の使い方)にあります。*
+*macOS の VS Code 1.151.1（日本語の表示言語）で、ソースからビルドした拡張機能に[同梱の例](docs/example)を開いた画面です。操作は [V0 の使い方](#v0-の使い方)にあります。*
 
 ## 開発の状況
 
@@ -144,7 +144,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
 
 | パス | 内容 |
 | --- | --- |
-| [`service/`](service) | Python の読取処理、パスと応答の検査、実行と UVM プロジェクトのサービス、IPC-01 |
+| [`service/`](service) | Python の読取処理、パスと応答の検査、実行と UVM プロジェクトのサービス、ローカルの Surfer を開く表示ヘルパー、IPC-01 |
 | [`src/`](src) | VS Code のコマンド、ビュー、サービスのクライアント、実行制御、[UVM プロジェクト操作](src/projects.ts) |
 | [`tests/`](tests) | 固定データ、読み取り、通信の Python の試験 |
 | [`test/`](test) | クライアント、比較、表示する文、マニフェストの TypeScript の試験と、VS Code の中で動く試験 |
@@ -209,7 +209,7 @@ V0 はファイルを読むだけです。**Kirimasim: 結果を開く…** で�
 
 この例では 12 ns で `finish` となり、終了コードは 0 でも **タイミング違反 2** と表示されます。`data` が変化する 4 ns と 10 ns はどちらもクロックの立ち上がりの 1 ns 前で、選択した行の `$setup` が要求する 3 ns に足りません。
 
-![Runs には 12 ns で終了したシミュレーションのタイミング違反が2件表示され、エディターでは timing.sv のセットアップ時間の検査行が選択されている。](docs/images/v1-simulation.ja.png)
+![Runs で、12 ns に終了値 0 で終わったシミュレーションの result.json を展開している。ツール kirimasim 0.7.1、引数、アサーションの失敗 0、タイミング違反 2 などが並び、最後に TIMING_VIOLATIONS の警告がある。エディターでは timing.sv の 5 行目にあるセットアップ時間の検査が選択されている。](docs/images/v1-simulation.ja.png)
 
 ### タイミング違反の読み方
 
@@ -283,7 +283,7 @@ Remote SSH が再接続している間も、リモート側の実行サービス
 
 [U0 スキャンの例](#unr-計画をスキャンするv1)で **stdout.log を開く** を選ぶと、HIT と MISS が各1件と分かります。**Coverage / UNR** でそれぞれの測定点を確認できます。
 
-![Runs で完了したスキャンの stdout.log を読み取り専用で開いた画面。Coverage / UNR では cp_enabled が MISS、cp_disabled が HIT になっている。](docs/images/v1-run-log.ja.png)
+![Runs で、終了値 0 で完了したスキャンの実行記録を展開している。manifest.json、stdout.log（234 バイト）、stderr.log（0 バイト）を開く項目に続き、入力、実行 ID、実行内容、トップ、プロセスの状態、開始と終了の日時、記録された終了コードが並ぶ。エディターには読み取り専用の stdout.log があり、スキャナーが 2 点のうち HIT 1、MISS 1 と日本語で報告している。Coverage / UNR では enabled（tb.dut.cp_enabled）が MISS、disabled（tb.dut.cp_disabled）が HIT で、どちらも到達性 NOT_RUN。](docs/images/v1-run-log.ja.png)
 
 ログが同じ実行の記録や結果ファイルへのハードリンクになっている場合、**Runs** に両方のファイル名を表示し、そのログを非表示にします。`stdout.log` と `stderr.log` が同じファイルを指す場合は、それぞれの記録済みハッシュと一致したログだけを開けます。元のファイルを個別に復元して **結果を開き直す** を選んでください。
 
@@ -325,7 +325,7 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 
 **Formal** で `cp_enabled` を選ぶと、Native のトレースでサンプル 0 の `enable = 1` を確認できます。シミュレーション結果を使った [U0 スキャン](#unr-計画をスキャンするv1)では `tb.dut.cp_enabled` は MISS のままです。
 
-![Formal では両方の cover が COVERED。cp_enabled のトレースでは enable が 1 で、Coverage / UNR ではシミュレーションの試行4回のうち成功は0回。](docs/images/v1-formal.ja.png)
+![Runs にはスキャンの manifest とトップ gate のフォーマル検証レポートが並ぶ。Formal では両方の cover がサンプル 0 で COVERED。cp_enabled のトレースでは enable が 1 で、Coverage / UNR ではスキャンの測定点 enabled が MISS、シミュレーションの試行4回のうち成功は0回。](docs/images/v1-formal.ja.png)
 
 検証器が反例や未決着の判定を返した場合も、入力条件と一致する `report.json` は開きます。プロセスの終了コード、全体の判定、各プロパティを別々に確認してください。レポートがなければ実行の `stderr.log` を確認してください。対象一覧は **計画と照合してフォーマル結果を開く…** で別途照合できます。
 
@@ -344,7 +344,7 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 3. 実行ファイル、ソース順、計画、シミュレーション結果、カバレッジファイルを確認します。結果やカバレッジに未保存の編集がある場合、ディスク上の内容だけを使えます。確認対象は保存済みの計画が指定する入力です。
 4. スキャナーが `runs/<id>/scan/` を作ります。この例では `cp_disabled` が HIT、`cp_enabled` が MISS になり、どちらも判定は `NOT_RUN` です。スキャンは観測結果を分類し、到達可能性は判定しません。
 
-![U0 の実行確認画面。ソースの順序は gate.sv、tb.sv で、計画、シミュレーション結果、カバレッジファイル、新規出力先が並ぶ。カバレッジの SHA-256 はシミュレーション結果の記録と一致している。](docs/images/v1-unr-preview.ja.png)
+![plan.json の上に開いた U0 の実行確認画面。ワークスペースフォルダー、実行ホスト、スキャナーの実行ファイル、トップ tb、gate.sv、tb.sv の順のソース、引数、新規出力ディレクトリ、制限時間 600 秒、計画、シミュレーションの 2 ファイルが並ぶ。カバレッジファイルの SHA-256 がシミュレーション結果の記録と一致し、選択した RTL がシミュレーションの開始前と終了時の照合結果に一致することも示している。](docs/images/v1-unr-preview.ja.png)
 
 `runs/` もワークスペースフォルダーとして開いている場合は、計画とすべてのソースを元のプロジェクトに置き、同じ `runs/<id>/` の `result.json` と `coverage.json` を指定してください。子フォルダー側でどちらかを編集し、保存していない場合も、プレビューにそのファイル名が表示されます。
 
@@ -410,6 +410,8 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 
 **CLI がなくても試せます。** kirimasim 0.7.1 で生成した [control-coverage.json](docs/example/control-coverage.json) を開きます。**Coverage / UNR → 絞り込み…** で `expression` を選び、インスタンスに `control` と入力します。**コードカバレッジ** の `skipped@1` を開きます。`ready && valid` の項番号は 0 始まりなので、計測回数 1 は短絡により `valid` の評価を 1 回省いたことを示します。絞り込みを `fsm` に切り替えて `arc@2-0` も確認します。
 
+![Runs に control-coverage.json の集計が並ぶ。実行ありの行は 24、実行ありの分岐の方向は 4、回数が正の項目は式の評価結果 9 件中 6 件、FSM の状態と遷移 9 件中 5 件。Coverage / UNR はインスタンス control の expression に絞り込まれ、control.sv の 10 行 17 列の 9 行を示し、そのうち 3 行は計測回数 0。エディターには skipped@1 の詳細があり、計測回数 1 は短絡により項 1 の評価を省略した回数と説明している。ファイル単体で開いたため、ソースは開かないと書かれている。](docs/images/v1-expression.ja.png)
+
 ![control.sv の立ち上がりは 1、3、5、7 ns。初回は valid の評価を省略し、2 回目は ready が真でも式は偽になる。後の 2 回で IDLE から BUSY、DONE へ進み、IDLE に戻る前の 8 ns に終了する。](docs/diagrams/control-coverage.ja.svg)
 
 **Runs** で回数が正の項目は、式の評価結果 9 件中 6 件、FSM の状態と遷移 9 件中 5 件です。同じ状態を維持している間は状態の回数が増えません。`arc@2-0` が 0 なのは、今回の実行でこの遷移が起きなかったためです。到達可能性は未判定です。
@@ -421,6 +423,10 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 ### カバレッジから RTL を開く
 
 kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、カバレッジ各行の詳細に、ソースファイル名が入ります。**Coverage / UNR** の行を右クリックして **ソースへ移動** を選ぶと、報告された行と列が読み取り専用タブで開きます。対象は、拡張機能から実行し、実行ディレクトリに `request.json` と `completion.json` が残っているシミュレーションです。UNR のスキャンの行と、単独で開いた `coverage.json` の行からは RTL を開きません。
+
+![計測設定の 4 番で拡張機能から実行した control.sv のシミュレーション。Coverage / UNR には式の 9 行が、control.sv:10:17 と項の評価結果、計測回数の表示名で並ぶ。skipped@1 でソースへ移動した後で、control.sv の 10 行 17 列、if (ready && valid) の条件にある ready にカーソルがある。](docs/images/v1-coverage-source.ja.png)
+
+*[式とFSMのカバレッジ](#式とfsmのカバレッジ)の後半を kirimasim 0.7.1 で実行した画面です。シミュレーターが報告したパスのまま表示する、前述の単体ファイルの表示名と比べてください。*
 
 開いたソースを編集すると、そのタブは無効になります。計測値は記録された実行のものなので、そのまま使えます。もう一度開くには、編集を元に戻すか、シミュレーションを再実行してください。
 
@@ -475,7 +481,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 
 拡張機能は各プロジェクトが公開するファイル形式とコマンドを利用します。各仕様の正本はそれぞれのプロジェクトで管理します。
 
-![左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは V0 で scan の実行ディレクトリ（manifest.json と3ファイル）を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。Surfer には V2 で P13 の WCP クライアントからつなぐ。拡張機能はこれらのファイルを読むだけで、書き換えない。](docs/diagrams/related-repositories.ja.svg)
+![左のリポジトリが中央のファイルを書き、右の拡張機能がそれを読む。kirimasim からは V0 で kirimasim.result/1 と kirimasim.coverage/1、V1 で inspect の kirimasim.introspect/1 を読む。kirimasim-formal からは VCD の証拠付きの kirimasim-formal/1、kirimasim-formal-native からはインラインの trace 付きの kirimasim-formal/1 を、どちらも V0 で読む。2つの検証器の結果の形式は kirimasim-formal-tests が定める。kirimasim-unr からは V0 で scan の実行ディレクトリ（manifest.json と3ファイル）を読む。kirimasim-regress からは V1 で regression.json と results.jsonl を読む。kirimasim-uvm-template からは U2 で、新しい UVM プロジェクトの create/1 のプレビューと結果を読む。V2 では専用の表示ヘルパーで手元の Surfer を開き、P13 の WCP クライアントは今後。拡張機能はこれらのファイルを読むだけで、書き換えない。](docs/diagrams/related-repositories.ja.svg)
 
 | リポジトリ | この拡張機能との関係 |
 | --- | --- |

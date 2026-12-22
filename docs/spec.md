@@ -38,7 +38,7 @@ The bundled formal example has no DUT hash, so it can be used to try the "proven
 
 ## 3. Structure and responsibilities
 
-![The VS Code window holds the editor and the tree views, both from V0, and a schematic Webview from V3. They talk to the TypeScript extension, a Workspace Extension that runs on the workspace side: locally, on WSL2 or on an SSH host. The extension talks to the Python reader service with JSON lines over standard input and output, without a listening port. The service reads saved reports from V0, runs and stops kirimasim, both formal checkers, UNR and regression from V1, controls Surfer through the WCP client of P13 from V2, and reaches the design queries and run control of P8, P9 and P14 from V3 and V4. V0 needs only the extension, the reader service and saved reports.](diagrams/architecture.svg)
+![The VS Code window holds the editor and the tree views, both from V0, and a schematic Webview from V3. They talk to the TypeScript extension, a Workspace Extension that runs on the workspace side: locally, on WSL2 or on an SSH host. The extension talks to the Python reader service with JSON lines over standard input and output, without a listening port. The service reads saved reports from V0, runs and stops kirimasim, both formal checkers and the UNR scan from V1, opens a local Surfer through its own viewer helper from V2 until the WCP client of P13 arrives, and reaches the design queries and run control of P8, P9 and P14 from V3 and V4. V0 needs only the extension, the reader service and saved reports.](diagrams/architecture.svg)
 
 - **Extension**　Written in TypeScript, it handles the views, the selection state, the commands, and the conversion between URIs and source positions. It runs on the workspace side as a VS Code Workspace Extension.
 - **Python service**　It checks reports, reads them page by page, and starts and stops processes. It starts as a minimal reader inside this repository. `kirimasim.debug` in P14 of the main project is a tentative name. Functions are delegated to it as they become available, so that design queries and waveform analysis are not implemented twice.
@@ -62,7 +62,7 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 
 ### Command contract
 
-The extension implements the V0 and V1 commands and a [local V2 waveform preview](../README.md#opening-a-waveform-in-surfer-v2). V3 identifiers are proposals. They are invoked from the Command Palette and from the context menus of the relevant views. When a precondition is missing, the reason is shown.
+The extension implements the V0 and V1 commands and a [local V2 waveform preview](../README.md#opening-a-waveform-in-surfer-v2). V3 identifiers are proposals. They are invoked from the Command Palette, from the buttons and context menus of the relevant views, and from the Explorer context menu. When a precondition is missing, the reason is shown.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
@@ -78,13 +78,13 @@ The extension implements the V0 and V1 commands and a [local V2 waveform preview
 | `kirimasim.openWaveform` | V2 | Opens a local waveform or verified VCD in a new Surfer window. The user can send signal paths and a waveform tick through WCP. Inline traces stay in the details table |
 | `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
 
-V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does.
+V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog`, which previews the log of a regression attempt.
 
 ### UVM projects
 
 ![Project runs on the workspace host. The user confirms the template preview, checks the returned revision and counts, then approves creation with the same planId. Only a verified new folder and its documents can be opened.](diagrams/uvm-project.svg)
 
-**UVM-01**　The Project view offers `kirimasim.newUvmProject` and `kirimasim.openUvmProject` from buttons and the palette. The [UVM plan](uvm.md#uvm-integration-plan) is independent of V0–V4. U0 consumes the template contract, U2 supplies native controls and U3 tests the integration. The template owns U1. U4–U9 require separate decisions.
+**UVM-01**　The Project view offers `kirimasim.newUvmProject` and `kirimasim.openUvmProject` from buttons and the palette. The document links of a project use `kirimasim.openUvmDocument`. The [UVM plan](uvm.md#uvm-integration-plan) is independent of V0–V4. U0 consumes the template contract, U2 supplies native controls and U3 tests the integration. The template owns U1. U4–U9 require separate decisions.
 
 **UVM-02**　Use the [form defaults and workflow](uvm.md#create-and-open). Require separate confirmation to execute the template for preview and to apply the displayed plan. A name must match `[a-z][a-z0-9_]*` in full. The template decides which names are reserved and owns all transformations. Hold the canonical destination during review and creation. Recheck the parent, Python and script before launch. The CLI publishes exclusively. If a stop races publication, a verified created project takes precedence. Never clean up a user's directory.
 
@@ -136,7 +136,7 @@ In V0, while an input has unsaved edits, the evidence is withheld and the compar
 | ENV-08 | No folder open, a virtual file system, a deleted folder | If no root can be handled as real files on the same host, offer text viewing only. Release the pending requests, watchers, decorations and reader service of a deleted root |
 | ENV-09 | Arguments, environment variables, logs, result strings | Never copy the whole environment or raw arguments into diagnostic logs. Mask secret values by default. Treat labels and links in logs as strings; clicking them never runs a command |
 
-The extension's `package.json` sets `extensionKind` to `["workspace"]`, `capabilities.untrustedWorkspaces.supported` to `"limited"` and `capabilities.virtualWorkspaces.supported` to `false`. Execution paths and similar settings, in V0 `kirimasim.pythonPath`, go in `restrictedConfigurations`. Hiding menus still leaves direct invocation open, so the entry point of each handler also checks `workspace.isTrusted` and the target root. Granting trust alone does not start an operation that was held back.
+The extension's `package.json` sets `extensionKind` to `["workspace"]`, `capabilities.untrustedWorkspaces.supported` to `"limited"` and `capabilities.virtualWorkspaces.supported` to `false`. The settings that name an executable or a template, `kirimasim.pythonPath`, `executablePath`, `unrPath`, `formalNativePath`, `formalPath`, `surferPath` and `uvmTemplate.path`, go in `restrictedConfigurations`. Hiding menus still leaves direct invocation open, so the entry point of each handler also checks `workspace.isTrusted` and the target root. Granting trust alone does not start an operation that was held back.
 
 | Feature | Untrusted folder (Restricted Mode) | Trusted root |
 |---|---|---|

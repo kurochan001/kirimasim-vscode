@@ -65,7 +65,7 @@ npm run test:vscode
 
 ### CI と結合試験
 
-[CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。[`4f28c43`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51114134744) と [`31d02d5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51118714944) は Ubuntu で合格し、macOS はいずれも最初のステップに入る前にキャンセルされました。最新の `main` で macOS の結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
+[CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。[`30564ec`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51122671089) は Ubuntu と macOS の両方で合格しました。[`2918221`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51181487267) は Ubuntu で合格し、macOS は `4f28c43` や `31d02d5` と同じく最初のステップに入る前に GitHub がキャンセルしました。最新の `main` で macOS の結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
 
 [統合試験の結果](docs/acceptance.ja.md#統合試験の結果)に試験済みの組み合わせがあります。実ツールでのデスクトップ試験は `KIRIMASIM_TEST_SIMULATOR` に信頼できる kirimasim 0.7.1 実行ファイルの絶対パス、`KIRIMASIM_UVM_TEMPLATE` に信頼できるローカルのテンプレートクローンを指定して `npm run test:vscode` を実行します。[U3](docs/acceptance.ja.md#uvm-プロジェクト連携)と [U0 の互換性](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)も参照してください。
 
@@ -110,6 +110,7 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 - アクティビティバーのアイコン `media/kirimasim.svg` は仮のもので、VSIX は作っていません。
 - 読取サービスは要求を1件ずつ処理します。大容量ファイルの初回読込には数秒かかり、その間ほかの要求は待ちます。
 - 比較の選択画面では、実行ごとに先頭5,000件までを表示し、上限を超えた場合は通知します。ツリーでは全件をページごとに閲覧できます。
+- macOS では、試験用の VS Code のウィンドウが検査に合格した後も閉じないことがまれにあります。そのときはランナーがウィンドウを止め、どのウィンドウかを示して失敗します。`npm run test:vscode` をやり直してください。
 
 ## 境界と将来の作業
 

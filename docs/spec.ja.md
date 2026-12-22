@@ -38,7 +38,7 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 
 ## 3. 構成と責務
 
-![VS Code のウィンドウには、V0 から使うエディタとツリー表示、V3 で加わる回路図の Webview がある。これらは TypeScript の拡張機能とやり取りする。拡張機能は Workspace Extension としてワークスペース側（ローカル、WSL2、SSH の接続先）で動く。拡張機能と Python の読取サービスは、待受ポートを使わず、標準入出力で1行1件の JSON をやり取りする。サービスは V0 で保存済みレポートを読み、V1 で kirimasim、2つのフォーマル検証器、UNR、回帰を実行・停止し、V2 で P13 の WCP クライアントから Surfer を操作し、V3・V4 で P8、P9、P14 の設計照会と実行制御を使う。V0 に必要なのは拡張機能、読取サービス、保存済みレポートだけ。](diagrams/architecture.ja.svg)
+![VS Code のウィンドウには、V0 から使うエディタとツリー表示、V3 で加わる回路図の Webview がある。これらは TypeScript の拡張機能とやり取りする。拡張機能は Workspace Extension としてワークスペース側（ローカル、WSL2、SSH の接続先）で動く。拡張機能と Python の読取サービスは、待受ポートを使わず、標準入出力で1行1件の JSON をやり取りする。サービスは V0 で保存済みレポートを読み、V1 で kirimasim、2つのフォーマル検証器、UNR の scan を実行・停止し、V2 では P13 の WCP クライアントができるまで専用の表示ヘルパーで手元の Surfer を開き、V3・V4 で P8、P9、P14 の設計照会と実行制御を使う。V0 に必要なのは拡張機能、読取サービス、保存済みレポートだけ。](diagrams/architecture.ja.svg)
 
 - **拡張機能**　TypeScript で画面、選択状態、コマンド、URI とソース位置の変換を扱います。VS Code の Workspace Extension としてワークスペース側で動作します。
 - **Python サービス**　レポートの検査、ページ単位の読み出し、プロセスの起動と停止を担当します。最初はこのリポジトリ内の最小限の読取処理から始めます。本体 P14 の `kirimasim.debug` は仮称です。利用可能になった機能から委譲し、設計照会や波形解析を二重実装しません。
@@ -62,7 +62,7 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 
 ### コマンド契約
 
-V0・V1 のコマンドと [V2 のローカル波形表示の試作版](../README.ja.md#surfer-で波形を開くv2)を実装しました。V3 の識別子は提案です。コマンドパレット、該当ビューのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
+V0・V1 のコマンドと [V2 のローカル波形表示の試作版](../README.ja.md#surfer-で波形を開くv2)を実装しました。V3 の識別子は提案です。コマンドパレット、該当ビューのボタンとコンテキストメニュー、エクスプローラーのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
@@ -78,13 +78,13 @@ V0・V1 のコマンドと [V2 のローカル波形表示の試作版](../READM
 | `kirimasim.openWaveform` | V2 | ローカルの波形または照合した VCD を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信できる。インライントレースは詳細の表に表示する |
 | `kirimasim.showSchematic` | V3 | モジュールまたは信号を起点に表示。深さ・方向・ノード上限を選ぶ |
 
-V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。
+V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog` が加わります。
 
 ### UVM プロジェクト
 
 ![プロジェクト操作はワークスペースホストで実行します。利用者はプレビュー実行を承認し、返されたリビジョンと件数を確認して同じ planId での作成を承認します。確認済みの新規フォルダーと資料だけを開けます。](diagrams/uvm-project.ja.svg)
 
-**UVM-01**　プロジェクトビューのボタンとコマンドパレットで `kirimasim.newUvmProject` と `kirimasim.openUvmProject` を提供します。[UVM 計画](uvm.ja.md#uvm-連携計画)は V0〜V4 から独立しています。U0 でテンプレートの契約を受け入れ、U2 で VS Code 標準の画面を提供し、U3 で結合試験を行います。U1 はテンプレート側の担当です。U4〜U9 は今後の検討対象です。
+**UVM-01**　プロジェクトビューのボタンとコマンドパレットで `kirimasim.newUvmProject` と `kirimasim.openUvmProject` を提供します。プロジェクトの資料へのリンクは `kirimasim.openUvmDocument` を使います。[UVM 計画](uvm.ja.md#uvm-連携計画)は V0〜V4 から独立しています。U0 でテンプレートの契約を受け入れ、U2 で VS Code 標準の画面を提供し、U3 で結合試験を行います。U1 はテンプレート側の担当です。U4〜U9 は今後の検討対象です。
 
 **UVM-02**　[入力項目と既定値、操作手順](uvm.ja.md#作成と開き方)に従います。プレビュー用のテンプレート実行と、表示した計画による作成を別々に確認します。名前は `[a-z][a-z0-9_]*` に全体が一致するものに限定し、予約名の判断とファイル変換はテンプレートに任せます。確認中と作成中は出力先の実体パスを予約し、起動前に親フォルダー、Python、スクリプトを再確認します。CLI が出力先を排他的に確保します。停止と作成完了が重なった場合は照合済みの作成完了を優先し、利用者のディレクトリは削除しません。
 
@@ -136,7 +136,7 @@ V0 では、入力に未保存の編集がある間は証拠を表示せず、�
 | ENV-08 | フォルダー未選択、仮想ファイルシステム、フォルダーの削除 | 同じホストの実ファイルとして扱えるルートがない場合はテキスト閲覧のみ。削除したルートの未処理要求、監視、装飾、読取サービスを解放 |
 | ENV-09 | 引数、環境変数、ログ、結果文字列 | 環境全体や生の引数を診断ログに複製しない。秘密値は既定で伏せる。ラベルやログ内のリンクは文字列として扱い、クリックでコマンドを実行させない |
 
-拡張機能の `package.json` は、`extensionKind` を `["workspace"]`、`capabilities.untrustedWorkspaces.supported` を `"limited"`、`capabilities.virtualWorkspaces.supported` を `false` にしています。実行パス等の設定（V0 では `kirimasim.pythonPath`）は `restrictedConfigurations` に含めます。メニューを隠すだけでは直接呼び出しが残るため、処理の入口でも `workspace.isTrusted` と対象ルートを検査します。信頼付与だけで保留していた操作を開始しません。
+拡張機能の `package.json` は、`extensionKind` を `["workspace"]`、`capabilities.untrustedWorkspaces.supported` を `"limited"`、`capabilities.virtualWorkspaces.supported` を `false` にしています。実行ファイルやテンプレートを指す設定（`kirimasim.pythonPath`、`executablePath`、`unrPath`、`formalNativePath`、`formalPath`、`surferPath`、`uvmTemplate.path`）は `restrictedConfigurations` に含めます。メニューを隠すだけでは直接呼び出しが残るため、処理の入口でも `workspace.isTrusted` と対象ルートを検査します。信頼付与だけで保留していた操作を開始しません。
 
 | 機能 | 信頼されていないフォルダー（制限モード） | 信頼済みのルート |
 |---|---|---|

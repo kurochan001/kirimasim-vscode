@@ -167,3 +167,5 @@ Short explanations of the terms used in the documents of this extension. The exa
 | IPC-01 | Protocol between the extension and the service, [interfaces section 4](interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service) |
 | MAP-xx | Mapping sources, signals and time, [interfaces section 5](interfaces.md#5-mapping-sources-signals-and-time) |
 | Txx | Acceptance tests, [acceptance tests section 2](acceptance.md#2-list-of-tests). The second column gives the stage and the requirement ID |
+| UVM-xx | Requirements for UVM projects, [specification section 4](spec.md#uvm-projects) |
+| B-xx | The template's integration checks for this extension, run as described in [UVM project integration](acceptance.md#uvm-project-integration) |

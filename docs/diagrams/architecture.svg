@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="645.2" viewBox="0 0 960 645.2">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">Structure and the stage each part arrives in</title>
-  <desc id="desc">The VS Code window holds the editor and the tree views, both from V0, and a schematic Webview from V3. They talk to the TypeScript extension, a Workspace Extension that runs on the workspace side: locally, on WSL2 or on an SSH host. The extension talks to the Python reader service with JSON lines over standard input and output, without a listening port. The service reads saved reports from V0, runs and stops kirimasim, both formal checkers, UNR and regression from V1, controls Surfer through the WCP client of P13 from V2, and reaches the design queries and run control of P8, P9 and P14 from V3 and V4. V0 needs only the extension, the reader service and saved reports.</desc>
+  <desc id="desc">The VS Code window holds the editor and the tree views, both from V0, and a schematic Webview from V3. They talk to the TypeScript extension, a Workspace Extension that runs on the workspace side: locally, on WSL2 or on an SSH host. The extension talks to the Python reader service with JSON lines over standard input and output, without a listening port. The service reads saved reports from V0, runs and stops kirimasim, both formal checkers and the UNR scan from V1, opens a local Surfer through its own viewer helper from V2 until the WCP client of P13 arrives, and reaches the design queries and run control of P8, P9 and P14 from V3 and V4. V0 needs only the extension, the reader service and saved reports.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -105,16 +105,16 @@
   <text x="446.319" y="504.1" class="num">V1</text>
   <text x="286" y="527.6" class="step">Run and stop</text>
   <text x="286" y="549.6" class="detail">kirimasim, both formal</text>
-  <text x="286" y="569.2" class="detail">checkers, UNR,</text>
-  <text x="286" y="588.8" class="detail">regression</text>
+  <text x="286" y="569.2" class="detail">checkers and the UNR</text>
+  <text x="286" y="588.8" class="detail">scan</text>
   <path d="M595 459.6 V497.6" class="arrow both planned"/>
   <rect x="492" y="499.6" width="206" height="105.6" rx="10" class="later"/>
   <rect x="650.637" y="489.6" width="35.3628" height="20" rx="10" class="badge-later"/>
   <text x="668.319" y="504.1" class="num">V2</text>
   <text x="508" y="527.6" class="step">Surfer</text>
-  <text x="508" y="549.6" class="detail">Through the WCP client of</text>
-  <text x="508" y="569.2" class="detail">P13; local connections</text>
-  <text x="508" y="588.8" class="detail">first</text>
+  <text x="508" y="549.6" class="detail">Local preview through a</text>
+  <text x="508" y="569.2" class="detail">viewer helper; the P13</text>
+  <text x="508" y="588.8" class="detail">WCP client comes later</text>
   <path d="M740 459.6 V477.6 H817 V497.6" class="arrow both planned"/>
   <rect x="714" y="499.6" width="206" height="105.6" rx="10" class="later"/>
   <rect x="847.558" y="489.6" width="60.4424" height="20" rx="10" class="badge-later"/>
