@@ -242,7 +242,7 @@ When either execution record is present, preflight requires both. It checks the 
 
 The V1 U0 preflight checks the plan's file references relative to its directory and derives the simulation working directory from the complete relative `--result` suffix. Each reference must stay in one workspace folder without links. The top, ordered sources, seed and sole coverage output must agree with the saved result. U0 accepts `--top=`, `--result=`, `--coverage=`, optional `--state=4`, `--seed=` and `--fail-on-error`. Plus arguments remain in the original result. The extension reports unsupported option names together and does not forward their values. It also checks the completion, report counters and functional coverage format. The scanner validates the detailed plan and classifies the targets.
 
-Coverage from kirimasim 0.7.1 lists its file names in `sources`. The preflight accepts this array and no other additional field. Each name must be empty or relative to the coverage root, without empty, `.` or `..` components. The names follow the design, so their order can differ from the recorded arguments. They can also repeat or name an included file. The preflight neither opens them nor compares them with the plan.
+Coverage from kirimasim 0.7.1 lists its file names in `sources`. The preflight accepts this array and no other additional field. Each name must be empty or relative to the coverage root, without empty, `.` or `..` components. The names follow the design, so their order can differ from the recorded arguments. They can also repeat or name an included file. Every file number in the coverage must have an entry. The preflight neither opens the names nor compares them with the plan.
 
 Scanning such a file needs kirimasim-unr [`c78d672`](https://github.com/kurochan001/kirimasim-unr/commit/c78d67236ace326afd115703ecf23e79f2bbff1e) or later. Earlier versions exit with 2 and name `sources` in `stderr.log`. Both sides of that change report version 0.1.0.dev0, so the preflight cannot tell them apart.
 
@@ -455,6 +455,18 @@ The file limit is fixed for the lifetime of a service process. When `kirimasim.m
 ## 5. Mapping sources, signals and time
 
 **MAP-01**　Check the workspace, the design identifier, the top, the instance, the source mapping table, the signal or property, and the bit range. The first element of `source=[file,line,column]` is the number in the publisher's source table; do not assume it is an index into the source array of a plan. Without a source table or an explicit mapping table, avoid guessing a position and opening the editor there. A formal output with only a label never leads to another instance with the same name.
+
+**Coverage source (MAP-01, MAP-02)**　A coverage file can name its source files in the optional array `sources`, which kirimasim writes from 0.7.1. Entry i names file number i relative to the coverage root. An empty name means a file outside that root. A malformed name, or a file number without an entry, makes the whole coverage file unreadable.
+
+When the array is present, each coverage row in `results.list` and `results.detail` has `sourceFile` with the recorded name. `sourceRepeated=true` marks a name with more than one entry. The original `source` triple is unchanged. The reader adds `coverageSource` with `path`, one-based `line`, optional byte `column` and `sha256` only if all of these hold.
+
+- `result.json` passes the checks for **First error** against both execution records, with `sourcesVerified=true`.
+- The coverage file matches the SHA-256 in the simulation result.
+- The name occurs once in `sources` and equals a selected input. The line is positive.
+
+Opening and listing read no RTL. For **Go to Source**, send `results.detail` with `runId`, `itemId`, `source=true` and byte `offset`. Before the first block, the reader searches every selected input for `` `line ``, at the SHA-256 recorded in `request.json`. A match returns `UNRESOLVED_SOURCE` with `path` and `lineDirective=true`. It includes comments and macro bodies. The response's `coverageSource` then uses the block format of `definitionSource`.
+
+An RTL file that differs from its recorded hash returns `STALE_REFERENCE` with its `path`, and one over the file limit returns `LIMIT_EXCEEDED`. RTL files are not in `watchedPaths`, because a later edit does not change the counts. The extension expires only the previews of that file and keeps the result and its comparisons. The records do not list included files. If an included file has a `` `line `` directive that names a selected input with no other entry in `sources`, the reader cannot detect the wrong name.
 
 **MAP-02**　Confirm the origin of coordinates and the unit of columns for each publisher's version, and convert them to VS Code's 0-based lines and UTF-16 columns. If there are no grounds for converting columns and only the file and line are certain, show only the line. Test macro expansion, includes, several statements on one line, and RTL edited after the run.
 

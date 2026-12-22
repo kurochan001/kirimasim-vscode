@@ -167,7 +167,7 @@ V0 only reads files. Open a result with **Kirimasim: Open Results…**, and the 
 | Close Results | Releases the chosen runs in the service. It deletes no file, and clears the comparison only if it involves them |
 | Reopen Results | Reads a changed, disconnected or quarantined run again under a new `runId` |
 | Show Details | Opens the details of an item as read-only text, with the `trace` as a table of samples |
-| Go to Source | Opens the source only when the position can be determined. V0 inputs carry no source table, so it explains why it cannot |
+| Go to Source | Opens the source only when the position can be determined. V0 inputs carry no source table, so it explains why it cannot. [Coverage from kirimasim 0.7.1 or later](#opening-rtl-from-coverage) names its files |
 | Filter… | Filter Formal by status. In Coverage / UNR choose a kind, then enter the exact instance path (e.g. `tb.dut`). Leave it blank for all instances. The view shows the displayed, matching and total counts |
 | Open as Text | Opens the original file, or reveals the run directory |
 | Show Log | Shows the Kirimasim log. It records codes and events, not parameters or raw error text |
@@ -400,6 +400,21 @@ When you open a simulation result, **Runs** shows whether each coverage file mat
 When a saved simulation lists several coverage files, **Coverage / UNR** shows the reference index before each measurement and the recorded path after its counts. For example, `[2]` identifies the third entry in `files.coverage`. Look up the same index in **Runs**. The number stays the same if an earlier file is missing or you filter the list. In **Compare Results…**, type part of the path to find cover statements from that file.
 
 If a result lists the same coverage file more than once, **Runs** points to the first reference, such as `files.coverage[0]`. A hard link or a different spelling of the same file adds no measurements. Separate copies count independently, even when their hashes match.
+
+### Opening RTL from coverage
+
+With kirimasim 0.7.1 or later, the labels in **Code coverage** and the details of every coverage row show the source file name. Right-click a row in **Coverage / UNR** and choose **Go to Source**. A read-only tab opens at the reported line and column. This works for a simulation started from the extension while `request.json` and `completion.json` are still in its run directory. Rows of a UNR scan and of a `coverage.json` opened on its own never open RTL.
+
+The tab expires if you edit that source. The measurements stay valid, because they belong to the recorded run. To open the source again, undo the edit or run the simulation again. The first time you use **Go to Source** on a result, every source selected for the run must still match its recorded SHA-256.
+
+In the following cases no file opens, and a message gives the reason.
+
+- The point is in an included file, in a file outside the workspace folder, or in a file you did not select for the run.
+- The result has no source table (kirimasim 0.7.0 or earlier), or its records are missing or do not match.
+- The source table names the file more than once.
+- A selected source contains `` `line ``, even in a comment. That directive can give a point the name and line of another file.
+
+The extension cannot detect a `` `line `` directive inside an included file. If the opened line does not match the measurement, check the include files.
 
 ## Viewing a saved regression (V1)
 

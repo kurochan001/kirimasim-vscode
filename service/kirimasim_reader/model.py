@@ -33,6 +33,18 @@ class Item:
     """Keys of ``detail`` that hold evidence, withheld when the inputs have changed."""
 
 
+@dataclass(frozen=True, slots=True)
+class SourceTable:
+    """The file names that one coverage file gives to its file numbers (MAP-01)."""
+
+    names: tuple[str, ...]
+    repeated: frozenset[str]
+    """Names of more than one entry. They do not identify a file."""
+
+    verified: bool
+    """The coverage bytes match the SHA-256 in the simulation result."""
+
+
 @dataclass
 class Opened:
     kind: str
@@ -49,6 +61,31 @@ class Opened:
     source_blocks: dict[str, tuple[int, tuple[bytes, ...]]] = field(default_factory=dict)
     """Sizes and block hashes of requested RTL previews, shared by items in this run."""
 
+    source_tables: dict[str, SourceTable] = field(default_factory=dict)
+    """Coverage file -> its source names. Rows keep only the published file number."""
+
+    checked_inputs: dict[str, str] = field(default_factory=dict)
+    """SHA-256 by path of the inputs that a coverage position may open. Empty without an exact run record."""
+
+    without_line_directive: set[str] = field(default_factory=set)
+    """Checked inputs already searched for a `line directive, at the recorded SHA-256."""
+
     @property
     def total(self) -> int:
         return sum(len(items) for items in self.views.values())
+
+    def locate(self, item: Item) -> dict[str, Any]:
+        """MAP-01: name the file of a coverage row from its own table, and offer only a checked input."""
+        table = self.source_tables.get(item.row.get("file", "")) if self.source_tables else None
+        if table is None:
+            return {}
+        number, line, column = item.row["source"]
+        name = table.names[number]
+        out: dict[str, Any] = {"sourceFile": name}
+        if name in table.repeated:
+            out["sourceRepeated"] = True
+        elif table.verified and name in self.checked_inputs and line:
+            target = out["coverageSource"] = {"path": name, "line": str(line), "sha256": self.checked_inputs[name]}
+            if column:
+                target["column"] = str(column)
+        return out

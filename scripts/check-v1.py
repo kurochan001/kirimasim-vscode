@@ -182,6 +182,24 @@ def check_measurements(reader: Service, opened: dict, instrument: bool) -> None:
     print("T14 checked the same bins with and without code coverage, both branch arms and unmeasured sites")
 
 
+def check_code_sources(reader: Service, opened: dict, raw: bytes, filename: str) -> None:
+    """T09 and T18. Open the RTL of every code row from the names that kirimasim 0.7.1 and later write."""
+    rows = reader.list({"runId": opened["runId"], "view": "code", "limit": 500})["items"]
+    if not any("sourceFile" in row for row in rows):
+        print("T09: this kirimasim writes no source table, so coverage rows open no RTL")
+        return
+    starts = {}
+    for row in rows:
+        require(row["sourceFile"] == filename, "wrong file name in the source table")
+        response = reader.detail({"runId": opened["runId"], "itemId": row["itemId"], "source": True})
+        block = response["coverageSource"]
+        require(block["path"] == filename and base64.b64decode(block["base64"]) == raw, "wrong RTL for a code row")
+        line, column = int(block["line"]), int(block["column"])
+        starts[line, column] = raw.splitlines()[line - 1][column - 1:]
+    require(starts[4, 17].startswith(b"`FAIL;") and starts[4, 24].startswith(b"$display("), "wrong statement for a code row")
+    print(f"T09 and T18: opened the checked RTL of {len(rows)} code rows")
+
+
 def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing: bool = False) -> None:
     def run(*args: str) -> bytes:
         result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
@@ -406,6 +424,7 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
                     code = reader.list({"runId": reopened["runId"], "view": "code"})
                     require([p["source"] for p in code["items"] if p["source"][1] == 4] == [[0, 4, 17], [0, 4, 24]],
                             "wrong UTF-8 byte columns in code coverage")
+                    check_code_sources(reader, reopened, (root / filename).read_bytes(), filename)
                 print(f"T18: verified {filename} at line {line}, byte column 17 (exit {expected_exit})")
             else:
                 require(reopened["end"]["reason"] == "finish" and reopened["viewCounts"]["code"], "missing coverage")

@@ -3,7 +3,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { compare, Member } from './compare';
-import { coveragePosition } from './format';
+import { coveragePosition, measurementLabel, sourceIssue } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
@@ -482,7 +482,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       dirty.delete(key);
     }
     if (isDirty || event === 'save') {
-      details.expireAttemptLogs(doc.uri);
+      details.expirePreviews(doc.uri);
     }
     // An input inside a nested workspace folder can be watched by its parent's run too.
     let folder = vscode.workspace.getWorkspaceFolder(doc.uri);
@@ -702,7 +702,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) {
       return;
     }
-    if (node?.type === 'firstError' || (node?.type === 'item' && node.kind === 'design' && node.item.definitionSource)) {
+    if (node?.type === 'firstError'
+        || (node?.type === 'item' && (node.kind === 'design' ? node.item.definitionSource : node.item.coverageSource))) {
       const reason = await details.showSource(node);
       if (reason) {
         void warn(reason);
@@ -721,10 +722,10 @@ export function activate(context: vscode.ExtensionContext): Api {
     } else {
       const source = Array.isArray(item.source) ? item.source
         : (item.source as { coverage?: unknown } | undefined)?.coverage;
+      const label = item.category ? measurementLabel(item, t) : String(item.name ?? item.id);
       message = Array.isArray(source)
-        ? t('{0} · {1}. The result has no source table, so no file is opened (MAP-01).',
-          String(item.name), coveragePosition(source, t))
-        : t('{0} has no position in the result.', String(item.name ?? item.id));
+        ? t('{0} · {1}. {2}', label, coveragePosition(source, t, item.sourceFile), sourceIssue(item, t) ?? '')
+        : t('{0} has no position in the result.', label);
     }
     void inform(message);
   });

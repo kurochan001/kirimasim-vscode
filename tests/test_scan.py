@@ -446,7 +446,7 @@ class ScanTests(ReaderCase):
     def test_t38_source_names_follow_the_design_and_are_never_opened(self):
         cov = json.loads(self.coverage_path.read_bytes())
         self.assertNotIn("sources", cov)
-        for names in (["RTL/tb.sv", "RTL/gate.sv"], ["gate.sv", "gate.sv"], ["", "missing/include.svh"], [""], []):
+        for names in (["RTL/tb.sv", "RTL/gate.sv"], ["gate.sv", "gate.sv"], ["", "missing/include.svh"], [""]):
             with self.subTest(names=names), \
                     patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
                 write_json(self.coverage_path, cov | {"sources": names})
@@ -466,6 +466,9 @@ class ScanTests(ReaderCase):
                 write_json(self.coverage_path, cov | {"sources": names})
                 error = self.refused()
                 self.assertEqual((error.code, error.field), ("INVALID_INPUT", field))
+        write_json(self.coverage_path, cov | {"sources": []})
+        error = self.refused()
+        self.assertEqual((error.code, error.field), ("INTEGRITY_ERROR", "directives[0].source"))
         for extra in ({"coverage_root": "."}, {"sources": ["gate.sv"], "code": {}}):
             with self.subTest(extra=extra):
                 write_json(self.coverage_path, cov | extra)

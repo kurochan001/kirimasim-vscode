@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic inspection and simulation for the disposable VS Code workspace."""
 
+import hashlib
 import json
 import shutil
 import sys
@@ -48,6 +49,15 @@ shutil.copyfile(saved / "idle.json", coverage)
 doc = json.loads((saved / "idle-result.json").read_bytes())
 doc["args"] = args
 doc["files"]["coverage"] = [coverage]
+if option("--top") == "source_table":
+    # File numbers index the names in this file, as kirimasim 0.7.1 writes them.
+    cov = json.loads(Path(coverage).read_bytes())
+    cov["sources"] = [arg[2:] for arg in args if arg.startswith("./")]
+    cov["directives"][0]["source"] = [0, 4, 17]
+    cov["directives"][1]["source"] = [1, 1, 0]
+    data = json.dumps(cov).encode()
+    Path(coverage).write_bytes(data)
+    doc["files"]["coverage_sha256"] = [hashlib.sha256(data).hexdigest()]
 if any(arg.startswith("--wave=") for arg in args):
     wave = option("--wave")
     doc["files"]["waveforms"] = [wave]

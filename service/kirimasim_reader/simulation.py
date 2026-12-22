@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import os
 import re
+from collections import Counter
 from typing import Any
 
 from . import check, measurements, records, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
-from .model import Item, Opened, Source
+from .model import Item, Opened, Source, SourceTable
 from .paths import FileBytes, ReadFiles, Root, is_relative_path
 
 SCHEMA = "kirimasim.result/1"
@@ -136,10 +137,24 @@ def coverage_digest(hashes: list[Any] | None, index: int) -> str | None:
     return value
 
 
-def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
-                  verified: bool = False) -> tuple[dict[str, list[Item]], dict[str, Any]]:
+def source_names(cov: dict[str, Any]) -> list[str] | None:
+    """Check the spelling of the optional source table. The names are never opened here.
+
+    They follow the design, not the recorded arguments. One can repeat, belong to an
+    included file, or be empty for a file outside the coverage root.
+    """
+    names = check.strings(cov, "sources", optional=True)
+    for i, name in enumerate(names or []):
+        if name and ("\0" in name or any(part in ("", ".", "..") for part in name.split("/"))):
+            raise ReaderError(INVALID_INPUT, f"sources[{i}] is not relative to the coverage root", field=f"sources[{i}]")
+    return names
+
+
+def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *, verified: bool = False,
+                  ) -> tuple[dict[str, list[Item]], dict[str, Any], SourceTable | None]:
     """Build independent lists so only directives participate in UI-09 comparisons."""
     cov = check.obj(doc, "")
+    names = source_names(cov)
     definitions = check.text(cov, "definitions")
     design = check.text(cov, "design")
     directives = check.array(cov, "directives")
@@ -156,7 +171,16 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
     else:
         info["note"] = f"unsupported functional definitions {definitions!r}"
     views["code"] = measurements.code(cov, provenance, info)
-    return views, info
+    if names is None:
+        return views, info, None
+    for items in views.values():
+        for item in items:
+            number = item.row["source"][0]
+            if int(number) >= len(names):
+                field = item.detail["origin"].rpartition("#")[2] + ".source"
+                raise check.inconsistent(field, f"file number {number} is outside the {len(names)} entries of sources")
+    repeated = frozenset(name for name, count in Counter(names).items() if count > 1)
+    return views, info, SourceTable(tuple(names), repeated, verified)
 
 
 def _directives(directives: list[Any], provenance: dict[str, Any]) -> list[Item]:
@@ -286,6 +310,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
     _attach_waveform(root, summary, sources)
 
     views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
+    tables: dict[str, SourceTable] = {}
     coverage_out = []
     run_output = _run_coverage(source.rel, args)
     seen_coverage: ReadFiles = {}
@@ -331,7 +356,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 cov_doc = strictjson.loads(file.data, max_depth=max_depth)
                 if not isinstance(cov_doc, dict) or cov_doc.get("schema") != COVERAGE_SCHEMA:
                     raise ReaderError(INVALID_INPUT, f"{file.rel} is not {COVERAGE_SCHEMA}", path=file.rel)
-                cov_views, info = read_coverage(cov_doc, file, source, verified=expected is not None)
+                cov_views, info, table = read_coverage(cov_doc, file, source, verified=expected is not None)
             except ReaderError as exc:
                 entry["state"] = "refused" if exc.code == REFUSED else "unreadable"
                 entry["reason"] = exc.message
@@ -344,20 +369,34 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 entry.update(state="loaded", verified=expected is not None, **info)
                 sources.append(Source.from_file(file))
                 aliases.update(links)
+                if table:
+                    tables[file.rel] = table
                 for view, items in cov_views.items():
                     views[view].extend(items)
     summary["coverage"] = coverage_out
     _summarize(views, summary)
     return Opened(kind="simulation", summary=summary, views=views, warnings=warnings,
-                  sources=sources, aliases=aliases)
+                  sources=sources, aliases=aliases, source_tables=tables)
 
 
-def attach_first_error(root: Root, opened: Opened) -> None:
-    """MAP-02: only the exact selected input named at the diagnostic site qualifies."""
-    error = opened.summary.get("firstError")
-    if not error or not error.get("file") or not error.get("line"):
+def attach_sources(root: Root, opened: Opened) -> None:
+    """Bind reported positions to the inputs of an exact run record, without opening any RTL."""
+    error = opened.summary.get("firstError") or {}
+    located = bool(error.get("file") and error.get("line"))
+    tables = opened.source_tables.values()
+    if not located and not tables:
         return
     inputs, metadata = records.verified_inputs(root, opened)
+    if any(not inputs.keys().isdisjoint(table.names) for table in tables):
+        # A later RTL edit does not change the counts, so the RTL is not watched with the result.
+        opened.checked_inputs = inputs
+        opened.sources.extend(s for s in metadata if s not in opened.sources)
+    if located:
+        _attach_first_error(opened, error, inputs, metadata)
+
+
+def _attach_first_error(opened: Opened, error: dict[str, Any], inputs: dict[str, str], metadata: list[Source]) -> None:
+    """MAP-02: only the exact selected input named at the diagnostic site qualifies."""
     path = error["file"]
     if path not in inputs:
         return
@@ -369,10 +408,18 @@ def attach_first_error(root: Root, opened: Opened) -> None:
     opened.summary["watchedPaths"] = sorted({path} | {s.rel for s in opened.sources})
 
 
+def coverage_block(root: Root, opened: Opened, item: Item, params: dict[str, Any]) -> dict[str, Any]:
+    """Read one block of the RTL at a coverage position, after checking that the file names can be trusted."""
+    target = opened.locate(item).get("coverageSource")
+    if target:
+        records.refuse_line_directives(root, opened)
+    return records.source_block(root, opened, target, params)
+
+
 def read_coverage_only(doc: Any, source: FileBytes) -> Opened:
-    views, info = read_coverage(doc, source)
+    views, info, table = read_coverage(doc, source)
     summary = {"coverage": [{"reference": source.rel, "state": "loaded", **info}], "observedExitCode": None}
     _summarize(views, summary)
-    return Opened(kind="coverage", summary=summary, views=views,
-                  sources=[Source.from_file(source)])
+    return Opened(kind="coverage", summary=summary, views=views, sources=[Source.from_file(source)],
+                  source_tables={source.rel: table} if table else {})
 

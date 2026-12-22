@@ -116,17 +116,6 @@ def _simulation(root: Root, result: FileBytes, top: str, coverage: str,
     return simulation.coverage_digest(simulation.coverage_hashes(files), 0), args
 
 
-def _source_names(cov: Record) -> None:
-    """Check the spelling of the optional source table, as the scanner does.
-
-    The names follow the design, not the recorded arguments. One can repeat, belong to
-    an included file, or be empty for a file outside the coverage root. Never open them.
-    """
-    for i, name in enumerate(check.strings(cov, "sources", optional=True) or []):
-        if name and ("\0" in name or any(part in ("", ".", "..") for part in name.split("/"))):
-            raise ReaderError(INVALID_INPUT, f"sources[{i}] is not relative to the coverage root", field=f"sources[{i}]")
-
-
 def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes]) -> Record:
     plan_file = read(_resolve(root, plan, root.real, "plan"), field="plan")
     _require(plan_file.rel == plan, "plan", "a canonical workspace-relative plan path")
@@ -156,7 +145,6 @@ def prepare(root: Root, plan: str, output: str, *, read: Callable[..., FileBytes
     cov = _document(measurement, simulation.COVERAGE_SCHEMA)
     _require(cov.keys() - {"sources"} == _COVERAGE_KEYS and cov.get("definitions") == "functional-1",
              "simulation.coverage", "functional-1 coverage only")
-    _source_names(cov)
     _require(bool(re.fullmatch("[a-f0-9]{64}", check.text(cov, "design"))), "design", "a coverage design hash")
     simulation.read_coverage(cov, measurement)
     sources = {root.rel(path): read(path, field="simulation.sources").sha256 for path in paths}

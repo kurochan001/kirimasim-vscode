@@ -108,6 +108,8 @@ Because the original file recorded it as unknown, or the value is missing. For e
 
 Because there are no grounds for the position. The first element of `source=[file,line,column]` is not a file name but a number in the publisher's source table; without the source table or a mapping table, the file cannot be determined. The extension also never jumps from a label-only formal result to another instance with the same name. When it cannot navigate, it shows the information needed and the original coordinates.
 
+Coverage from kirimasim 0.7.1 or later has a source table. See [Opening RTL from coverage](../README.md#opening-rtl-from-coverage) for the conditions and the cases that open no file.
+
 In **Design**, use **Go to Source** on the result of [Inspect Design](../README.md#viewing-a-saved-design-v1). Keep `request.json`, `completion.json` and `design.json` together in their original run directory. The preview requires the selected source at its original path with the same bytes. A matching basename in another directory is insufficient. If a preview expires, revert unsaved changes and try the command again. If the files on disk changed, reopen the restored design or run a new inspection.
 
 In **Runs**, expand a simulation result. **First error** can open the file when the result names an exact input that the extension checked before and after the run. If only the coordinates appear, check that the original `result.json` is beside both execution records. An include file that was never selected has no input hash. A macro can still point at its invocation in a checked source.

@@ -81,7 +81,7 @@ test('UI-08 no mixed log on a stale response, gap, altered bytes or disposal', a
 });
 
 test('UI-04 source blocks must agree on the checked path, line, size and content', async () => {
-  const target = { itemId: 'p1', path: '設計.sv', line: '2', sha256: stream.sha256 };
+  const target = { itemId: 'p1', field: 'definitionSource' as const, path: '設計.sv', line: '2', sha256: stream.sha256 };
   const read = async (offset: number, change?: object) => {
     const { log, ...detail } = block(offset);
     return { ...detail, definitionSource: { ...log as object, path: target.path, line: target.line, ...change } };
@@ -114,7 +114,7 @@ test('T18: one-based UTF-8 byte columns become UTF-16 offsets only at character 
 });
 
 test('T18: a first error preview cannot switch columns or use definition blocks', async () => {
-  const target = { itemId: 'firstError', path: 'pos.sv', line: '4', column: '17', sha256: stream.sha256 };
+  const target = { itemId: 'firstError', field: 'firstErrorSource' as const, path: 'pos.sv', line: '4', column: '17', sha256: stream.sha256 };
   const read = async (offset: number) => ({
     runId: 'r1', itemId: target.itemId, origin: 'first_error',
     firstErrorSource: { ...target, ...block(offset).log as object },

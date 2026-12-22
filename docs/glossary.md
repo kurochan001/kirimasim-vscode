@@ -97,7 +97,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Full hierarchical name | The name formed by joining instance names from the top module, for example `tb.dut.cp_10` |
 | plusarg | A run-time argument such as `+idle`. In the example, `+idle` selects a stimulus that holds the input |
 | `source=[file,line,column]` | The number in the publisher's source table, and the line and column. The first element is a number, not a file name, so without the source table the file cannot be identified |
-| Source table | The publisher's list of source files, into which the first element of `source` is a number. V0 inputs carry none, so **Go to Source** opens no file and says why (MAP-01) |
+| Source table | The publisher's list of source files, into which the first element of `source` is a number. V0 inputs carry none, so **Go to Source** opens no file and says why (MAP-01). Coverage from kirimasim 0.7.1 or later has one in `sources` |
 | Code coverage | V1 shows execution counts for lines and branch arms from `code-1` and `code-2`. It omits toggle counts |
 
 ## Formal verification

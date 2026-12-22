@@ -663,3 +663,28 @@ We ran [the U0 check](../scripts/check-unr.py) with the published Linux x64 rele
 `c78d672` is the first kirimasim-unr that reads this array. Its parent `a3044d8` refused the same file. All of them report version 0.1.0.dev0.
 
 The [multi-root procedure](acceptance.md#multiple-workspace-folders-and-remote-ssh-t12-t21-t35-and-t37) then passed in full from Windows 11 to WSL2 with kirimasim 0.7.1 and kirimasim-unr `a34e720`. It covered T38, both cancellations and removal of a root. The setup was the same as in the previous entry, with disposable server data and scripted dialogs. In the desktop suite, 67 trusted checks, the generated project and Restricted Mode passed with the same two Surfer steps left out. `./check.sh` passed on Python 3.12.3 and 3.14.0 with 286 Python tests, 93 TypeScript tests, 508 messages and 51 package keys.
+
+### Go to Source from coverage (T09, T18 and T32)
+
+On 2026-12-23 **Go to Source** began to open RTL from coverage rows, using the `sources` table of kirimasim 0.7.1. See [the conditions](interfaces.md#5-mapping-sources-signals-and-time). Code coverage labels and the details of every row show the file name instead of the file number. The [U0 preflight](../service/kirimasim_reader/scan.py) now shares the check of the table, so it also refuses a file number without an entry. The files in `docs/example` are unchanged.
+
+We measured the published kirimasim 0.7.1 (`e7a1e0c8ec14`, Linux x64) before choosing the conditions.
+
+| Input | `sources` and positions |
+| --- | --- |
+| Cover properties, covergroups and assignments from macros, including nested macros and macros from an included file | The position is the outermost macro call. The selected file has one entry |
+| One file included by two modules | Two entries with the same name. The points are in the included file |
+| `` `line 7 "rtl/dut.sv" `` in another selected source | A second entry `rtl/dut.sv`. A point in the other source is reported at line 8 of `rtl/dut.sv` |
+| The same directive in an included file, naming a selected source without points | One entry with the wrong name. The records cannot reveal this |
+
+A repeated name or a `` `line `` in any selected input therefore opens nothing. The last row remains a known limit. **First error** and the definitions in **Design** have no such guard yet. With `` `line 2 "rtl/dut.sv" `` at the top of `err.sv`, the reader offered `rtl/dut.sv` for both.
+
+| Check | Result |
+| --- | --- |
+| Three sources with kirimasim 0.7.1, including a UTF-8 BOM, tabs, Japanese text, emoji, macros, a covergroup and an included file | Each row outside the included file opened the recorded bytes at the start of its statement or macro call. The three rows in the included file opened nothing |
+| [V1 checks](../scripts/check-v1.py) with `--check-stop --check-toggle --check-timing` | Passed with 0.7.1 and with 0.7.0 (`2171f3d256e4`), which has no source table |
+| [Desktop suite](../test/vscode/suite.ts) on Windows 11 with WSL2, as in the previous entry | 68 trusted checks, the generated project and Restricted Mode passed. The two Surfer steps were left out |
+| [U0 check](../scripts/check-unr.py) with kirimasim-unr `a34e720` | One HIT, one MISS and two NOT_RUN verdicts with both 0.7.1 and 0.7.0 |
+| `./check.sh` with Python 3.12 and 3.14 | 293 Python tests, 94 TypeScript tests, 521 messages and 51 package keys passed |
+
+This change was not tested on macOS.

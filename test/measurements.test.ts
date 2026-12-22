@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields, simulationAlerts } from '../src/format';
+import { coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields, simulationAlerts, sourceIssue } from '../src/format';
 import { plain } from '../src/text';
 
 test('T07 and T26 flag each simulation issue once without inferring counts from an exit code', () => {
@@ -108,9 +108,26 @@ test('T14: partial runs retain the exact count and branch identity', () => {
   assert.match(detailDocument(run, { ...item, source: [0, 4, 0] }, plain), /line 4, byte column unavailable/);
   assert.match(detailDocument(run, { ...item, source: [0, 0, 0] }, plain), /line unavailable/);
   assert.match(text, /Count 18446744073709551615/);
+  assert.doesNotMatch(text, /Go to Source|source table/);
   assert.doesNotMatch(text, /attempts|successes/);
   assert.equal(Object.fromEntries(runFields(run, plain)).Coverage, 'Partial measurements');
   assert.equal(measurementStatus({ ...item, status: 'unmeasured', reason: 'loop' }, plain), 'Unmeasured (loop)');
+});
+
+test('T09 and T18: a named source shows its position and why it can or cannot be opened', () => {
+  const run = { kind: 'simulation', rootName: 'demo', path: 'result.json', opened: {} };
+  const item = { category: 'code', kind: 'line', instance: 'tb.dut', ordinal: '7', source: [1, 30, 42], count: '1',
+    status: 'executed', origin: 'cov.json#code.points[7]', sourceFile: 'rtl/設計.sv' };
+  const target = { path: 'rtl/設計.sv', line: '30', column: '42', sha256: '0'.repeat(64) };
+  const text = (change: object) => detailDocument(run, { ...item, ...change }, plain);
+  assert.match(text({ coverageSource: target }), /line tb\.dut · rtl\/設計\.sv:30:42 #7/);
+  assert.match(text({ coverageSource: target }), /Reported source rtl\/設計\.sv, line 30, byte column 42\nGo to Source checks/);
+  assert.match(text({ source: [1, 30, 0] }), /line 30 \(byte column unavailable\)\nThis file is not a checked input/);
+  assert.match(text({ source: [1, 0, 0] }), /\(line unavailable\)\nThe result gives no line/);
+  assert.match(text({ sourceRepeated: true }), /uses this name more than once/);
+  assert.match(text({ sourceFile: '' }), /line tb\.dut · 1:30:42 #7[^]*one-based UTF-8 byte column\)\nThe source file is outside/);
+  assert.match(String(sourceIssue({ ...item, sourceFile: undefined }, plain)), /no source table/);
+  assert.equal(sourceIssue({ ...item, coverageSource: target }, plain), undefined);
 });
 
 test('T14 retains the recorded cut-off with the measurements, independently of the exit code', () => {

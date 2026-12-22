@@ -131,6 +131,14 @@ For T13 and T37 the [desktop suite](../test/vscode/suite.ts) pads a design to ju
 
 For T32, set `kirimasim.maxFileMegabytes` to 1 in a disposable profile and open the macro diagnostic. Grow `pos.sv` to 1,048,577 bytes just before the next source request. Expect `LIMIT_EXCEEDED` with that path, an expired preview and no diagnostic for it. Restore the bytes, reopen the result and navigate again. The [reader tests](../tests/test_records.py) also replace the input or execution log with a file of the same size during a read. Expect `STALE_REFERENCE` for both full and partial reads.
 
+### Opening RTL from coverage (T09, T18 and T32)
+
+Simulate two sources with kirimasim 0.7.1 or later. Put a tab, a comment with Japanese text and an emoji, and two cover properties on one line. In **Coverage / UNR**, **Go to Source** on each row must open a read-only tab at that statement. Edit the source without saving. The tab must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Then change the file on disk. The tab expires, but the run stays open and a tab for the other source stays valid.
+
+Put a `` `line `` directive in one of the sources and simulate again. No row may open a file. The [desktop suite](../test/vscode/suite.ts) covers these steps with a synthetic CLI.
+
+The [reader tests](../tests/test_source_table.py) also cover a line without a column, an included file, a name outside the coverage root, a name that differs only in case, a repeated name, a missing or altered record, a file replaced by a link, and malformed tables. The [CLI check](../scripts/check-v1.py) opens the source of every code row in the macro example. With kirimasim 0.7.0 or earlier it reports that there is no source table.
+
 ### Regression attempts (T15 and T36)
 
 Open [the synthetic regression](example/regression). Expect one build and four test attempts, two tests outside the selected scope, a known failure of `wrap` with seed 23, a separate diagnostic pass with that seed, and a skipped `stall`. In a temporary copy, append a duplicate of line 3 and one truncated JSON row. Reopen and expect three accepted rows, three rejected rows and line numbers for the errors. Change `finished` to false and keep only the passing rows. The run remains unfinished.
