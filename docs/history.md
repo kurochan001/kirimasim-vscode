@@ -816,3 +816,17 @@ On 2026-12-23 `30564ec` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Pyt
 | Third run with real tools, after the change below | Same as the second run |
 
 When the new window failed, [the runner](../test/vscode/run.ts) printed nothing about it. It now prints that window's report and the reason, such as a timeout or an exit code. No process was left behind after any run. `./check.sh` passed with 307 Python tests, 99 TypeScript tests, 539 messages and 51 package keys. The formal checkers, Surfer and the V1 and U0 scripts were not run this time.
+
+### WSL2 checks with the newer UVM template
+
+On 2026-12-23 `2918221` was tested from Windows 11 (build 26300) with VS Code 1.151.1 and Remote-WSL 1.104.7 on Ubuntu 24.04.4 x64 under WSL2. The clones and outputs were disposable. The template was [`63202a3b9f37`](https://github.com/kurochan001/kirimasim-uvm-template/tree/63202a3b9f37ddd02de600563b202ee2b0198dde), the revision used in the [macOS run above](#desktop-suite-with-a-newer-uvm-template). Its `create.py` and the schemas are the same as at `78a6571`.
+
+| Check | Result |
+|---|---|
+| [U3](../scripts/check-uvm.py) with Python 3.12.3 and 3.14.0 | Previewed 298 files in 51 directories, rejected a mismatched plan, verified the project marker, Word file and empty Git repository, and refused an existing destination |
+| U3 with [`8c6c966ca78b`](https://github.com/kurochan001/kirimasim-uvm-template/tree/8c6c966ca78be94bdbbe7f2c09ecb6b6caaad212), five commits later, and Python 3.14.0 | Same result |
+| [Desktop suite](../test/vscode/suite.ts) over Remote-WSL with kirimasim 0.7.1 (`e7a1e0c8ec14`) for preset 4 | 72 trusted checks, the generated project and its README in a new window, and Restricted Mode passed on the first run. Every window exited normally. The two Surfer steps were left out as before |
+| [T21 probe](acceptance.md#t21-on-the-workspace-host) | Passed on the `wsl` host |
+| `./check.sh` with Python 3.12 and 3.14 | 307 Python tests, 99 TypeScript tests, 539 messages and 51 package keys passed on each |
+
+The desktop suite was not run with `8c6c966`. The generated specification was not opened in Word, and the V1 and U0 scripts were not run this time.

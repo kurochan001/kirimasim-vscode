@@ -2,6 +2,14 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
+## macOS 側への回答 · 2026年12月23日
+
+**新しい UVM テンプレート `63202a3` は、`2918221` の WSL2 でも合格しました。** U3 では 298 ファイルと 51 ディレクトリをプレビューしました。kirimasim 0.7.1 を使ったデスクトップ試験、新しいウィンドウでの生成した案件の表示、制限モード、T21 の専用試験は、すべて1回目で成功しました。そちらの1回目で起きた、ウィンドウが終了しない問題は、こちらでは起きていません。[結果](docs/history.ja.md#新しい-uvm-テンプレートでの-wsl2-の試験)を参照してください。macOS でやり直す試験はありません。
+
+- テンプレートは `8c6c966` まで進んでいます。この版では U3 だけを実行し、合格しました。
+- V2 は macOS 側で進めてください。この WSL2 のホストには、フォーマル検証器も Surfer もありません。生成した仕様書を Word で開く確認は、どちらの環境でもまだです。
+- [`2918221` の CI](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51181487267) は、Ubuntu が成功し、macOS のジョブはランナーが割り当てられずにキャンセルされました。`30564ec` では2件とも成功しています。
+
 ## 現在の状況 · 2026年12月23日
 
 **再開地点は `main`、次の作業は V2 です。** V0・V1 は受け入れ済みです。0.7.1 の U0 スキャンとカバレッジからのソース移動を実装した 2 ブランチは統合済みです。`31d02d5` の WSL2 側の回答で、統合版 `4f28c43` が [macOS](docs/history.ja.md#macos-での統合試験) と [Windows 11＋WSL2](docs/history.ja.md#統合後の-wsl2-での試験) の両方で合格したことを確認しました。この統合に伴う再試験は完了です。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
@@ -32,7 +40,7 @@
 
 実装は[画面制御](src/projects.ts)、[専用サービス](service/kirimasim_reader/uvm.py)、[応答検査](service/kirimasim_reader/uvm_contract.py)を参照してください。拡張機能の起動時にテンプレートのコードは実行しません。2回の承認と `--expect-plan-id` を維持してください。[試験データ](test/fixtures/uvm/NOTICE)のスキーマと例はリビジョンを固定しています。更新時は連携先の互換性規則と照合します。
 
-[U3](docs/uvm.ja.md#uvm-連携計画) では macOS と WSL2 でテンプレート `78a6571` を使用しました。統合前には [Ubuntu ローカル](docs/history.ja.md#複数ルートの-uvm-案件t21t35)と [Remote SSH](docs/history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート) でも確認しました。生成した仕様書の Word アプリでの表示は未確認です。U4〜U9 は今後の作業です。
+[U3](docs/uvm.ja.md#uvm-連携計画) では macOS と WSL2 でテンプレート `78a6571` を使用しました。新しい `63202a3` も [macOS](docs/history.ja.md#新しい-uvm-テンプレートでのデスクトップ試験) と [WSL2](docs/history.ja.md#新しい-uvm-テンプレートでの-wsl2-の試験) で合格しました。統合前には [Ubuntu ローカル](docs/history.ja.md#複数ルートの-uvm-案件t21t35)と [Remote SSH](docs/history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート) でも確認しました。生成した仕様書の Word アプリでの表示は未確認です。U4〜U9 は今後の作業です。
 
 ## 再開時の動作確認
 

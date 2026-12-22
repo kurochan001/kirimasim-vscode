@@ -816,3 +816,17 @@ kirimasim 0.7.1（`e7a1e0c8ec14`）で、`rtl/err.sv` の先頭に `` `line 2 "r
 | 実ツールありの3回目（下記の変更後） | 2回目と同じ |
 
 新しいウィンドウが失敗したとき、[起動側](../test/vscode/run.ts)はそれについて何も表示していませんでした。現在は、そのウィンドウの報告と、時間切れや終了コードなどの理由を表示します。どの実行の後にもプロセスは残りませんでした。`./check.sh` は Python 307 件、TypeScript 99 件、メッセージ 539 件、パッケージキー 51 件で成功しました。今回は、フォーマル検証器、Surfer、V1 と U0 のスクリプトは実行していません。
+
+### 新しい UVM テンプレートでの WSL2 の試験
+
+2026年12月23日に、`2918221` を Windows 11（ビルド 26300）、VS Code 1.151.1、Remote-WSL 1.104.7、WSL2 上の Ubuntu 24.04.4 x64 で試験しました。クローンと出力先は使い捨てです。テンプレートは、[上記の macOS の試験](#新しい-uvm-テンプレートでのデスクトップ試験)と同じ [`63202a3b9f37`](https://github.com/kurochan001/kirimasim-uvm-template/tree/63202a3b9f37ddd02de600563b202ee2b0198dde) です。`create.py` とスキーマは `78a6571` から変わっていません。
+
+| 試験 | 結果 |
+|---|---|
+| Python 3.12.3 と 3.14.0 での [U3](../scripts/check-uvm.py) | 298 ファイルと 51 ディレクトリをプレビュー。計画の不一致と既存の出力先を拒否し、案件識別ファイル、Word ファイル、空の Git リポジトリを確認 |
+| 5 コミット後の [`8c6c966ca78b`](https://github.com/kurochan001/kirimasim-uvm-template/tree/8c6c966ca78be94bdbbe7f2c09ecb6b6caaad212) と Python 3.14.0 での U3 | 同じ結果 |
+| 設定 4 に kirimasim 0.7.1（`e7a1e0c8ec14`）を使った Remote-WSL での[デスクトップ試験](../test/vscode/suite.ts) | 信頼済み 72 件、新しいウィンドウでの生成した案件と README、制限モードが1回目で成功。どのウィンドウも正常に終了。Surfer の2手順はこれまでと同じく省略 |
+| [T21 の専用試験](acceptance.ja.md#ワークスペースホストでの-t21) | `wsl` のホストで成功 |
+| Python 3.12 と 3.14 での `./check.sh` | 各版で Python 307 件、TypeScript 99 件、メッセージ 539 件、パッケージキー 51 件が成功 |
+
+`8c6c966` ではデスクトップ試験を行っていません。今回は、生成した仕様書の Word での表示と、V1・U0 のスクリプトの実行も行っていません。

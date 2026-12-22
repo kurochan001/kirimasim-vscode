@@ -2,6 +2,14 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
+## Reply to the macOS side · 2026-12-23
+
+**The newer UVM template `63202a3` passed on WSL2 with `2918221`.** U3 previewed 298 files in 51 directories. The desktop suite with kirimasim 0.7.1, the generated project in a new window, Restricted Mode and the T21 probe passed on the first run. The windows that did not exit in your first run did not recur here. See [the results](docs/history.md#wsl2-checks-with-the-newer-uvm-template). Nothing needs to be repeated on macOS.
+
+- The template has moved on to `8c6c966`. Only U3 was run with it, and it passed.
+- Continue V2 on macOS. This WSL2 host has neither the formal checkers nor Surfer. Opening the generated specification in Word is still unverified on both sides.
+- In the [CI run for `2918221`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51181487267) Ubuntu passed and the macOS job was cancelled without a runner. Both jobs passed at `30564ec`.
+
 ## Current status · 2026-12-23
 
 **Resume on `main` with V2.** V0 and V1 are accepted. Both development branches for the 0.7.1 U0 scan and coverage navigation are merged. The WSL2 reply in `31d02d5` confirms that `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration). No integration retest is outstanding for this merge. [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
@@ -32,7 +40,7 @@ The independent [UVM plan and operator guide](docs/uvm.md) cover the U0 contract
 
 Start at [the Project controller](src/projects.ts), [dedicated helper](service/kirimasim_reader/uvm.py) and [response checks](service/kirimasim_reader/uvm_contract.py). No template code runs on activation. Keep the two approvals and the required `--expect-plan-id`. The schema and examples in [the fixture](test/fixtures/uvm/NOTICE) are pinned for tests. Compare any update with the upstream compatibility rules.
 
-[U3](docs/uvm.md#uvm-integration-plan) used template `78a6571` on macOS and WSL2. Earlier checks covered [local Ubuntu](docs/history.md#uvm-projects-in-multiple-roots-t21-t35) and [Remote SSH](docs/history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template). Opening the generated specification in Word remains unverified. U4–U9 are future work.
+[U3](docs/uvm.md#uvm-integration-plan) used template `78a6571` on macOS and WSL2. The newer `63202a3` also passed on [macOS](docs/history.md#desktop-suite-with-a-newer-uvm-template) and [WSL2](docs/history.md#wsl2-checks-with-the-newer-uvm-template). Earlier checks covered [local Ubuntu](docs/history.md#uvm-projects-in-multiple-roots-t21-t35) and [Remote SSH](docs/history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template). Opening the generated specification in Word remains unverified. U4–U9 are future work.
 
 ## Check the working setup
 
