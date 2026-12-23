@@ -1078,3 +1078,7 @@ WSL2 では未確認です。比較の `diagnostics` と `coverage` は件数だ
 | Surfer 0.7.0 | 1つのウィンドウが、例の tick 405000 を信号なしで受理した。任意試験のほかの手順は繰り返していない |
 
 WSL2 では未確認です。独自の単位で時刻を表示し、単位の文字を付けないテストベンチでは、カーソルの位置が正しくありません。確認画面では、時刻の出所を示すことしかできません。
+
+### P14 M0 の結果と M1 の承認
+
+2026年12月24日に、メンテナーが本体の [P14 M1 の提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)を承認し、[M0 の結果](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md)から配置の方式と1画面の上限を選びました。[HANDOFF](../HANDOFF.ja.md#次の作業) と [FAQ](faq.ja.md#設計の回路図は見られますか) に反映しました。コードは変えていません。`./check.sh` は macOS で Python 392件、TypeScript 122件、翻訳の検査に合格しました。

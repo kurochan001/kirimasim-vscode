@@ -38,7 +38,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## 次の作業
 
-1. **V3・V4 は本体待ち**　V3 の前提となる P14 は、[計画](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.ja.md)が 2026年12月23日に承認されました。最初の [M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md) では、このリポジトリのブランチ `p14-m0` に置く試作で回路図を計測します。このブランチはマージしません。M1 には別の承認が必要です。[各段階の前提](docs/spec.ja.md#7-実装順と完了条件)を参照してください。
+1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2は `--schematic` を加えるもので、先に仕様の文面の承認が必要です。続いて、このリポジトリに回路図の画面を作ります（手順3）。elkjs 0.12.2 が最初の実行時の依存になります。[M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md) の結果から、配置は Brandes–Köpf 方式、1画面の上限は 500 ノード・1,200 エッジに決まりました。ブランチ `p14-m0` の試作はマージしません。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
 2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
 4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。WSL2 ではまだ試験していません。issue 6 は再実行を起動するため、別にレビューが必要です。

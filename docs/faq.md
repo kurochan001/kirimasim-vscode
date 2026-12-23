@@ -22,7 +22,7 @@ V0, V1 and V2 are accepted. Compare a simulation miss with a formal witness in t
 
 ### Can I see a schematic of my design?
 
-Not in the extension yet. The view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria). A prototype on the separate branch [`p14-m0`](https://github.com/kurochan001/kirimasim-vscode/tree/p14-m0/prototype/p14-m0) measures whether kirimasim can supply the connections and how long the layout takes. It drew the picture below from the same `fsm.sv` as the [bundled example](../README.md#what-the-bundled-example-shows). It is not merged, and the extension may end up different.
+Not in the extension yet. The view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria). A prototype on the separate branch [`p14-m0`](https://github.com/kurochan001/kirimasim-vscode/tree/p14-m0/prototype/p14-m0) [measured](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md) that kirimasim can supply the connections and that the layout is fast enough. The view itself follows with [P14 M1](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md). The prototype drew the picture below from the same `fsm.sv` as the [bundled example](../README.md#what-the-bundled-example-shows). It is not merged, and the extension may end up different.
 
 ![A schematic drawn by the prototype from fsm.sv. The port clk drives the registers lo and hi on the left. Their outputs pass through logic operators to two multiplexers on the right. The port en selects between the new and the old value, and each result returns to its register.](images/p14-m0-schematic.png)
 

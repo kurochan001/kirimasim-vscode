@@ -22,7 +22,7 @@ V0・V1・V2 は受け入れ済みです。[同梱の例](../README.ja.md#同梱
 
 ### 設計の回路図は見られますか？
 
-拡張機能ではまだ見られません。[V3](spec.ja.md#7-実装順と完了条件) の機能です。別のブランチ [`p14-m0`](https://github.com/kurochan001/kirimasim-vscode/tree/p14-m0/prototype/p14-m0) の試作で、kirimasim から接続の情報を取り出せるか、配置に何秒かかるかを測っています。次の図は、[同梱の例](../README.ja.md#同梱の例で確認できること)と同じ `fsm.sv` を試作で描いたものです。試作は統合しておらず、拡張機能での表示は変わる可能性があります。
+拡張機能ではまだ見られません。[V3](spec.ja.md#7-実装順と完了条件) の機能です。別のブランチ [`p14-m0`](https://github.com/kurochan001/kirimasim-vscode/tree/p14-m0/prototype/p14-m0) の試作で、kirimasim から接続の情報を取り出せることと、配置が十分に速いことを[確かめました](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md)。画面は [P14 M1](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md) で作ります。次の図は、[同梱の例](../README.ja.md#同梱の例で確認できること)と同じ `fsm.sv` を試作で描いたものです。試作は統合しておらず、拡張機能での表示は変わる可能性があります。
 
 ![試作が fsm.sv から描いた回路図。左側でポート clk がレジスター lo と hi につながる。2つの出力は論理演算子を通り、右側の2つのマルチプレクサーに入る。ポート en が新しい値と元の値のどちらかを選び、結果はそれぞれのレジスターに戻る。](images/p14-m0-schematic.png)
 

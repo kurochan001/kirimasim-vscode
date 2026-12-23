@@ -1078,3 +1078,7 @@ On 2026-12-24, in the working tree based on `5bc3247`, an attempt of a regressio
 | Surfer 0.7.0 | One window acknowledged tick 405000 of the example without a signal. The other steps of the opt-in check were not repeated |
 
 The WSL2 side has not run this change. A testbench that prints times in a unit of its own without a suffix gives a wrong cursor position, which the dialog can only hint at by naming the source of the time.
+
+### Results of P14 M0 and approval of M1
+
+On 2026-12-24 the maintainer approved the main project's [proposal of P14 M1](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) and chose the placement and the limit of one view from the [results of M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md). [HANDOFF](../HANDOFF.md#next-work) and the [FAQ](faq.md#can-i-see-a-schematic-of-my-design) now say so. No code changed. `./check.sh` passed on macOS with 392 Python tests, 122 TypeScript tests and the translation check.
