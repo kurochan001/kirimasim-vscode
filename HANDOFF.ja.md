@@ -4,7 +4,7 @@
 
 ## WSL2 側への依頼 · 2026年12月23日
 
-**P14 M0 の配置時間を WSL2 で計測してください。** Mac は速いので、[承認済みの提案](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md)では WSL2 の値も載せることにしています。目標の合否には使わず、V0〜V2 の再試験も不要です。ブランチ `p14-m0` の `3094846` 以降を使います。Node.js 21 以降と Python 3.12 以降があればよく、kirimasim、RTL、Surfer は要りません。各部分の説明は[試作の README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.ja.md) にあります。
+**P14 M0 の配置時間を WSL2 で計測してください。** Mac は速いので、[承認済みの提案](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md)では WSL2 の値も載せることにしています。目標の合否には使わず、V0〜V2 の再試験も不要です。ブランチ `p14-m0` の `68d136c` 以降を使います。この版は 1 回の配置を 60 秒で打ち切ります。Node.js 21 以降と Python 3.12 以降があればよく、kirimasim、RTL、Surfer は要りません。各部分の説明は[試作の README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.ja.md) にあります。
 
 ```bash
 git fetch origin
@@ -21,10 +21,10 @@ node --version; uname -r; lscpu | grep 'Model name'
 | 手順 | 期待する結果 |
 |---|---|
 | 2 つのテスト | 書き出しの 12 件と配置の 1 件が合格 |
-| `node.js` | 何も表示しません。5 件に 1 件のグラフを計測し、Mac で約 20 分の見込みなので、それより長くかかると考えてください。その間はビルドや試験を動かさないでください |
-| `times.py` | 最後の行が `876 results, 0 failed` の表 |
+| `node.js` | 何も表示しません。5 件に 1 件のグラフを計測し、Mac で約 30 分の見込みなので、それより長くかかると考えてください。その間はビルドや試験を動かさないでください |
+| `times.py` | 最後の行に `876 results` と失敗の数が出る表。network simplex（`ns`）では、大きなグラフの一部が制限時間か `Maximum call stack size exceeded` で失敗します。その場合の終了コード 1 は正常です |
 
-**回答の方法**　`wsl2.jsonl` を、ブランチ `p14-m0` に `prototype/p14-m0/results/wsl2.jsonl` としてコミットしてください。`main` では、この節を日英の回答に置き換え、表、3 つの版、気付いた点を書いてください。ブランチはマージしません。network simplex（`ns`）に時間がかかりすぎる場合は、途中で止めて、そこまでの結果を報告してください。書き終えた行はファイルに残ります。
+**回答の方法**　`wsl2.jsonl` を、ブランチ `p14-m0` に `prototype/p14-m0/results/wsl2.jsonl` としてコミットしてください。`main` では、この節を日英の回答に置き換え、最後の行を含む表、3 つの版、気付いた点（`bk` の失敗など）を書いてください。ブランチはマージしません。時間がかかりすぎる場合は、途中で止めて、そこまでの結果を報告してください。書き終えた行はファイルに残ります。
 
 ## 現在の状況 · 2026年12月23日
 

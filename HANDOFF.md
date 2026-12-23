@@ -4,7 +4,7 @@
 
 ## Request to the WSL2 side · 2026-12-23
 
-**Please measure the layout times of P14 M0 on WSL2.** The [approved proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.md) wants them because the Mac is fast. They do not decide the targets, and V0–V2 need no retest. Use the branch `p14-m0` at `3094846` or later. Node.js 21+ and Python 3.12+ are enough, without kirimasim, RTL or Surfer. The [prototype's README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md) explains the parts.
+**Please measure the layout times of P14 M0 on WSL2.** The [approved proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.md) wants them because the Mac is fast. They do not decide the targets, and V0–V2 need no retest. Use the branch `p14-m0` at `68d136c` or later, which stops a layout after 60 seconds. Node.js 21+ and Python 3.12+ are enough, without kirimasim, RTL or Surfer. The [prototype's README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md) explains the parts.
 
 ```bash
 git fetch origin
@@ -21,10 +21,10 @@ node --version; uname -r; lscpu | grep 'Model name'
 | Step | Expected |
 |---|---|
 | The two tests | 12 exporter tests and one layout test pass |
-| `node.js` | No output. It takes every fifth graph and should need about 20 minutes on the Mac, so allow more. Run no builds or test suites meanwhile |
-| `times.py` | A table that ends with `876 results, 0 failed` |
+| `node.js` | No output. It takes every fifth graph and should need about 30 minutes on the Mac, so allow more. Run no builds or test suites meanwhile |
+| `times.py` | A table that ends with `876 results` and the number of failures. Some large graphs fail with network simplex (`ns`), at the limit or with `Maximum call stack size exceeded`. Exit code 1 is then normal |
 
-**How to reply.** Commit `wsl2.jsonl` to the branch `p14-m0` as `prototype/p14-m0/results/wsl2.jsonl`. Replace this section on `main` with a reply in both languages that holds the table, the three versions and anything unusual. Do not merge the branch. If network simplex (`ns`) takes far too long, stop it and report the rows written so far, which stay in the file.
+**How to reply.** Commit `wsl2.jsonl` to the branch `p14-m0` as `prototype/p14-m0/results/wsl2.jsonl`. Replace this section on `main` with a reply in both languages that holds the table with its last line, the three versions and anything unusual, such as a failure with `bk`. Do not merge the branch. If the run takes far too long, stop it and report the rows written so far, which stay in the file.
 
 ## Current status · 2026-12-23
 
