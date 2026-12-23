@@ -234,7 +234,9 @@ class Shapes(unittest.TestCase):
 
     def test_cones_cross_the_hierarchy(self):
         g = graph.build_flat(self.design, "assign")
-        start = next(n["id"] for n in g["nodes"] if n["label"].endswith("u_child.q"))
+        start = g["starts"]["u_child.q"]
+        self.assertEqual([g["nodes"][n]["label"] for n in start], ["u_child.q"])
+        self.assertEqual(start, g["starts"]["y"])  # y only copies the output of the child
         near, far = (graph.cone(g, start, k) for k in (1, 2))
         self.assertTrue({n["label"] for n in near["nodes"]} >= {"u_child.q", "u_child.d"})
         self.assertTrue({"u_selects.y", "u_selects.n"} <= {n["label"] for n in far["nodes"]}

@@ -335,11 +335,14 @@ def build_flat(design: Design, level: str) -> dict:
     for processes in design.processes.values():
         for p in processes:
             b.process(p)
-    return b.finish()
+    # The nodes that drive each signal, where a cone of it starts.
+    starts = {design.signal(slot, b.scope): sorted({n for n, *_ in b._resolve(slot, WHOLE)})
+              for slot in sorted({*b.drivers, *b.wires})}
+    return {**b.finish(), "starts": starts}
 
 
-def cone(graph: dict, start: int, levels: int, direction: str = "in") -> dict:
-    """The nodes within some levels of fan-in ("in") or fan-out ("out") of a node, with their edges."""
+def cone(graph: dict, start: list[int], levels: int, direction: str = "in") -> dict:
+    """The nodes within some levels of fan-in ("in") or fan-out ("out") of the given nodes, with their edges."""
     a, b = ("to", "from") if direction == "in" else ("from", "to")
     if "_near" not in graph:
         graph["_near"] = {"in": {}, "out": {}}
@@ -347,7 +350,7 @@ def cone(graph: dict, start: int, levels: int, direction: str = "in") -> dict:
             graph["_near"]["in"].setdefault(e["to"], []).append(e)
             graph["_near"]["out"].setdefault(e["from"], []).append(e)
     near = graph["_near"][direction]
-    kept, front = {start}, [start]
+    kept, front = set(start), start
     for _ in range(levels):
         front = [n for n in dict.fromkeys(e[b] for x in front for e in near.get(x, [])) if n not in kept]
         kept.update(front)
