@@ -911,3 +911,29 @@ Work on `a291806` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Node.js 2
 The desktop suite no longer waits for late notifications, and one helper and two steps no longer reopen a result because of one. Two steps that expected **changed** after writing identical bytes now expect the result to stay open, and then change a byte. The late notification itself was not reproduced with the new code. Writing identical bytes to an open result stands in for it.
 
 WSL2 and Remote SSH were not tested.
+
+### Waveforms identified by the simulator (V2)
+
+On 2026-12-23 the reader began to use `files.waveforms_sha256`, the digests that kirimasim after 0.7.1 records with `--wave-digest=sha256`. The [interface](interfaces.md#waveform-hashes) gives the precedence and the refused forms. Results without the array behave as before.
+
+The option was reviewed first with the release 0.7.1 (`e7a1e0c8ec14`) and a development build (`1ec6d8bbd213`).
+
+| Observation | Consequence |
+|---|---|
+| 0.7.1 ends with `unknown option` and exit code 2 | The simulation presets do not request the digest |
+| The development build also reports version 0.7.1 | The version cannot decide whether to request it |
+| VCD and FST digests matched the files. A dump cut off by `$dumplimit` had `null` | A digest identifies the file, and `null` leaves it unverified |
+
+Work on `4bc0615` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Node.js 26.13.1 and Surfer 0.7.0.
+
+| Check | Result |
+|---|---|
+| Python 3.12.14 and 3.14.7 | 334 tests passed with each |
+| TypeScript tests and translations | 106 tests, 560 messages and 51 package keys passed |
+| Desktop suite without real tools | 79 trusted checks and Restricted Mode passed in each of two runs |
+| Desktop suite with kirimasim 0.7.1 and the UVM template `63202a3` | 79 trusted checks, the generated project and Restricted Mode passed |
+| [Waveform check](../scripts/check-waveforms.py) with real Surfer | Passed with both builds. The digests of the simulator were checked with the development build and reported as `SKIPPED` with 0.7.1 |
+| [V1 script](../scripts/check-v1.py) | Passed with both builds |
+| Twelve seeded defects | All were caught |
+
+WSL2, Remote SSH and Surfer on Linux were not tested.

@@ -309,7 +309,9 @@ You can also use the action on a verified InFormal VCD in **Formal**, right-clic
 
 **Waveform at completion.** Keep `request.json` and `completion.json` with the result. New runs record the SHA-256 of the waveform the extension read when the simulator exited. **Runs** shows the first 12 digits and checks the full hash before offering to launch Surfer. If the file changed, restore the original or simulate again. The result and coverage remain readable.
 
-Older runs without this hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The extension checks its own completion record. It does not request the [optional waveform hash](docs/interfaces.md#waveform-hashes) specified by kirimasim after 0.7.1.
+**Waveform recorded by the simulator.** kirimasim after 0.7.1 can hash the waveform that it writes. If you run it yourself with `--result` and `--wave-digest=sha256`, **Runs** shows that hash and uses it for the same check, even without a run record. It takes precedence over the hash read at completion. The simulation presets do not add the option, because kirimasim 0.7.1 rejects it. See [Waveform hashes](docs/interfaces.md#waveform-hashes).
+
+Results without either hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run.
 
 **Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The optional Waveform Control Protocol (WCP) exchange uses a loopback connection between the new window and this extension only. It never attaches to a window that someone else opened. If your Surfer settings start a shared WCP port with `autostart`, the windows opened here leave that port free for other tools. Your settings file is not changed. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
 

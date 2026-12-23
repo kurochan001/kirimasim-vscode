@@ -52,6 +52,33 @@ def simulate(reader: Service, binary: Path, fmt: str) -> dict:
     return resolved
 
 
+def identified(reader: Service, binary: Path) -> None:
+    """Results of the simulator alone. Its own digests identify the waveforms, without a run record."""
+    usage = subprocess.run([binary, "--help"], capture_output=True, text=True, timeout=30)
+    if "--wave-digest" not in usage.stdout + usage.stderr:
+        print("SKIPPED the digests of the simulator. This kirimasim has no --wave-digest option")
+        return
+    root = Path(reader.root.real)
+    (root / "own").mkdir()  # The path in --result then also tells the reader the working directory.
+    (root / "limit.sv").write_text('module limit; bit b; initial begin $dumpfile("limit.vcd"); $dumplimit(1); '
+                                   "$dumpvars; #1 b = 1; end endmodule\n")
+
+    def run(name: str, top: str, *options: str) -> dict:
+        subprocess.run([binary, "--top=" + top, f"--result=own/{name}.json", *options, "timing.sv" if top == "top" else "limit.sv"],
+                       cwd=root, capture_output=True, timeout=30, check=True)
+        opened = reader.open({"path": f"own/{name}.json"})
+        return reader.waveform({"runId": opened["runId"], "index": 0})
+
+    for fmt in ("vcd", "fst"):
+        wave = "own/waves." + fmt
+        found = run(fmt, "top", "--wave=" + wave, "--wave-digest=sha256")
+        digest = hashlib.sha256((root / wave).read_bytes()).hexdigest()
+        require(found == {"path": wave, "sha256": digest, "recordedBy": "simulator"}, "the digest does not identify the file")
+    require(run("limit", "limit", "--wave-digest=sha256") == {"path": "limit.vcd", "sha256": None}, "a cut-off dump was identified")
+    require(run("plain", "top", "--wave=plain.vcd") == {"path": "plain.vcd", "sha256": None}, "a result without digests was identified")
+    print("VCD and FST identified by the simulator. A cut-off dump and a run without the option stay unverified")
+
+
 @contextmanager
 def window(root: Root, surfer: Path, evidence: dict, focus: dict | None = None):
     viewer = Viewer(root, str(surfer))
@@ -127,6 +154,7 @@ def check(directory: Path, binary: Path, surfer: Path) -> None:
     shutil.copyfile(ROOT / "test/fixtures/timing.sv", directory / "timing.sv")
     reader = Service(Root(str(directory)), max_frame_bytes=1 << 20, max_json_depth=64)
     vcd, fst = (simulate(reader, binary, fmt) for fmt in ("vcd", "fst"))
+    identified(reader, binary)
     with ExitStack() as stack:
         first = stack.enter_context(window(reader.root, surfer, vcd))[0].child
         missing = {"signals": ["top.clk", "top.missing"], "tick": "5000"}

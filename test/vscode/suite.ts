@@ -1745,6 +1745,37 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await viewerStep('V2 a waveform digest from the simulator identifies a standalone result', async () => {
+    const output = uri('../viewer.log').fsPath;
+    const wave = uri('viewer/written.vcd');
+    const bytes = Buffer.from('written by the simulator\n');
+    writeFileSync(wave.fsPath, bytes);
+    const doc = JSON.parse(readFileSync(uri('viewer/sim.json').fsPath, 'utf8'));
+    doc.args = ['--result=viewer/written.json', '--wave=viewer/written.vcd', '--wave-digest=sha256'];
+    doc.files = { coverage: [], waveforms: ['viewer/written.vcd'],
+      waveforms_sha256: [createHash('sha256').update(bytes).digest('hex')] };
+    writeFileSync(uri('viewer/written.json').fsPath, JSON.stringify(doc));
+    const sim = await api.open(uri('viewer/written.json'));
+    const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === sim);
+    assert.ok(run && sim);
+    assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.label === 'Waveform recorded by the simulator'
+      && n.value === 'SHA-256 ' + doc.files.waveforms_sha256[0].slice(0, 12)));
+    const before = readFileSync(output, 'utf8');
+    const origins: unknown[] = [];
+    const open = () => openWaveform(api.services, api.registry, run, async (_folder, _preview, origin) => {
+      origins.push(origin);
+      return true;
+    });
+    writeFileSync(wave.fsPath, 'a different run');
+    await open();
+    assert.deepEqual([origins, readFileSync(output, 'utf8')], [[], before], 'another file is refused before the confirmation');
+    writeFileSync(wave.fsPath, bytes);
+    await open();
+    assert.deepEqual(origins, ['simulator']);
+    await until('the identified snapshot', () => readFileSync(output, 'utf8') === before + bytes || undefined);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T07 and T26 keep simulation warnings and assertion failures visible at exit zero', async () => {
     const input = await vscode.workspace.fs.readFile(uri('docs/example/runs/example/idle-result.json'));
     const sim = JSON.parse(Buffer.from(input).toString());

@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
 import { compare, Member } from '../src/compare';
-import { detailDocument, maskArg, runFields, shellWords, traceTable } from '../src/format';
+import { detailDocument, issueLines, maskArg, runFields, shellWords, traceTable } from '../src/format';
 import { leaf, splitHierarchy } from '../src/names';
 import { DetailResult, ListResult, OpenResult } from '../src/protocol';
 import { noLinks, plain } from '../src/text';
@@ -225,6 +225,16 @@ test('IO-02: diagnostics, the first error and waveforms are shown as written', (
   }, plain));
   assert.equal(recorded('1'.repeat(64))['Waveform at completion'], 'SHA-256 111111111111');
   assert.match(recorded(null).Warning, /Cannot verify the waveform/);
+  const written = (waveformDigests: unknown, waveforms: string[], waveformSha256?: string) => runFields({ kind: 'simulation',
+    path: 'x', rootName: 'r', opened: { ...opened, waveformDigests, waveformSha256, files: { waveforms, coverage: [] } } as never,
+  }, plain).filter(([label]) => label.startsWith('Waveform ')).map(([label, value]) => label + ': ' + value);
+  assert.deepEqual(written(['2'.repeat(64)], ['wave.vcd'], '1'.repeat(64)), ['Waveform recorded by the simulator: SHA-256 222222222222']);
+  assert.deepEqual(written([null, '2'.repeat(64)], ['a.vcd', 'b.vcd']), ['Waveform recorded by the simulator: SHA-256 222222222222 · b.vcd']);
+  assert.deepEqual(written([null], ['wave.vcd'], '1'.repeat(64)), ['Waveform at completion: SHA-256 111111111111']);
+  assert.deepEqual(written(null, ['wave.vcd']), []);
+  assert.deepEqual(issueLines([{ code: 'WAVEFORM_HASH_INVALID', field: 'files.waveforms_sha256[0]', message: 'x' },
+    { code: 'WAVEFORM_REPLACED', message: 'x' }], plain), ['- WAVEFORM_HASH_INVALID: Invalid digest information in files.waveforms_sha256[0].',
+    '- WAVEFORM_REPLACED: The waveform was replaced before the extension read it at completion.']);
   const lineOnly = { firstError: { file: 'pos.sv', line: 4 } };
   const fields = runFields({ kind: 'simulation', path: 'x', rootName: 'r', opened: lineOnly }, plain);
   assert.equal(Object.fromEntries(fields)['First error'], 'pos.sv, line 4');

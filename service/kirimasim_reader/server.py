@@ -351,14 +351,22 @@ class Service:
         run = self.store.get(params.get("runId"))
         opened = run.opened
         digest = focus = None
+        extra: dict[str, Any] = {}
         if opened.kind == "simulation" and not params.keys() - {"runId", "index", "cwd"}:
             index = check.integer(params, "index")
             refs = opened.summary["files"]["waveforms"]
             if not 0 <= index < len(refs):
                 raise ReaderError(INVALID_INPUT, "unknown waveform index", field="index")
+            digests = opened.summary.get("waveformDigests", [None] * len(refs))
+            if digests is None:
+                raise ReaderError(REFUSED, "the digests of the simulator are malformed", field="files.waveforms_sha256")
             digest = opened.summary.get("waveformSha256")
-            if "waveformSha256" in opened.summary and (digest is None or len(refs) != 1):
+            if "waveformSha256" in opened.summary and (digest is None or (len(refs) != 1 and not digests[index])):
                 raise ReaderError(REFUSED, "the waveform completion record is unavailable", field="waveformSha256")
+            if digests[index]:
+                # What the simulator wrote is stronger than what the runner read after it.
+                digest = digests[index]
+                extra["recordedBy"] = "simulator"
             rel = simulation.waveform_path(self.root, opened.summary, refs[index], params.get("cwd"))
         elif opened.kind == "formal" and params.keys() == {"runId", "itemId"}:
             item = self.store.item(run, params["itemId"])
@@ -383,7 +391,9 @@ class Service:
         versions: dict[str, os.stat_result] = {}
         if self._changed(opened, versions=versions) or self._changed_paths(opened, versions):
             raise ReaderError(STALE_REFERENCE, "reopen the result before using its waveform")
-        return {"path": rel, "sha256": digest, **({"focus": focus} if focus else {})}
+        if focus:
+            extra["focus"] = focus
+        return {"path": rel, "sha256": digest, **extra}
 
     def check(self, params: dict[str, Any]) -> dict[str, Any]:
         """Tell a late or repeated file event from a real change (RUN-05).

@@ -12,7 +12,7 @@
 
 ## Current status · 2026-12-23
 
-**Resume on `main` with V2, at the waveform identity.** V0 and V1 are accepted. [T16](docs/history.md#times-of-formal-samples-from-unr-replays-t16), [T17 and T39](docs/history.md#linked-surfer-windows-t17-t39) passed on macOS: a confirmed UNR replay gives a formal sample a time, and a Surfer window can take later selections. Both development branches for the 0.7.1 U0 scan and coverage navigation are merged. The WSL2 reply in `31d02d5` confirms that `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration). No integration retest is outstanding for this merge. [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
+**Resume on `main` with the acceptance of V2.** Its features are in place, and the checks below remain. V0 and V1 are accepted. [T16](docs/history.md#times-of-formal-samples-from-unr-replays-t16), [T17 and T39](docs/history.md#linked-surfer-windows-t17-t39) passed on macOS: a confirmed UNR replay gives a formal sample a time, and a Surfer window can take later selections. The reader also uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). Both development branches for the 0.7.1 U0 scan and coverage navigation are merged. The WSL2 reply in `31d02d5` confirms that `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration). No integration retest is outstanding for this merge. [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
 
 | Verified on the merge | Scope |
 |---|---|
@@ -22,11 +22,12 @@
 
 ## Next work for V2
 
-1. **Waveform identity.** Review the [optional simulator digest](docs/interfaces.md#waveform-hashes) before using it. The current preview checks the extension’s `completion.json`. Preserve the unverified status for older runs without a digest.
+1. **WSL2.** Run the desktop suite once at the latest `main`. The five viewer steps are recorded as `skip` there. T09, T12 and T32 now depend on the reader comparing files after a notification, which was only tested on macOS.
+2. **Request the digest of the simulator.** Wait for a kirimasim release with `--wave-digest`. 0.7.1 rejects the option, and development builds report the same version. Then add it to presets 2 and 3 together with [the expected arguments](service/kirimasim_reader/records.py), and keep opening the records of earlier runs.
 
 **A file notification no longer marks a result by itself.** The [reader compares the content](docs/history.md#file-notifications-are-checked-before-a-result-counts-as-changed-run-05-t32) first. When a view watches another file, add it to the reader's inputs or to `shown_file` in the [records](service/kirimasim_reader/records.py). Otherwise every notification for it marks the result as changed.
 
-**T16 is done, and its limits stay.** Only [the replay checks](service/kirimasim_reader/replay.py) may give a sample a time. A plain formal report never gets one. The reader opens saved `analyze` outputs and does not start `analyze`. It refuses `UNREACHABLE` points and review candidates until V4 can show their conditions and grounds. Try [the bundled output](README.md#reviewing-a-saved-unr-analysis-v2). Run the desktop suite on WSL2 once, where the four viewer steps are recorded as `skip`.
+**T16 is done, and its limits stay.** Only [the replay checks](service/kirimasim_reader/replay.py) may give a sample a time. A plain formal report never gets one. The reader opens saved `analyze` outputs and does not start `analyze`. It refuses `UNREACHABLE` points and review candidates until V4 can show their conditions and grounds. Try [the bundled output](README.md#reviewing-a-saved-unr-analysis-v2).
 
 **T17 and T39 are done with the extension's own WCP client.** The `kirimasim.viewer` client of P13 M2 has not been started. When it exists, compare it with [the current client](service/kirimasim_reader/wcp.py) before replacing anything. Keep [the rules of a linked window](docs/interfaces.md#surfer-preview): one folder, one file, no reuse after another load, and no change to the user's Surfer settings. [Test the viewer](docs/acceptance.md#local-waveform-preview-t16-t17-t39) with a real Surfer, separately from the desktop suite. Surfer on Linux is untested.
 

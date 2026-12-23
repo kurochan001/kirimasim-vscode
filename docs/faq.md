@@ -107,6 +107,10 @@ A saved `kirimasim-unr analyze` output can hold such a replay. Open [the bundled
 
 The sample holds the values just before the clock edge, and the waveform changes at the edge. Place the cursor one tick earlier. The extension suggests that tick when you open the waveform of a replay.
 
+### Surfer opens my waveform, but its contents are unverified. Can I fix that?
+
+The extension then has no record of which bytes the simulation wrote. Launch the simulation from the extension, or run a kirimasim after 0.7.1 with `--result` and `--wave-digest=sha256`. Both record a SHA-256 to compare. A hash cannot be added to an old result afterwards. See [Waveform hashes](interfaces.md#waveform-hashes).
+
 ### Can I move the cursor in the Surfer window that is already open?
 
 Yes, if you selected signals when you opened it. Open the same waveform again, choose **Select Signals…**, and then **Use the Open Window**. The window is not offered if it was opened without signals, was closed, now shows another file or belongs to another workspace folder. See [what ends the link](../README.md#using-the-same-window-again).

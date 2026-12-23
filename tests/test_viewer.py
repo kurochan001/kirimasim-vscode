@@ -45,6 +45,73 @@ class WaveformTests(ReaderCase):
         self.assertEqual(self.ok("results.waveform", runId=run, index=0, cwd="a")["path"], "a/one.vcd")
         self.fails("REFUSED", "results.waveform", runId=run, index=0, cwd="..")
 
+    def test_the_digest_of_the_simulator_identifies_a_standalone_waveform(self):
+        one, two = "1" * 64, "2" * 64
+        doc = json.loads((self.root / "docs/example/runs/example/idle-result.json").read_text())
+        coverage = {k: doc["files"][k] for k in doc["files"] if k.startswith("coverage")}
+
+        def opened(waves, *digests):
+            files = {"waveforms": waves, **coverage, **({"waveforms_sha256": digests[0]} if digests else {})}
+            return self.ok("results.open", path=self.put("docs/example/runs/example/wave.json", doc | {"files": files}))
+
+        def waveform(run, index=0):
+            base = {} if run["base"] else {"cwd": "."}
+            return self.ok("results.waveform", runId=run["runId"], index=index, **base)
+
+        plain = opened(["a.vcd"])
+        self.assertNotIn("waveformDigests", plain)
+        self.assertIsNone(waveform(plain)["sha256"])
+        run = opened(["a.vcd", "b.fst", "c.vcd"], [one, two, None])
+        self.assertEqual(run["waveformDigests"], [one, two, None])
+        for index, digest in enumerate((one, two)):
+            self.assertEqual({k: v for k, v in waveform(run, index).items() if k != "path"},
+                             {"sha256": digest, "recordedBy": "simulator"})
+        limited = waveform(run, 2)
+        self.assertEqual((limited["sha256"], "recordedBy" in limited), (None, False), "null means unidentified")
+        self.assertEqual(opened([], [])["waveformDigests"], [])
+        for bad in (None, one, {}, [], [one, two], [True], [""], ["A" * 64], [one[:-1]], [one + "\n"], [0]):
+            with self.subTest(digests=bad):
+                run = opened(["a.vcd"], bad)
+                self.assertIsNone(run["waveformDigests"])
+                warning, = [w for w in run["warnings"] if w["code"] == "WAVEFORM_HASH_INVALID"]
+                self.assertTrue(warning["field"].startswith("files.waveforms_sha256"))
+                error = self.fails("REFUSED", "results.waveform", runId=run["runId"], index=0,
+                                   **({} if run["base"] else {"cwd": "."}))
+                self.assertEqual(error["field"], "files.waveforms_sha256")
+                self.assertEqual((run["total"], run["exitCode"]), (plain["total"], 0), "the counts stay readable")
+
+    def test_the_digest_of_the_simulator_takes_precedence_over_the_completion_record(self):
+        plan, end = self.recorded()
+        path, completion = self.root / plan["result"], self.root / plan["output"] / "completion.json"
+        doc = json.loads(path.read_text())
+        wave = plan["output"] + "/waves.vcd"
+        written = "3" * 64
+
+        def opened(digests, observed):
+            write_json(path, doc | {"files": doc["files"] | {"waveforms_sha256": digests}})
+            write_json(completion, end | {"resultSha256": sha(path), "waveformSha256": observed})
+            run = self.ok("results.open", path=plan["result"])
+            return run, [w["code"] for w in run["warnings"]]
+
+        simulator = {"path": wave, "sha256": written, "recordedBy": "simulator"}
+        for observed, codes in ((written, []), (None, []), (end["waveformSha256"], ["WAVEFORM_REPLACED"])):
+            with self.subTest(observed=observed):
+                run, warnings = opened([written], observed)
+                self.assertEqual(warnings, codes)
+                self.assertEqual(self.ok("results.waveform", runId=run["runId"], index=0), simulator)
+        run, warnings = opened([None], end["waveformSha256"])
+        self.assertEqual((warnings, self.ok("results.waveform", runId=run["runId"], index=0)),
+                         ([], {"path": wave, "sha256": end["waveformSha256"]}), "null keeps the reading at completion")
+        run, _ = opened([None], None)
+        self.assertEqual(self.fails("REFUSED", "results.waveform", runId=run["runId"], index=0)["field"], "waveformSha256")
+        run, _ = opened([written], "bad")
+        self.assertEqual(self.fails("REFUSED", "results.waveform", runId=run["runId"], index=0)["field"], "waveformSha256")
+        # The result is bound to its record. A digest in an edited result proves nothing.
+        opened([written], written)
+        write_json(path, doc | {"files": doc["files"] | {"waveforms_sha256": ["4" * 64]}})
+        run = self.ok("results.open", path=plan["result"])
+        self.assertEqual(self.fails("REFUSED", "results.waveform", runId=run["runId"], index=0)["field"], "waveformSha256")
+
     def test_v1_run_cannot_redirect_its_waveform(self):
         output = "runs/" + "a" * 32
         result = output + "/result.json"

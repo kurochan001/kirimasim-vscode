@@ -177,7 +177,8 @@ export function issueLines(issues: unknown, t: Translate, kind?: unknown): strin
     const message = kind === 'regression' && typeof i.line === 'number' ? regressionWarning(i, t)
       : i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
       : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
-      : i.code === 'COVERAGE_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
+      : i.code === 'WAVEFORM_REPLACED' ? t('The waveform was replaced before the extension read it at completion.')
+      : i.code === 'COVERAGE_HASH_INVALID' || i.code === 'WAVEFORM_HASH_INVALID' ? t('Invalid digest information in {0}.', str(i.field))
       : i.code === 'COVERAGE_UNREADABLE' && typeof i.duplicateOf === 'string'
         ? str(i.field) + ' · ' + duplicateCoverage(i.duplicateOf, t)
       : i.code === 'LOG_CHANGED' ? t('The SHA-256 of {0} differs from the completion record.', str(i.message))
@@ -637,6 +638,11 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     rows.push([t('Waveforms'), waves.length ? waves.join(', ') : t('none')]);
     if (o.waveformSha256 === null) {
       rows.push([t('Warning'), t('Cannot verify the waveform at completion. Check the run records or run the simulation again.')]);
+    }
+    const digests = Array.isArray(o.waveformDigests) ? o.waveformDigests : [];
+    if (digests.some((d) => typeof d === 'string')) {
+      digests.forEach((d, i) => typeof d === 'string' && rows.push([t('Waveform recorded by the simulator'),
+        'SHA-256 ' + d.slice(0, 12) + (waves.length > 1 ? ' · ' + waves[i] : '')]));
     } else if (typeof o.waveformSha256 === 'string') {
       rows.push([t('Waveform at completion'), 'SHA-256 ' + o.waveformSha256.slice(0, 12)]);
     }

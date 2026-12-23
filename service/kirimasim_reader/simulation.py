@@ -101,7 +101,23 @@ def waveform_path(root: Root, summary: dict[str, Any], ref: str, cwd: str | None
     return rel
 
 
-def _attach_waveform(root: Root, summary: dict[str, Any], sources: list[Source]) -> None:
+def waveform_digests(files: dict[str, Any]) -> list[str | None] | None:
+    """The simulator's own SHA-256 of each waveform, or None for a result without the option.
+
+    A null entry leaves that waveform unidentified, for example after $dumplimit.
+    """
+    hashes = check.array(files, "waveforms_sha256", "files", optional=True)
+    if hashes is None:
+        return None
+    if len(hashes) != len(files["waveforms"]):
+        raise check.inconsistent("files.waveforms_sha256", "expected one entry per waveform")
+    for index, value in enumerate(hashes):
+        if value is not None and not (isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)):
+            raise check.inconsistent(f"files.waveforms_sha256[{index}]", "expected 64 lowercase hexadecimal digits or null")
+    return hashes
+
+
+def _attach_waveform(root: Root, summary: dict[str, Any], sources: list[Source], warnings: list[dict[str, Any]]) -> None:
     """Bind the completion digest without loading a waveform during result browsing."""
     if not summary["files"]["waveforms"]:
         return
@@ -117,7 +133,13 @@ def _attach_waveform(root: Root, summary: dict[str, Any], sources: list[Source])
     sources.extend(evidence)
     if "waveformSha256" in completion:
         digest = completion["waveformSha256"]
+        written = summary.get("waveformDigests")
+        written = written[0] if written and len(written) == 1 else None
+        if digest is None and written:
+            return  # The simulator identified its own file. The later reading adds nothing.
         summary["waveformSha256"] = digest if isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest) else None
+        if written and summary["waveformSha256"] not in (None, written):
+            warnings.append(_note("WAVEFORM_REPLACED", "the waveform read at completion is not the one the simulator wrote"))
 
 
 def coverage_hashes(files: dict[str, Any]) -> list[Any] | None:
@@ -301,7 +323,13 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         base = result_base(args, source.real, root)
         base_from = "--result" if base else None
     summary["base"] = {"path": root.rel(base), "from": base_from} if base else None
-    _attach_waveform(root, summary, sources)
+    try:
+        if (digests := waveform_digests(files)) is not None:
+            summary["waveformDigests"] = digests
+    except ReaderError as exc:
+        summary["waveformDigests"] = None
+        warnings.append(_note("WAVEFORM_HASH_INVALID", exc.message, field=exc.field))
+    _attach_waveform(root, summary, sources, warnings)
 
     views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
     tables: dict[str, SourceTable] = {}
