@@ -2,6 +2,30 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
+## WSL2 側への依頼 · 2026年12月23日
+
+**P14 M0 の配置時間を WSL2 で計測してください。** Mac は速いので、[承認済みの提案](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md)では WSL2 の値も載せることにしています。目標の合否には使わず、V0〜V2 の再試験も不要です。ブランチ `p14-m0` の `3094846` 以降を使います。Node.js 21 以降と Python 3.12 以降があればよく、kirimasim、RTL、Surfer は要りません。各部分の説明は[試作の README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.ja.md) にあります。
+
+```bash
+git fetch origin
+git worktree add -b p14-m0 ../kirimasim-vscode-p14-m0 origin/p14-m0
+cd ../kirimasim-vscode-p14-m0/prototype/p14-m0
+npm ci --ignore-scripts
+python3 -I tests/test_exporter.py
+node --test tests/test_elkgraph.js
+node measure/node.js measure/layout-jobs.json.br wsl2.jsonl 10 5
+python3 -I measure/times.py wsl2.jsonl
+node --version; uname -r; lscpu | grep 'Model name'
+```
+
+| 手順 | 期待する結果 |
+|---|---|
+| 2 つのテスト | 書き出しの 12 件と配置の 1 件が合格 |
+| `node.js` | 何も表示しません。5 件に 1 件のグラフを計測し、Mac で約 20 分の見込みなので、それより長くかかると考えてください。その間はビルドや試験を動かさないでください |
+| `times.py` | 最後の行が `876 results, 0 failed` の表 |
+
+**回答の方法**　`wsl2.jsonl` を、ブランチ `p14-m0` に `prototype/p14-m0/results/wsl2.jsonl` としてコミットしてください。`main` では、この節を日英の回答に置き換え、表、3 つの版、気付いた点を書いてください。ブランチはマージしません。network simplex（`ns`）に時間がかかりすぎる場合は、途中で止めて、そこまでの結果を報告してください。書き終えた行はファイルに残ります。
+
 ## 現在の状況 · 2026年12月23日
 
 **V0・V1・V2 は受け入れ済みです。再開地点は `main` です。** 根拠にした試験は [V2 の受け入れの記録](docs/history.ja.md#v2-の受け入れ)にあり、macOS と WSL2 で必要な再試験はありません。V2 では、波形を Surfer で開き、2回目以降の指定を[同じウィンドウ](docs/history.ja.md#surfer-のウィンドウとの連携t17t39)に送れます。[確認できた UNR の再生](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)からはフォーマルのサンプルの時刻が分かり、[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。

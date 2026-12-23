@@ -2,6 +2,30 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
+## Request to the WSL2 side · 2026-12-23
+
+**Please measure the layout times of P14 M0 on WSL2.** The [approved proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.md) wants them because the Mac is fast. They do not decide the targets, and V0–V2 need no retest. Use the branch `p14-m0` at `3094846` or later. Node.js 21+ and Python 3.12+ are enough, without kirimasim, RTL or Surfer. The [prototype's README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md) explains the parts.
+
+```bash
+git fetch origin
+git worktree add -b p14-m0 ../kirimasim-vscode-p14-m0 origin/p14-m0
+cd ../kirimasim-vscode-p14-m0/prototype/p14-m0
+npm ci --ignore-scripts
+python3 -I tests/test_exporter.py
+node --test tests/test_elkgraph.js
+node measure/node.js measure/layout-jobs.json.br wsl2.jsonl 10 5
+python3 -I measure/times.py wsl2.jsonl
+node --version; uname -r; lscpu | grep 'Model name'
+```
+
+| Step | Expected |
+|---|---|
+| The two tests | 12 exporter tests and one layout test pass |
+| `node.js` | No output. It takes every fifth graph and should need about 20 minutes on the Mac, so allow more. Run no builds or test suites meanwhile |
+| `times.py` | A table that ends with `876 results, 0 failed` |
+
+**How to reply.** Commit `wsl2.jsonl` to the branch `p14-m0` as `prototype/p14-m0/results/wsl2.jsonl`. Replace this section on `main` with a reply in both languages that holds the table, the three versions and anything unusual. Do not merge the branch. If network simplex (`ns`) takes far too long, stop it and report the rows written so far, which stay in the file.
+
 ## Current status · 2026-12-23
 
 **V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
