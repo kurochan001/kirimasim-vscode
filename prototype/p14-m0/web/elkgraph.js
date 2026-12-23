@@ -1,0 +1,59 @@
+// Copyright (c) 2026 The kirimasim Authors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+// Turns an exported graph into the input of elkjs. Used by the webview and by Node.js.
+(function (root) {
+  'use strict';
+
+  const CHAR = 7; // width of a character of the 12 px monospaced font, rounded up
+  const ROW = 16;
+  const PLACEMENTS = { bk: 'BRANDES_KOEPF', ns: 'NETWORK_SIMPLEX' };
+
+  function options(placement) {
+    return {
+      'elk.algorithm': 'layered',
+      'elk.direction': 'RIGHT',
+      'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.layered.nodePlacement.strategy': PLACEMENTS[placement],
+      'elk.layered.spacing.nodeNodeBetweenLayers': '40',
+      'elk.spacing.nodeNode': '20',
+      'elk.randomSeed': '1',
+    };
+  }
+
+  /** Inputs enter on the left, clocks from below, outputs leave on the right. */
+  function side(name, out) {
+    return out ? 'EAST' : name === 'clock' ? 'SOUTH' : 'WEST';
+  }
+
+  function convert(graph, placement) {
+    const ports = new Map(graph.nodes.map((n) => [n.id, new Map()]));
+    const port = (node, name, out) => {
+      const key = (out ? 'o:' : 'i:') + name;
+      const id = `${node}/${key}`;
+      ports.get(node).set(key, { id, width: 4, height: 4, layoutOptions: { 'elk.port.side': side(name, out) } });
+      return id;
+    };
+    // Edges of one source port that carry the same signal range to one input are one line.
+    const edges = graph.edges.map((e, k) => ({
+      id: 'e' + k, sources: [port(e.from, e.fromPort, true)], targets: [port(e.to, e.toPort, false)],
+    }));
+    const children = graph.nodes.map((n) => {
+      const own = [...ports.get(n.id).values()];
+      const left = own.filter((p) => p.layoutOptions['elk.port.side'] === 'WEST').length;
+      const right = own.filter((p) => p.layoutOptions['elk.port.side'] === 'EAST').length;
+      const text = Math.max(n.label.length, n.kind === 'instance' ? n.definition.length : 0);
+      return {
+        id: String(n.id),
+        width: Math.max(30, Math.min(220, text * CHAR + 16)),
+        height: Math.max(24, Math.max(left, right) * ROW + 8, n.kind === 'instance' ? 40 : 0),
+        ports: own,
+        layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
+      };
+    });
+    return { id: 'root', layoutOptions: options(placement), children, edges };
+  }
+
+  const api = { convert, PLACEMENTS };
+  if (typeof module === 'object') { module.exports = api; } else { root.elkGraph = api; }
+})(typeof self === 'object' ? self : this);

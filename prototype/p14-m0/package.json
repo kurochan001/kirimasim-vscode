@@ -1,0 +1,16 @@
+{
+  "name": "kirimasim-p14-m0",
+  "displayName": "Kirimasim P14 M0 prototype",
+  "description": "Measures schematics from SIR. Not part of the kirimasim-vscode extension.",
+  "version": "0.0.0",
+  "publisher": "kirimasim",
+  "private": true,
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [{ "command": "kirimasimP14M0.open", "title": "Kirimasim P14 M0: Open Schematic" }]
+  },
+  "devDependencies": { "elkjs": "0.12.2" }
+}

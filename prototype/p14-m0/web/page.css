@@ -1,0 +1,17 @@
+/* Copyright (c) 2026 The kirimasim Authors
+   SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+svg { width: 100vw; height: 100vh; display: block; }
+.scene { transform-origin: 0 0; }
+.wires polyline { fill: none; stroke: var(--vscode-editor-foreground); stroke-opacity: 0.55; }
+.wires circle { fill: var(--vscode-editor-foreground); }
+.node rect { fill: var(--vscode-editorWidget-background); stroke: var(--vscode-editor-foreground); }
+.node.port rect { stroke: var(--vscode-charts-green); }
+.node.reg rect, .node.latch rect { stroke: var(--vscode-charts-blue); stroke-width: 2; }
+.node.mux rect, .node.case rect { stroke: var(--vscode-charts-orange); }
+.node.instance rect { stroke: var(--vscode-charts-purple); stroke-width: 2; }
+.node.process rect, .node.source rect { stroke-dasharray: 4 3; }
+.node text { fill: var(--vscode-editor-foreground); font: 12px monospace; text-anchor: middle; }
+.node text.definition { fill: var(--vscode-descriptionForeground); }
+.node text.pin { font-size: 8px; text-anchor: start; fill: var(--vscode-descriptionForeground); }
+.node text.pin.out { text-anchor: end; }
