@@ -51,6 +51,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Term | Meaning |
 |---|---|
 | Reader service (Python service) | A process on Python 3.12 or later that checks result files and reads them page by page. It runs on the standard library alone. In V0 it never starts a checker |
+| Runner | A separate process of the same Python program that starts, watches and stops one confirmed run. It writes to `runs/<id>/`. See [what starts a program](reference.md#what-starts-a-program) |
 | IPC-01 | The protocol between the extension and the reader service, proposed by this repository: one UTF-8 JSON message per line over standard input and output, with no listening port. V0 implements `hello` and the `results` methods |
 | `hello` and `capabilities` | The capability negotiation done first on a connection. The service returns the list of operations it provides, and the extension enables only those |
 | `runId` | An ID that the service assigns every time results are opened. Reading the same file again gives a new ID. In V1 one is also assigned to every run |

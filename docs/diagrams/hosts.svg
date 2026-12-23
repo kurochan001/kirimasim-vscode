@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="560" viewBox="0 0 960 560">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">Where each part runs</title>
+  <desc id="desc">Three ways of working, side by side. On local Linux or macOS, the VS Code window, the extension, the Python service, the tools, the RTL and Surfer are all on one machine. On Windows 11 with WSL2, only the VS Code window is on Windows. The extension, the Python service, the tools and the RTL are in the Linux distribution. With Remote SSH, the window is on your machine and the rest is on the connected host. WSL2 and Remote SSH do not open Surfer. Set tool paths in the user settings for a local folder, in the remote settings of the distribution for WSL2, and in the remote settings of the host for Remote SSH.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="558" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">Where each part runs</text>
+  <text x="32" y="74" class="note">The extension runs next to your files. Install the tools there too.</text>
+  <text x="172" y="118" class="name middle">Local Linux or macOS</text>
+  <rect x="32" y="134" width="280" height="112" rx="10" class="group"/>
+  <text x="46" y="156" class="tag">Your machine</text>
+  <rect x="46" y="168" width="120" height="62" rx="10" class="self"/>
+  <text x="106" y="194" class="step middle">VS Code</text>
+  <text x="106" y="214" class="small middle">window</text>
+  <rect x="178" y="168" width="120" height="62" rx="10" class="result"/>
+  <text x="238" y="194" class="step middle">Surfer</text>
+  <text x="238" y="214" class="small middle">optional</text>
+  <path d="M106 232 V292" class="arrow both"/>
+  <rect x="32" y="296" width="280" height="162" rx="10" class="group"/>
+  <text x="46" y="318" class="tag">The same machine</text>
+  <rect x="46" y="330" width="252" height="48" rx="10" class="self"/>
+  <text x="172" y="350" class="step middle">Extension and service</text>
+  <text x="172" y="368" class="small middle">Python 3.12 or later</text>
+  <rect x="46" y="386" width="252" height="60" rx="10" class="box"/>
+  <text x="58" y="409" class="detail">kirimasim, checkers, kirimasim-unr</text>
+  <text x="58" y="430" class="detail">RTL, results, runs/, UVM template</text>
+  <text x="172" y="484" class="small middle">Set tool paths in</text>
+  <text x="172" y="504" class="tag middle">User settings</text>
+  <text x="480" y="118" class="name middle">Windows 11 with WSL2</text>
+  <rect x="340" y="134" width="280" height="112" rx="10" class="group"/>
+  <text x="354" y="156" class="tag">Windows</text>
+  <rect x="354" y="168" width="120" height="62" rx="10" class="self"/>
+  <text x="414" y="194" class="step middle">VS Code</text>
+  <text x="414" y="214" class="small middle">window</text>
+  <rect x="486" y="168" width="120" height="62" rx="10" class="later"/>
+  <text x="546" y="194" class="step middle muted">Surfer</text>
+  <text x="546" y="214" class="small middle">not opened</text>
+  <path d="M414 232 V292" class="arrow both"/>
+  <text x="426" y="272" class="small">Remote-WSL</text>
+  <rect x="340" y="296" width="280" height="162" rx="10" class="group"/>
+  <text x="354" y="318" class="tag">Linux distribution</text>
+  <rect x="354" y="330" width="252" height="48" rx="10" class="self"/>
+  <text x="480" y="350" class="step middle">Extension and service</text>
+  <text x="480" y="368" class="small middle">Python 3.12 or later</text>
+  <rect x="354" y="386" width="252" height="60" rx="10" class="box"/>
+  <text x="366" y="409" class="detail">kirimasim, checkers, kirimasim-unr</text>
+  <text x="366" y="430" class="detail">RTL, results, runs/, UVM template</text>
+  <text x="480" y="484" class="small middle">Set tool paths in</text>
+  <text x="480" y="504" class="tag middle">Remote settings of the distribution</text>
+  <text x="788" y="118" class="name middle">Remote SSH</text>
+  <rect x="648" y="134" width="280" height="112" rx="10" class="group"/>
+  <text x="662" y="156" class="tag">Your machine</text>
+  <rect x="662" y="168" width="120" height="62" rx="10" class="self"/>
+  <text x="722" y="194" class="step middle">VS Code</text>
+  <text x="722" y="214" class="small middle">window</text>
+  <rect x="794" y="168" width="120" height="62" rx="10" class="later"/>
+  <text x="854" y="194" class="step middle muted">Surfer</text>
+  <text x="854" y="214" class="small middle">not opened</text>
+  <path d="M722 232 V292" class="arrow both"/>
+  <text x="734" y="272" class="small">Remote SSH</text>
+  <rect x="648" y="296" width="280" height="162" rx="10" class="group"/>
+  <text x="662" y="318" class="tag">Connected host</text>
+  <rect x="662" y="330" width="252" height="48" rx="10" class="self"/>
+  <text x="788" y="350" class="step middle">Extension and service</text>
+  <text x="788" y="368" class="small middle">Python 3.12 or later</text>
+  <rect x="662" y="386" width="252" height="60" rx="10" class="box"/>
+  <text x="674" y="409" class="detail">kirimasim, checkers, kirimasim-unr</text>
+  <text x="674" y="430" class="detail">RTL, results, runs/, UVM template</text>
+  <text x="788" y="484" class="small middle">Set tool paths in</text>
+  <text x="788" y="504" class="tag middle">Remote settings of the host</text>
+  <text x="32" y="538" class="detail">Nothing is copied from the workspace host to the desktop. Native Windows and browser-only VS Code are not supported.</text>
+</svg>

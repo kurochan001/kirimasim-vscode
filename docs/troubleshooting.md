@@ -1,0 +1,146 @@
+# kirimasim-vscode troubleshooting
+
+[日本語](troubleshooting.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Glossary](glossary.md)
+
+Draft specification 0.2 · Updated 2026-12-23
+
+Find the text you see on the screen, then follow the last column. Nothing here requires you to edit a result file. Editing one removes the evidence that the extension checks.
+
+The reference explains the messages in capital letters and those of **Go to Source**: [error codes](reference.md#error-codes), [warnings on a simulation](reference.md#warnings-on-a-simulation) and [when the RTL does not open](reference.md#when-the-rtl-does-not-open).
+
+[Three things to try first](#three-things-to-try-first) · [Results do not open](#results-do-not-open) · [Marks in Runs](#marks-in-runs) · [After a file changed](#after-a-file-changed) · [Runs do not start or end as expected](#runs-do-not-start-or-end-as-expected) · [Counts are missing](#counts-are-missing) · [Waveforms and Surfer](#waveforms-and-surfer) · [Formal verification and UNR](#formal-verification-and-unr) · [Regressions](#regressions) · [UVM projects](#uvm-projects) · [Reporting a problem](#reporting-a-problem)
+
+## Three things to try first
+
+1. Expand the entry in **Runs**. Warnings name the file and the reason.
+2. For a run started from the extension, choose **View Run Record** in the notification, or open the directory `runs/<id>/`. Then read `stderr.log`.
+3. If a file was restored or has finished updating, choose **Reopen Results**. This reads the files again and runs nothing.
+
+## Results do not open
+
+A result that cannot be read stays in **Runs** as **quarantined** with an [error code](reference.md#error-codes). Other results are not affected. In the cases below no entry appears, or the command stops with a message.
+
+| What you see | Cause | What to do |
+|---|---|---|
+| A message that results are read only in a trusted workspace | Restricted Mode | Check the folder first. Trust it only if you know its contents |
+| `Python was not found`, or `Python 3.12 or later is required` | Python is missing or too old on the host of the files | Run `python3 --version` in a VS Code terminal, then set `kirimasim.pythonPath` |
+| **Native Windows is not supported. Open the folder in WSL2 to use Kirimasim.** | The folder is open directly in Windows | Reopen the folder with Remote-WSL |
+| A message that the file is not inside a workspace folder | The file is outside every open folder | Use **File → Add Folder to Workspace…** |
+| `TIMEOUT` | No answer within `kirimasim.requestTimeoutSeconds` | Try again. For a large file, raise the setting |
+
+## Marks in Runs
+
+| Mark | Meaning | What to do |
+|---|---|---|
+| **changed** | A file differs from the one that was opened, or could not be compared | Choose **Reopen Results** once the file is stable. See [After a file changed](#after-a-file-changed) |
+| **disconnected** | The reader service ended, or the file limit changed | Choose **Reopen Results**. Nothing is run again |
+| **End unconfirmed** | There is no completion record, or the end of the process could not be confirmed | The tool may still be running. Choose **Reopen Results** later and read the logs |
+| **Failed to start** | The tool did not run | See the [next section](#runs-do-not-start-or-end-as-expected) |
+| **Exit code mismatch** | The process ended with another code than its result file states | Read the logs. The verdict in the result file stays visible |
+| **Input mismatch** | The result does not belong to the confirmed command | Read the logs, then run again. The link to the result stays hidden |
+| **Design output unverified** | `design.json` is truncated or no longer the output of the inspection | Choose **Inspect Design…** again |
+| **Unreadable coverage file** | A coverage file is missing, broken or refused | Restore it, then choose **Reopen Results** |
+| **Coverage counts withheld** | A coverage file differs from the recorded hash or path | See [Counts are missing](#counts-are-missing) |
+| **Partial measurements** | The simulation was cut short, for example at its time limit | Do not read a count of 0 as "never happens". Run longer if needed |
+| **plan mismatch** | Targets or assumptions of the report differ from the plan | Compare the list in the details with your plan |
+| **Partially loaded** | Some lines of `results.jsonl` were rejected | Expand the entry to see the line numbers |
+
+## After a file changed
+
+The extension watches the files of every open result. A result is not marked **changed** only because a tool touched a file.
+
+![When VS Code reports that a file of an open result was changed, created, deleted or saved, the extension sends results.check, and the reader compares the current content with the hashes known at opening. If the content is the same, the result stays open, and its comparison and tabs remain. If the content differs or cannot be read, the result is marked changed. If there is no known hash, or the check does not finish, it is also marked changed. Reopen Results reads a changed result again under a new runId. Unsaved edits are separate: they hide the evidence at once and clear comparisons with that result, and reverting them shows the evidence again.](diagrams/change-check.svg)
+
+| What happened | What **Runs** shows | What to do |
+|---|---|---|
+| A file was saved or copied again with the same content | No change | Nothing |
+| A file was edited, replaced or deleted | **changed** | Wait until the file is stable, then choose **Reopen Results** |
+| A file that could not be read at opening was reported | **changed**, because there is nothing to compare | Choose **Reopen Results** |
+| A changed file was restored | **changed** stays | Choose **Reopen Results** |
+| You have unsaved edits to a file of the result | The evidence is hidden | Revert the edits, or save and reopen the result |
+
+**What a change hides.** The files of a run record each other's hashes. Only what depends on the changed file is withheld.
+
+![Each arrow starts at the file that records the SHA-256 of the file it points to. The runner writes request.json before launch, with the SHA-256 of every selected source. It writes completion.json last, with the SHA-256 of request.json, both logs, result.json and the waveform. kirimasim writes result.json, with the SHA-256 of coverage.json. Only presets 2 and 3 write a waveform. If a log changed, only that log is withheld. If the coverage file changed, only its counts are withheld. If a source changed, no RTL opens. If the two records do not agree, the output links disappear.](diagrams/run-hashes.svg)
+
+## Runs do not start or end as expected
+
+| What you see | Cause | What to do |
+|---|---|---|
+| `kirimasim is unavailable on this host`, or the same for another tool | The tool is not on `PATH`, and its setting is empty | Enter the absolute path in the [setting of the tool](reference.md#settings), on the host of the files |
+| `… is not an executable file` | The setting points to a directory or a file without permission to run | Point to the executable itself |
+| **Failed to start**, and an input or executable changed | A file changed after you confirmed the preview | Start again and check the new preview |
+| **Failed to start**, and the output location is in use | Something else changed or used the new directory | Leave the files there and start again. The next run gets another directory |
+| The dialog offers **Run from Disk** but not **Save and Review Again** | The extension cannot safely save this edit for you | Save the file in the editor yourself, then start again |
+| Exit code 2 with preset 4 | kirimasim is older than 0.7.1 | Read `stderr.log`, then [update the executable](faq.md#why-did-the-expression-and-fsm-run-exit-with-code-2) |
+| **Time limit reached** | The run took longer than `kirimasim.runTimeoutSeconds` | Raise the setting, or shorten the simulation |
+| **No readable result. Check stderr.log.** | The tool ended without a result file | Read `stderr.log` for the reason, for example a compile error |
+| **Could not write completion.json** | The record could not be saved, for example because the disk is full | Fix the cause, then run again. This run cannot be verified later |
+
+A run that ends with exit code 0 can still contain errors, assertion failures or timing violations. Check its row in **Runs**.
+
+## Counts are missing
+
+For a code such as `COVERAGE_HASH_MISMATCH`, see the [warnings on a simulation](reference.md#warnings-on-a-simulation). Restore the original file or simulate again.
+
+Do not edit or remove a recorded hash to make the counts appear. The link between simulation and coverage would then be lost for good.
+
+| What you see | Meaning |
+|---|---|
+| **unknown** instead of a number | The tool recorded that it does not know the number. It is not 0 |
+| **No code section in this file** | The simulation ran without code coverage. Use preset 2, 3 or 4 |
+| **The simulation result has no coverage hash. The association is unverified.** | The result comes from an older kirimasim. The counts are readable, but nothing proves that they belong to this run |
+
+## Waveforms and Surfer
+
+| What you see | Cause | What to do |
+|---|---|---|
+| The run has no waveform | Presets 1 and 4 write none | Run again with preset 2 (VCD) or 3 (FST) |
+| **Surfer requires a local workspace folder.** | The window is connected to WSL2 or an SSH host | Copy the waveform to your machine yourself and open it there |
+| A message that Surfer cannot be used for the file | Surfer is missing, or the setting is wrong | Set `kirimasim.surferPath` to the absolute path of Surfer |
+| **The waveform differs from the completion record. Restore the original file or run the simulation again.** | The waveform was overwritten or edited | Restore it, or simulate again |
+| The hash is shown, but the association is unverified | No record says which bytes the simulation wrote | See [the FAQ](faq.md#surfer-opens-my-waveform-but-its-contents-are-unverified-can-i-fix-that) |
+| A message that Surfer did not find a signal | The path is misspelled or incomplete | Enter the full path, such as `top.clk`. The cursor has not moved |
+| Surfer started, but the selection is not confirmed | Surfer did not answer the extension | Check the signals and the cursor in Surfer, or open the file without selecting signals |
+| **Use the Open Window** is not offered | The window was opened without signals, was closed or shows another file | Choose **Open in New Window** |
+| The values at the sample look one step ahead | The waveform changes at the clock edge itself | Place the cursor [one tick earlier](faq.md#why-does-surfer-show-different-values-at-the-time-of-the-sample) |
+
+## Formal verification and UNR
+
+| What you see | Meaning | What to do |
+|---|---|---|
+| `INCONCLUSIVE` or `NOT_REACHED` | Nothing was found within the depth. This is no proof that the point is unreachable | Increase the depth, or use the other checker |
+| **evidence unverified** | The witness is missing or does not fit the report | Run the checker again. The verdict stays as recorded |
+| **replay unverified** | The samples of a replay do not match its waveform | Run `kirimasim-unr analyze` again into a new directory |
+| `NOT_RUN` after a U0 scan | A scan classifies counts and decides no reachability | Run formal verification for the point |
+| **Provenance unverified: counts are not merged** | Nothing proves that both results come from the same design | Read the missing grounds in the comparison. See [the FAQ](faq.md#it-says-provenance-unverified-what-is-missing) |
+| A message that U0 scan cannot use an option | The simulation recorded a waveform or code coverage | Run a separate simulation with preset 1 and put its paths in the plan |
+| The scan exits with code 2, and `stderr.log` names `sources` | kirimasim-unr is too old for kirimasim 0.7.1 | [Update kirimasim-unr](../README.md#scanning-a-unr-plan-v1) |
+| A message that the RTL changed since simulation | The sources of the plan are no longer those of the simulation | Simulate again and update both paths in the plan |
+| An `analyze` output does not open | It contains `UNREACHABLE` points or review candidates | The extension cannot show proofs yet. Use the output of `kirimasim-unr` |
+
+## Regressions
+
+| What you see | Meaning | What to do |
+|---|---|---|
+| **Missing replay results** | Some selected tests of a replay have no result | Check that `regression.json` and `results.jsonl` come from the same run |
+| **Diagnostic reruns without original results** | The first attempt of a rerun test is missing | Restore the original `results.jsonl`. A passing rerun does not replace the first attempt |
+| **invalid or shared log directory** | Two attempts name the same log, or the directory cannot be used | The verdicts stay. Restore separate logs to preview them |
+| **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | The log changed or was edited | Choose **Preview Attempt Log** again |
+
+## UVM projects
+
+The [UVM guide](uvm.md#troubleshooting) has its own table for project creation.
+
+## Reporting a problem
+
+Try to reproduce it with the [bundled example](example) or the [sample sources](../test/fixtures) first. These may be shared freely.
+
+| Include | Leave out |
+|---|---|
+| The exact text and code of the message | RTL, logs and waveforms of your own project |
+| The versions of VS Code, Python, the extension and the tool | User names, host names and absolute paths |
+| Whether the folder is local, in WSL2 or on an SSH host | `request.json`, which contains your paths |
+| The lines of **Kirimasim: Show Log** around the failure | Screenshots that show file names of your project |
+
+The extension masks common passwords and keys on the screen, but not every secret. Read the text before you send it.

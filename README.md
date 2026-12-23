@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [FAQ](docs/faq.md)
+[Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V2 accepted](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#development-status)
@@ -514,6 +514,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | Document | Contents |
 | --- | --- |
 | [Reference](docs/reference.md) | Commands, settings, output files, messages and the features by host |
+| [Troubleshooting](docs/troubleshooting.md) | What the marks and messages on the screen mean, and what to do next |
 | [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
 | [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |
 | [Interfaces and integration specification](docs/interfaces.md) | Versions referred to, how to read the JSON, the protocol with the Python service, mapping of signals and time |

@@ -1,6 +1,6 @@
 # kirimasim-vscode FAQ
 
-[日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
+[日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Troubleshooting](troubleshooting.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
 Draft specification 0.2 · Updated 2026-12-23
 
@@ -152,7 +152,7 @@ Because the original file recorded it as unknown, or the value is missing. For e
 
 ### What does a code such as `STALE_REFERENCE` mean?
 
-The [reference](reference.md#messages) lists the codes with their cause and the next step.
+The [reference](reference.md#messages) lists the codes with their cause and the next step. For the other texts in **Runs** and in notifications, see [Troubleshooting](troubleshooting.md).
 
 ### I cannot jump to the source
 
@@ -216,13 +216,13 @@ No. Raw results, coverage and review records are read-only. A comparison creates
 
 ### Where can I use it?
 
-Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integration results](acceptance.md#integration-results) cover `4f28c43` on macOS and WSL2. The local Ubuntu and Remote SSH records cover earlier revisions.
+Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integration results](acceptance.md#integration-results) cover `e305ac5` on macOS and WSL2. The formal checkers last ran at `4f28c43`, on macOS. The local Ubuntu and Remote SSH records cover earlier revisions.
 
 | Environment | Verified by 2026-12-23 |
 |---|---|
-| macOS 27.3 arm64 | [VS Code 1.151.1](history.md#macos-integration-checks), including UVM creation, both formal checkers and local VCD/FST preview |
+| macOS 27.3 arm64 | [VS Code 1.151.1](history.md#acceptance-of-v2), including UVM creation and waveforms in Surfer. [Both formal checkers](history.md#macos-integration-checks) passed earlier |
 | Local Linux | [Ubuntu 24.04.5 arm64](history.md#kirimasim-071-and-coverage-navigation) with VS Code 1.90.0 under Xvfb, including preset 4 and UVM creation |
-| Windows 11 with WSL2 | [VS Code 1.151.1 with Remote-WSL](history.md#wsl2-checks-after-the-integration) on Ubuntu 24.04.4 x64, including multi-root, UVM, V1 and U0 |
+| Windows 11 with WSL2 | [VS Code 1.151.1 with Remote-WSL](history.md#wsl2-checks-of-the-v2-features) on Ubuntu 24.04.4 x64, including multi-root, UVM, V1 and U0. The formal checkers were not run |
 | Remote SSH | [VS Code 1.151.1 from macOS to Ubuntu](history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template), including multi-root, coverage navigation, UVM creation and Restricted Mode |
 | VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
 | Native Windows, without WSL2 | Not supported. The reader depends on POSIX directory handling, so the extension asks you to open the folder in WSL2 |
@@ -231,6 +231,8 @@ Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integrati
 ### On WSL or an SSH host, where does the extension run?
 
 Install Python, kirimasim, the checkers you use and any UVM template on the workspace host. Select paths in that host’s user settings. [Opening a waveform in Surfer](../README.md#opening-a-waveform-in-surfer-v2) requires a local folder on macOS or Linux. WSL2 and SSH windows do not launch Surfer or copy waveforms to the desktop.
+
+![Three ways of working, side by side. On local Linux or macOS, the VS Code window, the extension, the Python service, the tools, the RTL and Surfer are all on one machine. On Windows 11 with WSL2, only the VS Code window is on Windows. The extension, the Python service, the tools and the RTL are in the Linux distribution. With Remote SSH, the window is on your machine and the rest is on the connected host. WSL2 and Remote SSH do not open Surfer. Set tool paths in the user settings for a local folder, in the remote settings of the distribution for WSL2, and in the remote settings of the host for Remote SSH.](diagrams/hosts.svg)
 
 ### How do I check a run after losing the connection?
 

@@ -1,6 +1,6 @@
 # kirimasim-vscode の FAQ
 
-[English](faq.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [用語集](glossary.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
+[English](faq.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [困ったときは](troubleshooting.ja.md) · [用語集](glossary.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
 仕様案 0.2 · 2026年12月23日更新
 
@@ -152,7 +152,7 @@ kirimasim-unr は再生を記録しましたが、そのサンプルと波形が
 
 ### `STALE_REFERENCE` のようなコードは何を意味しますか？
 
-コードごとの原因と次にすることは[リファレンス](reference.ja.md#メッセージ)にあります。
+コードごとの原因と次にすることは[リファレンス](reference.ja.md#メッセージ)にあります。**Runs** や通知に出るそのほかの表示は、[困ったときは](troubleshooting.ja.md)を見てください。
 
 ### ソースへ移動できません
 
@@ -216,13 +216,13 @@ V0 は開いた時点の内容を保ちます。証拠や RTL を開く直前に
 
 ### どの環境で使えますか？
 
-デスクトップ版 VS Code 1.90 以降を使い、ワークスペース側に Python 3.12 以降を用意してください。[統合版 `4f28c43` の試験](acceptance.ja.md#統合試験の結果)は macOS と WSL2 で実施しました。Ubuntu のローカル環境と Remote SSH は統合前の記録です。
+デスクトップ版 VS Code 1.90 以降を使い、ワークスペース側に Python 3.12 以降を用意してください。[`e305ac5` の試験](acceptance.ja.md#統合試験の結果)は macOS と WSL2 で実施しました。フォーマル検証器の最後の試験は、macOS での `4f28c43` です。Ubuntu のローカル環境と Remote SSH は、それより前の版の記録です。
 
 | 環境 | 2026年12月23日までの確認内容 |
 |---|---|
-| macOS 27.3 arm64 | [VS Code 1.151.1](history.ja.md#macos-での統合試験) で UVM 作成、フォーマル検証 2 方式、ローカルの VCD・FST 表示を確認 |
+| macOS 27.3 arm64 | [VS Code 1.151.1](history.ja.md#v2-の受け入れ) で UVM 作成と Surfer での波形表示を確認。[フォーマル検証 2 方式](history.ja.md#macos-での統合試験)はそれ以前に確認 |
 | Linux ローカル | [Ubuntu 24.04.5 arm64](history.ja.md#kirimasim-071-とカバレッジからのソース移動) で Xvfb 上の VS Code 1.90.0 を使用。設定 4 と UVM 作成を確認 |
-| Windows 11＋WSL2 | Ubuntu 24.04.4 x64 に [VS Code 1.151.1 と Remote-WSL](history.ja.md#統合後の-wsl2-での試験) で接続。複数ルート、UVM、V1、U0 を確認 |
+| Windows 11＋WSL2 | Ubuntu 24.04.4 x64 に [VS Code 1.151.1 と Remote-WSL](history.ja.md#v2-の機能の-wsl2-での試験) で接続。複数ルート、UVM、V1、U0 を確認。フォーマル検証器は動かしていない |
 | Remote SSH | [macOS の VS Code 1.151.1 から Ubuntu に接続](history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート)。複数ルート、カバレッジからのソース移動、UVM 作成、制限モードを確認 |
 | 下限とした VS Code 1.90 | Ubuntu で 1.90.0 を確認済み |
 | WSL2 を使わない Windows 上の直接の実行 | 対象外。読取サービスが POSIX のディレクトリ操作に依存するため、フォルダーを WSL2 で開くよう案内する |
@@ -231,6 +231,8 @@ V0 は開いた時点の内容を保ちます。証拠や RTL を開く直前に
 ### WSL や SSH の接続先では、拡張機能はどこで動きますか？
 
 Python、kirimasim、使用する検証器、UVM テンプレートはワークスペース側に置き、そのホストのユーザー設定でパスを指定します。[Surfer での波形の表示](../README.ja.md#surfer-で波形を開くv2)には macOS または Linux のローカルフォルダーが必要です。WSL2・SSH のウィンドウでは Surfer の起動や手元への波形転送を行いません。
+
+![3つの使い方で、部品が動く場所を並べた図です。Linux か macOS のローカルでは、VS Code のウィンドウ、拡張機能、Python サービス、ツール、RTL、Surfer がすべて同じマシンにあります。Windows 11 の WSL2 では、VS Code のウィンドウだけが Windows にあり、拡張機能、Python サービス、ツール、RTL は Linux ディストリビューションの中にあります。Remote SSH では、ウィンドウは手元のマシンにあり、残りは接続先のホストにあります。WSL2 と Remote SSH では Surfer を開きません。ツールのパスは、ローカルではユーザー設定に、WSL2 ではそのディストリビューションのリモート設定に、Remote SSH ではそのホストのリモート設定に書きます。](diagrams/hosts.ja.svg)
 
 ### 接続が切れた後、実行の状態を確認するには？
 

@@ -987,3 +987,15 @@ On 2026-12-23, in the working tree based on `2907719`, we added the [reference](
 | Run record, preset and waveform digest | [Glossary](glossary.md) |
 
 The V0 code map now appears only in [the V0 record](#v0-implementation). A script compared the reference with `package.json`. All 23 command titles and the defaults and ranges of all 11 settings agree in both languages. Another script found no broken link or anchor. The figures were rendered in Chrome in both languages, and no text left its box. `./check.sh` passed with 334 Python tests, 106 TypeScript tests and the translation check. The desktop suite was not repeated.
+
+### Troubleshooting page and three diagrams
+
+On 2026-12-23, in the working tree based on `7767ecd`, we added a page that starts from the text on the screen. It complements the codes in the [reference](reference.md#messages). No code changed.
+
+| Addition | Place |
+| --- | --- |
+| Marks in **Runs**, failed runs, missing counts, waveforms, formal, UNR and regressions | [Troubleshooting](troubleshooting.md) |
+| [File notifications](diagrams/change-check.svg) and [hashes of a run](diagrams/run-hashes.svg) | [Troubleshooting](troubleshooting.md#after-a-file-changed) |
+| [Where each part runs](diagrams/hosts.svg), and the results at `e305ac5` in the table of environments | [FAQ](faq.md#where-can-i-use-it) |
+
+A script compared every quoted label with the translations in both languages. Another found no broken link or anchor in the documents. The figures were rendered with `rsvg-convert` in both languages and checked by eye. `./check.sh` passed on WSL2 with 334 Python tests, 106 TypeScript tests and the translation check. The desktop suite was not repeated.

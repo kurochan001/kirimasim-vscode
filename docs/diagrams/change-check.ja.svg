@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="500" viewBox="0 0 960 500">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">ファイルの通知が届いたとき（RUN-05）</title>
+  <desc id="desc">VS Code が、開いている結果に関係するファイルの変更、作成、削除、保存を通知すると、拡張機能は results.check を送り、読取サービスが今の内容を開いた時点のハッシュと比べます。内容が同じなら、結果は開いたままで、比較とタブも残ります。内容が違う、または読めない場合は「変更あり」にします。比べるハッシュがない、または確認が終わらない場合も「変更あり」にします。「変更あり」の結果は、「結果を開き直す」で新しい runId として読み直します。未保存の編集はこれとは別で、証拠をすぐに隠し、その結果を含む比較を解除します。編集を元に戻すと、証拠をもう一度表示します。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="498" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">ファイルの通知が届いたとき（RUN-05）</text>
+  <text x="32" y="74" class="note">通知は確認のきっかけにすぎません。変わったかどうかは、内容で決めます。</text>
+  <rect x="32" y="172" width="214" height="92" rx="10" class="box"/>
+  <text x="48" y="204" class="step">ファイルの通知</text>
+  <text x="48" y="228" class="detail">変更、作成、</text>
+  <text x="48" y="247" class="detail">削除、保存</text>
+  <path d="M248 218 H308" class="arrow"/>
+  <rect x="312" y="172" width="262" height="92" rx="10" class="self"/>
+  <text x="328" y="204" class="step">読取サービスが比べる</text>
+  <text x="328" y="228" class="detail">今の内容と、</text>
+  <text x="328" y="247" class="detail">開いた時点のハッシュ</text>
+  <rect x="660" y="104" width="268" height="74" rx="10" class="result"/>
+  <text x="676" y="128" class="step">内容が同じ</text>
+  <text x="676" y="149" class="small">開いたまま。</text>
+  <text x="676" y="166" class="small">比較もタブも残る</text>
+  <rect x="660" y="190" width="268" height="74" rx="10" class="stop"/>
+  <text x="676" y="214" class="step">内容が違う・読めない</text>
+  <text x="676" y="235" class="small">「変更あり」にする。</text>
+  <text x="676" y="252" class="small">証拠は表示しない</text>
+  <rect x="660" y="276" width="268" height="74" rx="10" class="stop"/>
+  <text x="676" y="300" class="step">比べる基準がない</text>
+  <text x="676" y="321" class="small">ハッシュがない、または応答がない。</text>
+  <text x="676" y="338" class="small">「変更あり」にする</text>
+  <path d="M576 218 H616 V141 H656" class="arrow"/>
+  <path d="M576 218 H616 V227 H656" class="arrow"/>
+  <path d="M576 218 H616 V313 H656" class="arrow"/>
+  <rect x="312" y="308" width="262" height="56" rx="10" class="box"/>
+  <text x="328" y="332" class="step">結果を開き直す</text>
+  <text x="328" y="352" class="small">新しい runId で読み直す</text>
+  <path d="M930 227 H944 V380 H443 V368" class="return"/>
+  <path d="M930 313 H944" class="thin" stroke-dasharray="6 4"/>
+  <rect x="32" y="408" width="896" height="68" rx="10" class="group"/>
+  <text x="48" y="434" class="step">未保存の編集はすぐに反映</text>
+  <text x="48" y="458" class="detail">その結果の証拠を隠し、その結果を含む比較を解除します。編集を元に戻すと、証拠をもう一度表示します。</text>
+</svg>

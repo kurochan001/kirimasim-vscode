@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-[目的別の使い方](#目的別の使い方) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [FAQ](docs/faq.ja.md)
+[目的別の使い方](#目的別の使い方) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
 [![拡張機能は V2 まで受け入れ済み](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#開発の状況)
@@ -514,6 +514,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | 資料 | 読みどころ |
 | --- | --- |
 | [リファレンス](docs/reference.ja.md) | コマンド、設定、出力ファイル、メッセージ、環境ごとの対応 |
+| [困ったときは](docs/troubleshooting.ja.md) | 画面に出る印とメッセージの意味と、次にすること |
 | [UVM プロジェクトの操作手順](docs/uvm.ja.md) | フォルダーの選択、プレビュー、作成、開き直し、独立した U0〜U9 計画 |
 | [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |
 | [入出力・連携仕様](docs/interfaces.ja.md) | 参照した版、JSON の読み方、Python サービスとの通信、信号と時刻の対応 |

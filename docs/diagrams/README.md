@@ -25,6 +25,9 @@ These diagrams explain the specification of kirimasim-vscode. The SVG files are 
 | [Run states in V1](run-states.svg) | The run states of V1 and their transitions | [Specification section 5](../spec.md#5-running-and-storing) |
 | [Stages](roadmap.svg) | V0–V4 and what each depends on | [README](../../README.md#development-status), [specification section 7](../spec.md#7-implementation-order-and-completion-criteria) |
 | [Related repositories](related-repositories.svg) | The files the extension reads from each repository of the series | [README](../../README.md#the-kirimasim-series) |
+| [Where each part runs](hosts.svg) | The window, the extension, the tools and Surfer on a local machine, with WSL2 and with Remote SSH | [FAQ](../faq.md#on-wsl-or-an-ssh-host-where-does-the-extension-run) |
+| [File notifications (RUN-05)](change-check.svg) | How the reader decides whether a reported file counts as changed | [Troubleshooting](../troubleshooting.md#after-a-file-changed) |
+| [Hashes of a run](run-hashes.svg) | Which file of a simulation run records the SHA-256 of which other file, and what a change hides | [Troubleshooting](../troubleshooting.md#after-a-file-changed) |
 | [Where the V0 code runs](v0-code-map.svg) | The files of the extension and the reader service, and the connection between them | [Development history](../history.md#v0-implementation) |
 
 Maintain the `.svg` and `.ja.svg` versions together, in the same commit. Keep the same layout, connections and `viewBox` in both languages, and keep the `<desc>` of each file identical to the alternative text of the image in the documents; `tests/test_examples.py` checks both. After editing, check the displayed text and edges in a browser, including the Japanese font fallback.
