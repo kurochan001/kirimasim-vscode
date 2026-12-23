@@ -5,7 +5,7 @@
 'use strict';
 const { readFileSync, openSync, writeSync } = require('node:fs');
 const ELK = require('elkjs/lib/elk.bundled.js');
-const { convert, PLACEMENTS } = require('../web/elkgraph.js');
+const { convert, enough, PLACEMENTS } = require('../web/elkgraph.js');
 
 (async () => {
   const [, , input, output, runs = '10', step = '1'] = process.argv;
@@ -17,13 +17,13 @@ const { convert, PLACEMENTS } = require('../web/elkgraph.js');
     await elk.layout(g);
     return performance.now() - begin;
   };
-  for (const j of jobs.slice(0, 200)) { for (const p of Object.keys(PLACEMENTS)) { await time(j.graph, p); } }
+  for (const j of jobs.filter((j) => j.graph.nodes.length < 300).slice(0, 200)) { for (const p of Object.keys(PLACEMENTS)) { await time(j.graph, p); } }
   const out = openSync(output, 'w');
   for (const { graph, ...job } of jobs) {
     for (const placement of Object.keys(PLACEMENTS)) {
       const row = { ...job, placement, nodes: graph.nodes.length, edges: graph.edges.length, ms: [] };
       try {
-        for (let k = 0; k < Number(runs); k++) { row.ms.push(await time(graph, placement)); }
+        while (!enough(row.ms, Number(runs))) { row.ms.push(await time(graph, placement)); }
       } catch (e) { row.error = String(e.message || e).slice(0, 200); }
       writeSync(out, JSON.stringify(row) + '\n');
     }

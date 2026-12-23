@@ -28,15 +28,19 @@
 
   function convert(graph, placement) {
     const ports = new Map(graph.nodes.map((n) => [n.id, new Map()]));
-    const port = (node, name, out) => {
-      const key = (out ? 'o:' : 'i:') + name;
+    // elkjs joins all lines of a port into one. Every driver of an input therefore gets a port of its own, also
+    // when several drive parts of one pin. So does every output of a process that stays one node.
+    const port = (node, name, out, line) => {
+      const key = `${out ? 'o:' : 'i:'}${name}|${line}`;
       const id = `${node}/${key}`;
-      ports.get(node).set(key, { id, width: 4, height: 4, layoutOptions: { 'elk.port.side': side(name, out) } });
+      ports.get(node).set(key, { id, width: 0, height: 0, layoutOptions: { 'elk.port.side': side(name, out) } });
       return id;
     };
-    // Edges of one source port that carry the same signal range to one input are one line.
+    const kind = new Map(graph.nodes.map((n) => [n.id, n.kind]));
     const edges = graph.edges.map((e, k) => ({
-      id: 'e' + k, sources: [port(e.from, e.fromPort, true)], targets: [port(e.to, e.toPort, false)],
+      id: 'e' + k,
+      sources: [port(e.from, e.fromPort, true, kind.get(e.from) === 'process' ? e.signal : '')],
+      targets: [port(e.to, e.toPort, false, `${e.from}.${e.fromPort}.${e.signal}`)],
     }));
     const children = graph.nodes.map((n) => {
       const own = [...ports.get(n.id).values()];
@@ -54,6 +58,9 @@
     return { id: 'root', layoutOptions: options(placement), children, edges };
   }
 
-  const api = { convert, PLACEMENTS };
+  /** Ten runs of a graph, or at least three once they have taken 20 seconds together. */
+  const enough = (ms, runs) => ms.length >= runs || (ms.length >= 3 && ms.reduce((a, b) => a + b, 0) > 20_000);
+
+  const api = { convert, enough, PLACEMENTS };
   if (typeof module === 'object') { module.exports = api; } else { root.elkGraph = api; }
 })(typeof self === 'object' ? self : this);

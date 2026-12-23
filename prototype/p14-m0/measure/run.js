@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The kirimasim Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// node measure/run.js layout|draw <directory of prepare.py> <result.jsonl> [part/parts]
+// node measure/run.js layout|draw|svg <directory of prepare.py> <result.jsonl> [part/parts]
 'use strict';
 const { spawnSync } = require('node:child_process');
 const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');

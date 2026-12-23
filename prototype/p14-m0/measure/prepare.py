@@ -31,7 +31,7 @@ SEED, SIGNALS, DEPTHS, DRAWN = 14, 200, (3, 5, 10), 500
 def bare(g: dict) -> dict:
     """What the page needs of a graph, without paths."""
     return {"nodes": [{k: n[k] for k in ("id", "kind", "label", "definition") if k in n} for n in g["nodes"]],
-            "edges": [{k: e[k] for k in ("from", "fromPort", "to", "toPort")} for e in g["edges"]]}
+            "edges": [{k: e[k] for k in ("from", "fromPort", "to", "toPort", "signal")} for e in g["edges"]]}
 
 
 def first_nodes(g: dict, count: int) -> dict:

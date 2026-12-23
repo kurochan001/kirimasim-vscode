@@ -17,7 +17,7 @@ exports.run = async () => {
   const read = (name) => JSON.parse(readFileSync(path.join(input, name + '.json'), 'utf8'));
   if (mode === 'layout') {
     const all = read('layout-jobs');
-    for (const j of all.filter((_, k) => k % 40 === 0).slice(0, 50)) {
+    for (const j of all.filter((j, k) => k % 40 === 0 && j.graph.nodes.length < 300)) {
       for (const placement of placements) { await page.ask('layout', { graph: j.graph, placement, runs: 3 }); }
     }
     for (const [k, { graph, ...job }] of all.entries()) {
@@ -25,6 +25,14 @@ exports.run = async () => {
       for (const placement of placements) {
         const { ms, error } = await page.ask('layout', { graph, placement, runs });
         write({ ...job, placement, nodes: graph.nodes.length, edges: graph.edges.length, ms, error });
+      }
+    }
+  } else if (mode === 'svg') {
+    // The drawings of some modules, to look at.
+    for (const [level, list] of Object.entries(read('ibex').graphs)) {
+      for (const graph of list.filter((g) => ['ibex_counter', 'ibex_wb_stage', 'ibex_fetch_fifo'].includes(g.definition))) {
+        const { svg, error } = await page.ask('draw', { graph, placement: 'bk', keep: true });
+        write({ name: `${graph.definition}-${level}`, svg, error });
       }
     }
   } else {

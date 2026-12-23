@@ -67,10 +67,10 @@
       if (n.loc) { make('title', {}, label, `${n.loc.file}:${n.loc.line}`); }
       if (n.kind === 'instance') { make('text', { x: c.width / 2, y: 31, class: 'definition' }, g, n.definition); }
       for (const p of c.ports) {
-        const name = p.id.slice(p.id.indexOf('/') + 3);
+        const name = p.id.slice(p.id.indexOf('/') + 3, p.id.indexOf('|'));
         if (name && n.kind !== 'op') {
           const west = p.x < c.width / 2;
-          make('text', { x: west ? p.x + 6 : p.x - 2, y: p.y + 6, class: west ? 'pin' : 'pin out' }, g, name);
+          make('text', { x: west ? p.x + 3 : p.x - 3, y: p.y + 3, class: west ? 'pin' : 'pin out' }, g, name);
         }
       }
     }
@@ -121,20 +121,21 @@
   const actions = {
     async layout({ graph, placement, runs }) {
       const out = [];
-      for (let k = 0; k < runs; k++) {
+      while (!elkGraph.enough(out, runs)) {
         const r = await layout(graph, placement);
         if (r.error) { return { error: r.error, ms: out }; }
         out.push(r.ms);
       }
       return { ms: out };
     },
-    async draw({ graph, placement }) {
+    async draw({ graph, placement, keep }) {
       const r = await layout(graph, placement);
       if (r.error) { return r; }
       const begin = performance.now();
       const elements = draw(graph, r.result);
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return { ms: r.ms, drawMs: performance.now() - begin, elements, width: r.result.width, height: r.result.height };
+      return { ms: r.ms, drawMs: performance.now() - begin, elements, width: r.result.width, height: r.result.height,
+        svg: keep ? svg.outerHTML : undefined };
     },
     async pan({ graph, placement, seconds }) {
       const r = await layout(graph, placement);
