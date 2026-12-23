@@ -529,7 +529,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | [New UVM Project](#new-uvm-project) から使う `dv.py create` と `create/1` 契約の正本です |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | 回帰テストのツールです。V1 から保存された回帰結果を読みます |
 
-[本体 P13 の波形連携計画](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 の統合デバッグ提案](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) を参照しています。各リポジトリの参照した版は[入出力仕様第1節](docs/interfaces.ja.md#1-参照した版)にあります。
+[本体 P13 の波形連携計画](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 の統合デバッグ計画](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.ja.md) を参照しています。各リポジトリの参照した版は[入出力仕様第1節](docs/interfaces.ja.md#1-参照した版)にあります。
 
 ## ライセンス
 

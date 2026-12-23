@@ -14,7 +14,7 @@
 
 ## Next work
 
-1. **V3 and V4 wait for the main project.** V3 builds on P14, which is [still a proposal there](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.md). Its first step, the M0 measurement of schematics, needs the maintainer's approval. See [what each stage needs](docs/spec.md#7-implementation-order-and-completion-criteria).
+1. **V3 and V4 wait for the main project.** V3 builds on P14, whose [plan](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.md) was approved on 2026-12-23. Its first step, [M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.md), measures schematics with a prototype on the branch `p14-m0` of this repository, which is not merged. M1 needs its own approval. See [what each stage needs](docs/spec.md#7-implementation-order-and-completion-criteria).
 2. **Request the digest of the simulator.** Wait for a kirimasim release with `--wave-digest`. 0.7.1 rejects the option, and development builds report the same version. Then add it to presets 2 and 3 together with [the expected arguments](service/kirimasim_reader/records.py), and keep opening the records of earlier runs.
 3. **Checks still open.** Surfer on Linux, V2 over Remote SSH, and opening the generated UVM specification in Word.
 
@@ -117,7 +117,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 ## Boundaries and future work
 
 - Starting the service runs no simulation, checker or scan. Keep plain U0 inputs separate from instrumented runs. Regression results are read-only.
-- P13 is the Surfer integration and P14 the integrated debugging proposal. V0 of this repository and M0 of P14 in the main project are separate pieces of work. Do not assume that the design DB or the Python service described in P14 already exist.
+- P13 is the Surfer integration and P14 the integrated debugging plan. V0–V4 of this repository and M0–M5 of P14 are numbered separately. P14 extends the Python service here and makes no second one. Do not assume that the design DB described in P14 already exists.
 - Do not put non-public RTL, users' absolute paths, credentials, or logs and waveforms from real projects into test data. The license is `Apache-2.0 WITH LLVM-exception`, the same as kirimasim; check that every dependency is compatible with it before taking it in. The [README](README.md#license) lists the development dependencies. Packaging the extension is a separate decision.
 - Every document comes in English (`X.md`) and Japanese (`X.ja.md`), and the English version is authoritative. Change both in the same commit, and follow the [glossary](docs/glossary.md) for terms. `tests/test_examples.py` checks that the IPC-01 exchange example is identical in both versions of the interfaces.
 - This file is read at the start of every Claude Code session through `CLAUDE.md`. Keep only the current status and open checks here. Add the verification record of each change to the end of the [development history](docs/history.md).

@@ -14,7 +14,7 @@
 
 ## 次の作業
 
-1. **V3・V4 は本体待ち**　V3 の前提となる P14 は、[本体側ではまだ提案の段階](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.ja.md)です。最初の M0（回路図の計測）を始めるには、メンテナーの承認が必要です。[各段階の前提](docs/spec.ja.md#7-実装順と完了条件)を参照してください。
+1. **V3・V4 は本体待ち**　V3 の前提となる P14 は、[計画](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.ja.md)が 2026年12月23日に承認されました。最初の [M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md) では、このリポジトリのブランチ `p14-m0` に置く試作で回路図を計測します。このブランチはマージしません。M1 には別の承認が必要です。[各段階の前提](docs/spec.ja.md#7-実装順と完了条件)を参照してください。
 2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
 
@@ -117,7 +117,7 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 ## 境界と将来の作業
 
 - サービス起動時にシミュレーション、検証器、スキャンを実行しません。U0 用の実行と波形・コード計測用の実行を分けます。回帰結果は読み取り専用です。
-- P13 は Surfer 連携、P14 は統合デバッグの提案です。このリポジトリの V0 と本体 P14 の M0 は別作業です。P14 にある設計 DB や Python サービスが既に存在するとは仮定しません。
+- P13 は Surfer 連携、P14 は統合デバッグの計画です。このリポジトリの V0〜V4 と P14 の M0〜M5 は別の番号です。P14 はこのリポジトリの Python サービスを広げ、2 つ目は作りません。P14 にある設計 DB が既に存在するとは仮定しません。
 - 非公開 RTL、ユーザーの絶対パス、認証情報、実案件のログや波形はテストデータに入れません。ライセンスは kirimasim と同じ `Apache-2.0 WITH LLVM-exception` です。依存を取り込む前に、このライセンスと両立するか確認します。開発用パッケージは [README](README.ja.md#ライセンス) に記載しています。拡張機能のパッケージ配布は別途検討します。
 - 資料はすべて英語版（`X.md`）と日本語版（`X.ja.md`）を置き、英語版を正本とします。両方を同じコミットで直し、用語は[用語集](docs/glossary.ja.md)に合わせます。`tests/test_examples.py` は、入出力仕様の IPC-01 の通信例が両方の版で同じであることを検査します。
 - この資料は `CLAUDE.md` を通じて、Claude Code のセッション開始時に毎回読み込まれます。現在の状態と残りの確認だけを書き、変更ごとの検証記録は[開発履歴](docs/history.ja.md)の末尾に追加します。

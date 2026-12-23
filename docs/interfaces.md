@@ -18,7 +18,7 @@ The table lists the contracts the extension reads and the plans it tracks. These
 | kirimasim-unr | [Specification 0.2 (Japanese)](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md), [per-point output](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py), [publishing the completion record](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py), [reading source names](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
 | kirimasim-uvm-template | [create/1 and preview confirmation](#uvm-create1), [tested template](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8) |
 | kirimasim-regress | [Regression output](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.md), [records](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py), [reading and identifying attempts](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
-| Future plans of the main project | [P13 waveform integration](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md): plan approved. [P14 integrated debugging](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.md): proposal |
+| Future plans of the main project | [P13 waveform integration](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md): plan approved. [P14 integrated debugging](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.md): plan approved |
 
 ## 2. Rules for reading reports
 
@@ -556,7 +556,7 @@ The [one-way adapter](../service/kirimasim_reader/wcp.py) uses the [WCP byte-str
 
 **Shared port.** With `autostart = true` under `[wcp]` in the user's settings, Surfer 0.7.0 ignores `--wcp-initiate`, and every window tries to listen on the same address. The service therefore writes `.surfer/config.toml` with `autostart = false` next to the private copy. Surfer applies the nearest `.surfer` directory last, so this affects that window only. The service neither reads nor changes the user's settings.
 
-**MAP-05**　Following the P14 proposal, schematics use an SIR-derived graph that carries source positions and hierarchy paths. Logical dependencies are not inferred from the P8 M1 hierarchy alone. Selection and cancellation are accepted during layout, large graphs collapse hierarchy, and the number of omitted items is shown.
+**MAP-05**　Following the P14 plan, schematics use an SIR-derived graph that carries source positions and hierarchy paths. Logical dependencies are not inferred from the P8 M1 hierarchy alone. Selection and cancellation are accepted during layout, large graphs collapse hierarchy, and the number of omitted items is shown.
 
 ## 6. VS Code references
 

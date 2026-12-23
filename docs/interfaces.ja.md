@@ -18,7 +18,7 @@
 | kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py)、[ソース名の読取](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
 | kirimasim-uvm-template | [create/1 とプレビューの承認](#uvm-create1)、[試験に使用したテンプレート](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8) |
 | kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/d0baa336ffc52929b920576d766c4ee283c209ee/src/kirimasim_regress/report.py) |
-| 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) は計画承認済み、[P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.ja.md) は提案段階 |
+| 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.ja.md) は、どちらも計画承認済み |
 
 ## 2. レポートの読取規則
 
@@ -556,7 +556,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 
 **共有ポート**　ユーザーの設定の `[wcp]` に `autostart = true` があると、Surfer 0.7.0 は `--wcp-initiate` を無視し、どのウィンドウも同じアドレスで待ち受けようとします。そこでサービスは、`autostart = false` と書いた `.surfer/config.toml` を一時コピーの隣に置きます。Surfer は最も近い `.surfer` ディレクトリを最後に適用するので、影響するのはこのウィンドウだけです。ユーザーの設定は読み書きしません。
 
-**MAP-05**　回路図は P14 案に従い、ソース位置と階層パスを持つ SIR 由来のグラフを使います。P8 M1 の階層だけから論理の依存関係を推定しません。配置中も選択と中止を受け付け、大きいグラフは階層を折りたたみ、省略数を表示します。
+**MAP-05**　回路図は P14 の計画に従い、ソース位置と階層パスを持つ SIR 由来のグラフを使います。P8 M1 の階層だけから論理の依存関係を推定しません。配置中も選択と中止を受け付け、大きいグラフは階層を折りたたみ、省略数を表示します。
 
 ## 6. VS Code 側の参照資料
 

@@ -529,7 +529,7 @@ The extension uses the files and commands published by each project. Each projec
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | Owns `dv.py create` and the `create/1` contract for [New UVM Project](#new-uvm-project) |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | The regression tool. From V1 the extension reads saved regression results |
 
-The documents refer to the [P13 waveform integration plan](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md) and the [P14 integrated debugging proposal](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p14-integrated-debug-plan.md) of the main project. The versions referred to for each repository are listed in [section 1 of the interfaces](docs/interfaces.md#1-versions-referred-to).
+The documents refer to the [P13 waveform integration plan](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md) and the [P14 integrated debugging plan](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.md) of the main project. The versions referred to for each repository are listed in [section 1 of the interfaces](docs/interfaces.md#1-versions-referred-to).
 
 ## License
 

@@ -38,7 +38,7 @@ No. Simulation, verification, replay and regression verdicts are the responsibil
 
 ### How does it differ from P14 (integrated debugging) of the main project?
 
-They are separate pieces of work. V0–V4 are this repository's proposed stages, and M0–M5 of P14 are a plan of the main project. V0 handles only viewing saved results, and does not assume that the design DB or the Python service described in P14 already exist. When P14 features become available, the extension delegates to them instead of implementing them twice.
+They are separate pieces of work. V0–V4 are this repository's proposed stages, and M0–M5 of P14 are a plan of the main project. V0 handles only viewing saved results, and does not assume that the design DB described in P14 already exists. P14 extends the extension and the Python service of this repository, so no feature is implemented twice.
 
 ### Why a VS Code extension rather than a separate application?
 
@@ -46,7 +46,7 @@ Because source editing, search, diffs, the terminal and remote connections can b
 
 ### Why put a Python service in between?
 
-To keep checking results apart from the display code. Values that could lose precision, such as counters, seeds and time in steps, are checked as integers on the Python side and passed to the views as decimal strings. In V1 the service also starts and stops processes. It also makes it easier to delegate to the Python service that P14 of the main project proposes, once that is available. Communication goes over standard input and output, and no listening port is opened.
+To keep checking results apart from the display code. Values that could lose precision, such as counters, seeds and time in steps, are checked as integers on the Python side and passed to the views as decimal strings. In V1 the service also starts and stops processes. P14 of the main project extends the same service. Communication goes over standard input and output, and no listening port is opened.
 
 ## UVM projects
 
