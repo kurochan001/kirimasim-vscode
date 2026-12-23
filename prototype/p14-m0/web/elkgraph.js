@@ -58,8 +58,9 @@
     return { id: 'root', layoutOptions: options(placement), children, edges };
   }
 
-  /** Ten runs of a graph, or at least three once they have taken 20 seconds together. */
-  const enough = (ms, runs) => ms.length >= runs || (ms.length >= 3 && ms.reduce((a, b) => a + b, 0) > 20_000);
+  /** Ten runs of a graph, at least three once they have taken 5 seconds together, and one if it alone took longer. */
+  const enough = (ms, runs) => ms.length >= runs || ms[0] > 5_000 ||
+    (ms.length >= 3 && ms.reduce((a, b) => a + b, 0) > 5_000);
 
   const api = { convert, enough, PLACEMENTS };
   if (typeof module === 'object') { module.exports = api; } else { root.elkGraph = api; }

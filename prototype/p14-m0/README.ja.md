@@ -1,0 +1,34 @@
+# P14 M0 の試作
+
+[English](README.md)
+
+SIR から作る回路図を計測するための試作です。計測する項目と理由は[承認済みの提案](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md)にあります。ブランチ `p14-m0` に置いたままマージせず、拡張機能にも含めません。
+
+| 部分 | 内容 |
+|---|---|
+| `exporter/` | `kirimasim --dump-sir=1` と `kirimasim inspect` を読み、モジュールごとにグラフを書き出します |
+| `web/`、`extension.js` | elkjs でグラフを配置し、SVG で描く VS Code の画面です |
+| `measure/` | 入力の準備、計測の実行、配置時間の集計をします |
+| `tests/` | 小さな設計について手で書いたグラフとの照合と、同じ駆動元の線だけが合流する規則の試験です |
+
+elkjs 0.12.2 は EPL-2.0 で利用します。npm から変更せずに導入し、ここには保存しません。
+
+## テスト
+
+```bash
+npm ci --ignore-scripts
+python3 -I tests/test_exporter.py
+node --test tests/test_elkgraph.js
+```
+
+## 別のホストでの配置時間
+
+Node.js 21 以降と Python 3.12 以降が必要です。kirimasim と RTL は要りません。`layout-jobs.json.br` は名前を除いたグラフで、elkjs に渡す大きさと配線は元のグラフと同じです。次のコマンドは 5 件に 1 件のグラフを選び、それぞれ最大 10 回配置します（遅いものは回数を減らします）。他の作業があると時間が使えなくなるため、計測中はマシンを空けておきます。
+
+```bash
+npm ci --ignore-scripts
+node measure/node.js measure/layout-jobs.json.br wsl2.jsonl 10 5
+python3 -I measure/times.py wsl2.jsonl
+```
+
+集計の表、Node.js とシステムの版、CPU の型番を報告してください。結果の資料に元の数値も載せるので、`wsl2.jsonl` は残しておきます。

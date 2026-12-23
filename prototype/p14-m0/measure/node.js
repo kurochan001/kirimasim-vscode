@@ -1,15 +1,17 @@
 // Copyright (c) 2026 The kirimasim Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// The layout times without a window: node measure/node.js <layout-jobs.json> <result.jsonl> [runs] [every n-th job]
+// The layout times without a window: node measure/node.js <layout-jobs.json or .br> <result.jsonl> [runs] [every n-th job]
 'use strict';
 const { readFileSync, openSync, writeSync } = require('node:fs');
+const { brotliDecompressSync } = require('node:zlib');
 const ELK = require('elkjs/lib/elk.bundled.js');
 const { convert, enough, PLACEMENTS } = require('../web/elkgraph.js');
 
 (async () => {
   const [, , input, output, runs = '10', step = '1'] = process.argv;
-  const jobs = JSON.parse(readFileSync(input, 'utf8')).filter((_, k) => k % Number(step) === 0);
+  const file = readFileSync(input);
+  const jobs = JSON.parse(input.endsWith('.br') ? brotliDecompressSync(file) : file).filter((_, k) => k % Number(step) === 0);
   const elk = new ELK();
   const time = async (graph, placement) => {
     const g = convert(graph, placement);
