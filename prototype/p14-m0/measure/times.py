@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The kirimasim Authors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-"""Prints the layout times of run.js or node.js as a table: times.py <result.jsonl>...
+"""Prints the layout times of run.js, chrome.js or node.js as a table: times.py <result.jsonl>...
 
 A graph counts with the median of its runs, and as often as signals had this cone. The last column is the slowest single
 run. "Every job" is the row that the target of the 95th percentile is checked on.

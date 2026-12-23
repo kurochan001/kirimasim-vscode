@@ -8,7 +8,7 @@ SIR から作る回路図を計測するための試作です。計測する項�
 |---|---|
 | `exporter/` | `kirimasim --dump-sir=1` と `kirimasim inspect` を読み、モジュールごとにグラフを書き出します |
 | `web/`、`extension.js` | elkjs でグラフを配置し、SVG で描く VS Code の画面です |
-| `measure/` | 入力の準備、計測の実行、配置時間の集計をします |
+| `measure/` | 入力の準備、計測の実行、配置時間の集計をします。計測は VS Code（`run.js`）、ウィンドウを出さない Chrome（`chrome.js`）、Node.js（`node.js`）のいずれかで動かします |
 | `tests/` | 小さな設計について手で書いたグラフとの照合と、同じ駆動元の線だけが合流する規則の試験です |
 
 elkjs 0.12.2 は EPL-2.0 で利用します。npm から変更せずに導入し、ここには保存しません。
@@ -23,12 +23,14 @@ node --test tests/test_elkgraph.js
 
 ## 別のホストでの配置時間
 
-Node.js 21 以降と Python 3.12 以降が必要です。kirimasim と RTL は要りません。`layout-jobs.json.br` は名前を除いたグラフで、elkjs に渡す大きさと配線は元のグラフと同じです。次のコマンドは 5 件に 1 件のグラフを選び、それぞれ最大 10 回配置します（遅いものは回数を減らします）。他の作業があると時間が使えなくなるため、計測中はマシンを空けておきます。
+Node.js 21 以降と Python 3.12 以降が必要です。kirimasim と RTL は要りません。`layout-jobs.json.br` は名前を除いたグラフで、elkjs に渡す大きさと配線は元のグラフと同じです。次のコマンドは 5 件に 1 件のグラフを選び、それぞれ最大 10 回配置します（遅いものは回数を減らします）。1 回の配置は 60 秒で打ち切ります。他の作業があると時間が使えなくなるため、計測中はマシンを空けておきます。
 
 ```bash
 npm ci --ignore-scripts
 node measure/node.js measure/layout-jobs.json.br wsl2.jsonl 10 5
 python3 -I measure/times.py wsl2.jsonl
 ```
+
+network simplex（`ns`）では、大きなグラフの一部が失敗します。原因はこの制限時間か、`Maximum call stack size exceeded` です。同じことは VS Code の中でも起きます。`times.py` は失敗の数を最後の行に出し、終了コード 1 で終わります。その数を報告に含め、そのまま進めてください。
 
 集計の表、Node.js とシステムの版、CPU の型番を報告してください。結果の資料に元の数値も載せるので、`wsl2.jsonl` は残しておきます。
