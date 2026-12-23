@@ -57,7 +57,7 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 | UI-04 | Design | Show the hierarchy, module definitions, parameters, port directions and declared ranges. Keep the reported parent even outside the export. Show original bytes when a string has `valueHex`. Open a verified definition |
 | UI-05 | Regression | Regressions and tests are told apart. Shows failures, skips, interruptions, reproduction conditions and links to logs |
 | UI-06 | Editor / Problems | Highlight verified positions in read-only previews. Keep diagnostics without a position or severity in Output. Showing current values as decorations is planned |
-| UI-07 | Waveform / Schematic | V2 preview sends a signal selection and tick to a new local Surfer window. V3 plans to follow signals, drivers, loads and sources from a schematic selection |
+| UI-07 | Waveform / Schematic | V2 preview sends a signal selection and tick to a local Surfer window that it opened. V3 plans to follow signals, drivers, loads and sources from a schematic selection |
 | UI-08 | Output | Presents the standard output and error, the end reason and the related files of each run. Long logs are opened as files |
 
 ### Command contract
@@ -75,7 +75,7 @@ The extension implements the V0 and V1 commands and a [local V2 waveform preview
 | `kirimasim.runFormal` | V1 | Takes the top, depth, DUT and checker. When both methods are compared, the runs and their evidence are stored separately |
 | `kirimasim.scanUnr` | V1 | Runs `scan` with the given plan. Starting `analyze` remains a separate, future operation. Its saved output opens with `kirimasim.openResults` |
 | `kirimasim.cancelRun` | V1 | Stops only the selected run, and only if this extension started it |
-| `kirimasim.openWaveform` | V2 | Opens a local waveform, a verified VCD or the waveform of a confirmed UNR replay in a new Surfer window. The user can send signal paths and a waveform tick through WCP. A replay suggests both. Inline traces stay in the details table |
+| `kirimasim.openWaveform` | V2 | Opens a local waveform, a verified VCD or the waveform of a confirmed UNR replay in a new Surfer window. The user can send signal paths and a waveform tick through WCP, later also to the same window. A replay suggests both. Inline traces stay in the details table |
 | `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
 
 V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog`, which previews the log of a regression attempt.
@@ -165,11 +165,11 @@ V0 and V1 were accepted on 2026-12-23. [Integration tests](acceptance.md#integra
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. Both are accepted. The V2 preview opens local VCD and FST files in Surfer and can select signals and a tick. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](diagrams/roadmap.svg)
 
-The [V2 preview](acceptance.md#local-waveform-preview-t16-t17-t39) opens a separate Surfer window and can send signals and a user-entered tick. For T16, only a UNR replay confirmed under [MAP-03](interfaces.md#5-mapping-sources-signals-and-time) gives a formal sample a time. T17 and T39 cover disconnection and conflicting clients when integrating P13. V0 and V1 remain usable without a viewer.
+The [V2 preview](acceptance.md#local-waveform-preview-t16-t17-t39) opens a separate Surfer window and can send signals and a user-entered tick. For T16, only a UNR replay confirmed under [MAP-03](interfaces.md#5-mapping-sources-signals-and-time) gives a formal sample a time. T17 and T39 cover disconnection and conflicting clients. The extension uses its own [WCP client](interfaces.md#surfer-preview), because the client planned in P13 does not exist yet. V0 and V1 remain usable without a viewer.
 
 ## 8. Open design decisions
 
 - The current minimum versions are VS Code 1.90 and Python 3.12. The workspace host uses `python3` on `PATH` unless `kirimasim.pythonPath` is set. [Tested configurations](../HANDOFF.md#progress) use a separately installed Python. Packaging and distribution remain open.
 - As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. The version of elkjs and the notices to display for its EPL-2.0 license are checked before any dependency is taken in. At present there is no distribution and no runtime dependency; the development packages are listed in the [README](../README.md#license).
-- How far Surfer's cursor changes can be received, support for multiple clients, and safe waveform integration with another host are settled after measurement.
+- Surfer 0.7.0 serves one WCP client per window and reports no cursor changes. Receiving them, several clients in one window, and safe waveform integration with another host wait for a later version.
 - AI integration and public distribution of the extension are considered separately.

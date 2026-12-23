@@ -4,6 +4,9 @@ import json
 import os
 import shutil
 import stat
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 from support import ROOT, ReaderCase, run_service, sha, write_json
@@ -185,9 +188,113 @@ class WaveformTests(ReaderCase):
                  for i, (method, params) in enumerate(requests)]
         result = run_service(self.root, lines, "--viewer", str(self.binary))
         hello, missing, refused = map(json.loads, result.stdout.splitlines())
-        self.assertEqual(hello["result"]["capabilities"], ["viewer.preview", "viewer.open"])
+        self.assertEqual(hello["result"]["capabilities"], ["viewer.preview", "viewer.open", "viewer.status", "viewer.focus"])
         self.assertEqual(missing["error"]["code"], "UNAVAILABLE")
         self.assertIn("error", refused)
         self.assertNotIn(self.file.name.encode(), result.stderr)
         self.assertNotIn("viewer.open", self.ok("hello")["capabilities"])
         self.assertEqual(self.ok("results.waveform", runId=run, index=0)["path"], self.file.name)
+
+
+class LinkedWindowTests(ReaderCase):
+    """T17 and T39 with a stand-in that keeps its window open. Each has its own directory."""
+
+    FOCUS = {"signals": ["top.clk", "top.data"], "tick": "5000"}
+    SHOWN = {"focused": True, "linked": True, "missing": []}
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "waves.vcd").write_bytes(b"wave\n")
+
+    def binary(self, name):
+        directory = self.root.parent / name
+        directory.mkdir()
+        shutil.copyfile(ROOT / "test/fixtures/fake_surfer.py", directory / "surfer")
+        (directory / "surfer").chmod(0o700)
+        return directory / "surfer"
+
+    def open(self, viewer, focus):
+        token = viewer.preview({"path": "waves.vcd"})["token"]
+        return viewer.open({"token": token, "focus": focus})
+
+    def until(self, check):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if check():
+                return
+            time.sleep(0.02)
+        self.fail("timed out")
+
+    def state(self, binary):
+        return json.loads(binary.with_name("viewer.state").read_text())
+
+    def test_t39_windows_of_two_folders_or_clients_are_independent(self):
+        binaries = [self.binary("one"), self.binary("two")]
+        viewers = [Viewer(self.service.root, str(b)) for b in binaries]
+        for viewer in viewers:
+            self.addCleanup(viewer.close)
+            self.assertEqual(self.open(viewer, self.FOCUS), {"started": True, **self.SHOWN})
+            self.assertEqual(viewer.status({}), {"linked": True})
+        first, second = viewers
+        self.assertNotEqual(first.child.pid, second.child.pid)
+        self.assertEqual(second.focus({"signals": ["top.clk"], "tick": "7"}), self.SHOWN)
+        self.assertEqual([self.state(b)["cursor"] for b in binaries], [5000, 7])
+        binaries[0].with_name(f"viewer.{first.child.pid}").write_text("close")
+        first.child.wait(timeout=10)
+        self.assertEqual(first.status({}), {"linked": False})
+        self.assertEqual(first.focus(self.FOCUS), {"focused": False, "linked": False, "missing": []})
+        self.assertEqual(second.status({}), {"linked": True})
+        self.assertIsNone(second.child.poll())
+
+    def test_only_a_selection_links_a_window(self):
+        binary = self.binary("one")
+        viewer = Viewer(self.service.root, str(binary))
+        self.addCleanup(viewer.close)
+        self.assertEqual(viewer.status({}), {"linked": False})
+        viewer.open({"token": viewer.preview({"path": "waves.vcd"})["token"]})
+        self.assertEqual(viewer.status({}), {"linked": False})
+        self.assertFalse(viewer.focus(self.FOCUS)["linked"])
+        for request in ({"path": "waves.vcd"}, {"token": "x"}):
+            with self.assertRaises(ReaderError):
+                viewer.status(request)
+            with self.assertRaises(ReaderError):
+                viewer.focus(request)
+
+    def test_t39_a_shared_port_in_the_user_settings_is_left_alone(self):
+        # Surfer reads the nearest .surfer directory last. The user's own settings are never written.
+        binary = self.binary("one")
+        viewer = Viewer(self.service.root, str(binary))
+        self.addCleanup(viewer.close)
+        self.open(viewer, self.FOCUS)
+        self.assertEqual((Path(viewer.directory.name) / ".surfer/config.toml").read_text(), "[wcp]\nautostart = false\n")
+        self.assertFalse((self.root / ".surfer").exists())
+
+    def test_t17_the_helper_ends_with_its_window_or_its_client(self):
+        for ending in ("window", "client"):
+            binary = self.binary(ending)
+            child = subprocess.Popen([sys.executable, "-I", "-B", str(ROOT / "service/main.py"), "--root", str(self.root),
+                                      "--viewer", str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL)
+            with child:
+                self.addCleanup(child.kill)
+
+                def request(method, **params):
+                    child.stdin.write(json.dumps({"v": 1, "id": method, "method": method, "params": params}).encode() + b"\n")
+                    child.stdin.flush()
+                    return json.loads(child.stdout.readline())["result"]
+
+                token = request("viewer.preview", path="waves.vcd")["token"]
+                self.assertEqual(request("viewer.open", token=token, focus=self.FOCUS), {"started": True, **self.SHOWN})
+                # Longer than one wait of the request loop: an idle link stays.
+                time.sleep(1.2)
+                self.assertEqual(request("viewer.focus", signals=["top.data"], tick="11000"), self.SHOWN)
+                self.assertEqual(self.state(binary)["cursor"], 11000)
+                self.assertEqual(self.state(binary)["items"], ["top.clk", "top.data"])
+                snapshot = Path(self.state(binary)["cwd"])
+                self.assertTrue((snapshot / "wave.vcd").exists())
+                if ending == "window":
+                    binary.with_name(f"viewer.{self.state(binary)['pid']}").write_text("close")
+                else:
+                    child.stdin.close()
+                self.assertEqual(child.wait(timeout=10), 0)
+                self.assertFalse(snapshot.exists())

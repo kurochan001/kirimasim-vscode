@@ -861,3 +861,32 @@ Three desktop steps failed on the way.
 The last two look like the late file events recorded [earlier](#delayed-notifications-during-t38-and-t12), but neither could be reproduced and the cause is not confirmed. Another job was loading the machine at the time. Both assertions now print the state of the result.
 
 WSL2 and Remote SSH were not tested. Surfer needs a local folder, so the desktop suite now records its three viewer steps as `skip` on a remote host.
+
+### Linked Surfer windows (T17, T39)
+
+On 2026-12-23 a Surfer window that took a selection became reusable for the next one. The [interface](interfaces.md#surfer-preview) describes the link and what ends it. The plan was to wait for the WCP client of P13. That client has not been started, and MAP-04 places the client in this service, so the extension keeps its own.
+
+Surfer 0.7.0 was probed first, with its [source](https://gitlab.com/surfer-project/surfer/-/tree/v0.7.0) as a guide. No code was copied.
+
+| Observation in Surfer 0.7.0 | Consequence |
+|---|---|
+| A `--wcp-initiate` connection still worked after six idle seconds, and a reload kept the item IDs | One connection serves several selections |
+| After opening the same file again, ID 1 belonged to another signal | Every known ID is dropped after a load that the service did not request |
+| Loading another file sends an event with its name | The link ends |
+| With `autostart = true` in the user's settings, the window took the shared port and never connected to the service | **Selecting signals always failed with such settings, also in the earlier preview.** A setting next to the private copy now keeps the port free |
+
+Work on `0102dca` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Node.js 26.13.1, kirimasim 0.7.1 and Surfer 0.7.0.
+
+| Check | Result |
+|---|---|
+| `./check.sh` with Python 3.14.7 | 328 Python tests, 101 TypeScript tests, 555 messages and 51 package keys passed. The Python tests also passed with 3.12.14 |
+| [Desktop suite](../test/vscode/suite.ts) without real tools | 77 trusted checks and Restricted Mode passed in each of three final runs |
+| Desktop suite with kirimasim 0.7.1 and the UVM template `63202a3` | 77 trusted checks, the generated project and Restricted Mode passed in each of three final runs |
+| [Waveform check](../scripts/check-waveforms.py) with Surfer 0.7.0 | A second selection in one window, a missing signal, another file, a closed window and a shared port in disposable settings passed, besides the earlier cases |
+| Real dialogs with real Surfer, in English and Japanese | The second selection kept one Surfer process. Closing it during the confirmation gave the warning and no new window |
+| Eleven seeded defects | All were caught. Sharing a window between folders was missed at first, because the two test files had different relative paths |
+| [U0](../scripts/check-unr.py) and [V1](../scripts/check-v1.py) scripts | Passed with kirimasim 0.7.1. U0 used kirimasim-unr `e03afd0` |
+
+**The cause of the unstable T09 step.** `T09: a line directive in another input…` failed again, and then `T13, UI-04 and T32…` once. In 24 runs of a probe, VS Code reported the creation of `completion.json` 102 ms after the result was open in one case, and the extension marked that result as changed. In the other 23 the report came first and the result stayed open. The suite now waits for that report before it opens a fresh result. It then passed twice with a load average above 70. The [T38 failure](#times-of-formal-samples-from-unr-replays-t16) fits the same cause, but this was not shown. The extension itself is unchanged, so on a busy host a result can still ask to be reopened just after its run.
+
+WSL2, Remote SSH and Surfer on Linux were not tested.

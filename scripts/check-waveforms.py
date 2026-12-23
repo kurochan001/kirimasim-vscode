@@ -2,13 +2,16 @@
 
 import argparse
 import hashlib
+import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "service"))
@@ -57,7 +60,7 @@ def window(root: Root, surfer: Path, evidence: dict, focus: dict | None = None):
         require(preview["sha256"] == evidence["sha256"], "snapshot differs from completion")
         result = viewer.open({"token": preview["token"], **({"focus": focus} if focus else {})})
         require(viewer.child is not None and viewer.child.poll() is None, "Surfer exited early")
-        yield viewer.child, result
+        yield viewer, result
     finally:
         # Only close the child owned by this test. Leave other Surfer sessions alone.
         if viewer.child and viewer.child.poll() is None:
@@ -84,22 +87,72 @@ def replays(reader: Service, directory: Path) -> list[dict]:
     return found
 
 
+def linked(viewer: Viewer, focus: dict, other: Path) -> None:
+    """T17: one window for several selections, until it shows another file."""
+    child = viewer.child
+    require(viewer.status({}) == {"linked": True}, "the window is not linked")
+    wrong = viewer.focus({"signals": [focus["signals"][0], "top.missing"], "tick": "1"})
+    require(wrong == {"focused": False, "linked": True, "missing": ["top.missing"]}, "the missing signal was not named")
+    items = dict(viewer.channel.shown)
+    require(viewer.focus({**focus, "tick": "11000"}) == {"focused": True, "linked": True, "missing": []},
+            "the linked window did not confirm the second selection")
+    require(viewer.channel.shown == items, "a signal was added twice")
+    # The user opens another file. This client stands in for them and drops the direct reply.
+    viewer.channel.send(type="command", command="load", source=str(other))
+    require(viewer.channel.receive() == {"type": "response", "command": "ack"}, "Surfer did not take the other file")
+    deadline = time.monotonic() + 5
+    while viewer.status({})["linked"] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    require(viewer.focus(focus) == {"focused": False, "linked": False, "missing": []}, "a window with another file was used")
+    time.sleep(0.5)
+    require(child.poll() is None, "the window closed with its link")
+    print("A linked window took a second selection and was released, still open, after another file")
+
+
+@contextmanager
+def shared_port(directory: Path):
+    """T39: user settings that make every Surfer listen on one port. The real settings stay untouched."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        address = probe.getsockname()
+    home = directory / "home"
+    for config in (home / "Library/Application Support/org.surfer-project.surfer", home / ".config/surfer"):
+        config.mkdir(parents=True)
+        (config / "config.toml").write_text(f'[wcp]\nautostart = true\naddress = "127.0.0.1:{address[1]}"\n')
+    with mock.patch.dict(os.environ, {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")}):
+        yield address
+
+
 def check(directory: Path, binary: Path, surfer: Path) -> None:
     shutil.copyfile(ROOT / "test/fixtures/timing.sv", directory / "timing.sv")
     reader = Service(Root(str(directory)), max_frame_bytes=1 << 20, max_json_depth=64)
     vcd, fst = (simulate(reader, binary, fmt) for fmt in ("vcd", "fst"))
     with ExitStack() as stack:
-        first, _ = stack.enter_context(window(reader.root, surfer, vcd))
+        first = stack.enter_context(window(reader.root, surfer, vcd))[0].child
         missing = {"signals": ["top.clk", "top.missing"], "tick": "5000"}
         _, reply = stack.enter_context(window(reader.root, surfer, vcd, missing))
         require(reply.get("focused") is False, "unexpected confirmation of a missing signal")
         print("Partial selection reported, retrying in a new viewer")
         focus = {"signals": ["top.clk", "top.data"], "tick": "5000"}
+        viewers = []
         for wave in (vcd, fst):
-            child, reply = stack.enter_context(window(reader.root, surfer, wave, focus))
+            viewer, reply = stack.enter_context(window(reader.root, surfer, wave, focus))
             require(reply.get("focused") is True, "WCP did not confirm both signals and the cursor")
-            require(child.pid != first.pid and first.poll() is None, "first viewer was lost")
+            require(viewer.child.pid != first.pid and first.poll() is None, "first viewer was lost")
             print(f"{wave['path']} acknowledged both signals and tick 5000 in a separate window")
+            viewers.append(viewer)
+        linked(viewers[0], focus, directory / fst["path"])
+        require(viewers[1].status({}) == {"linked": True}, "one window ended the link of another")
+        viewers[1].child.terminate()
+        viewers[1].child.wait(timeout=5)
+        require(viewers[1].status({}) == {"linked": False}, "a closed window is still linked")
+        print("A closed window lost its link")
+        with shared_port(directory) as address:
+            _, reply = stack.enter_context(window(reader.root, surfer, vcd, focus))
+            require(reply.get("focused") is True, "a shared port in the settings blocked the selection")
+            with socket.socket() as client:
+                require(client.connect_ex(address) != 0, "the window holds the shared port")
+        print("A shared WCP port in the user settings stayed free")
         for wave in replays(reader, directory):
             focus = {"signals": wave["focus"]["signals"], "tick": wave["focus"]["before"]}
             _, reply = stack.enter_context(window(reader.root, surfer, wave, focus))

@@ -107,6 +107,10 @@ A saved `kirimasim-unr analyze` output can hold such a replay. Open [the bundled
 
 The sample holds the values just before the clock edge, and the waveform changes at the edge. Place the cursor one tick earlier. The extension suggests that tick when you open the waveform of a replay.
 
+### Can I move the cursor in the Surfer window that is already open?
+
+Yes, if you selected signals when you opened it. Open the same waveform again, choose **Select Signals…**, and then **Use the Open Window**. The window is not offered if it was opened without signals, was closed, now shows another file or belongs to another workspace folder. See [what ends the link](../README.md#using-the-same-window-again).
+
 ### What does "replay unverified" mean?
 
 kirimasim-unr recorded a replay, but the extension could not confirm that its samples match the waveform. The details give the reason, such as a different value or clock edge. The verdict of kirimasim-unr stays as recorded, and the sample gets no time. Run `analyze` again into a new directory to get fresh evidence.

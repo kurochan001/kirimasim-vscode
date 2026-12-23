@@ -18,7 +18,7 @@ V0 and V1 were accepted on 2026-12-23. The following results apply to the merge 
 | [V1](../scripts/check-v1.py) and [U0](#reproducing-t38) | kirimasim 0.7.1 with kirimasim-unr `22aa3ca` | kirimasim 0.7.1 and 0.7.0 with kirimasim-unr `a34e720`. Each scan on both hosts returned one HIT, one MISS and two NOT_RUN verdicts |
 | [Formal checkers](#checking-v1-formal-runs) and [Surfer](#local-waveform-preview-t16-t17-t39) | Both checkers passed. Surfer acknowledged the signals and tick 5000 for VCD and FST | Tools unavailable on this host |
 
-The [CI workflow](../.github/workflows/ci.yml) runs `./check.sh` outside VS Code. The desktop, real CLI and remote checks above are separate. V2 still needs P13 integration. [T16](#a-formal-sample-and-its-replay-t16) was added after this merge.
+The [CI workflow](../.github/workflows/ci.yml) runs `./check.sh` outside VS Code. The desktop, real CLI and remote checks above are separate. [T16](#a-formal-sample-and-its-replay-t16), [T17 and T39](#local-waveform-preview-t16-t17-t39) were added after this merge.
 
 ## 1. Checking the first view
 
@@ -365,7 +365,7 @@ Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check
 
 ### Local waveform preview (T16, T17, T39)
 
-Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts six temporary Surfer windows, two of them for the replays of T16. It checks the WCP responses and that the first process stays alive, then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
+Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts seven temporary Surfer windows, two of them for the replays of T16. It checks the WCP responses and that the first process stays alive. It sends a second selection to a linked window, loads another file there, closes another window and starts one with a shared port in disposable settings. It then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
 
 In a disposable workspace, replace each waveform before opening its result. **Open Waveform in Surfer…** must warn without launching. Restore the original bytes and retry. A null or malformed digest in the completion record blocks the action. Older runs with no digest field still offer an unverified preview.
 
@@ -373,6 +373,12 @@ In a disposable workspace, replace each waveform before opening its result. **Op
 2. Set `kirimasim.surferPath` to an absent executable in a disposable profile. Check that the results stay usable. Restore the setting and confirm a new preview. Replace the waveform during another confirmation and expect no launch. In Restricted Mode, WSL2 or Remote SSH, direct invocation must start no viewer.
 3. Leave a VCD window open with only `top.data` at tick 10000. Repeat the two-signal selection at tick 5000 with FST from the third preset. Use **Shift+F** in Surfer 0.7.0 to fit the time range if needed. Expect the first rising clock edge with both signals high in the FST window and no change to the VCD window. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
 4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. The replayed case is [below](#a-formal-sample-and-its-replay-t16). The preview does not implement shared connections or automatic reconnection.
+5. Open the VCD with `top.clk` at tick 5000, then open it again and choose **Select Signals…** with `top.clk, top.data` at tick 11000. Choose **Use the Open Window**. Expect one window with two signals and the cursor on the second edge. Repeat with `top.dat`. Expect a warning that names it and an unchanged cursor. While the last dialog is open again, close the window or load another VCD in it, then choose **Use the Open Window**. Expect a warning and no new window. The next time, only **Open in Surfer** is offered. Open the same file from a second workspace folder. Expect no offer of the first window.
+
+| Case | Automated check |
+|---|---|
+| T17, Surfer missing or closed, a wrong signal, a reload by the user, a silent window | [WCP](../tests/test_wcp.py) and [viewer tests](../tests/test_viewer.py). The desktop suite closes the window while the confirmation is open |
+| T39, another root, another client, another file in the window, a shared port in the settings | The same tests. The desktop suite opens the same bytes under the same relative path in two folders. The waveform check covers the shared port |
 
 ### A formal sample and its replay (T16)
 

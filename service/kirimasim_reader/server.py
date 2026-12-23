@@ -504,7 +504,7 @@ def main(argv: list[str]) -> int:
     except ValueError:
         log("the root is not a directory")
         return 2
-    stdout = sys.stdout.buffer
+    stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
     sys.stdout = sys.stderr  # Anything printed by mistake must not reach the protocol channel.
     log(f"{VERSION} protocol {PROTOCOL} on Python {sys.version.split()[0]}")
     service = Service(root, max_frame_bytes=args.max_frame_bytes, max_json_depth=args.max_json_depth)
@@ -526,14 +526,16 @@ def main(argv: list[str]) -> int:
                                     "uvm.status": execution.status, "uvm.cancel": execution.cancel})
         service.methods["hello"] = lambda _: {"capabilities": [m for m in service.methods if m != "hello"]}
     elif args.viewer is not None:
-        from .viewer import Viewer
+        from .viewer import Requests, Viewer
         execution = Viewer(root, args.viewer)
+        stdin = Requests(execution, stdin)
         service.methods = {
-            "hello": lambda _: {"capabilities": ["viewer.preview", "viewer.open"]},
+            "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "viewer.preview": execution.preview, "viewer.open": execution.open,
+            "viewer.status": execution.status, "viewer.focus": execution.focus,
         }
     try:
-        return service.serve(sys.stdin.buffer, stdout)
+        return service.serve(stdin, stdout)
     except BrokenPipeError:
         return 0
     finally:

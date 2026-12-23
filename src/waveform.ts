@@ -110,7 +110,15 @@ async function select(services: Services, registry: RunRegistry, target?: Node |
     resolve: () => reader.request<Evidence>('results.waveform', params) };
 }
 
-type Focus = { signals: string[]; tick: string | null };
+/** `linked` sends the selection to the window that is already open instead of a new one. */
+type Focus = { signals: string[]; tick: string | null; linked?: boolean };
+
+interface Focused {
+  focused?: boolean;
+  /** The window still answers and shows the approved file. */
+  linked?: boolean;
+  missing?: string[];
+}
 
 function selectable(signals: string[]): boolean {
   return signals.length <= 32 && new Set(signals).size === signals.length && Buffer.byteLength(signals.join('')) <= 4096
@@ -129,7 +137,7 @@ export function suggested(observation?: { signals: string[] }): string[] {
 }
 
 async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Selection['origin'],
-  observation?: Observation): Promise<boolean | Focus> {
+  observation?: Observation, linked = false): Promise<boolean | Focus> {
   const open = t('Open in Surfer');
   const select = t('Select Signals…');
   const detail = [
@@ -147,7 +155,8 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Se
     t('Surfer will open a temporary local copy. Close the viewer to remove it.'),
   ].join('\n');
   const message = t('Open this waveform in Surfer?');
-  const choice = await vscode.window.showWarningMessage(message, { modal: true, detail: noLinks(detail) }, open, select);
+  const hint = linked ? '\n\n' + t('A linked Surfer window already shows this waveform. To use it, choose {0}', select) : '';
+  const choice = await vscode.window.showWarningMessage(message, { modal: true, detail: noLinks(detail + hint) }, open, select);
   if (choice !== select) {
     return choice === open;
   }
@@ -173,10 +182,26 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Se
     return false;
   }
   const signals = paths(names);
-  const review = [detail, '', t('Use WCP over local loopback for this new Surfer window only.'),
+  const review = [detail, '', t('WCP over local loopback reaches this Surfer window only. The link ends when the window closes or loads another file.'),
     t('Signals  {0}', signals.map(quote).join(', ')), tick ? t('Cursor  {0} ticks', tick) : t('Keep the current cursor')];
-  return await vscode.window.showWarningMessage(message, { modal: true, detail: noLinks(review.join('\n')) }, open) === open
-    && { signals, tick: tick || null };
+  const [reuse, fresh] = [t('Use the Open Window'), t('Open in New Window')];
+  const target = await vscode.window.showWarningMessage(message, { modal: true, detail: noLinks(review.join('\n')) },
+    ...(linked ? [reuse, fresh] : [open]));
+  return target !== undefined && { signals, tick: tick || null, linked: target === reuse };
+}
+
+/** Say what the window confirmed. A selection that was not confirmed never counts as shown. */
+function report(result: Focused, reused: boolean): void {
+  if (result.focused) {
+    return;
+  }
+  if (result.missing?.length) {
+    return warn(t('Surfer did not find {0}. The cursor was not moved. Check the signal paths.',
+      result.missing.map(quote).join(', ')));
+  }
+  warn(reused
+    ? t('The linked Surfer window was closed or shows another file. Open the waveform in a new window.')
+    : t('Surfer started, but WCP could not confirm the selection. Check the file, signal paths and cursor in Surfer.'));
 }
 
 export async function openWaveform(services: Services, registry: RunRegistry, target?: Node | vscode.Uri,
@@ -202,6 +227,7 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
       return warn(stale());
     }
     const viewer = services.viewer(folder);
+    let keep = false;
     try {
       await viewer.start();
       const plan = await viewer.request<Preview>('viewer.preview', { path: source });
@@ -213,7 +239,9 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
           ? t('The waveform differs from the completion record. Restore the original file or run the simulation again.')
           : stale());
       }
-      const choice = await approve(folder, plan, evidence.sha256 === null ? undefined : selection.origin, evidence.focus);
+      const linked = await services.linkedViewer(folder, source, plan.sha256);
+      const choice = await approve(folder, plan, evidence.sha256 === null ? undefined : selection.origin, evidence.focus,
+        linked !== undefined);
       if (!choice) {
         return;
       }
@@ -224,13 +252,26 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
       if (!current() || checked.path !== source || checked.sha256 !== evidence.sha256) {
         return warn(stale());
       }
-      const result = await viewer.request<{ focused?: boolean }>('viewer.open',
-        choice === true ? { token: plan.token } : { token: plan.token, focus: choice });
-      if (choice !== true && !result.focused) {
-        warn(t('Surfer started, but WCP could not confirm the selection. Check the file, signal paths and cursor in Surfer.'));
+      if (choice === true) {
+        await viewer.request('viewer.open', { token: plan.token });
+        return;
       }
+      const focus = { signals: choice.signals, tick: choice.tick };
+      if (choice.linked) {
+        // A lost window is reported, not replaced. Another launch needs its own confirmation.
+        const result = await linked?.request<Focused>('viewer.focus', focus).catch(() => undefined);
+        return report(result ?? {}, true);
+      }
+      const result = await viewer.request<Focused>('viewer.open', { token: plan.token, focus });
+      if (result.linked && current()) {
+        services.linkViewer(folder, source, plan.sha256, viewer);
+        keep = true;
+      }
+      report(result, false);
     } finally {
-      viewer.dispose();
+      if (!keep) {
+        viewer.dispose();
+      }
     }
   } catch (error) {
     if (error instanceof ServiceError && error.body.field === 'waveformSha256') {

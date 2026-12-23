@@ -151,6 +151,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Term | Meaning |
 |---|---|
 | Surfer | External waveform viewer. The [V2 preview](../README.md#opening-a-waveform-in-surfer-v2) opens a local VCD or FST in a new window |
+| Linked window | A Surfer window that took a signal selection from this extension and still shows the same file. [Later selections](../README.md#using-the-same-window-again) can use it |
 | WCP | Waveform Control Protocol. The preview can send signal paths and a tick to Surfer. File-only opening uses no WCP connection |
 | Tick | One unit of the waveform’s time scale. A [formal sample](interfaces.md#5-mapping-sources-signals-and-time) is an observation number and requires a replay record to map it to time |
 | SIR | kirimasim's intermediate representation. The proposal is for schematics to use a connection graph derived from SIR (V3) |

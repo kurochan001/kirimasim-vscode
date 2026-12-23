@@ -1,9 +1,10 @@
-"""One-way selection for a new local Surfer 0.7.0. See MAP-04 in docs/interfaces.md."""
+"""One-way selection for a local Surfer 0.7.0 started by this service. See MAP-04 in docs/interfaces.md."""
 
 from __future__ import annotations
 
 import json
 import re
+import select
 import socket
 import time
 from typing import Any
@@ -13,6 +14,9 @@ from .errors import INVALID_INPUT, ReaderError
 
 MAX_FRAME = 16 * 1024
 TIMEOUT = 5.0
+MAX_EVENTS = 64
+ACK = {"type": "response", "command": "ack"}
+UNLINKED = {"focused": False, "linked": False, "missing": []}
 
 
 def selection(value: Any) -> tuple[list[str], int | None]:
@@ -32,14 +36,26 @@ def selection(value: Any) -> tuple[list[str], int | None]:
 
 
 class Channel:
-    def __init__(self, connection: socket.socket, deadline: float) -> None:
-        self.connection = connection
-        self.deadline = deadline
+    """The only client of one window. Nothing here can attach to a window that is already open."""
+
+    def __init__(self, connection: socket.socket, source: str) -> None:
+        self.connection: socket.socket | None = connection
+        self.source = source
+        self.deadline = 0.0
         self.pending = bytearray()
+        # Items this client added and their IDs. An ID is only valid until the next load.
+        self.shown: dict[str, int] = {}
+
+    def close(self) -> None:
+        if self.connection:
+            self.connection.close()
+        self.connection = None
+        self.pending.clear()
+        self.shown.clear()
 
     def _timeout(self) -> None:
         remaining = self.deadline - time.monotonic()
-        if remaining <= 0:
+        if remaining <= 0 or not self.connection:
             raise TimeoutError
         self.connection.settimeout(remaining)
 
@@ -60,44 +76,100 @@ class Channel:
             raise ValueError("invalid WCP message")
         return message
 
-    def focus(self, source: str, signals: list[str], tick: int | None) -> bool:
+    def greet(self, tick: int | None) -> bool:
         self.send(type="greeting", version="0", commands=["waveforms_loaded"])
         greeting = self.receive()
         commands = greeting.get("commands")
-        if (greeting.get("type") != "greeting" or greeting.get("version") != "0"
-                or not isinstance(commands, list) or "reload" not in commands or "add_variables" not in commands
-                or (tick is not None and "cursor_set" not in commands and "set_cursor" not in commands)):
-            return False
+        return (greeting.get("type") == "greeting" and greeting.get("version") == "0"
+                and isinstance(commands, list) and "reload" in commands and "add_variables" in commands
+                and (tick is None or "cursor_set" in commands or "set_cursor" in commands))
 
-        # The CLI file may have loaded before the greeting. Require a fresh event naming
-        # this launch's private snapshot before sending any user-selected signals or time.
-        self.send(type="command", command="reload")
-        ack = {"type": "response", "command": "ack"}
-        loaded = {"type": "event", "event": "waveforms_loaded", "source": source}
-        replies = [self.receive(), self.receive()]
-        if ack not in replies or loaded not in replies:
-            return False
-        self.send(type="command", command="add_variables", variables=signals)
-        added = self.receive()
-        ids = added.get("ids")
-        if (added.get("type") != "response" or added.get("command") != "add_variables"
-                or not isinstance(ids, list) or len(ids) != len(signals)
+    def poll(self) -> bool:
+        """Read what the window reported since the last exchange, without waiting for more.
+
+        A load that nobody asked for makes every known ID meaningless, even for the same file:
+        Surfer counts from 1 again. After another file this is no longer the window to address.
+        """
+        try:
+            for _ in range(MAX_EVENTS):
+                if b"\0" not in self.pending:
+                    if not self.connection:
+                        return False
+                    if not select.select([self.connection], [], [], 0)[0]:
+                        return True
+                self.deadline = time.monotonic() + TIMEOUT
+                if self.receive() != self._loaded():
+                    break
+                self.shown.clear()
+        except (OSError, ValueError, ReaderError):
+            pass
+        self.close()
+        return False
+
+    def _loaded(self) -> dict[str, Any]:
+        return {"type": "event", "event": "waveforms_loaded", "source": self.source}
+
+    def _ids(self, command: str) -> list[int]:
+        reply = self.receive()
+        ids = reply.get("ids")
+        if (reply.get("type") != "response" or reply.get("command") != command or not isinstance(ids, list)
                 or not all(type(n) is int for n in ids) or len(set(ids)) != len(ids)):
-            return False
-        if tick is not None:
+            raise ValueError("unexpected WCP reply")
+        return ids
+
+    def _select(self, signals: list[str], tick: int | None) -> list[str]:
+        # The file may have loaded before the greeting, and the user can load another one later.
+        # Require a fresh event naming this launch's private snapshot before sending any
+        # user-selected signals or time.
+        self.send(type="command", command="reload")
+        replies = [self.receive(), self.receive()]
+        if ACK not in replies or self._loaded() not in replies:
+            raise ValueError("the window shows another file")
+        if self.shown:
+            # Leave the user's arrangement alone and add only what they have removed since.
+            self.send(type="command", command="get_item_list")
+            present = set(self._ids("get_item_list"))
+            self.shown = {name: item for name, item in self.shown.items() if item in present}
+        added = [name for name in signals if name not in self.shown]
+        # One request for each signal. A reply lists the IDs it added without naming the signals.
+        for name in added:
+            self.send(type="command", command="add_variables", variables=[name])
+        missing = []
+        for name in added:
+            ids = self._ids("add_variables")
+            if len(ids) > 1 or ids and ids[0] in self.shown.values():
+                raise ValueError("unexpected WCP reply")
+            if ids:
+                self.shown[name] = ids[0]
+            else:
+                missing.append(name)
+        if not missing and tick is not None:
             self.send(type="command", command="set_cursor", timestamp=tick)
-            return self.receive() == ack
-        return True
+            if self.receive() != ACK:
+                raise ValueError("unexpected WCP reply")
+        return missing
+
+    def focus(self, signals: list[str], tick: int | None, *, greet: bool = False) -> dict[str, Any]:
+        """One bounded exchange. Any surprise ends the link, so that a later selection cannot trust it."""
+        if greet or self.poll():
+            self.deadline = time.monotonic() + TIMEOUT
+            try:
+                if not greet or self.greet(tick):
+                    missing = self._select(signals, tick)
+                    return {"focused": not missing, "linked": True, "missing": missing}
+            except (OSError, ValueError, ReaderError):
+                pass
+        self.close()
+        return dict(UNLINKED)
 
 
-def focus(listener: socket.socket, source: str, signals: list[str], tick: int | None) -> bool:
-    """No retry or persistent connection. Keep the file open if WCP is unavailable."""
-    deadline = time.monotonic() + TIMEOUT
+def accept(listener: socket.socket, source: str) -> Channel | None:
+    """Take the first connection only. No later client can reach this port."""
     try:
         listener.settimeout(TIMEOUT)
         connection, _ = listener.accept()
+        return Channel(connection, source)
+    except OSError:
+        return None
+    finally:
         listener.close()
-        with connection:
-            return Channel(connection, deadline).focus(source, signals, tick)
-    except (OSError, ValueError, ReaderError):
-        return False

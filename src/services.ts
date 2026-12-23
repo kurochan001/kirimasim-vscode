@@ -89,8 +89,17 @@ export function matchEditor(editor: vscode.Uri, folder: vscode.WorkspaceFolder):
   };
 }
 
+/** A Surfer window that this extension started and can still address over its own connection (MAP-04). */
+interface LinkedWindow {
+  rootKey: string;
+  path: string;
+  sha256: string;
+  client: ServiceClient;
+}
+
 export class Services implements vscode.Disposable {
   private readonly clients = new Map<string, ServiceClient>();
+  private windows: LinkedWindow[] = [];
 
   constructor(
     private readonly script: string,
@@ -148,6 +157,31 @@ export class Services implements vscode.Disposable {
     return this.make(folder, { viewer: surferPath() });
   }
 
+  /** Keep the connection of a window that accepted a selection. It ends with the window. */
+  linkViewer(folder: vscode.WorkspaceFolder, path: string, sha256: string, client: ServiceClient): void {
+    const window: LinkedWindow = { rootKey: rootKey(folder), path, sha256, client };
+    client.onClose(() => {
+      this.windows = this.windows.filter((w) => w !== window);
+    });
+    if (!client.closed) {
+      this.windows.push(window);
+    }
+  }
+
+  /** The latest window of this folder that still shows exactly these bytes. Other folders never share one. */
+  async linkedViewer(folder: vscode.WorkspaceFolder, path: string, sha256: string): Promise<ServiceClient | undefined> {
+    const key = rootKey(folder);
+    for (const { client } of this.windows.filter((w) => w.rootKey === key && w.path === path && w.sha256 === sha256).reverse()) {
+      // Ask every time. The user may have closed the window or loaded another file in it.
+      const state = await client.request<{ linked?: boolean }>('viewer.status', {}).catch(() => undefined);
+      if (state?.linked === true && !client.closed) {
+        return client;
+      }
+      client.dispose();
+    }
+    return undefined;
+  }
+
   /** The reader gets its file limit at startup. Dedicated runners keep their own settings. */
   checkFileLimit(folder: vscode.WorkspaceFolder): void {
     const reader = this.current(rootKey(folder));
@@ -191,10 +225,14 @@ export class Services implements vscode.Disposable {
     const client = this.clients.get(key);
     this.clients.delete(key);
     client?.dispose();
+    // Only the links end. The windows belong to the user and stay open.
+    for (const window of this.windows.filter((w) => w.rootKey === key)) {
+      window.client.dispose();
+    }
   }
 
   dispose(): void {
-    for (const key of [...this.clients.keys()]) {
+    for (const key of new Set([...this.clients.keys(), ...this.windows.map((w) => w.rootKey)])) {
       this.release(key);
     }
   }
