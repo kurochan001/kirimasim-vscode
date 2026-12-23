@@ -6,6 +6,11 @@ These diagrams explain the specification of kirimasim-vscode. The SVG files are 
 
 | Diagram | What it shows | Used in |
 |---|---|---|
+| [Workflow](workflow.svg) | The operations, the files they write and the views that show them | [README](../../README.md#quick-start) |
+| [Files of a run](run-directory.svg) | Who writes each file in `runs/<id>/`, and in which order | [Reference](../reference.md#files-of-a-run) |
+| [Checks around a run](run-checks.svg) | The six moments at which files are compared, and what a difference causes | [Reference](../reference.md#checks-around-a-run) |
+| [Go to Source](go-to-source.svg) | The conditions for opening RTL from a result, in order | [README](../../README.md#opening-rtl-from-coverage) |
+| [Where the code runs](code-map.svg) | The source files of V0 to V2 in the extension host and the four kinds of Python process | [README](../../README.md#building-and-testing) |
 | [UVM folders](uvm-folders.svg) | The clone, the existing parent and the new folder to reopen | [UVM setup](../uvm.md#before-you-start) |
 | [Setup violations](timing-setup.svg) | The two data changes inside the 3 ns setup intervals in `timing.sv` | [Sample simulation](../../README.md#reading-the-timing-violations) |
 | [Expression and FSM coverage](control-coverage.svg) | Short circuits and state transitions at the first four rising edges of `control.sv` | [Preset 4](../../README.md#expression-and-fsm-coverage) |
@@ -20,6 +25,6 @@ These diagrams explain the specification of kirimasim-vscode. The SVG files are 
 | [Run states in V1](run-states.svg) | The run states of V1 and their transitions | [Specification section 5](../spec.md#5-running-and-storing) |
 | [Stages](roadmap.svg) | V0–V4 and what each depends on | [README](../../README.md#development-status), [specification section 7](../spec.md#7-implementation-order-and-completion-criteria) |
 | [Related repositories](related-repositories.svg) | The files the extension reads from each repository of the series | [README](../../README.md#the-kirimasim-series) |
-| [Where the V0 code runs](v0-code-map.svg) | The files of the extension and the reader service, and the connection between them | [README](../../README.md#building-and-testing), [development history](../history.md#v0-implementation) |
+| [Where the V0 code runs](v0-code-map.svg) | The files of the extension and the reader service, and the connection between them | [Development history](../history.md#v0-implementation) |
 
 Maintain the `.svg` and `.ja.svg` versions together, in the same commit. Keep the same layout, connections and `viewBox` in both languages, and keep the `<desc>` of each file identical to the alternative text of the image in the documents; `tests/test_examples.py` checks both. After editing, check the displayed text and edges in a browser, including the Japanese font fallback.

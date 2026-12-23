@@ -973,3 +973,17 @@ The maintainer accepted V2 on 2026-12-23. The accepted code is `e305ac5`. The la
 | [CI for `e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897) | Passed on Ubuntu and macOS |
 
 Surfer on Linux and V2 over Remote SSH are untested. Two items stay open after the acceptance: [requesting the digest](interfaces.md#waveform-hashes) from a later kirimasim release, and comparing the extension's WCP client with the one planned in P13.
+
+### Reference and five diagrams
+
+On 2026-12-23, in the working tree based on `2907719`, we added the [reference](reference.md) and five diagrams in both languages. No code changed.
+
+| Addition | Place |
+| --- | --- |
+| Commands, settings, files, checks, messages and features by host | [Reference](reference.md) |
+| [Workflow](diagrams/workflow.svg), [Go to Source](diagrams/go-to-source.svg) and [where the code runs](diagrams/code-map.svg) | [README](../README.md) |
+| [Files of a run](diagrams/run-directory.svg) and [checks around a run](diagrams/run-checks.svg) | [Reference](reference.md) |
+| Schematics, choosing a preset, the files of a run and the meaning of codes | [FAQ](faq.md) |
+| Run record, preset and waveform digest | [Glossary](glossary.md) |
+
+The V0 code map now appears only in [the V0 record](#v0-implementation). A script compared the reference with `package.json`. All 23 command titles and the defaults and ranges of all 11 settings agree in both languages. Another script found no broken link or anchor. The figures were rendered in Chrome in both languages, and no text left its box. `./check.sh` passed with 334 Python tests, 106 TypeScript tests and the translation check. The desktop suite was not repeated.

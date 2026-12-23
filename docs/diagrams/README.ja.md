@@ -6,6 +6,11 @@ kirimasim-vscode の仕様を説明する図です。SVG ファイルそのも�
 
 | 図 | 示すこと | 使っている場所 |
 |---|---|---|
+| [作業の流れ](workflow.ja.svg) | 各操作と、書き出すファイル、表示するビュー | [README](../../README.ja.md#目的別の使い方) |
+| [実行ごとのファイル](run-directory.ja.svg) | `runs/<id>/` の各ファイルを、何がどの順で書くか | [リファレンス](../reference.ja.md#実行ごとのファイル) |
+| [実行前後の照合](run-checks.ja.svg) | ファイルを照合する6つの時点と、違いがあったときの動作 | [リファレンス](../reference.ja.md#実行前後の照合) |
+| [ソースへ移動](go-to-source.ja.svg) | 結果から RTL を開く条件と順序 | [README](../../README.ja.md#カバレッジから-rtl-を開く) |
+| [コードが動く場所](code-map.ja.svg) | V0〜V2 のソースファイルを、拡張機能ホストと4種類の Python プロセスに分けた図 | [README](../../README.ja.md#ビルドと試験) |
 | [UVM のフォルダー](uvm-folders.ja.svg) | クローン、既存の親フォルダー、開き直すときに選ぶ新規フォルダー | [UVM の準備](../uvm.ja.md#準備) |
 | [セットアップ時間の違反](timing-setup.ja.svg) | `timing.sv` で 3 ns の区間内に起きる 2 回のデータ変化 | [サンプルのシミュレーション](../../README.ja.md#タイミング違反の読み方) |
 | [式と FSM のカバレッジ](control-coverage.ja.svg) | `control.sv` の最初の 4 回の立ち上がりでの短絡評価と状態遷移 | [設定 4](../../README.ja.md#式とfsmのカバレッジ) |
@@ -20,6 +25,6 @@ kirimasim-vscode の仕様を説明する図です。SVG ファイルそのも�
 | [V1 の実行の状態](run-states.ja.svg) | V1 の実行の状態と移り方 | [仕様書第5節](../spec.ja.md#5-実行と保存) |
 | [段階](roadmap.ja.svg) | V0〜V4 と、それぞれが依存するもの | [README](../../README.ja.md#開発の状況)、[仕様書第7節](../spec.ja.md#7-実装順と完了条件) |
 | [関連リポジトリ](related-repositories.ja.svg) | 拡張機能がシリーズの各リポジトリから読むファイル | [README](../../README.ja.md#kirimasim-シリーズ) |
-| [V0 のコードが動く場所](v0-code-map.ja.svg) | 拡張機能と読取サービスのファイルと、その間の接続 | [README](../../README.ja.md#ビルドと試験)、[開発履歴](../history.ja.md#v0-の実装) |
+| [V0 のコードが動く場所](v0-code-map.ja.svg) | 拡張機能と読取サービスのファイルと、その間の接続 | [開発履歴](../history.ja.md#v0-の実装) |
 
 `.svg` と `.ja.svg` は同じコミットでそろえて直します。両方の言語でレイアウト、つながり、`viewBox` を同じに保ち、各ファイルの `<desc>` を資料の画像の代替テキストと同じ文にします。この2点は `tests/test_examples.py` が検査します。編集後は、日本語フォントの代替表示も含め、ブラウザーで文字と線の表示を確かめます。

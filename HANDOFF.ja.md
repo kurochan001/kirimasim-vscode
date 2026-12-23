@@ -1,6 +1,6 @@
 # kirimasim-vscode 開発引き継ぎ
 
-[English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
+[English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
 ## WSL2 側への依頼 · 2026年12月23日
 
@@ -143,5 +143,5 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 - サービス起動時にシミュレーション、検証器、スキャンを実行しません。U0 用の実行と波形・コード計測用の実行を分けます。回帰結果は読み取り専用です。
 - P13 は Surfer 連携、P14 は統合デバッグの計画です。このリポジトリの V0〜V4 と P14 の M0〜M5 は別の番号です。P14 はこのリポジトリの Python サービスを広げ、2 つ目は作りません。P14 にある設計 DB が既に存在するとは仮定しません。
 - 非公開 RTL、ユーザーの絶対パス、認証情報、実案件のログや波形はテストデータに入れません。ライセンスは kirimasim と同じ `Apache-2.0 WITH LLVM-exception` です。依存を取り込む前に、このライセンスと両立するか確認します。開発用パッケージは [README](README.ja.md#ライセンス) に記載しています。拡張機能のパッケージ配布は別途検討します。
-- 資料はすべて英語版（`X.md`）と日本語版（`X.ja.md`）を置き、英語版を正本とします。両方を同じコミットで直し、用語は[用語集](docs/glossary.ja.md)に合わせます。`tests/test_examples.py` は、入出力仕様の IPC-01 の通信例が両方の版で同じであることを検査します。
+- 資料はすべて英語版（`X.md`）と日本語版（`X.ja.md`）を置き、英語版を正本とします。両方を同じコミットで直し、用語は[用語集](docs/glossary.ja.md)に合わせます。コマンド、設定、計測設定、メッセージを変えたら、[リファレンス](docs/reference.ja.md)も更新します。`tests/test_examples.py` は、入出力仕様の IPC-01 の通信例が両方の版で同じであることを検査します。
 - この資料は `CLAUDE.md` を通じて、Claude Code のセッション開始時に毎回読み込まれます。現在の状態と残りの確認だけを書き、変更ごとの検証記録は[開発履歴](docs/history.ja.md)の末尾に追加します。

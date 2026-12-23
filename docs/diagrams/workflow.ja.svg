@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="730" viewBox="0 0 960 730">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">RTL から各ビューまで</title>
+  <desc id="desc">RTL から始める操作が4つ、保存済みのファイルから始める操作が1つある。「設計を解析」は design.json を書き、設計ビューが階層、ポート、パラメーターを表示する。「シミュレーションを実行」は result.json と coverage.json を書き、計測設定の 2 番と 3 番では波形も書く。表示するのは Runs と Coverage / UNR。「UNR 計画をスキャン」は、保存した計画と、計測設定 1 番のシミュレーションの結果とカバレッジを読み、scan ディレクトリを書く。Coverage / UNR が HIT と MISS を表示する。「フォーマル検証を実行」は、到達例と反例を含む report.json を書き、Formal が表示する。「結果を開く」は、回帰テストや analyze の出力を含む既存のファイルを読み、これらのツールは起動しない。どのビューからも、3つの操作で詳しく調べられる。「結果を比較」は複数の結果の同じ点を並べ、「ソースへ移動」は照合した RTL を開き、「波形を Surfer で開く」はローカルの波形を表示する。どの操作も単独で使える。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="728" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">RTL から各ビューまで</text>
+  <text x="32" y="74" class="note">どの操作も単独で使えます。結果がすでにある場合は「結果を開く…」から始めます。</text>
+  <text x="204" y="112" class="tag">操作</text>
+  <text x="480" y="112" class="tag">書くファイル</text>
+  <text x="716" y="112" class="tag">ビュー</text>
+  <rect x="32" y="124" width="136" height="370" rx="10" class="result"/>
+  <text x="48" y="152" class="step">RTL</text>
+  <text x="48" y="174" class="detail">DUT と</text>
+  <text x="48" y="193.6" class="detail">テストベンチ</text>
+  <text x="48" y="224" class="code">*.sv</text>
+  <text x="48" y="242" class="code">*.v</text>
+  <rect x="204" y="124" width="246" height="76" rx="10" class="self"/>
+  <text x="220" y="152" class="step">設計を解析…</text>
+  <text x="220" y="174" class="detail">実行せずに階層を取得</text>
+  <rect x="480" y="124" width="202" height="76" rx="10" class="box"/>
+  <text x="496" y="150" class="code">design.json</text>
+  <rect x="716" y="124" width="212" height="76" rx="10" class="box"/>
+  <text x="732" y="152" class="step">設計</text>
+  <text x="732" y="174" class="detail">階層、ポート、パラメーター</text>
+  <path d="M170 162 H202" class="arrow"/>
+  <path d="M452 162 H478" class="arrow"/>
+  <path d="M684 162 H714" class="arrow"/>
+  <rect x="204" y="222" width="246" height="76" rx="10" class="self"/>
+  <text x="220" y="250" class="step">シミュレーションを実行…</text>
+  <text x="220" y="272" class="detail">計測設定は 4 種類</text>
+  <rect x="480" y="222" width="202" height="76" rx="10" class="box"/>
+  <text x="496" y="248" class="code">result.json</text>
+  <text x="496" y="266" class="code">coverage.json</text>
+  <text x="496" y="284" class="code">waves.vcd | waves.fst</text>
+  <rect x="716" y="222" width="212" height="76" rx="10" class="box"/>
+  <text x="732" y="250" class="step">Runs · Coverage / UNR</text>
+  <text x="732" y="272" class="detail">終了理由、違反、計測回数</text>
+  <path d="M170 260 H202" class="arrow"/>
+  <path d="M452 260 H478" class="arrow"/>
+  <path d="M684 260 H714" class="arrow"/>
+  <rect x="204" y="320" width="246" height="76" rx="10" class="self"/>
+  <text x="220" y="348" class="step">UNR 計画をスキャン（U0）…</text>
+  <text x="220" y="370" class="detail">計画の測定点を分類</text>
+  <rect x="480" y="320" width="202" height="76" rx="10" class="box"/>
+  <text x="496" y="346" class="code">scan/manifest.json</text>
+  <text x="496" y="364" class="code">scan/report.json …</text>
+  <rect x="716" y="320" width="212" height="76" rx="10" class="box"/>
+  <text x="732" y="348" class="step">Coverage / UNR</text>
+  <text x="732" y="370" class="detail">HIT、MISS</text>
+  <path d="M170 358 H202" class="arrow"/>
+  <path d="M452 358 H478" class="arrow"/>
+  <path d="M684 358 H714" class="arrow"/>
+  <rect x="204" y="418" width="246" height="76" rx="10" class="self"/>
+  <text x="220" y="446" class="step">フォーマル検証を実行…</text>
+  <text x="220" y="468" class="detail">Native または InFormal</text>
+  <rect x="480" y="418" width="202" height="76" rx="10" class="box"/>
+  <text x="496" y="444" class="code">report.json</text>
+  <rect x="716" y="418" width="212" height="76" rx="10" class="box"/>
+  <text x="732" y="446" class="step">Formal</text>
+  <text x="732" y="468" class="detail">判定、到達例</text>
+  <path d="M170 456 H202" class="arrow"/>
+  <path d="M452 456 H478" class="arrow"/>
+  <path d="M684 456 H714" class="arrow"/>
+  <path d="M500 300 V309 H420 V318" class="arrow"/>
+  <text x="512" y="313.5" class="small">設定 1 番だけ</text>
+  <rect x="32" y="522" width="270" height="76" rx="10" class="result"/>
+  <text x="48" y="550" class="step">保存済みの結果</text>
+  <text x="48" y="572" class="code">regression.json · analyze/</text>
+  <text x="48" y="590" class="code">runs/&lt;id&gt;/ · report.json …</text>
+  <rect x="336" y="522" width="346" height="76" rx="10" class="self"/>
+  <text x="352" y="550" class="step">結果を開く…</text>
+  <text x="352" y="572" class="detail">上のツールは起動しない</text>
+  <rect x="716" y="522" width="212" height="76" rx="10" class="box"/>
+  <text x="732" y="550" class="step">同じビュー</text>
+  <text x="732" y="572" class="detail">と回帰テスト</text>
+  <path d="M304 560 H334" class="arrow"/>
+  <path d="M684 560 H714" class="arrow"/>
+  <text x="32" y="626" class="tag">ビューから詳しく調べる</text>
+  <rect x="32" y="638" width="284" height="64" rx="10" class="stop"/>
+  <text x="48" y="666" class="step">結果を比較…</text>
+  <text x="48" y="688" class="detail">同じ点を根拠と一緒に並べる</text>
+  <rect x="338" y="638" width="284" height="64" rx="10" class="stop"/>
+  <text x="354" y="666" class="step">ソースへ移動</text>
+  <text x="354" y="688" class="detail">SHA-256 が一致する RTL</text>
+  <rect x="644" y="638" width="284" height="64" rx="10" class="stop"/>
+  <text x="660" y="666" class="step">波形を Surfer で開く…</text>
+  <text x="660" y="688" class="detail">ローカルの macOS・Linux</text>
+</svg>

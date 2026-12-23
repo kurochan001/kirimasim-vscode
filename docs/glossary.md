@@ -1,6 +1,6 @@
 # kirimasim-vscode glossary
 
-[日本語](glossary.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
+[日本語](glossary.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
 Draft specification 0.2 · Updated 2026-12-23
 
@@ -67,6 +67,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 |---|---|
 | Saved results | Files that a checker or another tool has already written. V0 only reads them and never rewrites them |
 | `schema` | The field that gives the kind and version of a JSON file, for example `kirimasim-formal/1`. Kinds are told apart by this field, not by file names |
+| Run record | `request.json` and `completion.json` in `runs/<id>/`. They hold the inputs, arguments, exit code and hashes of a run started from the extension. [Files of a run](reference.md#files-of-a-run) |
 | Quarantine | Keeping a broken input, or an input of an unknown version, apart from the other results. The file name, the field at fault and the reason are shown |
 | Not obtained, `null`, 0 | "No value was obtained", "recorded as unknown" and "it happened zero times" mean different things. Missing values are never filled in with 0 |
 | Provenance | The record of which design, tool version, inputs and conditions a result came from |
@@ -91,6 +92,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | `directives` | The records of `kirimasim.coverage/1` for cover statements: the kind, full name and source of each, with `attempts`, `successes` and `vacuous` for a `cover-property`, and `attempts` and `matches` for a `cover-sequence` |
 | `kirimasim.introspect/1` | Static information about the design that `kirimasim inspect` writes to standard output: hierarchy, ports and parameters. Handled in V1 |
 | `stage` and `end.reason` | How far the run progressed, and how the simulation ended. `finish`, `quiescent`, `stop`, `time_limit` and others are distinguished |
+| Preset | One of the four fixed sets of measurements for **Run Simulation…**. It decides whether a waveform and code coverage are recorded. [How to choose](faq.md#which-measurement-preset-should-i-choose) |
 | Cut-off | The simulation stopped partway, for example at a time limit. Under `--max-time-ok` it is still shown as a cut-off even with exit code 0 |
 | `assertion_failures` | The number of failures of assert / assume without `else`. `null` means the count is unknown, which is different from 0 |
 | Cover statement (`cover property`) | An SVA statement that counts whether a situation occurred. In the example, `cp_10` counts entering state `10` |
@@ -153,6 +155,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Surfer | External waveform viewer. [V2](../README.md#opening-a-waveform-in-surfer-v2) opens a local VCD or FST in a new window |
 | Linked window | A Surfer window that took a signal selection from this extension and still shows the same file. [Later selections](../README.md#using-the-same-window-again) can use it |
 | WCP | Waveform Control Protocol. The extension can send signal paths and a tick to Surfer. File-only opening uses no WCP connection |
+| Waveform digest | The SHA-256 that identifies a waveform file. The simulator or the extension records it, and the extension compares it before Surfer opens. [Who recorded it](reference.md#checks-around-a-run) |
 | Tick | One unit of the waveform’s time scale. A [formal sample](interfaces.md#5-mapping-sources-signals-and-time) is an observation number and requires a replay record to map it to time |
 | SIR | kirimasim's intermediate representation. The proposal is for schematics to use a connection graph derived from SIR (V3) |
 | elkjs | A library for automatic graph layout. Proposed for laying out schematics; its license and version are checked before it is taken in |

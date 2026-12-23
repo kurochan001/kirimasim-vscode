@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="736" viewBox="0 0 960 736">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">何をいつ照合するか</title>
+  <desc id="desc">確認画面から、あとで結果を見るときまでの6つの時点。1、確認画面では、ソースと実行ファイルを読んでハッシュを計算し、まだ何も作らない。未保存の編集があれば、保存して再確認するか、ディスク上の内容で実行する。2、「実行」を選ぶと、すべてのハッシュを計算し直して確認画面と比べ、新しいディレクトリを確保する。違いがあれば、確認画面からやり直す。3、起動の直前に、ファイル、ディレクトリ、出力名の空きを調べる。問題があれば起動失敗になり、ツールは動かない。4、終了時に、結果に書かれた引数、終了コード、ソースを照合し、波形のハッシュを計算する。入力の違う結果は開かず、ソースが変わっていれば「ソースへ移動」は使えない。5、結果を開くときは、パスと SHA-256 が完了記録と一致する必要がある。一致しなければ開かず、記録とログは残る。6、詳しく見るときは、RTL、ログ、波形のハッシュを計算し直す。違いがあれば表示せず、実行を「変更あり」にする。それまでの要約は残る。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="734" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">何をいつ照合するか</text>
+  <text x="32" y="74" class="note">左が照合の内容、右が違いのあったときの動作です。自動で再実行することはありません。</text>
+  <rect x="32" y="98" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="121" r="12" class="badge"/>
+  <text x="56" y="125.5" class="num">1</text>
+  <text x="78" y="126" class="step">確認画面</text>
+  <text x="78" y="148" class="detail">ソースと実行ファイルを読み、ハッシュを計算する。</text>
+  <text x="78" y="167.6" class="detail">何も作らず、ツールも動かさない</text>
+  <rect x="618" y="107" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="135" class="step">未保存の編集</text>
+  <text x="634" y="157" class="detail">保存して再確認か、ディスク上の内容で実行</text>
+  <path d="M574 140 H616" class="return"/>
+  <path d="M302 184 V202" class="arrow"/>
+  <rect x="32" y="204" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="227" r="12" class="badge"/>
+  <text x="56" y="231.5" class="num">2</text>
+  <text x="78" y="232" class="step">「実行」を選ぶ</text>
+  <text x="78" y="254" class="detail">すべてのハッシュを計算し直し、確認画面と比べる。</text>
+  <text x="78" y="273.6" class="detail"><tspan class="mono" font-size="12.4">runs/&lt;id&gt;/</tspan> を作る</text>
+  <rect x="618" y="213" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="241" class="step">確認からやり直し</text>
+  <text x="634" y="263" class="detail">確認後にファイルが変わった</text>
+  <path d="M574 246 H616" class="return"/>
+  <path d="M302 290 V308" class="arrow"/>
+  <rect x="32" y="310" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="333" r="12" class="badge"/>
+  <text x="56" y="337.5" class="num">3</text>
+  <text x="78" y="338" class="step">起動の直前</text>
+  <text x="78" y="360" class="detail">ファイルとディレクトリが同じで、出力名が空いている。</text>
+  <text x="78" y="379.6" class="detail">ここで初めてツールを起動する</text>
+  <rect x="618" y="319" width="310" height="66" rx="10" class="refuse"/>
+  <text x="634" y="347" class="step">起動失敗</text>
+  <text x="634" y="369" class="detail">ツールは未起動。既存のファイルは残る</text>
+  <path d="M574 352 H616" class="return"/>
+  <path d="M302 396 V414" class="arrow"/>
+  <rect x="32" y="416" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="439" r="12" class="badge"/>
+  <text x="56" y="443.5" class="num">4</text>
+  <text x="78" y="444" class="step">終了時</text>
+  <text x="78" y="466" class="detail">結果に書かれた引数、終了コード、ソースを照合する。</text>
+  <text x="78" y="485.6" class="detail">ハッシュを <tspan class="mono" font-size="12.4">completion.json</tspan> に書く</text>
+  <rect x="618" y="425" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="453" class="step">結果を開かない、または制限</text>
+  <text x="634" y="475" class="detail">ソースが変わると「ソースへ移動」は不可</text>
+  <path d="M574 458 H616" class="return"/>
+  <path d="M302 502 V520" class="arrow"/>
+  <rect x="32" y="522" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="545" r="12" class="badge"/>
+  <text x="56" y="549.5" class="num">5</text>
+  <text x="78" y="550" class="step">結果を開くとき</text>
+  <text x="78" y="572" class="detail">パスと SHA-256 が <tspan class="mono" font-size="12.4">completion.json</tspan> と一致する。</text>
+  <text x="78" y="591.6" class="detail">結果が Runs に加わる</text>
+  <rect x="618" y="531" width="310" height="66" rx="10" class="refuse"/>
+  <text x="634" y="559" class="step">開かない</text>
+  <text x="634" y="581" class="detail">実行記録とログは引き続き読める</text>
+  <path d="M574 564 H616" class="return"/>
+  <path d="M302 608 V626" class="arrow"/>
+  <rect x="32" y="628" width="540" height="84" rx="10" class="result"/>
+  <circle cx="56" cy="651" r="12" class="badge"/>
+  <text x="56" y="655.5" class="num">6</text>
+  <text x="78" y="656" class="step">詳しく見るとき</text>
+  <text x="78" y="678" class="detail">RTL、ログ、波形のハッシュを計算し直す。</text>
+  <text x="78" y="697.6" class="detail">読み取り専用で開く</text>
+  <rect x="618" y="637" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="665" class="step">変更あり</text>
+  <text x="634" y="687" class="detail">表示しない。それまでの要約は残る</text>
+  <path d="M574 670 H616" class="return"/>
+</svg>

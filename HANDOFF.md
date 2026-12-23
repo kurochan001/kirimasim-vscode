@@ -1,6 +1,6 @@
 # kirimasim-vscode development handoff
 
-[日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
+[日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
 ## Request to the WSL2 side · 2026-12-23
 
@@ -143,5 +143,5 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 - Starting the service runs no simulation, checker or scan. Keep plain U0 inputs separate from instrumented runs. Regression results are read-only.
 - P13 is the Surfer integration and P14 the integrated debugging plan. V0–V4 of this repository and M0–M5 of P14 are numbered separately. P14 extends the Python service here and makes no second one. Do not assume that the design DB described in P14 already exists.
 - Do not put non-public RTL, users' absolute paths, credentials, or logs and waveforms from real projects into test data. The license is `Apache-2.0 WITH LLVM-exception`, the same as kirimasim; check that every dependency is compatible with it before taking it in. The [README](README.md#license) lists the development dependencies. Packaging the extension is a separate decision.
-- Every document comes in English (`X.md`) and Japanese (`X.ja.md`), and the English version is authoritative. Change both in the same commit, and follow the [glossary](docs/glossary.md) for terms. `tests/test_examples.py` checks that the IPC-01 exchange example is identical in both versions of the interfaces.
+- Every document comes in English (`X.md`) and Japanese (`X.ja.md`), and the English version is authoritative. Change both in the same commit, and follow the [glossary](docs/glossary.md) for terms. After a change to a command, setting, preset or message, update the [reference](docs/reference.md) too. `tests/test_examples.py` checks that the IPC-01 exchange example is identical in both versions of the interfaces.
 - This file is read at the start of every Claude Code session through `CLAUDE.md`. Keep only the current status and open checks here. Add the verification record of each change to the end of the [development history](docs/history.md).

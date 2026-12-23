@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="732" viewBox="0 0 960 732">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">「ソースへ移動」で RTL が開く条件</title>
+  <desc id="desc">「ソースへ移動」の対象は、設計ビューの定義、Runs の最初のエラー、シミュレーションのカバレッジの行。6つの条件を順に調べ、1つでも満たさなければファイルを開かない。1、拡張機能から始めた実行で、結果の隣に request.json と completion.json が残っているか。なければ、報告された位置だけを表示する。フォーマルの項目、UNR の行、単独で開いた coverage.json は常にこれに当たる。2、実行が終わるまでソースが変わらず、引数と終了コードも一致するか。違えば、再実行が必要。3、結果がファイル名と行を一意に示しているか。kirimasim 0.7.0 以前のカバレッジにはソース表がない。示していなければ理由を表示する。4、そのファイルは実行時に選んだソースか。インクルードされたファイルは対象外。5、選んだソースのどれにも `line 指示子がないか。6、ファイルの SHA-256 が記録と一致し、未保存の編集もないか。すべて満たせば、報告された行と列を読み取り専用タブで開く。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="730" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">「ソースへ移動」で RTL が開く条件</text>
+  <text x="32" y="74" class="note">対象は、設計ビューの定義、Runs の最初のエラー、シミュレーションのカバレッジの行です。</text>
+  <rect x="32" y="98" width="540" height="66" rx="10" class="box"/>
+  <circle cx="56" cy="121" r="12" class="badge"/>
+  <text x="56" y="125.5" class="num">1</text>
+  <text x="78" y="126" class="step">拡張機能から始めた実行か</text>
+  <text x="78" y="148" class="detail">結果の隣に <tspan class="mono" font-size="12.4">request.json</tspan> と <tspan class="mono" font-size="12.4">completion.json</tspan> がある</text>
+  <rect x="642" y="98" width="286" height="66" rx="10" class="stop"/>
+  <text x="658" y="126" class="step">位置の表示だけ</text>
+  <text x="658" y="148" class="detail">Formal と UNR は常にこの扱い</text>
+  <path d="M574 131 H640" class="arrow"/>
+  <text x="606" y="124" class="small middle">いいえ</text>
+  <path d="M302 166 V186" class="arrow"/>
+  <text x="314" y="181" class="small">はい</text>
+  <rect x="32" y="188" width="540" height="66" rx="10" class="box"/>
+  <circle cx="56" cy="211" r="12" class="badge"/>
+  <text x="56" y="215.5" class="num">2</text>
+  <text x="78" y="216" class="step">終了までソースが同じか</text>
+  <text x="78" y="238" class="detail">引数と終了コードも一致する</text>
+  <rect x="642" y="188" width="286" height="66" rx="10" class="stop"/>
+  <text x="658" y="216" class="step">再実行が必要</text>
+  <text x="658" y="238" class="detail">記録から RTL を特定できない</text>
+  <path d="M574 221 H640" class="arrow"/>
+  <text x="606" y="214" class="small middle">いいえ</text>
+  <path d="M302 256 V276" class="arrow"/>
+  <text x="314" y="271" class="small">はい</text>
+  <rect x="32" y="278" width="540" height="66" rx="10" class="box"/>
+  <circle cx="56" cy="301" r="12" class="badge"/>
+  <text x="56" y="305.5" class="num">3</text>
+  <text x="78" y="306" class="step">ファイル名と行が一意に決まるか</text>
+  <text x="78" y="328" class="detail">カバレッジには kirimasim 0.7.1 以降のソース表が必要</text>
+  <rect x="642" y="278" width="286" height="66" rx="10" class="stop"/>
+  <text x="658" y="306" class="step">理由を表示</text>
+  <text x="658" y="328" class="detail">表がない、行がない、名前が重複</text>
+  <path d="M574 311 H640" class="arrow"/>
+  <text x="606" y="304" class="small middle">いいえ</text>
+  <path d="M302 346 V366" class="arrow"/>
+  <text x="314" y="361" class="small">はい</text>
+  <rect x="32" y="368" width="540" height="66" rx="10" class="box"/>
+  <circle cx="56" cy="391" r="12" class="badge"/>
+  <text x="56" y="395.5" class="num">4</text>
+  <text x="78" y="396" class="step">実行時に選んだソースか</text>
+  <text x="78" y="418" class="detail">ファイル名だけでなく、パスまで同じ</text>
+  <rect x="642" y="368" width="286" height="66" rx="10" class="stop"/>
+  <text x="658" y="396" class="step">照合済みの入力ではない</text>
+  <text x="658" y="418" class="detail">インクルードされたファイルなど</text>
+  <path d="M574 401 H640" class="arrow"/>
+  <text x="606" y="394" class="small middle">いいえ</text>
+  <path d="M302 436 V456" class="arrow"/>
+  <text x="314" y="451" class="small">はい</text>
+  <rect x="32" y="458" width="540" height="66" rx="10" class="box"/>
+  <circle cx="56" cy="481" r="12" class="badge"/>
+  <text x="56" y="485.5" class="num">5</text>
+  <text x="78" y="486" class="step">どのソースにも `line がないか</text>
+  <text x="78" y="508" class="detail">この指示子があると、別のファイル名が付くことがある</text>
+  <rect x="642" y="458" width="286" height="66" rx="10" class="stop"/>
+  <text x="658" y="486" class="step">該当するソースを表示</text>
+  <text x="658" y="508" class="detail">コメントの中も対象</text>
+  <path d="M574 491 H640" class="arrow"/>
+  <text x="606" y="484" class="small middle">いいえ</text>
+  <path d="M302 526 V546" class="arrow"/>
+  <text x="314" y="541" class="small">はい</text>
+  <rect x="32" y="548" width="540" height="66" rx="10" class="box"/>
+  <circle cx="56" cy="571" r="12" class="badge"/>
+  <text x="56" y="575.5" class="num">6</text>
+  <text x="78" y="576" class="step">SHA-256 が同じで、未保存の編集もないか</text>
+  <text x="78" y="598" class="detail">実行時に記録したハッシュと比べる</text>
+  <rect x="642" y="548" width="286" height="66" rx="10" class="stop"/>
+  <text x="658" y="576" class="step">編集を戻すか再実行</text>
+  <text x="658" y="598" class="detail">開いているプレビューも無効になる</text>
+  <path d="M574 581 H640" class="arrow"/>
+  <text x="606" y="574" class="small middle">いいえ</text>
+  <path d="M302 616 V636" class="arrow"/>
+  <text x="314" y="631" class="small">はい</text>
+  <rect x="32" y="638" width="540" height="66" rx="10" class="result"/>
+  <text x="48" y="666" class="step">RTL を読み取り専用タブで開く</text>
+  <text x="48" y="688" class="detail">報告された行と列へ移動。列はバイト単位から変換する</text>
+</svg>

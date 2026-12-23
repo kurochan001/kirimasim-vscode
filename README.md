@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [FAQ](docs/faq.md)
+[Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V2 accepted](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#development-status)
@@ -30,6 +30,10 @@ The extension checks that simulation, formal verification and UNR results come f
 | [Run formal verification](#running-formal-verification-v1) | **Command Palette → Kirimasim: Run Formal Verification…** | One standalone DUT and a supported checker |
 | [Scan a UNR plan](#scanning-a-unr-plan-v1) | **Command Palette → Kirimasim: Scan UNR Plan (U0)…** | kirimasim-unr and a plan with matching simulation inputs |
 | [See when a witness happens](#reviewing-a-saved-unr-analysis-v2) | **Runs → Open Results** | The bundled [`analyze`](docs/example/analyze) directory. No checker required |
+
+The diagram shows how the operations fit together. The [reference](docs/reference.md) lists the commands, settings, output files and messages.
+
+![Four operations start from the RTL and one from saved files. Inspect Design writes design.json, which the Design view shows as hierarchy, ports and parameters. Run Simulation writes result.json, coverage.json and, with presets 2 and 3, a waveform; Runs and Coverage / UNR show them. Scan UNR Plan reads a saved plan and the result and coverage of a preset 1 simulation, and writes a scan directory; Coverage / UNR shows HIT and MISS. Run Formal Verification writes report.json with witnesses and counterexamples; Formal shows them. Open Results reads files that already exist, including regressions and analyze outputs, and starts none of these tools. From any view, three operations look closer: Compare Results lays the same point of several results side by side, Go to Source opens checked RTL, and Open Waveform in Surfer shows a local waveform. Every step can be used on its own.](docs/diagrams/workflow.svg)
 
 For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hierarchy](#viewing-a-saved-design-v1), [coverage](#viewing-coverage-v1) and [regression results](#viewing-a-saved-regression-v1), follow the linked examples. The [glossary](docs/glossary.md) explains the terms.
 
@@ -139,9 +143,9 @@ For [the integration checks](docs/acceptance.md#integration-results), the deskto
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
-The diagram shows the V0 architecture. The table lists the current source and documentation, including execution and UVM integration.
+The diagram shows which process runs each source file. The table lists the directories of the repository.
 
-![The VS Code window shows four tree views, Runs, Formal, Coverage / UNR and Comparison; read-only details tabs, with the trace as a table of samples; and the commands and settings. In the extension host, the TypeScript files in src/ are extension.ts for commands, trust checks, file watchers and RUN-05; views.ts, details.ts and format.ts for tree items, details and the trace table; compare.ts and names.ts for UI-09; runs.ts for the opened runs of each root; services.ts, which starts one service per trusted root on demand; and client.ts, framing.ts and generation.ts for the IPC-01 connection. The connection is JSON lines over standard input and output, without a listening port, to python3 -I -B service/main.py with the folder as --root. In the reader service, on the Python 3.12 standard library, main.py refuses an older Python; server.py, runs.py and errors.py handle hello, the results methods, limits and cursors; strictjson.py and check.py read JSON strictly; the readers formal.py, simulation.py and unr.py return summaries, views and item details; and paths.py keeps every read inside the root, with no links out. The workspace folder holds the result files, which are only read.](docs/diagrams/v0-code-map.svg)
+![The extension host runs the TypeScript files of src/. extension.ts registers the commands. views.ts, details.ts, format.ts and design.ts make the tree items and the read-only details; compare.ts and names.ts the comparison; runs.ts, records.ts and reports.ts keep the opened runs. jobs.ts and execution.ts start and stop confirmed runs, projects.ts creates UVM projects and waveform.ts opens waveforms. services.ts, client.ts, framing.ts, generation.ts and protocol.ts hold the connections. Each connection is a separate process of service/main.py on the Python standard library, reached with JSON lines over standard input and output, without a listening port. There are four kinds. The reader, one per workspace folder, checks and reads saved files with formal.py, simulation.py, measurements.py, design.py, unr.py, replay.py, regression.py and records.py. The runner, one per run, starts kirimasim, a formal checker or kirimasim-unr with execution.py and scan.py. The UVM helper, uvm.py and uvm_contract.py, runs dv.py of the template. The viewer helper, viewer.py and wcp.py, opens one Surfer window. All four share server.py, strictjson.py, check.py and paths.py, and stay inside the workspace folder.](docs/diagrams/code-map.svg)
 
 | Path | Contents |
 | --- | --- |
@@ -158,6 +162,8 @@ The diagram shows the V0 architecture. The table lists the current source and do
 ## Using V0
 
 V0 only reads files. Open a result with **Kirimasim: Open Results…**, and the other commands act on the runs it adds. In Restricted Mode, the commands that read results start nothing and say why.
+
+The tables cover the commands and settings for reading results. The [reference](docs/reference.md#commands) adds where each command appears, the [remaining settings](docs/reference.md#settings) and the [messages](docs/reference.md#messages).
 
 | Command | What it does |
 | --- | --- |
@@ -311,7 +317,7 @@ You can also use the action on a verified InFormal VCD in **Formal**, right-clic
 
 **Waveform recorded by the simulator.** kirimasim after 0.7.1 can hash the waveform that it writes. If you run it yourself with `--result` and `--wave-digest=sha256`, **Runs** shows that hash and uses it for the same check, even without a run record. It takes precedence over the hash read at completion. The simulation presets do not add the option, because kirimasim 0.7.1 rejects it. See [Waveform hashes](docs/interfaces.md#waveform-hashes).
 
-Results without either hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run.
+Results without either hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The [reference](docs/reference.md#checks-around-a-run) explains each line that the dialog can show.
 
 **Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The optional Waveform Control Protocol (WCP) exchange uses a loopback connection between the new window and this extension only. It never attaches to a window that someone else opened. If your Surfer settings start a shared WCP port with `autostart`, the windows opened here leave that port free for other tools. Your settings file is not changed. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
 
@@ -466,6 +472,10 @@ With kirimasim 0.7.1 or later, the labels in **Code coverage** and the details o
 
 The tab expires if you edit that source. The measurements stay valid, because they belong to the recorded run. To open the source again, undo the edit or run the simulation again.
 
+**Order of the checks.** The first condition that fails keeps the file closed. The [reference](docs/reference.md#when-the-rtl-does-not-open) gives the next step for each message.
+
+![Go to Source applies to a definition in Design, the first error in Runs and a coverage row of a simulation. Six questions follow in order, and one no is enough to keep the file closed. 1, was the run started from the extension, with request.json and completion.json still beside the result? If not, only the reported coordinates are shown; this always applies to formal items, UNR rows and a coverage.json opened on its own. 2, did the sources stay the same until the end of the run, and do the arguments and exit code agree? If not, run it again. 3, does the result name the file and line without ambiguity? kirimasim 0.7.0 and earlier have no source table for coverage. If not, the reason is shown. 4, is the file one of the sources selected for the run? An included file is not. 5, is every selected source free of `line directives? 6, does the file still have its recorded SHA-256, without unsaved edits? Then a read-only tab opens at the reported line and column.](docs/diagrams/go-to-source.svg)
+
 In the following cases no file opens, and a message gives the reason.
 
 - The point is in an included file, in a file outside the workspace folder, or in a file you did not select for the run.
@@ -503,6 +513,7 @@ Every document is in English and Japanese. The English version is authoritative;
 
 | Document | Contents |
 | --- | --- |
+| [Reference](docs/reference.md) | Commands, settings, output files, messages and the features by host |
 | [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
 | [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |
 | [Interfaces and integration specification](docs/interfaces.md) | Versions referred to, how to read the JSON, the protocol with the Python service, mapping of signals and time |

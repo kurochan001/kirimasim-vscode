@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="896" viewBox="0 0 960 896">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">Where the code runs, V0 to V2</title>
+  <desc id="desc">The extension host runs the TypeScript files of src/. extension.ts registers the commands. views.ts, details.ts, format.ts and design.ts make the tree items and the read-only details; compare.ts and names.ts the comparison; runs.ts, records.ts and reports.ts keep the opened runs. jobs.ts and execution.ts start and stop confirmed runs, projects.ts creates UVM projects and waveform.ts opens waveforms. services.ts, client.ts, framing.ts, generation.ts and protocol.ts hold the connections. Each connection is a separate process of service/main.py on the Python standard library, reached with JSON lines over standard input and output, without a listening port. There are four kinds. The reader, one per workspace folder, checks and reads saved files with formal.py, simulation.py, measurements.py, design.py, unr.py, replay.py, regression.py and records.py. The runner, one per run, starts kirimasim, a formal checker or kirimasim-unr with execution.py and scan.py. The UVM helper, uvm.py and uvm_contract.py, runs dv.py of the template. The viewer helper, viewer.py and wcp.py, opens one Surfer window. All four share server.py, strictjson.py, check.py and paths.py, and stay inside the workspace folder.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="894" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">Where the code runs, V0 to V2</text>
+  <text x="32" y="74" class="note">One Python process per connection. Only the three helpers on the right start a program.</text>
+  <rect x="32" y="98" width="896" height="312" rx="12" class="group"/>
+  <text x="48" y="120" class="small">Extension host · src/ · TypeScript</text>
+  <rect x="48" y="134" width="276" height="82" rx="10" class="self"/>
+  <text x="64" y="162" class="step">Commands</text>
+  <text x="64" y="184" class="code">extension.ts settings.ts</text>
+  <rect x="342" y="134" width="276" height="82" rx="10" class="box"/>
+  <text x="358" y="162" class="step">Views and details</text>
+  <text x="358" y="184" class="code">views.ts details.ts</text>
+  <text x="358" y="202" class="code">format.ts design.ts</text>
+  <rect x="636" y="134" width="276" height="82" rx="10" class="box"/>
+  <text x="652" y="162" class="step">Comparison and opened runs</text>
+  <text x="652" y="184" class="code">compare.ts names.ts</text>
+  <text x="652" y="202" class="code">runs.ts records.ts reports.ts</text>
+  <rect x="48" y="228" width="276" height="70" rx="10" class="box"/>
+  <text x="64" y="256" class="step">Running tools</text>
+  <text x="64" y="278" class="code">jobs.ts execution.ts</text>
+  <rect x="342" y="228" width="276" height="70" rx="10" class="box"/>
+  <text x="358" y="256" class="step">UVM projects</text>
+  <text x="358" y="278" class="code">projects.ts</text>
+  <rect x="636" y="228" width="276" height="70" rx="10" class="box"/>
+  <text x="652" y="256" class="step">Waveforms</text>
+  <text x="652" y="278" class="code">waveform.ts</text>
+  <rect x="48" y="310" width="864" height="84" rx="10" class="self"/>
+  <text x="64" y="338" class="step">Connections (IPC-01)</text>
+  <text x="64" y="360" class="code">services.ts client.ts framing.ts generation.ts protocol.ts</text>
+  <text x="64" y="378" class="detail">Deadlines, frames, and dropping answers that came too late</text>
+  <text x="494" y="438" class="small">JSON lines over standard input and output, no listening port</text>
+  <rect x="32" y="456" width="896" height="318" rx="12" class="group"/>
+  <text x="48" y="478" class="small">service/ · Python 3.12 or later, standard library only</text>
+  <path d="M480 396 V488" class="arrow both"/>
+  <rect x="48" y="490" width="864" height="70" rx="10" class="self"/>
+  <text x="64" y="518" class="step">Shared by all four connections</text>
+  <text x="64" y="540" class="code">server.py runs.py errors.py model.py strictjson.py check.py paths.py</text>
+  <path d="M153 562 V576" class="arrow"/>
+  <rect x="48" y="578" width="210" height="182" rx="10" class="self"/>
+  <text x="64" y="606" class="step">Reader</text>
+  <text x="64" y="628" class="code">formal.py simulation.py</text>
+  <text x="64" y="646" class="code">measurements.py</text>
+  <text x="64" y="664" class="code">design.py regression.py</text>
+  <text x="64" y="682" class="code">unr.py replay.py</text>
+  <text x="64" y="700" class="code">records.py</text>
+  <text x="242" y="750" class="small end">one per folder</text>
+  <path d="M153 800 V762" class="arrow"/>
+  <rect x="48" y="802" width="210" height="66" rx="10" class="result"/>
+  <text x="64" y="830" class="step">Saved results</text>
+  <text x="64" y="852" class="detail">Read only</text>
+  <path d="M371 562 V576" class="arrow"/>
+  <rect x="266" y="578" width="210" height="182" rx="10" class="box"/>
+  <text x="282" y="606" class="step">Runner</text>
+  <text x="282" y="628" class="code">--runner=&lt;path&gt;</text>
+  <text x="282" y="646" class="code">execution.py</text>
+  <text x="282" y="664" class="code">scan.py</text>
+  <text x="460" y="750" class="small end">one per run</text>
+  <path d="M371 762 V800" class="arrow"/>
+  <rect x="266" y="802" width="210" height="66" rx="10" class="stop"/>
+  <text x="282" y="830" class="step">The CLIs</text>
+  <text x="282" y="852" class="detail">kirimasim, checkers, UNR</text>
+  <path d="M589 562 V576" class="arrow"/>
+  <rect x="484" y="578" width="210" height="182" rx="10" class="box"/>
+  <text x="500" y="606" class="step">UVM helper</text>
+  <text x="500" y="628" class="code">--uvm=&lt;template&gt;</text>
+  <text x="500" y="646" class="code">uvm.py</text>
+  <text x="500" y="664" class="code">uvm_contract.py</text>
+  <text x="678" y="750" class="small end">one per project action</text>
+  <path d="M589 762 V800" class="arrow"/>
+  <rect x="484" y="802" width="210" height="66" rx="10" class="stop"/>
+  <text x="500" y="830" class="step">dv.py</text>
+  <text x="500" y="852" class="detail">of the chosen template</text>
+  <path d="M807 562 V576" class="arrow"/>
+  <rect x="702" y="578" width="210" height="182" rx="10" class="box"/>
+  <text x="718" y="606" class="step">Viewer helper</text>
+  <text x="718" y="628" class="code">--viewer=&lt;path&gt;</text>
+  <text x="718" y="646" class="code">viewer.py</text>
+  <text x="718" y="664" class="code">wcp.py</text>
+  <text x="896" y="750" class="small end">one per window</text>
+  <path d="M807 762 V800" class="arrow"/>
+  <rect x="702" y="802" width="210" height="66" rx="10" class="stop"/>
+  <text x="718" y="830" class="step">Surfer</text>
+  <text x="718" y="852" class="detail">Private copy of the file</text>
+</svg>

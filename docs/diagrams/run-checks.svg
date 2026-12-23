@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="736" viewBox="0 0 960 736">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">What is checked, and when</title>
+  <desc id="desc">Six moments from the preview to a later look at the result. 1, Preview: the sources and the executable are read and hashed, and nothing is created; with unsaved edits, save and review again or run from disk. 2, Run: everything is hashed again and compared with the preview, and the new directory is reserved; a difference needs a new preview. 3, Just before the launch: the files, the directory and the free output names are checked; otherwise the run fails to start and no tool runs. 4, End: the arguments in the result, the exit code and the sources are compared and the waveform is hashed; a result of other inputs is not opened, and changed sources disable Go to Source. 5, Opening the result: its path and SHA-256 must equal the completion record; otherwise it stays closed and the record and logs remain. 6, Looking closer: RTL, logs and waveforms are hashed again; a difference withholds them and marks the run as changed, while the earlier summary stays.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="734" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">What is checked, and when</text>
+  <text x="32" y="74" class="note">Left: the check. Right: what happens if something differs. Nothing is rerun automatically.</text>
+  <rect x="32" y="98" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="121" r="12" class="badge"/>
+  <text x="56" y="125.5" class="num">1</text>
+  <text x="78" y="126" class="step">Preview</text>
+  <text x="78" y="148" class="detail">Sources and executable are read and hashed.</text>
+  <text x="78" y="167.6" class="detail">Nothing is created and no tool runs</text>
+  <rect x="618" y="107" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="135" class="step">Unsaved edits</text>
+  <text x="634" y="157" class="detail">Save and review again, or run from disk</text>
+  <path d="M574 140 H616" class="return"/>
+  <path d="M302 184 V202" class="arrow"/>
+  <rect x="32" y="204" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="227" r="12" class="badge"/>
+  <text x="56" y="231.5" class="num">2</text>
+  <text x="78" y="232" class="step">Run</text>
+  <text x="78" y="254" class="detail">Everything is hashed again and compared with the preview.</text>
+  <text x="78" y="273.6" class="detail">Creates <tspan class="mono" font-size="12.4">runs/&lt;id&gt;/</tspan></text>
+  <rect x="618" y="213" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="241" class="step">New preview needed</text>
+  <text x="634" y="263" class="detail">The files changed after the preview</text>
+  <path d="M574 246 H616" class="return"/>
+  <path d="M302 290 V308" class="arrow"/>
+  <rect x="32" y="310" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="333" r="12" class="badge"/>
+  <text x="56" y="337.5" class="num">3</text>
+  <text x="78" y="338" class="step">Just before the launch</text>
+  <text x="78" y="360" class="detail">Same files, same directory, free output names.</text>
+  <text x="78" y="379.6" class="detail">Only then does the tool start</text>
+  <rect x="618" y="319" width="310" height="66" rx="10" class="refuse"/>
+  <text x="634" y="347" class="step">Failed to start</text>
+  <text x="634" y="369" class="detail">No tool ran. Existing files stay</text>
+  <path d="M574 352 H616" class="return"/>
+  <path d="M302 396 V414" class="arrow"/>
+  <rect x="32" y="416" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="439" r="12" class="badge"/>
+  <text x="56" y="443.5" class="num">4</text>
+  <text x="78" y="444" class="step">End</text>
+  <text x="78" y="466" class="detail">Arguments in the result, exit code and sources.</text>
+  <text x="78" y="485.6" class="detail">Writes <tspan class="mono" font-size="12.4">completion.json</tspan> with the hashes</text>
+  <rect x="618" y="425" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="453" class="step">Result withheld or limited</text>
+  <text x="634" y="475" class="detail">Changed sources disable Go to Source</text>
+  <path d="M574 458 H616" class="return"/>
+  <path d="M302 502 V520" class="arrow"/>
+  <rect x="32" y="522" width="540" height="84" rx="10" class="box"/>
+  <circle cx="56" cy="545" r="12" class="badge"/>
+  <text x="56" y="549.5" class="num">5</text>
+  <text x="78" y="550" class="step">Opening the result</text>
+  <text x="78" y="572" class="detail">Path and SHA-256 equal <tspan class="mono" font-size="12.4">completion.json</tspan>.</text>
+  <text x="78" y="591.6" class="detail">The result appears in Runs</text>
+  <rect x="618" y="531" width="310" height="66" rx="10" class="refuse"/>
+  <text x="634" y="559" class="step">Not opened</text>
+  <text x="634" y="581" class="detail">The record and its logs stay readable</text>
+  <path d="M574 564 H616" class="return"/>
+  <path d="M302 608 V626" class="arrow"/>
+  <rect x="32" y="628" width="540" height="84" rx="10" class="result"/>
+  <circle cx="56" cy="651" r="12" class="badge"/>
+  <text x="56" y="655.5" class="num">6</text>
+  <text x="78" y="656" class="step">Looking closer</text>
+  <text x="78" y="678" class="detail">RTL, logs and waveforms are hashed again.</text>
+  <text x="78" y="697.6" class="detail">A read-only view opens</text>
+  <rect x="618" y="637" width="310" height="66" rx="10" class="stop"/>
+  <text x="634" y="665" class="step">Changed</text>
+  <text x="634" y="687" class="detail">Withheld. The earlier summary stays</text>
+  <path d="M574 670 H616" class="return"/>
+</svg>

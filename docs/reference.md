@@ -1,0 +1,237 @@
+# kirimasim-vscode reference
+
+[日本語](reference.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md)
+
+Updated 2026-12-23
+
+Look up commands, settings, files and messages here. The [README](../README.md) shows each workflow step by step. Where this page disagrees with the [specification](spec.md), the specification holds.
+
+[Commands](#commands) · [Settings](#settings) · [What starts a program](#what-starts-a-program) · [Files of a run](#files-of-a-run) · [Checks around a run](#checks-around-a-run) · [Messages](#messages) · [Features by host](#features-by-host)
+
+## Commands
+
+Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The others act on an item, so they appear only in the views.
+
+**Commands that can start a tool.** Each one asks for confirmation first.
+
+| Command | Palette | In the views | What it starts |
+| --- | --- | --- | --- |
+| [Run Simulation…](../README.md#run-the-sample-simulation) | Yes | **▶** in the title of **Runs** | kirimasim |
+| [Inspect Design…](../README.md#viewing-a-saved-design-v1) | Yes | — | `kirimasim inspect` |
+| [Run Formal Verification…](../README.md#running-formal-verification-v1) | Yes | — | `kirimasim-formal-native`, or `kirimasim-formal` with its sibling `informal` |
+| [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
+| [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
+| [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
+
+**Commands that open or compare results.** They read files and start no simulator, checker or viewer.
+
+| Command | Palette | In the views | What it does |
+| --- | --- | --- | --- |
+| [Open Results…](faq.md#which-file-should-i-open) | Yes | Title of **Runs**, a folder, a `.json` file or `results.jsonl` in Explorer | Checks the files and adds the result to **Runs** |
+| [Open Formal Report with Plan…](../README.md#using-v0) | Yes | A `.json` file in Explorer | Shows which targets and assumptions of the plan are missing or extra |
+| [Compare Results…](../README.md#using-v0) | Yes | Title of **Runs** and **Comparison** | Lays the same point of several results side by side |
+| Show Details | — | Any item | Opens its details as read-only text |
+| [Go to Source](#when-the-rtl-does-not-open) | — | Items in **Formal**, **Coverage / UNR** and **Design**, and **First error** in **Runs** | Opens checked RTL, or says why not |
+| Open as Text | — | A result in **Runs** | Opens the original file, or reveals the directory |
+| Open Run Output | — | Results and logs listed under a run record | Opens the recorded output after checking its hash |
+| [Preview Attempt Log](../README.md#viewing-a-saved-regression-v1) | — | An attempt in **Regression** | Shows up to the first 96 KiB of `output.log` |
+| [Open UVM Project](uvm.md#open-an-existing-project) | Yes | Title of **Project** | Checks `project.toml` and opens a new window |
+| [Open UVM Project Document](uvm.md#getting-started) | — | The links in **Project** | Opens the document. A local Word file opens in the system application |
+
+**Commands that manage the views.** None of them deletes a file.
+
+| Command | Palette | In the views | What it does |
+| --- | --- | --- | --- |
+| Reopen Results | — | A result in **Runs** | Reads the same files again under a new `runId` |
+| Close Results | Yes | A result in **Runs** | Removes it from the views |
+| Clear Comparison | Yes | Title of **Comparison** | Removes the comparison and keeps the results |
+| Filter… for **Formal** | Yes | Title of **Formal** | Filters by verdict |
+| Filter… for **Coverage / UNR** | — | Title of **Coverage / UNR** | Filters by kind and instance |
+| Cancel Run… | Yes | **Cancel** in the progress notification | Stops a run that this window started |
+| Show Log | Yes | — | Shows events and codes, without parameters or raw error text |
+
+## Settings
+
+The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User** in the table therefore means the **Remote** tab of the settings.
+
+| Setting | Default | Range | Where | A change applies |
+| --- | --- | --- | --- | --- |
+| `kirimasim.pythonPath` | empty: `python3` on `PATH` | Python 3.12 or later | User, or a trusted workspace. UVM projects read only User | When the next service starts |
+| `kirimasim.executablePath` | empty: `kirimasim` on `PATH` | Absolute path | User | From the next confirmation dialog |
+| `kirimasim.formalNativePath` | empty: `kirimasim-formal-native` on `PATH` | Absolute path | User | From the next confirmation dialog |
+| `kirimasim.formalPath` | empty: `kirimasim-formal` on `PATH` | Absolute path, with `informal` in the same directory | User | From the next confirmation dialog |
+| `kirimasim.unrPath` | empty: `kirimasim-unr` on `PATH` | Absolute path | User | From the next confirmation dialog |
+| `kirimasim.surferPath` | empty: `surfer` on `PATH` | Absolute path | User | From the next confirmation dialog |
+| `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
+| `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
+| `kirimasim.requestTimeoutSeconds` | 30 | 1–600 seconds | User, workspace or folder | From the next request |
+| `kirimasim.pageSize` | 100 | 1–500 items | User or workspace | At once. The lists start again at the first page |
+| `kirimasim.maxFileMegabytes` | 64 | 1–4096 MiB | User, workspace or folder | At once. [Reopen the results](../README.md#using-v0) of that folder |
+
+A `PATH` search looks only in absolute directories, except for Python. Restricted Mode ignores workspace values of all settings that name a program or a template.
+
+An example for the host's user settings. Replace the paths with your own.
+
+```json
+{
+  "kirimasim.executablePath": "/tools/kirimasim/bin/kirimasim",
+  "kirimasim.surferPath": "/tools/surfer/surfer",
+  "kirimasim.runTimeoutSeconds": 1800
+}
+```
+
+## What starts a program
+
+| What you do | Process | Confirmation |
+| --- | --- | --- |
+| Open a folder, grant trust or reconnect | None | — |
+| Open the first result of a folder | One Python reader for that folder. It ends when you remove the folder or close the window | None |
+| Choose a command that runs a tool | One Python process that hashes the files for the dialog. It creates nothing | None |
+| **Run** in the dialog | The tool, once | Host, executable, inputs, arguments and new directory |
+| **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
+| **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
+| Anything in Restricted Mode | None | — |
+
+Programs start without a shell, from a list of arguments that the extension builds. A command line or a path found in a result file is never run.
+
+## Files of a run
+
+Each run gets a new directory `runs/<id>/` in the workspace folder. `<id>` has 32 hexadecimal digits.
+
+![Files appear in three phases. Before the launch, the runner of the extension creates the new directory and writes request.json with the inputs, their hashes and the arguments. While the tool runs, the runner captures standard output in stdout.log, or in design.json for an inspection, and standard error in stderr.log. The tool writes its own files: a simulation writes result.json, coverage.json and with presets 2 and 3 waves.vcd or waves.fst; a formal run writes report.json into native/ or informal/, with VCD files under informal/work/; a UNR scan writes points.json, report.json, review-candidates.json and last manifest.json into scan/. After the end, the runner writes completion.json with the exit code, the times and the hashes of the result, the logs and the waveform. The extension never deletes any of these files.](diagrams/run-directory.svg)
+
+| File | Inspect | Preset 1 | Preset 2 | Preset 3 | Preset 4 | Formal | UNR scan |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `request.json`, `completion.json`, `stderr.log` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `stdout.log` | — | Yes | Yes | Yes | Yes | Yes | Yes |
+| `design.json` | Yes | — | — | — | — | — | — |
+| `result.json`, `coverage.json` | — | Yes | Yes | Yes | Yes | — | — |
+| `waves.vcd` | — | — | Yes | — | — | — | — |
+| `waves.fst` | — | — | — | Yes | — | — | — |
+| `native/report.json` or `informal/report.json` | — | — | — | — | — | Yes | — |
+| `scan/manifest.json` and three more files | — | — | — | — | — | — | Yes |
+
+The arguments are fixed for each operation, and the dialog shows them in full.
+
+```text
+inspect    inspect --top=<top> ./<source>… --depth=all --format=json
+preset 1   --state=4 --top=<top> --result=runs/<id>/result.json --coverage=runs/<id>/coverage.json ./<source>…
+preset 2   … --code-coverage=line,branch --wave=runs/<id>/waves.vcd ./<source>…
+preset 3   … --code-coverage=line,branch --wave=runs/<id>/waves.fst ./<source>…
+preset 4   … --code-coverage=line,branch,expression,fsm ./<source>…
+formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
+UNR scan   scan ./<plan> --out runs/<id>/scan
+```
+
+| Question | Answer |
+| --- | --- |
+| May I delete a run? | Yes, by hand. Close its results first, then delete the whole directory. The extension never deletes one |
+| May I delete or move single files? | Better not. **Go to Source** and the hash checks need `request.json`, `completion.json` and the result together |
+| Should I commit `runs/`? | No. Add `runs/` to the `.gitignore` of your project. The files contain paths and arguments, and possibly a copy of the DUT |
+| Who can read it? | Only your user. The directory is created with mode 0700 |
+
+## Checks around a run
+
+![Six moments from the preview to a later look at the result. 1, Preview: the sources and the executable are read and hashed, and nothing is created; with unsaved edits, save and review again or run from disk. 2, Run: everything is hashed again and compared with the preview, and the new directory is reserved; a difference needs a new preview. 3, Just before the launch: the files, the directory and the free output names are checked; otherwise the run fails to start and no tool runs. 4, End: the arguments in the result, the exit code and the sources are compared and the waveform is hashed; a result of other inputs is not opened, and changed sources disable Go to Source. 5, Opening the result: its path and SHA-256 must equal the completion record; otherwise it stays closed and the record and logs remain. 6, Looking closer: RTL, logs and waveforms are hashed again; a difference withholds them and marks the run as changed, while the earlier summary stays.](diagrams/run-checks.svg)
+
+**Which hash identifies a waveform.** The dialog of **Open Waveform in Surfer…** says what the file was compared with.
+
+| Line in the dialog | Compared with | Typical source |
+| --- | --- | --- |
+| The waveform matches the SHA-256 that the simulator recorded in the result. | `result.json` | A run of your own with [`--wave-digest=sha256`](interfaces.md#waveform-hashes) |
+| The waveform matches the bytes the extension read when the simulation ended. | `completion.json` | A run started from the extension |
+| The VCD matches the copy read with the formal report. | The file as read with the report | An InFormal report |
+| The VCD matches the SHA-256 in the UNR manifest. | `manifest.json` | A replay of `kirimasim-unr analyze` |
+| The hash identifies the current file. Its contents at simulation time are unverified. | Nothing | A file from Explorer or an older result |
+
+If the file differs from its record, Surfer does not start. Restore the original file or run the simulation again.
+
+## Messages
+
+### When the RTL does not open
+
+The [figure in the README](../README.md#opening-rtl-from-coverage) shows the order of the checks. These are the messages.
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| The result has no source table… | Coverage from kirimasim 0.7.0 or earlier | Run again with 0.7.1 or later |
+| The source file is outside the coverage root… | kirimasim gives no name for such a file | Keep the source inside the workspace folder and run again |
+| The source table uses this name more than once… | Two files have the same name in the result | Open the file yourself |
+| The result gives no line… | The position is recorded as unknown | Use the reported name only |
+| This file is not a checked input of the recorded run… | An included or unselected file, or missing or different run records | Keep the records beside the result, or select the file and run again |
+| Inputs changed or could not be checked after the run… | A source was edited while the tool ran | Run again |
+| … differs from the file used for this run… | The source was edited later | Restore it, or run again |
+| … contains a `` `line `` directive… | Positions can carry the name of another file | Open the file yourself |
+| Source preview expired… | An unsaved edit or a change on disk | Undo the edit and choose **Go to Source** again |
+| The report gives no file or position for … | Formal reports hold only the labels of properties | Search for the label in the RTL |
+
+### Error codes
+
+A code appears when a file or a request fails. The [interfaces](interfaces.md#handling-failures) define each one. For UVM projects see [Troubleshooting](uvm.md#troubleshooting).
+
+| Code | Usual cause | Next step |
+| --- | --- | --- |
+| `INVALID_INPUT` | A field is missing or malformed. The message names the file and the field | Write the file again with its tool. Do not repair it by hand |
+| `UNSUPPORTED_SCHEMA` | The file comes from a version that the extension does not know | Compare it with the [versions referred to](interfaces.md#1-versions-referred-to) |
+| `INCOMPLETE` | The completion record is missing, for example because the tool was interrupted | Wait for the end, or run again into a new directory |
+| `INTEGRITY_ERROR` | Files contradict each other or their recorded hashes | Restore the original files, or run again |
+| `UNRESOLVED_SOURCE` | The position cannot be tied to a checked source | See [the table above](#when-the-rtl-does-not-open) |
+| `STALE_REFERENCE` | Something changed after it was opened or previewed | Choose **Reopen Results**, or start the command again |
+| `LIMIT_EXCEEDED` | The file is larger than `kirimasim.maxFileMegabytes`, or nested too deeply | Raise the setting, then choose **Reopen Results**. The nesting limit of 64 is fixed |
+| `TIMEOUT` | No answer within `kirimasim.requestTimeoutSeconds` | Try again. For large files raise the setting |
+| `UNAVAILABLE` | Python or a tool is missing or too old, or the folder is not trusted | Check the path settings on the workspace host |
+| `UNSUPPORTED_PROTOCOL` | The extension and its Python service come from different versions | Build again and reload the window |
+| `REFUSED` | A link, a path outside the folder, or something other than a regular file | Copy the real files into the workspace folder |
+| `INTERNAL_ERROR` | A fault of the extension | Choose **Show Log** and [report it](../README.md#building-and-testing) with the bundled example |
+| `DISCONNECTED` | The Python service ended | Choose **Reopen Results**. It starts a new one |
+
+### Warnings on a simulation
+
+They appear under the result in **Runs**. The result stays readable.
+
+| Code | Meaning | What to check |
+| --- | --- | --- |
+| `NOT_SIMULATED` | The run ended before simulation, for example after analysis | The stage and the diagnostics |
+| `CUT_OFF` | A time or resource limit or an interruption ended the run, whatever the exit code | Counts are partial, so a zero proves little |
+| `ERROR_END`, `NONZERO_EXIT` | The run ended with an error or a nonzero exit code | **First error** and `stderr.log` |
+| `ERRORS_REPORTED`, `ASSERTION_FAILURES` | The design reported `$error` or `$fatal`, or an assertion failed | The counts and the first error |
+| `ASSERTION_FAILURES_UNKNOWN` | The number of assertion failures was recorded as unknown | The log. Do not read it as 0 |
+| `TIMING_VIOLATIONS` | Timing checks such as `$setup` were violated | The [waveform around the edge](../README.md#reading-the-timing-violations) |
+| `VACUOUS_SUCCESSES_ONLY` | A cover succeeded only because its antecedent never held | The property. It does not count as a hit |
+| `BASE_UNKNOWN` | The working directory of the run is unknown | Choose it when the extension asks |
+| `COVERAGE_HASH_MISMATCH`, `COVERAGE_HASH_INVALID` | The coverage file differs from the record of the simulator, or the record is malformed | Restore both files. [More](faq.md#why-are-coverage-counts-missing-from-a-completed-simulation) |
+| `COVERAGE_PATH_MISMATCH`, `COVERAGE_UNREADABLE` | The coverage file is not where the run wrote it, or cannot be read | The path and the reason in **Runs** |
+| `WAVEFORM_REPLACED`, `WAVEFORM_HASH_INVALID` | The waveform is not the one the simulator wrote, or its recorded hash is malformed | Simulate again to view it |
+
+### Other warnings
+
+| Where | Code | Meaning |
+| --- | --- | --- |
+| Formal | `EVIDENCE_UNVERIFIED` | The verdict stays, but its trace or VCD cannot be used |
+| Formal | `PLAN_MISMATCH` | The report and the plan name different targets or assumptions |
+| UNR | `REPLAY_UNVERIFIED` | A replay does not match its waveform, so the sample gets [no time](faq.md#what-does-replay-unverified-mean) |
+| UNR | `SOURCE_CHANGE_NOT_DETECTABLE` | U0 cannot tell whether the RTL changed after the simulation |
+| UNR | `SOURCE_FILE_NUMBER_CHANGED` | The plan and the coverage give the same source different file numbers |
+| UNR | `AMBIGUOUS_INPUT` | The manifest lists several results or coverage files, so the provenance of the points is unconfirmed |
+| Regression | `DUPLICATE_ATTEMPT` | Two lines name the same attempt. Both are excluded |
+| Regression | `REPLAY_MISMATCH` | A line lies outside the selection of the replay and is excluded |
+| Run record | `LOG_CHANGED`, `LOG_UNAVAILABLE` | The log differs from its recorded hash, or cannot be read |
+| Run record | `LOG_SHARED` | The log is the same file as another output, so it is hidden |
+| Run record | `LOG_CAPTURE_FAILED` | The log files could not be created. Check the directory before the next run |
+| Any | `UNKNOWN_STAGE`, `UNKNOWN_END_REASON`, `UNKNOWN_KIND`, `UNKNOWN_STATUS` | A value newer than the extension. It is shown as written |
+
+## Features by host
+
+**Tested** and **Earlier** both mean a recorded check with the real tools. **Earlier** marks one made before the versions in the [integration results](acceptance.md#integration-results).
+
+| Feature | macOS | Linux | Windows 11 with WSL2 | Remote SSH to Linux | Restricted Mode |
+| --- | --- | --- | --- | --- | --- |
+| Open and compare saved results | Tested | Earlier | Tested | Earlier | No |
+| Simulate, inspect and open RTL from coverage | Tested | Earlier | Tested | Earlier | No |
+| Run formal verification | Tested | Earlier | Not tested | Earlier | No |
+| Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
+| Create a UVM project | Tested | Earlier | Tested | Earlier | No |
+| Open a waveform in Surfer | Tested | Not tested | Not available | Not available | No |
+| Open a file as text | Yes | Yes | Yes | Yes | Yes |
+
+Native Windows, the browser version of VS Code and virtual workspaces are [not supported](faq.md#where-can-i-use-it).

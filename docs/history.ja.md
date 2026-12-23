@@ -973,3 +973,17 @@ T09・T12・T32 の手順は、2回のデスクトップ試験ですべて合格
 | [`e305ac5` の CI](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897) | Ubuntu と macOS で合格 |
 
 Linux の Surfer と、Remote SSH での V2 は試験していません。受け入れの後に残る課題は2つです。公開後の kirimasim への[ハッシュの要求](interfaces.ja.md#波形のハッシュ)と、P13 で計画しているクライアントと拡張機能の WCP クライアントとの比較です。
+
+### リファレンスと5つの図
+
+2026年12月23日に、`2907719` を基にした作業ツリーで、[リファレンス](reference.ja.md)と5つの図を日英で追加しました。コードは変えていません。
+
+| 追加したもの | 場所 |
+| --- | --- |
+| コマンド、設定、ファイル、照合、メッセージ、環境ごとの対応 | [リファレンス](reference.ja.md) |
+| [作業の流れ](diagrams/workflow.ja.svg)、[ソースへ移動](diagrams/go-to-source.ja.svg)、[コードが動く場所](diagrams/code-map.ja.svg) | [README](../README.ja.md) |
+| [実行ごとのファイル](diagrams/run-directory.ja.svg)、[実行前後の照合](diagrams/run-checks.ja.svg) | [リファレンス](reference.ja.md) |
+| 回路図、計測設定の選び方、実行のファイル、コードの意味 | [FAQ](faq.ja.md) |
+| 実行記録、計測設定、波形のハッシュ | [用語集](glossary.ja.md) |
+
+V0 のコードの図は、[V0 の記録](#v0-の実装)だけに残しました。スクリプトでリファレンスと `package.json` を比べ、23件のコマンド名と、11件の設定の既定値と範囲が両方の言語で一致しました。別のスクリプトで、切れたリンクと見出しへの参照がないことを確かめました。図は両方の言語で Chrome に表示し、文字が枠からはみ出さないことを確かめました。`./check.sh` は Python 334件、TypeScript 106件、翻訳の検査に合格しました。デスクトップの試験は繰り返していません。

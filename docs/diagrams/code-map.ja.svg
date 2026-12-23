@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="896" viewBox="0 0 960 896">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">コードの動く場所（V0〜V2）</title>
+  <desc id="desc">拡張ホストでは src/ の TypeScript が動く。extension.ts がコマンドを登録する。views.ts、details.ts、format.ts、design.ts がツリーの項目と読み取り専用の詳細を作り、compare.ts と names.ts が比較を、runs.ts、records.ts、reports.ts が開いた実行の管理を受け持つ。jobs.ts と execution.ts が確認済みの実行を開始・停止し、projects.ts が UVM プロジェクトを作成し、waveform.ts が波形を開く。接続は services.ts、client.ts、framing.ts、generation.ts、protocol.ts が扱う。接続ごとに、Python の標準ライブラリだけで動く service/main.py のプロセスが1つあり、待受ポートを使わず、標準入出力の JSON 行でやり取りする。接続は4種類。読取サービスはワークスペースフォルダーごとに1つで、formal.py、simulation.py、measurements.py、design.py、unr.py、replay.py、regression.py、records.py を使って保存済みのファイルを照合して読む。実行サービスは実行ごとに1つで、execution.py と scan.py を使って kirimasim、フォーマル検証器、kirimasim-unr を起動する。UVM ヘルパーは uvm.py と uvm_contract.py で、テンプレートの dv.py を動かす。表示ヘルパーは viewer.py と wcp.py で、Surfer のウィンドウを1つ開く。4種類とも server.py、strictjson.py、check.py、paths.py を共有し、ワークスペースフォルダーの外には出ない。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="894" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">コードの動く場所（V0〜V2）</text>
+  <text x="32" y="74" class="note">接続ごとに Python のプロセスが1つ動きます。プログラムを起動するのは、右側の3種類だけです。</text>
+  <rect x="32" y="98" width="896" height="312" rx="12" class="group"/>
+  <text x="48" y="120" class="small">拡張ホスト · src/ · TypeScript</text>
+  <rect x="48" y="134" width="276" height="82" rx="10" class="self"/>
+  <text x="64" y="162" class="step">コマンド</text>
+  <text x="64" y="184" class="code">extension.ts settings.ts</text>
+  <rect x="342" y="134" width="276" height="82" rx="10" class="box"/>
+  <text x="358" y="162" class="step">ビューと詳細</text>
+  <text x="358" y="184" class="code">views.ts details.ts</text>
+  <text x="358" y="202" class="code">format.ts design.ts</text>
+  <rect x="636" y="134" width="276" height="82" rx="10" class="box"/>
+  <text x="652" y="162" class="step">比較と、開いた実行</text>
+  <text x="652" y="184" class="code">compare.ts names.ts</text>
+  <text x="652" y="202" class="code">runs.ts records.ts reports.ts</text>
+  <rect x="48" y="228" width="276" height="70" rx="10" class="box"/>
+  <text x="64" y="256" class="step">ツールの実行</text>
+  <text x="64" y="278" class="code">jobs.ts execution.ts</text>
+  <rect x="342" y="228" width="276" height="70" rx="10" class="box"/>
+  <text x="358" y="256" class="step">UVM プロジェクト</text>
+  <text x="358" y="278" class="code">projects.ts</text>
+  <rect x="636" y="228" width="276" height="70" rx="10" class="box"/>
+  <text x="652" y="256" class="step">波形</text>
+  <text x="652" y="278" class="code">waveform.ts</text>
+  <rect x="48" y="310" width="864" height="84" rx="10" class="self"/>
+  <text x="64" y="338" class="step">接続（IPC-01）</text>
+  <text x="64" y="360" class="code">services.ts client.ts framing.ts generation.ts protocol.ts</text>
+  <text x="64" y="378" class="detail">期限、メッセージの区切り、遅れて届いた応答の破棄</text>
+  <text x="494" y="438" class="small">標準入出力の JSON 行。待受ポートは使わない</text>
+  <rect x="32" y="456" width="896" height="318" rx="12" class="group"/>
+  <text x="48" y="478" class="small">service/ · Python 3.12 以降、標準ライブラリだけ</text>
+  <path d="M480 396 V488" class="arrow both"/>
+  <rect x="48" y="490" width="864" height="70" rx="10" class="self"/>
+  <text x="64" y="518" class="step">4種類の接続に共通</text>
+  <text x="64" y="540" class="code">server.py runs.py errors.py model.py strictjson.py check.py paths.py</text>
+  <path d="M153 562 V576" class="arrow"/>
+  <rect x="48" y="578" width="210" height="182" rx="10" class="self"/>
+  <text x="64" y="606" class="step">読取サービス</text>
+  <text x="64" y="628" class="code">formal.py simulation.py</text>
+  <text x="64" y="646" class="code">measurements.py</text>
+  <text x="64" y="664" class="code">design.py regression.py</text>
+  <text x="64" y="682" class="code">unr.py replay.py</text>
+  <text x="64" y="700" class="code">records.py</text>
+  <text x="242" y="750" class="small end">フォルダーごとに1つ</text>
+  <path d="M153 800 V762" class="arrow"/>
+  <rect x="48" y="802" width="210" height="66" rx="10" class="result"/>
+  <text x="64" y="830" class="step">保存済みの結果</text>
+  <text x="64" y="852" class="detail">読むだけ</text>
+  <path d="M371 562 V576" class="arrow"/>
+  <rect x="266" y="578" width="210" height="182" rx="10" class="box"/>
+  <text x="282" y="606" class="step">実行サービス</text>
+  <text x="282" y="628" class="code">--runner=&lt;path&gt;</text>
+  <text x="282" y="646" class="code">execution.py</text>
+  <text x="282" y="664" class="code">scan.py</text>
+  <text x="460" y="750" class="small end">実行ごとに1つ</text>
+  <path d="M371 762 V800" class="arrow"/>
+  <rect x="266" y="802" width="210" height="66" rx="10" class="stop"/>
+  <text x="282" y="830" class="step">各 CLI</text>
+  <text x="282" y="852" class="detail">kirimasim、検証器、UNR</text>
+  <path d="M589 562 V576" class="arrow"/>
+  <rect x="484" y="578" width="210" height="182" rx="10" class="box"/>
+  <text x="500" y="606" class="step">UVM ヘルパー</text>
+  <text x="500" y="628" class="code">--uvm=&lt;template&gt;</text>
+  <text x="500" y="646" class="code">uvm.py</text>
+  <text x="500" y="664" class="code">uvm_contract.py</text>
+  <text x="678" y="750" class="small end">作成・確認ごとに1つ</text>
+  <path d="M589 762 V800" class="arrow"/>
+  <rect x="484" y="802" width="210" height="66" rx="10" class="stop"/>
+  <text x="500" y="830" class="step">dv.py</text>
+  <text x="500" y="852" class="detail">選んだテンプレートのもの</text>
+  <path d="M807 562 V576" class="arrow"/>
+  <rect x="702" y="578" width="210" height="182" rx="10" class="box"/>
+  <text x="718" y="606" class="step">表示ヘルパー</text>
+  <text x="718" y="628" class="code">--viewer=&lt;path&gt;</text>
+  <text x="718" y="646" class="code">viewer.py</text>
+  <text x="718" y="664" class="code">wcp.py</text>
+  <text x="896" y="750" class="small end">ウィンドウごとに1つ</text>
+  <path d="M807 762 V800" class="arrow"/>
+  <rect x="702" y="802" width="210" height="66" rx="10" class="stop"/>
+  <text x="718" y="830" class="step">Surfer</text>
+  <text x="718" y="852" class="detail">ファイルの一時コピーを開く</text>
+</svg>

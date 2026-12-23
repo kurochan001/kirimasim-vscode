@@ -1,6 +1,6 @@
 # kirimasim-vscode FAQ
 
-[日本語](faq.ja.md) · [README](../README.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
+[日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
 Draft specification 0.2 · Updated 2026-12-23
 
@@ -20,6 +20,12 @@ V0, V1 and V2 are accepted. Compare a simulation miss with a formal witness in t
 
 [V2](../README.md#opening-a-waveform-in-surfer-v2) opens local VCD and FST files in Surfer. The [schematic screenshot](../README.md#fsm-waveforms-and-schematic) uses an externally generated SVG. The linked schematic view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria).
 
+### Can I see a schematic of my design?
+
+Not in the extension yet. The view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria). A prototype on the separate branch [`p14-m0`](https://github.com/kurochan001/kirimasim-vscode/tree/p14-m0/prototype/p14-m0) measures whether kirimasim can supply the connections and how long the layout takes. It drew the picture below from the same `fsm.sv` as the [bundled example](../README.md#what-the-bundled-example-shows). It is not merged, and the extension may end up different.
+
+![A schematic drawn by the prototype from fsm.sv. The port clk drives the registers lo and hi on the left. Their outputs pass through logic operators to two multiplexers on the right. The port en selects between the new and the old value, and each result returns to its register.](images/p14-m0-schematic.png)
+
 ### Where is the button to start a simulation?
 
 Open a trusted folder and click **▶** in the **Runs** title bar of the Kirimasim sidebar. You can also open the Command Palette and choose **Kirimasim: Run Simulation…**. After you select the sources, enter the top module name and choose the measurements, the confirmation dialog shows the **Run** button. See the [sample steps and results screenshot](../README.md#running-kirimasim-v1).
@@ -27,6 +33,21 @@ Open a trusted folder and click **▶** in the **Runs** title bar of the Kirimas
 ### Why is there no waveform after the sample run?
 
 Presets 1 and 4 produce no waveform. Choose the [VCD or FST preset](../README.md#run-options-and-cancellation) for a new run, then open the waveform from its `result.json`. See [the two setup violations](../README.md#reading-the-timing-violations) for the clock edges to check.
+
+### Which measurement preset should I choose?
+
+| I need | Preset | Waveform | Code coverage | Input for a [UNR scan](../README.md#scanning-a-unr-plan-v1) |
+| --- | --- | --- | --- | --- |
+| The outcome and the cover counts only | 1 | — | — | Yes |
+| A waveform that most viewers can read | 2 | VCD | Line and branch | No |
+| A waveform in a compact format | 3 | FST | Line and branch | No |
+| Expression and FSM counts, with kirimasim 0.7.1 | 4 | — | Line, branch, expression and FSM | No |
+
+Each run uses one preset. Run again with another one if you need both. The [reference](reference.md#files-of-a-run) lists the arguments and files.
+
+### Where are the files of a run, and may I delete them?
+
+They are in `runs/<id>/` of the workspace folder. The extension never deletes them. To remove a run, choose **Close Results** and delete the whole directory. Add `runs/` to the `.gitignore` of your project, because the files contain paths and arguments. See [the files of each operation](reference.md#files-of-a-run).
 
 ### Why did the expression and FSM run exit with code 2?
 
@@ -128,6 +149,10 @@ Because the process exit code and the verification result are different things. 
 ### A count is shown as "unknown"
 
 Because the original file recorded it as unknown, or the value is missing. For example, `assertion_failures=null` means the count is unknown because it includes a `$error` of unknown origin. The extension never fills in missing values with 0; 0, `null` and not obtained are each shown distinctly.
+
+### What does a code such as `STALE_REFERENCE` mean?
+
+The [reference](reference.md#messages) lists the codes with their cause and the next step.
 
 ### I cannot jump to the source
 

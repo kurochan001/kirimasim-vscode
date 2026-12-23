@@ -1,6 +1,6 @@
 # kirimasim-vscode 用語集
 
-[English](glossary.md) · [README](../README.ja.md) · [FAQ](faq.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
+[English](glossary.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [FAQ](faq.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
 仕様案 0.2 · 2026年12月23日更新
 
@@ -67,6 +67,7 @@
 |---|---|
 | 保存済み結果 | 検証器などが既に書き出したファイルです。V0 は読むだけで、書き換えません |
 | `schema` | JSON の種類と版を示す欄です。例：`kirimasim-formal/1`。種類はファイル名ではなくこの欄で見分けます |
+| 実行記録 | `runs/<id>/` にある `request.json` と `completion.json` です。拡張機能から始めた実行の入力、引数、終了コード、ハッシュを持ちます。[実行ごとのファイル](reference.ja.md#実行ごとのファイル)を参照してください |
 | 隔離 | 壊れた入力や未知の版の入力を、他の結果と混ぜずに別扱いにすることです。ファイル名、問題の欄、理由を表示します |
 | 未取得・`null`・0 | 「値を得ていない」「不明と記録されている」「0回だった」は別の意味です。欠けた値を0で補いません |
 | 来歴 | 結果がどの設計、ツールの版、入力、条件から作られたかの記録です |
@@ -91,6 +92,7 @@
 | `directives` | `kirimasim.coverage/1` のうちカバー文の記録です。それぞれ種類、完全名、ソース位置を持ち、`cover-property` なら `attempts`、`successes`、`vacuous`、`cover-sequence` なら `attempts` と `matches` を持ちます |
 | `kirimasim.introspect/1` | `kirimasim inspect` が標準出力に書く設計の静的情報です。階層、ポート、パラメーターを持ちます。V1 で扱います |
 | `stage` と `end.reason` | 実行がどの段階まで進んだかと、シミュレーションの終わり方です。`finish`、`quiescent`、`stop`、`time_limit` などを区別します |
+| 計測設定 | **シミュレーションを実行…** で選ぶ、4種類の決まった計測の組です。波形とコードカバレッジを記録するかが決まります。[選び方](faq.ja.md#計測設定はどれを選べばよいですか)を参照してください |
 | 打ち切り | 時間の上限などでシミュレーションが途中で止まったことです。`--max-time-ok` で終了値が0でも、打ち切りとして表示します |
 | `assertion_failures` | `else` のない assert / assume の失敗数です。`null` は件数が不明という意味で、0 とは違います |
 | cover 文（`cover property`） | ある状況が起きたかを数える SVA の文です。例題の `cp_10` は状態 `10` に入ったかを数えます |
@@ -153,6 +155,7 @@
 | Surfer | 外部の波形ビューアです。[V2](../README.ja.md#surfer-で波形を開くv2) でローカルの VCD・FST を新しいウィンドウに開きます |
 | 連携中のウィンドウ | この拡張機能から信号の指定を受け取り、同じファイルを表示し続けている Surfer のウィンドウです。[次の指定](../README.ja.md#同じウィンドウを続けて使う)でも使えます |
 | WCP | Waveform Control Protocol の略です。拡張機能から信号パスと tick を Surfer に送れます。ファイルを開くだけなら WCP 接続は使いません |
+| 波形のハッシュ | 波形ファイルを特定する SHA-256 です。シミュレーターか拡張機能が記録し、Surfer を開く前に拡張機能が照合します。[誰が記録したか](reference.ja.md#実行前後の照合)で表示が変わります |
 | tick | 波形の時間単位です。[フォーマルのサンプル](interfaces.ja.md#5-ソース信号時間の対応)は観測の通し番号で、時刻との対応には再生記録が必要です |
 | SIR | kirimasim の中間表現です。回路図は SIR 由来の接続グラフを使う案です（V3） |
 | elkjs | グラフを自動で配置するライブラリです。回路図の配置に使う案で、取り込む前にライセンスと版を確認します |
