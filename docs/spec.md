@@ -10,7 +10,7 @@ The users are SystemVerilog designers and verification engineers. When a check f
 
 A VS Code extension is the common entry point. Source editing, search, diffs, the terminal and remote connections use the editor's own features. Only the schematic, which needs dedicated drawing, is an initial Webview candidate. InFormal's property list and its linking of counterexamples to the source serve as references for the interaction design. There is no need to embed Tauri windows or verification sessions in the extension. Differences between checkers are absorbed by the code that reads their results.
 
-The extension runs on the desktop workspace host. Use local Linux, macOS, WSL2 from Windows 11 or Remote SSH. The [tested environments](faq.md#where-can-i-use-it) vary by feature. The Surfer preview requires a local macOS or Linux folder. Native Windows, browser-only use, sending designs outside the workspace, automatically approving exclusions and building a separate waveform viewer are outside the current scope.
+The extension runs on the desktop workspace host. Use local Linux, macOS, WSL2 from Windows 11 or Remote SSH. The [tested environments](faq.md#where-can-i-use-it) vary by feature. Opening Surfer requires a local macOS or Linux folder. Native Windows, browser-only use, sending designs outside the workspace, automatically approving exclusions and building a separate waveform viewer are outside the current scope.
 
 ## 2. Usage example and the expected judgment
 
@@ -57,12 +57,12 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 | UI-04 | Design | Show the hierarchy, module definitions, parameters, port directions and declared ranges. Keep the reported parent even outside the export. Show original bytes when a string has `valueHex`. Open a verified definition |
 | UI-05 | Regression | Regressions and tests are told apart. Shows failures, skips, interruptions, reproduction conditions and links to logs |
 | UI-06 | Editor / Problems | Highlight verified positions in read-only previews. Keep diagnostics without a position or severity in Output. Showing current values as decorations is planned |
-| UI-07 | Waveform / Schematic | V2 preview sends a signal selection and tick to a local Surfer window that it opened. V3 plans to follow signals, drivers, loads and sources from a schematic selection |
+| UI-07 | Waveform / Schematic | V2 sends a signal selection and tick to a local Surfer window that it opened. V3 plans to follow signals, drivers, loads and sources from a schematic selection |
 | UI-08 | Output | Presents the standard output and error, the end reason and the related files of each run. Long logs are opened as files |
 
 ### Command contract
 
-The extension implements the V0 and V1 commands and a [local V2 waveform preview](../README.md#opening-a-waveform-in-surfer-v2). V3 identifiers are proposals. They are invoked from the Command Palette, from the buttons and context menus of the relevant views, and from the Explorer context menu. When a precondition is missing, the reason is shown.
+The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-surfer-v2) commands. V3 identifiers are proposals. They are invoked from the Command Palette, from the buttons and context menus of the relevant views, and from the Explorer context menu. When a precondition is missing, the reason is shown.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
@@ -153,19 +153,19 @@ The extension and the Python service communicate over standard input and output,
 
 ## 7. Implementation order and completion criteria
 
-V0 and V1 were accepted on 2026-12-23. [Integration tests](acceptance.md#integration-results) cover the merged code on macOS and WSL2. V2 is available as a local preview. V3 and V4 are planned. The main project's P14 milestones M0–M5 and the [UVM integration plan](uvm.md#uvm-integration-plan) are tracked separately.
+V0, V1 and V2 were accepted on 2026-12-23. [Integration tests](acceptance.md#integration-results) cover macOS and WSL2. V3 and V4 are planned. The main project's P14 milestones M0–M5 and the [UVM integration plan](uvm.md#uvm-integration-plan) are tracked separately.
 
 | Stage | Features and prerequisites | Completion criteria |
 |---|---|---|
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0 | Missed points and witnesses side by side, with conditions and provenance shown. Broken input identified. No checker needs to be started |
 | V1 | Running and stopping, `inspect`, coverage including lines, branches, expressions and FSMs, saved regression results. The supported version is confirmed for each CLI | Every generated result can be opened again. Stops and failures are distinguished, and hierarchy and ranges are preserved |
-| V2 | Integration with P13. Opening files and cursor control through WCP are verified separately | In supported environments, signals and times are matched. V0 and V1 work without Surfer |
+| V2 | Opening local waveforms in Surfer. Opening files and cursor control through WCP are verified separately. The P13 client is compared once it exists | In supported environments, signals and times are matched. V0 and V1 work without Surfer |
 | V3 | Schematic measured in P14 M0. M1–M3 depend on the contracts for the design DB, connectivity and waveform queries | The correspondence between the RTL, schematic and waveform of a selected signal is reproduced. Nothing is annotated when the correspondence cannot be established |
 | V4 | Paused values and tracing over time, once P9 and P14 M4–M5 are in place. Displaying UNR proofs depends separately on U2 | Stop points and values are matched, and old values are cleared on resume. The conditions and grounds of a proof can be traced |
 
-![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. Both are accepted. The V2 preview opens local VCD and FST files in Surfer and can select signals and a tick. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](diagrams/roadmap.svg)
+![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](diagrams/roadmap.svg)
 
-The [V2 preview](acceptance.md#local-waveform-preview-t16-t17-t39) opens a separate Surfer window and can send signals and a user-entered tick. For T16, only a UNR replay confirmed under [MAP-03](interfaces.md#5-mapping-sources-signals-and-time) gives a formal sample a time. T17 and T39 cover disconnection and conflicting clients. The extension uses its own [WCP client](interfaces.md#surfer-preview), because the client planned in P13 does not exist yet. V0 and V1 remain usable without a viewer.
+[V2](acceptance.md#local-waveforms-in-surfer-t16-t17-t39) opens a separate Surfer window and can send signals and a user-entered tick. For T16, only a UNR replay confirmed under [MAP-03](interfaces.md#5-mapping-sources-signals-and-time) gives a formal sample a time. T17 and T39 cover disconnection and conflicting clients. The extension uses its own [WCP client](interfaces.md#surfer-viewer), because the client planned in P13 does not exist yet. V0 and V1 remain usable without a viewer.
 
 ## 8. Open design decisions
 

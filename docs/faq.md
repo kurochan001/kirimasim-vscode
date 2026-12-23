@@ -16,9 +16,9 @@ Answers to common questions. The grounds are in the specification; where this FA
 
 ### What can I do now?
 
-V0 and V1 are accepted. Compare a simulation miss with a formal witness in the [bundled example](../README.md#what-the-bundled-example-shows), or [run a simulation](../README.md#running-kirimasim-v1) and open [verified RTL from coverage](../README.md#opening-rtl-from-coverage). You can also inspect a design, run formal verification, scan a UNR plan, review saved regressions and [create a UVM project](uvm.md).
+V0, V1 and V2 are accepted. Compare a simulation miss with a formal witness in the [bundled example](../README.md#what-the-bundled-example-shows), or [run a simulation](../README.md#running-kirimasim-v1) and open [verified RTL from coverage](../README.md#opening-rtl-from-coverage). You can also inspect a design, run formal verification, scan a UNR plan, review saved regressions and [create a UVM project](uvm.md).
 
-The [V2 preview](../README.md#opening-a-waveform-in-surfer-v2) opens local VCD and FST files in Surfer. The [schematic screenshot](../README.md#fsm-waveforms-and-schematic) uses an externally generated SVG. The linked schematic view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria).
+[V2](../README.md#opening-a-waveform-in-surfer-v2) opens local VCD and FST files in Surfer. The [schematic screenshot](../README.md#fsm-waveforms-and-schematic) uses an externally generated SVG. The linked schematic view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria).
 
 ### Where is the button to start a simulation?
 
@@ -205,7 +205,7 @@ Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integrati
 
 ### On WSL or an SSH host, where does the extension run?
 
-Install Python, kirimasim, the checkers you use and any UVM template on the workspace host. Select paths in that host’s user settings. The [Surfer preview](../README.md#opening-a-waveform-in-surfer-v2) requires a local folder on macOS or Linux. WSL2 and SSH windows do not launch Surfer or copy waveforms to the desktop.
+Install Python, kirimasim, the checkers you use and any UVM template on the workspace host. Select paths in that host’s user settings. [Opening a waveform in Surfer](../README.md#opening-a-waveform-in-surfer-v2) requires a local folder on macOS or Linux. WSL2 and SSH windows do not launch Surfer or copy waveforms to the desktop.
 
 ### How do I check a run after losing the connection?
 

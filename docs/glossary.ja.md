@@ -17,7 +17,7 @@
 | フォーク | InFormal のフォークである kirimasim-formal です。レポートでは `backend=informal` です。到達例と反例を VCD で出力します |
 | 独自版 | slang と Z3 で独自に実装した kirimasim-formal-native です。レポートでは `backend=native` です。到達例と反例をレポート内の `trace` に書きます |
 | フォーマル2方式 | フォークと独自版の2つの検証器のことです。結果の形式は [kirimasim-formal-tests の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) に従います |
-| V0〜V4 | [拡張機能の開発段階](spec.ja.md#7-実装順と完了条件)です。保存結果を扱う V0 と実行・設計解析を加えた V1 は受け入れ済みです。V2 はローカル波形表示の試作版です。V3 で回路図、V4 で一時停止値の追跡を計画しています |
+| V0〜V4 | [拡張機能の開発段階](spec.ja.md#7-実装順と完了条件)です。保存結果を扱う V0、実行・設計解析を加えた V1、ローカルの波形を開く V2 は受け入れ済みです。V3 で回路図、V4 で一時停止値の追跡を計画しています |
 | P13・P14 | 本体の計画です。P13 は Surfer による波形連携で、計画は承認済みです。P14 は統合デバッグの提案です。P14 の M0〜M5 は、V0〜V4 とは別の計画です |
 | P8・P9・P12 | 本体の計画です。P8 は設計の照会、P9 は一時停止した実行の制御、P12 はコード計測です。V1 は P8 の静的照会と P12 の行・分岐・式・FSM の計測結果を利用します |
 | UVM | Universal Verification Methodology の略です。[New UVM Project](uvm.ja.md) ではローカルのテンプレートから検証プロジェクトを作ります |
@@ -150,9 +150,9 @@
 
 | 用語 | 意味 |
 |---|---|
-| Surfer | 外部の波形ビューアです。[V2 の試作版](../README.ja.md#surfer-で波形を開くv2)でローカルの VCD・FST を新しいウィンドウに開きます |
+| Surfer | 外部の波形ビューアです。[V2](../README.ja.md#surfer-で波形を開くv2) でローカルの VCD・FST を新しいウィンドウに開きます |
 | 連携中のウィンドウ | この拡張機能から信号の指定を受け取り、同じファイルを表示し続けている Surfer のウィンドウです。[次の指定](../README.ja.md#同じウィンドウを続けて使う)でも使えます |
-| WCP | Waveform Control Protocol の略です。試作版では信号パスと tick を Surfer に送れます。ファイルを開くだけなら WCP 接続は使いません |
+| WCP | Waveform Control Protocol の略です。拡張機能から信号パスと tick を Surfer に送れます。ファイルを開くだけなら WCP 接続は使いません |
 | tick | 波形の時間単位です。[フォーマルのサンプル](interfaces.ja.md#5-ソース信号時間の対応)は観測の通し番号で、時刻との対応には再生記録が必要です |
 | SIR | kirimasim の中間表現です。回路図は SIR 由来の接続グラフを使う案です（V3） |
 | elkjs | グラフを自動で配置するライブラリです。回路図の配置に使う案で、取り込む前にライセンスと版を確認します |

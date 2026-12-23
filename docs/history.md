@@ -864,7 +864,7 @@ WSL2 and Remote SSH were not tested. Surfer needs a local folder, so the desktop
 
 ### Linked Surfer windows (T17, T39)
 
-On 2026-12-23 a Surfer window that took a selection became reusable for the next one. The [interface](interfaces.md#surfer-preview) describes the link and what ends it. The plan was to wait for the WCP client of P13. That client has not been started, and MAP-04 places the client in this service, so the extension keeps its own.
+On 2026-12-23 a Surfer window that took a selection became reusable for the next one. The [interface](interfaces.md#surfer-viewer) describes the link and what ends it. The plan was to wait for the WCP client of P13. That client has not been started, and MAP-04 places the client in this service, so the extension keeps its own.
 
 Surfer 0.7.0 was probed first, with its [source](https://gitlab.com/surfer-project/surfer/-/tree/v0.7.0) as a guide. No code was copied.
 
@@ -959,3 +959,17 @@ All T09, T12 and T32 steps passed in both runs of the desktop suite. The RUN-05 
 **macOS does not reveal the hard link defect.** It was rebuilt from the description of the one that the [macOS suite missed](#file-notifications-are-checked-before-a-result-counts-as-changed-run-05-t32). On WSL2 the watcher did not report the save for the original name, so the result depends on the save event that the extension handles itself.
 
 Surfer and the formal checkers are not installed on this host. The desktop suite was not run with the template `33d0495`, and the generated specification was not opened in Word. Remote SSH was not tested.
+
+### Acceptance of V2
+
+The maintainer accepted V2 on 2026-12-23. The accepted code is `e305ac5`. The later `d263e8c` changes only documents, and the scripts below were repeated there on macOS 27.3 arm64 with kirimasim 0.7.1 and Surfer 0.7.0.
+
+| Basis | Result |
+|---|---|
+| [T16](#times-of-formal-samples-from-unr-replays-t16), [T17 and T39](#linked-surfer-windows-t17-t39), [waveform digests](#waveforms-identified-by-the-simulator-v2) | Passed on macOS when they were added |
+| [Waveform check](../scripts/check-waveforms.py) with a real Surfer | Passed again for VCD, FST and both UNR replays, also with the development build `1ec6d8bbd213` |
+| [V1](../scripts/check-v1.py) and [U0](../scripts/check-unr.py) scripts, with kirimasim-unr `e03afd0` | Passed again |
+| [WSL2](#wsl2-checks-of-the-v2-features) | Passed without Surfer, so V0 and V1 do not depend on it |
+| [CI for `e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897) | Passed on Ubuntu and macOS |
+
+Surfer on Linux and V2 over Remote SSH are untested. Two items stay open after the acceptance: [requesting the digest](interfaces.md#waveform-hashes) from a later kirimasim release, and comparing the extension's WCP client with the one planned in P13.

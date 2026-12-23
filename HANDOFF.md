@@ -2,34 +2,29 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Reply to the macOS side · 2026-12-23
-
-**V2 passed on WSL2 at `e305ac5`, as far as it works without Surfer.** The desktop suite with kirimasim 0.7.1, the generated project, Restricted Mode and the T21 probe passed on the first run. The five viewer steps were recorded as `skip`. The trusted suite also passed without real tools. Every T09, T12 and T32 step passed in both runs, so the comparison after a file notification works on this host too. See [the results](docs/history.md#wsl2-checks-of-the-v2-features). Nothing needs to be repeated on macOS.
-
-- **A defect like the one your suite missed is caught here.** It was rebuilt from your description: with saves through a hard link ignored, the T15 and T32 step fails on WSL2. After a change to `editorChanged` in [the extension](src/extension.ts), run the desktop suite on WSL2 as well.
-- The later upstream revisions passed too: U0 with kirimasim-unr `4864eca`, and U3 with the template `33d0495`. The desktop suite used `63202a3`.
-- Still open on both sides: Surfer on Linux, and opening the generated specification in Word. This host has neither Surfer nor the formal checkers.
-- Both CI jobs passed for `a291806`. When this was written, the macOS job for `4bc0615` and both jobs for `e305ac5` were still queued.
-
 ## Current status · 2026-12-23
 
-**Resume on `main` with the acceptance of V2.** Its features are in place, and [WSL2 passed](docs/history.md#wsl2-checks-of-the-v2-features) without Surfer. The digest request below waits for a kirimasim release. V0 and V1 are accepted. [T16](docs/history.md#times-of-formal-samples-from-unr-replays-t16), [T17 and T39](docs/history.md#linked-surfer-windows-t17-t39) passed on macOS: a confirmed UNR replay gives a formal sample a time, and a Surfer window can take later selections. The reader also uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). Both development branches for the 0.7.1 U0 scan and coverage navigation are merged. The WSL2 reply in `31d02d5` confirms that `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration). No integration retest is outstanding for this merge. [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
+**V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
 
-| Verified on the merge | Scope |
+| Verified at `e305ac5` | Scope |
 |---|---|
-| [Reader and extension](docs/acceptance.md#integration-results) | 307 Python tests and 99 TypeScript tests on each host with both Python 3.12 and 3.14 |
-| [Desktop and T21](docs/acceptance.md#t21-on-the-workspace-host) | 74 trusted checks on macOS and 72 on WSL2, plus the generated UVM project and Restricted Mode on each. WSL2 skipped the two local Surfer steps. T21 passed separately on WSL2 |
-| Real tools | Both hosts passed V1 and U0 with kirimasim 0.7.1. Only macOS ran both formal checkers and Surfer for this merge |
+| [Reader and extension](docs/acceptance.md#integration-results) | 334 Python tests and 106 TypeScript tests on each host with both Python 3.12 and 3.14 |
+| [Desktop and T21](docs/acceptance.md#t21-on-the-workspace-host) | 79 trusted checks on macOS and 74 on WSL2, plus the generated UVM project and Restricted Mode on each. WSL2 recorded the five viewer steps as `skip`. T21 passed separately on WSL2 |
+| Real tools | Both hosts passed V1 and U0 with kirimasim 0.7.1. Only macOS has Surfer and the formal checkers. The formal checkers passed at the earlier merge `4f28c43` |
 
-## Next work for V2
+## Next work
 
-1. **Request the digest of the simulator.** Wait for a kirimasim release with `--wave-digest`. 0.7.1 rejects the option, and development builds report the same version. Then add it to presets 2 and 3 together with [the expected arguments](service/kirimasim_reader/records.py), and keep opening the records of earlier runs.
+1. **V3 and V4 wait for the main project.** V3 builds on P14, which is [still a proposal there](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.md). Its first step, the M0 measurement of schematics, needs the maintainer's approval. See [what each stage needs](docs/spec.md#7-implementation-order-and-completion-criteria).
+2. **Request the digest of the simulator.** Wait for a kirimasim release with `--wave-digest`. 0.7.1 rejects the option, and development builds report the same version. Then add it to presets 2 and 3 together with [the expected arguments](service/kirimasim_reader/records.py), and keep opening the records of earlier runs.
+3. **Checks still open.** Surfer on Linux, V2 over Remote SSH, and opening the generated UVM specification in Word.
+
+**Test saves on WSL2 too.** After a change to `editorChanged` in [the extension](src/extension.ts), run the desktop suite on WSL2 as well. macOS [does not reveal](docs/history.md#wsl2-checks-of-the-v2-features) a save through a hard link that the extension ignores.
 
 **A file notification no longer marks a result by itself.** The [reader compares the content](docs/history.md#file-notifications-are-checked-before-a-result-counts-as-changed-run-05-t32) first. When a view watches another file, add it to the reader's inputs or to `shown_file` in the [records](service/kirimasim_reader/records.py). Otherwise every notification for it marks the result as changed.
 
 **T16 is done, and its limits stay.** Only [the replay checks](service/kirimasim_reader/replay.py) may give a sample a time. A plain formal report never gets one. The reader opens saved `analyze` outputs and does not start `analyze`. It refuses `UNREACHABLE` points and review candidates until V4 can show their conditions and grounds. Try [the bundled output](README.md#reviewing-a-saved-unr-analysis-v2).
 
-**T17 and T39 are done with the extension's own WCP client.** The `kirimasim.viewer` client of P13 M2 has not been started. When it exists, compare it with [the current client](service/kirimasim_reader/wcp.py) before replacing anything. Keep [the rules of a linked window](docs/interfaces.md#surfer-preview): one folder, one file, no reuse after another load, and no change to the user's Surfer settings. [Test the viewer](docs/acceptance.md#local-waveform-preview-t16-t17-t39) with a real Surfer, separately from the desktop suite. Surfer on Linux is untested.
+**T17 and T39 are done with the extension's own WCP client.** The `kirimasim.viewer` client of P13 M2 has not been started. When it exists, compare it with [the current client](service/kirimasim_reader/wcp.py) before replacing anything. Keep [the rules of a linked window](docs/interfaces.md#surfer-viewer): one folder, one file, no reuse after another load, and no change to the user's Surfer settings. [Test the viewer](docs/acceptance.md#local-waveforms-in-surfer-t16-t17-t39) with a real Surfer, separately from the desktop suite. Surfer on Linux is untested.
 
 ## V1 with kirimasim 0.7.1
 
@@ -71,7 +66,7 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 
 ### CI and integration checks
 
-[CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Both Ubuntu and macOS passed for [`a291806`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51220600661), the commit with T17 and T39. GitHub sometimes cancels the macOS job before its first step, as it did at first for `0102dca` and for `2918221`. Rerun that job if the latest `main` lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
+[CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Both Ubuntu and macOS passed for [`e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897), the code accepted as V2. GitHub sometimes cancels the macOS job before its first step, as it did at first for `0102dca` and for `2918221`. Rerun that job if the latest `main` lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
 
 [Integration results](docs/acceptance.md#integration-results) list the latest tested combinations. For the real desktop checks set `KIRIMASIM_TEST_SIMULATOR` to the absolute path of a trusted kirimasim 0.7.1 executable and `KIRIMASIM_UVM_TEMPLATE` to a trusted local template clone before running `npm run test:vscode`. See [U3](docs/acceptance.md#uvm-project-integration) and [U0 compatibility](docs/history.md#u0-scan-with-kirimasim-071-t38).
 

@@ -17,7 +17,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Fork | kirimasim-formal, the fork of InFormal. Its reports say `backend=informal`. It writes witnesses and counterexamples as VCD |
 | Native checker | kirimasim-formal-native, implemented independently with slang and Z3. Its reports say `backend=native`. It writes witnesses and counterexamples as a `trace` inside the report |
 | Both formal methods | The two checkers, the fork and the native checker. Their result format follows the [shared specification of kirimasim-formal-tests (Japanese)](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
-| V0–V4 | The [stages of this extension](spec.md#7-implementation-order-and-completion-criteria). V0 covers saved results and V1 adds execution and inspection. Both are accepted. V2 previews local waveforms. V3 and V4 cover planned schematics and tracing of paused values |
+| V0–V4 | The [stages of this extension](spec.md#7-implementation-order-and-completion-criteria). V0 covers saved results, V1 adds execution and inspection, and V2 opens local waveforms. All three are accepted. V3 and V4 cover planned schematics and tracing of paused values |
 | P13, P14 | Plans of the main project. P13 is the waveform integration with Surfer, and its plan is approved. P14 is the integrated debugging proposal. M0–M5 of P14 are a separate plan from V0–V4 |
 | P8, P9, P12 | Plans of the main project. P8 covers design inspection, P9 controls paused execution and P12 covers code measurements. V1 uses P8 static queries and P12 line, branch, expression and FSM data |
 | UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
@@ -150,9 +150,9 @@ Short explanations of the terms used in the documents of this extension. The exa
 
 | Term | Meaning |
 |---|---|
-| Surfer | External waveform viewer. The [V2 preview](../README.md#opening-a-waveform-in-surfer-v2) opens a local VCD or FST in a new window |
+| Surfer | External waveform viewer. [V2](../README.md#opening-a-waveform-in-surfer-v2) opens a local VCD or FST in a new window |
 | Linked window | A Surfer window that took a signal selection from this extension and still shows the same file. [Later selections](../README.md#using-the-same-window-again) can use it |
-| WCP | Waveform Control Protocol. The preview can send signal paths and a tick to Surfer. File-only opening uses no WCP connection |
+| WCP | Waveform Control Protocol. The extension can send signal paths and a tick to Surfer. File-only opening uses no WCP connection |
 | Tick | One unit of the waveform’s time scale. A [formal sample](interfaces.md#5-mapping-sources-signals-and-time) is an observation number and requires a replay record to map it to time |
 | SIR | kirimasim's intermediate representation. The proposal is for schematics to use a connection graph derived from SIR (V3) |
 | elkjs | A library for automatic graph layout. Proposed for laying out schematics; its license and version are checked before it is taken in |

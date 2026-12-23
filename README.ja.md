@@ -5,7 +5,7 @@
 [目的別の使い方](#目的別の使い方) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
-[![拡張機能は V2 試作版](https://img.shields.io/badge/extension-V2%20preview-875400)](#開発の状況)
+[![拡張機能は V2 まで受け入れ済み](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#開発の状況)
 [![VS Code 1.90 以降のデスクトップ版が対象](https://img.shields.io/badge/VS%20Code-1.90%2B%20desktop-007ACC)](docs/spec.ja.md#1-目的と設計判断)
 [![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](#ビルドと試験)
 [![Python 3.12 以降](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#固定データを検査する)
@@ -39,17 +39,17 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 
 ## 開発の状況
 
-**2026年12月23日 · V0・V1 受け入れ済み**　[ソースからビルド](#ビルドと試験)すると、[New UVM Project](#new-uvm-project) と [V2 の波形表示の試作版](#surfer-で波形を開くv2)も利用できます。統合版 `4f28c43` は kirimasim 0.7.1 を使った [macOS](docs/history.ja.md#macos-での統合試験) と [Windows 11＋WSL2](docs/history.ja.md#統合後の-wsl2-での試験) の試験に合格しました。VSIX の配布と Marketplace への公開は行っていません。
+**2026年12月23日 · V0・V1・V2 受け入れ済み**　[ソースからビルド](#ビルドと試験)すると、[New UVM Project](#new-uvm-project) と [Surfer での波形の表示](#surfer-で波形を開くv2)も利用できます。`e305ac5` は kirimasim 0.7.1 を使った [macOS](docs/history.ja.md#v2-の受け入れ) の試験に合格しました。[Windows 11＋WSL2](docs/history.ja.md#v2-の機能の-wsl2-での試験) でも、Surfer を除く範囲で合格しています。VSIX の配布と Marketplace への公開は行っていません。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
 | V0 | 保存したシミュレーション、フォーマル検証、UNR U0 の結果を閲覧・比較 | 受け入れ済み。検証器を起動せずに[同梱の例](#同梱の例で確認できること)を試せます |
 | V1 | [シミュレーションの実行・停止](#kirimasim-を実行するv1)、[設計解析](#保存した設計階層を表示するv1)、[フォーマル検証](#フォーマル検証を実行するv1)、[UNR スキャン](#unr-計画をスキャンするv1) | 受け入れ済み。[カバレッジ](#カバレッジを表示するv1)、[保存した回帰結果](#保存した回帰結果を表示するv1)、[実行記録](#実行記録を確認するv1)を閲覧できます。0.7.1 では[式と FSM](#式とfsmのカバレッジ)も計測できます |
-| V2 | [Surfer で VCD・FST を開き](#surfer-で波形を開くv2)、必要に応じて信号とカーソル位置を指定 | macOS・Linux のローカル環境向け試作版。確認できた [UNR の再生](#保存した-unr-の解析を確認するv2)では、フォーマルのサンプルに時刻を表示。2回目以降の指定では[同じウィンドウ](#同じウィンドウを続けて使う)も使える。P13 連携は未実装 |
+| V2 | [Surfer で VCD・FST を開き](#surfer-で波形を開くv2)、必要に応じて信号とカーソル位置を指定 | 受け入れ済み。ローカルのフォルダーで使用可能。実物の Surfer では macOS で確認し、Linux は未確認。確認できた [UNR の再生](#保存した-unr-の解析を確認するv2)では、フォーマルのサンプルに時刻を表示。2回目以降の指定では[同じウィンドウ](#同じウィンドウを続けて使う)も使える。P13 連携は未実装 |
 | V3 | 本体 P14 に基づく回路図と、RTL・波形との対応 | 未着手 |
 | V4 | 一時停止した実行の値と時系列の追跡、UNR の証明の表示 | 未着手 |
 
-![左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。どちらも受け入れ済み。V2 の試作版はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。](docs/diagrams/roadmap.ja.svg)
+![左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。V2 はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。ここまでの3段階は受け入れ済み。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。](docs/diagrams/roadmap.ja.svg)
 
 [完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。
 
@@ -135,7 +135,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-[統合試験](docs/acceptance.ja.md#統合試験の結果)では、デスクトップ試験の設定 4 に実際の kirimasim 0.7.1 を使い、ローカルの UVM テンプレートから案件を作成しました。WSL2 や Remote SSH での[複数ルートの試験（T21）](docs/acceptance.ja.md#ワークスペースホストでの-t21)は別に実行します。次に確認する V2 の項目は[開発引き継ぎ](HANDOFF.ja.md)にまとめています。
+[統合試験](docs/acceptance.ja.md#統合試験の結果)では、デスクトップ試験の設定 4 に実際の kirimasim 0.7.1 を使い、ローカルの UVM テンプレートから案件を作成しました。WSL2 や Remote SSH での[複数ルートの試験（T21）](docs/acceptance.ja.md#ワークスペースホストでの-t21)は別に実行します。未確認の項目は[開発引き継ぎ](HANDOFF.ja.md)にまとめています。
 
 **不具合を報告するとき**　[同梱の例](docs/example)や自作のダミーデータで再現し、手順、期待した結果と実際の結果、OS とツールのバージョンをお知らせください。画面やログを共有する前に、パス、引数、設計名が写っていないか確認してください。公開の Issue やプルリクエストには、非公開の RTL、認証情報、実案件の波形や結果ファイルを添付しないでください。
 
@@ -510,7 +510,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [用語集](docs/glossary.ja.md) | 段階、VS Code、通信、来歴、シミュレーション、フォーマル検証、UNR、回帰テストの言葉 |
 | [FAQ](docs/faq.ja.md) | 判定の読み方、入力ファイル、環境と安全、開発への参加 |
 | [図](docs/diagrams/README.ja.md) | 資料で使う SVG の図の一覧と、保守のしかた |
-| [開発引き継ぎ](HANDOFF.ja.md) | 再開するブランチ、確認結果、V2 の残作業と制限事項 |
+| [開発引き継ぎ](HANDOFF.ja.md) | 再開するブランチ、確認結果、残作業と制限事項 |
 | [開発履歴](docs/history.ja.md) | 当初の計画と、変更ごとの検証記録 |
 
 ## kirimasim シリーズ

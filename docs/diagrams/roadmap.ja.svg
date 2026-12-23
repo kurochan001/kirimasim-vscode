@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="408" viewBox="0 0 960 408">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">段階と、それぞれが依存するもの</title>
-  <desc id="desc">左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。どちらも受け入れ済み。V2 の試作版はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。</desc>
+  <desc id="desc">左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。V2 はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。ここまでの3段階は受け入れ済み。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -71,8 +71,8 @@
   <text x="231" y="191.2" class="detail">のカバレッジ、</text>
   <text x="231" y="210.8" class="detail">回帰結果</text>
   <path d="M380 174.4 H396" class="arrow"/>
-  <rect x="398" y="102" width="164" height="144.8" rx="10" class="later"/>
-  <rect x="514.637" y="92" width="35.3628" height="20" rx="10" class="badge-later"/>
+  <rect x="398" y="102" width="164" height="144.8" rx="10" class="self"/>
+  <rect x="514.637" y="92" width="35.3628" height="20" rx="10" class="badge"/>
   <text x="532.319" y="106.5" class="num">V2</text>
   <text x="414" y="130" class="step">波形</text>
   <text x="414" y="152" class="detail">ローカル VCD・FST</text>
@@ -94,7 +94,7 @@
   <text x="780" y="171.6" class="detail">UNR の証明</text>
   <text x="48" y="268.8" class="tag">受入済み</text>
   <text x="231" y="268.8" class="tag">受入済み</text>
-  <text x="414" y="268.8" class="tag">試作版</text>
+  <text x="414" y="268.8" class="tag">受入済み</text>
   <text x="597" y="268.8" class="tag">計画段階</text>
   <text x="780" y="268.8" class="tag">計画段階</text>
   <text x="32" y="292.8" class="small">前提</text>
@@ -106,7 +106,7 @@
   <text x="231" y="348.4" class="detail">P8 M1、P12</text>
   <path d="M297 300.8 V248.8" class="arrow planned"/>
   <rect x="398" y="302.8" width="164" height="81.2" rx="10" class="group"/>
-  <text x="414" y="328.8" class="detail">現在は Surfer</text>
+  <text x="414" y="328.8" class="detail">Surfer（ローカル）</text>
   <text x="414" y="348.4" class="detail">P13 連携は今後</text>
   <path d="M480 300.8 V248.8" class="arrow planned"/>
   <rect x="581" y="302.8" width="164" height="81.2" rx="10" class="group"/>

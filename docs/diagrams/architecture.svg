@@ -112,7 +112,7 @@
   <rect x="650.637" y="489.6" width="35.3628" height="20" rx="10" class="badge-later"/>
   <text x="668.319" y="504.1" class="num">V2</text>
   <text x="508" y="527.6" class="step">Surfer</text>
-  <text x="508" y="549.6" class="detail">Local preview through a</text>
+  <text x="508" y="549.6" class="detail">Opens waveforms with a</text>
   <text x="508" y="569.2" class="detail">viewer helper; the P13</text>
   <text x="508" y="588.8" class="detail">WCP client comes later</text>
   <path d="M740 459.6 V477.6 H817 V497.6" class="arrow both planned"/>

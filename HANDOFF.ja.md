@@ -2,34 +2,29 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## macOS 側への回答 · 2026年12月23日
-
-**V2 は、Surfer なしで動く範囲について、`e305ac5` の WSL2 で合格しました。** kirimasim 0.7.1 を使ったデスクトップ試験、生成した案件の表示、制限モード、T21 の専用試験は、すべて1回目で合格しました。ビューアの5手順は `skip` と記録されています。信頼済みの試験は、実ツールなしでも合格しました。T09・T12・T32 の手順は2回ともすべて合格したので、ファイル通知の後に内容を比べる動作は、このホストでも問題ありません。[結果](docs/history.ja.md#v2-の機能の-wsl2-での試験)を参照してください。macOS でやり直す試験はありません。
-
-- **そちらの試験で見逃したものと同様の欠陥を、こちらでは検出できます。** 説明をもとに作り直し、ハードリンク経由の保存を無視するようにすると、WSL2 では T15・T32 の手順が失敗しました。[拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 でもデスクトップ試験を実行してください。
-- 連携先の新しい版でも合格しました。U0 は kirimasim-unr `4864eca`、U3 はテンプレート `33d0495` です。デスクトップ試験には `63202a3` を使いました。
-- Linux の Surfer での試験と、生成した仕様書を Word で開く確認は、どちらの環境でもまだです。このホストには Surfer もフォーマル検証器もありません。
-- `a291806` の CI は2件とも成功しました。この回答を書いた時点では、`4bc0615` の macOS のジョブと、`e305ac5` の2件はまだ待ち状態です。
-
 ## 現在の状況 · 2026年12月23日
 
-**再開地点は `main`、次の作業は V2 の受け入れです。** 機能は揃っており、Surfer なしの範囲は [WSL2 でも合格](docs/history.ja.md#v2-の機能の-wsl2-での試験)しました。下記のハッシュの要求は、kirimasim の公開待ちです。V0・V1 は受け入れ済みです。[T16](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16) と [T17・T39](docs/history.ja.md#surfer-のウィンドウとの連携t17t39) は macOS で合格しました。確認できた UNR の再生ではフォーマルのサンプルに時刻が付き、Surfer のウィンドウには2回目以降の指定も送れます。[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。0.7.1 の U0 スキャンとカバレッジからのソース移動を実装した 2 ブランチは統合済みです。`31d02d5` の WSL2 側の回答で、統合版 `4f28c43` が [macOS](docs/history.ja.md#macos-での統合試験) と [Windows 11＋WSL2](docs/history.ja.md#統合後の-wsl2-での試験) の両方で合格したことを確認しました。この統合に伴う再試験は完了です。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
+**V0・V1・V2 は受け入れ済みです。再開地点は `main` です。** 根拠にした試験は [V2 の受け入れの記録](docs/history.ja.md#v2-の受け入れ)にあり、macOS と WSL2 で必要な再試験はありません。V2 では、波形を Surfer で開き、2回目以降の指定を[同じウィンドウ](docs/history.ja.md#surfer-のウィンドウとの連携t17t39)に送れます。[確認できた UNR の再生](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)からはフォーマルのサンプルの時刻が分かり、[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
 
-| 統合版の確認項目 | 確認した範囲 |
+| `e305ac5` の確認項目 | 確認した範囲 |
 |---|---|
-| [読取サービスと拡張機能](docs/acceptance.ja.md#統合試験の結果) | 両環境で Python 3.12 と 3.14 を使い、各版で Python 307 件、TypeScript 99 件が合格 |
-| [デスクトップと T21](docs/acceptance.ja.md#ワークスペースホストでの-t21) | 信頼済みの試験は macOS 74 件、WSL2 72 件。両環境で生成した UVM 案件の表示と制限モードも合格。WSL2 ではローカル専用の Surfer の 2 手順を省略し、別途 T21 に合格 |
-| 実ツール | 両環境で kirimasim 0.7.1 による V1・U0 に合格。統合版のフォーマル検証 2 方式と Surfer は macOS でのみ実施 |
+| [読取サービスと拡張機能](docs/acceptance.ja.md#統合試験の結果) | 両環境で Python 3.12 と 3.14 を使い、各版で Python 334 件、TypeScript 106 件が合格 |
+| [デスクトップと T21](docs/acceptance.ja.md#ワークスペースホストでの-t21) | 信頼済みの試験は macOS 79 件、WSL2 74 件。両環境で生成した UVM 案件の表示と制限モードも合格。WSL2 ではビューアの5手順を `skip` と記録し、別途 T21 に合格 |
+| 実ツール | 両環境で kirimasim 0.7.1 による V1・U0 に合格。Surfer とフォーマル検証器があるのは macOS だけ。フォーマル検証器は、以前の統合版 `4f28c43` で合格 |
 
-## 次の作業は V2
+## 次の作業
 
-1. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
+1. **V3・V4 は本体待ち**　V3 の前提となる P14 は、[本体側ではまだ提案の段階](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.ja.md)です。最初の M0（回路図の計測）を始めるには、メンテナーの承認が必要です。[各段階の前提](docs/spec.ja.md#7-実装順と完了条件)を参照してください。
+2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
+3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
+
+**保存の処理は WSL2 でも試験してください。** [拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 でもデスクトップ試験を実行します。ハードリンク経由の保存を無視してしまう欠陥は、[macOS の試験では見つかりません](docs/history.ja.md#v2-の機能の-wsl2-での試験)。
 
 **ファイル通知だけでは、結果を変更ありにしません。** 先に[読み取りサービスが内容を比べます](docs/history.ja.md#通知だけでは変更ありにしないrun-05t32)。監視するファイルを増やすときは、読み取りサービスの入力か、[記録の処理](service/kirimasim_reader/records.py)の `shown_file` にも加えてください。加えないと、そのファイルの通知が届くたびに変更ありになります。
 
 **T16 は完了し、制限は残します。** サンプルに時刻を付けてよいのは[再生の検査](service/kirimasim_reader/replay.py)だけです。単独のフォーマル結果には付けません。読取サービスは保存済みの `analyze` の出力を開きますが、`analyze` は起動しません。`UNREACHABLE` の点とレビュー候補は、V4 で条件と根拠を表示できるようになるまで拒否します。[同梱の出力](README.ja.md#保存した-unr-の解析を確認するv2)で試せます。
 
-**T17・T39 は、拡張機能が独自に持つ WCP クライアントで完了しました。** P13 の M2 にある `kirimasim.viewer` クライアントは未着手です。利用できるようになったら、置き換える前に[現在のクライアント](service/kirimasim_reader/wcp.py)と比べてください。[連携中のウィンドウの規則](docs/interfaces.ja.md#surfer-のプレビュー)は維持します。対象は1つのフォルダーと1つのファイルだけで、別の読込の後は使わず、ユーザーの Surfer の設定は変更しません。デスクトップ試験とは別に、実物の Surfer で[ビューアの試験](docs/acceptance.ja.md#ローカル波形表示の試作版t16t17t39)を実施します。Linux の Surfer では試験していません。
+**T17・T39 は、拡張機能が独自に持つ WCP クライアントで完了しました。** P13 の M2 にある `kirimasim.viewer` クライアントは未着手です。利用できるようになったら、置き換える前に[現在のクライアント](service/kirimasim_reader/wcp.py)と比べてください。[連携中のウィンドウの規則](docs/interfaces.ja.md#surfer-での表示)は維持します。対象は1つのフォルダーと1つのファイルだけで、別の読込の後は使わず、ユーザーの Surfer の設定は変更しません。デスクトップ試験とは別に、実物の Surfer で[ビューアの試験](docs/acceptance.ja.md#surfer-でのローカル波形の表示t16t17t39)を実施します。Linux の Surfer では試験していません。
 
 ## V1 と kirimasim 0.7.1
 
@@ -71,7 +66,7 @@ npm run test:vscode
 
 ### CI と結合試験
 
-[CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。T17・T39 を加えたコミット [`a291806`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51220600661) は、Ubuntu と macOS の両方で合格しました。`0102dca` の1回目や `2918221` のように、macOS のジョブが最初のステップに入る前に GitHub にキャンセルされることがあります。最新の `main` で結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
+[CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。V2 として受け入れたコード [`e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897) は、Ubuntu と macOS の両方で合格しました。`0102dca` の1回目や `2918221` のように、macOS のジョブが最初のステップに入る前に GitHub にキャンセルされることがあります。最新の `main` で結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
 
 [統合試験の結果](docs/acceptance.ja.md#統合試験の結果)に試験済みの組み合わせがあります。実ツールでのデスクトップ試験は `KIRIMASIM_TEST_SIMULATOR` に信頼できる kirimasim 0.7.1 実行ファイルの絶対パス、`KIRIMASIM_UVM_TEMPLATE` に信頼できるローカルのテンプレートクローンを指定して `npm run test:vscode` を実行します。[U3](docs/acceptance.ja.md#uvm-プロジェクト連携)と [U0 の互換性](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)も参照してください。
 

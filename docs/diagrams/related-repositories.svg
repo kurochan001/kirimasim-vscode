@@ -117,6 +117,6 @@
   <rect x="880.637" y="574" width="35.3628" height="20" rx="10" class="badge-later"/>
   <text x="898.319" y="588.5" class="num">V2</text>
   <text x="744" y="612" class="step">Surfer</text>
-  <text x="744" y="634" class="detail">Local preview; P13 later</text>
+  <text x="744" y="634" class="detail">Local only; P13 later</text>
   <path d="M828 582 V568" class="arrow both planned"/>
 </svg>

@@ -5,7 +5,7 @@
 [Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
-[![Extension: V2 preview](https://img.shields.io/badge/extension-V2%20preview-875400)](#development-status)
+[![Extension: V2 accepted](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#development-status)
 [![Target: VS Code 1.90+ desktop](https://img.shields.io/badge/VS%20Code-1.90%2B%20desktop-007ACC)](docs/spec.md#1-purpose-and-design-decisions)
 [![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](#building-and-testing)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#checking-the-fixed-data)
@@ -39,17 +39,17 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ## Development status
 
-**2026-12-23 · V0 and V1 accepted.** [Build from source](#building-and-testing) to use the extension, including [New UVM Project](#new-uvm-project) and the [V2 waveform preview](#opening-a-waveform-in-surfer-v2). The merged code at `4f28c43` passed on [macOS](docs/history.md#macos-integration-checks) and [Windows 11 with WSL2](docs/history.md#wsl2-checks-after-the-integration) with kirimasim 0.7.1. There is no VSIX or Marketplace release.
+**2026-12-23 · V0, V1 and V2 accepted.** [Build from source](#building-and-testing) to use the extension, including [New UVM Project](#new-uvm-project) and [waveforms in Surfer](#opening-a-waveform-in-surfer-v2). The code at `e305ac5` passed on [macOS](docs/history.md#acceptance-of-v2) and, except for Surfer, on [Windows 11 with WSL2](docs/history.md#wsl2-checks-of-the-v2-features) with kirimasim 0.7.1. There is no VSIX or Marketplace release.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
 | V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
-| V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Preview on local macOS and Linux. A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
+| V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Accepted for local folders. Tested with Surfer on macOS, not yet on Linux. A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
-![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. Both are accepted. The V2 preview opens local VCD and FST files in Surfer and can select signals and a tick. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
+![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
 See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4.
 
@@ -135,7 +135,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
   | python3 -I -B service/main.py --root docs/example
 ```
 
-For [the integration checks](docs/acceptance.md#integration-results), the desktop suite used a real kirimasim 0.7.1 executable for preset 4 and a local UVM template. The [T21 multi-root check](docs/acceptance.md#t21-on-the-workspace-host) runs separately on WSL2 or Remote SSH. See the [development handoff](HANDOFF.md) for the next V2 checks.
+For [the integration checks](docs/acceptance.md#integration-results), the desktop suite used a real kirimasim 0.7.1 executable for preset 4 and a local UVM template. The [T21 multi-root check](docs/acceptance.md#t21-on-the-workspace-host) runs separately on WSL2 or Remote SSH. See the [development handoff](HANDOFF.md) for the open checks.
 
 **Reporting a problem**　Reproduce it with [the bundled example](docs/example) or synthetic data. Include the steps, expected and actual results, OS and tool versions. Check screenshots and logs for paths, arguments and design names before sharing. Keep private RTL, credentials, waveforms and original project reports out of public issues and pull requests.
 
@@ -510,7 +510,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Glossary](docs/glossary.md) | Terms for stages, VS Code, the protocol, provenance, simulation, formal verification, UNR and regression tests |
 | [FAQ](docs/faq.md) | Reading verdicts, input files, environments and safety, contributing |
 | [Diagrams](docs/diagrams/README.md) | The SVG figures used in these documents, and how to maintain them |
-| [Development handoff](HANDOFF.md) | Current branch, verification results, V2 tasks and known limitations |
+| [Development handoff](HANDOFF.md) | Current branch, verification results, open tasks and known limitations |
 | [Development history](docs/history.md) | The original plan and the verification record of each change |
 
 ## The kirimasim series

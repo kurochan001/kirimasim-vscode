@@ -8,7 +8,19 @@ For each run record the host, tool versions, commit, input hashes, expected and 
 
 ## Integration results
 
-V0 and V1 were accepted on 2026-12-23. The following results apply to the merge at `4f28c43`. See the [macOS record](history.md#macos-integration-checks) and [WSL2 record](history.md#wsl2-checks-after-the-integration) for versions and procedures.
+V0, V1 and V2 were accepted on 2026-12-23.
+
+**V2 at `e305ac5`.** See the [macOS record](history.md#acceptance-of-v2) and [WSL2 record](history.md#wsl2-checks-of-the-v2-features).
+
+| Check | macOS 27.3 arm64 | Windows 11 with WSL2, Ubuntu 24.04.4 x64 |
+|---|---|---|
+| Unit tests and translations on Python 3.12 and 3.14 | 334 Python and 106 TypeScript tests per version, 560 messages and 51 package keys | Same counts |
+| VS Code 1.151.1 with real tools for preset 4 and U3 | 79 trusted checks, the generated project and Restricted Mode passed | 74 trusted checks, the generated project and Restricted Mode passed. The five viewer steps were recorded as `skip` |
+| [T16, T17 and T39](#local-waveforms-in-surfer-t16-t17-t39) with a real Surfer | Passed for VCD, FST and both UNR replays | Surfer unavailable on this host |
+| [V1](../scripts/check-v1.py) and [U0](#reproducing-t38) with kirimasim 0.7.1 | Passed with kirimasim-unr `e03afd0` | Passed with kirimasim-unr `e03afd0` and `4864eca` |
+| [T21](#t21-on-the-workspace-host) | Not repeated | Passed on the `wsl` host |
+
+**V0 and V1 at the merge `4f28c43`.** See the [macOS record](history.md#macos-integration-checks) and [WSL2 record](history.md#wsl2-checks-after-the-integration) for versions and procedures.
 
 | Check | macOS 27.3 arm64 | Windows 11 with WSL2, Ubuntu 24.04.4 x64 |
 |---|---|---|
@@ -16,9 +28,9 @@ V0 and V1 were accepted on 2026-12-23. The following results apply to the merge 
 | VS Code 1.151.1 with real tools for preset 4 and U3 | 74 trusted checks, opening the generated project and Restricted Mode passed | 72 trusted checks, the generated project and Restricted Mode passed. The two local Surfer steps were omitted |
 | [T21](#t21-on-the-workspace-host) | Local rehearsal passed | The probe reported `wsl`, refused cross-root comparison and kept `cp_10` available after removing the other root. The launcher ran the probe without matching Windows copies |
 | [V1](../scripts/check-v1.py) and [U0](#reproducing-t38) | kirimasim 0.7.1 with kirimasim-unr `22aa3ca` | kirimasim 0.7.1 and 0.7.0 with kirimasim-unr `a34e720`. Each scan on both hosts returned one HIT, one MISS and two NOT_RUN verdicts |
-| [Formal checkers](#checking-v1-formal-runs) and [Surfer](#local-waveform-preview-t16-t17-t39) | Both checkers passed. Surfer acknowledged the signals and tick 5000 for VCD and FST | Tools unavailable on this host |
+| [Formal checkers](#checking-v1-formal-runs) and [Surfer](#local-waveforms-in-surfer-t16-t17-t39) | Both checkers passed. Surfer acknowledged the signals and tick 5000 for VCD and FST | Tools unavailable on this host |
 
-The [CI workflow](../.github/workflows/ci.yml) runs `./check.sh` outside VS Code. The desktop, real CLI and remote checks above are separate. [T16](#a-formal-sample-and-its-replay-t16), [T17 and T39](#local-waveform-preview-t16-t17-t39) were added after this merge.
+The [CI workflow](../.github/workflows/ci.yml) runs `./check.sh` outside VS Code. The desktop, real CLI and remote checks above are separate. [T16](#a-formal-sample-and-its-replay-t16), [T17 and T39](#local-waveforms-in-surfer-t16-t17-t39) were added after this merge.
 
 ## 1. Checking the first view
 
@@ -371,7 +383,7 @@ Add `runs/` as a workspace folder while keeping the project open. Edit both `res
 
 Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check the four input paths and the recorded exit code. In a disposable copy, change `inputs.coverage.sha256` in `request.json` and update `requestSha256` in `completion.json` to match the edited file. Leave the manifest intact. Selecting the result must show a warning, remove its link and leave `stderr.log` readable. Opening the manifest separately must still work. With the original records restored, removing the plan, simulation inputs and scanner must not prevent reopening the saved scan.
 
-### Local waveform preview (T16, T17, T39)
+### Local waveforms in Surfer (T16, T17, T39)
 
 Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts seven temporary Surfer windows, two of them for the replays of T16. It checks the WCP responses and that the first process stays alive. It sends a second selection to a linked window, loads another file there, closes another window and starts one with a shared port in disposable settings. It then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
 
@@ -382,7 +394,7 @@ With a kirimasim that has `--wave-digest`, the check also runs the simulator alo
 1. Follow [the Surfer example](../README.md#opening-a-waveform-in-surfer-v2) with the second simulation preset. Cancel once and check that no window opens. Open the file alone, then separately add `top.clk` and `top.data` at tick 5000. Check the two signals and the cursor at the 5 ns edge in the viewer. Repeat with an unknown signal. A partial selection must report a warning.
 2. Set `kirimasim.surferPath` to an absent executable in a disposable profile. Check that the results stay usable. Restore the setting and confirm a new preview. Replace the waveform during another confirmation and expect no launch. In Restricted Mode, WSL2 or Remote SSH, direct invocation must start no viewer.
 3. Leave a VCD window open with only `top.data` at tick 10000. Repeat the two-signal selection at tick 5000 with FST from the third preset. Use **Shift+F** in Surfer 0.7.0 to fit the time range if needed. Expect the first rising clock edge with both signals high in the FST window and no change to the VCD window. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
-4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. The replayed case is [below](#a-formal-sample-and-its-replay-t16). The preview does not implement shared connections or automatic reconnection.
+4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. The replayed case is [below](#a-formal-sample-and-its-replay-t16). The extension does not implement shared connections or automatic reconnection.
 5. Open the VCD with `top.clk` at tick 5000, then open it again and choose **Select Signals…** with `top.clk, top.data` at tick 11000. Choose **Use the Open Window**. Expect one window with two signals and the cursor on the second edge. Repeat with `top.dat`. Expect a warning that names it and an unchanged cursor. While the last dialog is open again, close the window or load another VCD in it, then choose **Use the Open Window**. Expect a warning and no new window. The next time, only **Open in Surfer** is offered. Open the same file from a second workspace folder. Expect no offer of the first window.
 
 | Case | Automated check |
@@ -403,7 +415,7 @@ Open [`docs/example/analyze`](example/analyze/manifest.json) and the separate [f
 | Choose **Open Waveform in Surfer…** on `state_10`, then a checker and **Select Signals…** | The clock, `en`, `hi`, `lo` and tick 24 are filled in. Surfer shows `hi=1` and `lo=0` at tick 24. In the `informal` replay `hi` is 0 at tick 25 |
 | In a disposable copy, append a newline to the `native` `wave.vcd` while the run is open | The times are withheld. After **Reopen Results** the verdict stays and only the `informal` replay has a time. The point also shows **replay unverified**, and the details say that the `native` file does not match the manifest |
 
-The reader tests also edit the evidence and update its hashes in the manifest. A different sample, value, edge time, clock, DUT or checker report leaves the verdict in place and marks the point `REPLAY_UNVERIFIED`. To open both replays in a real Surfer, run the [waveform check](#local-waveform-preview-t16-t17-t39).
+The reader tests also edit the evidence and update its hashes in the manifest. A different sample, value, edge time, clock, DUT or checker report leaves the verdict in place and marks the point `REPLAY_UNVERIFIED`. To open both replays in a real Surfer, run the [waveform check](#local-waveforms-in-surfer-t16-t17-t39).
 
 ### UVM project integration
 
