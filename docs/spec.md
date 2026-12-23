@@ -2,7 +2,7 @@
 
 [日本語](spec.ja.md) · [README](../README.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md) · [Development handoff](../HANDOFF.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-23
+Draft specification 0.2 · Updated 2026-12-24
 
 ## 1. Purpose and design decisions
 
@@ -43,7 +43,7 @@ The bundled formal example has no DUT hash, so it can be used to try the "proven
 - **Extension**　Written in TypeScript, it handles the views, the selection state, the commands, and the conversion between URIs and source positions. It runs on the workspace side as a VS Code Workspace Extension.
 - **Python service**　It checks reports, reads them page by page, and starts and stops processes. It starts as a minimal reader inside this repository. P14 of the main project extends this service and makes no second one. Design queries and waveform analysis use what the main project provides as it becomes available, so that they are not implemented twice.
 - **Each CLI**　Simulation, verification, replay and regression verdicts belong to the CLIs. The meaning of output formats and exit codes follows each publisher's specification.
-- **Waveforms and schematics**　Waveforms are handed to an external Surfer. For schematics, the proposal is to receive a connection graph derived from SIR and lay it out with elkjs in a Web Worker. The extension does not parse the RTL again.
+- **Waveforms and schematics**　Waveforms are handed to an external Surfer. For schematics, the extension receives a connection graph derived from SIR and lays it out with elkjs in a Web Worker. The extension does not parse the RTL again.
 
 ## 4. Views and operations
 
@@ -62,7 +62,7 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 
 ### Command contract
 
-The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-surfer-v2) commands. V3 identifiers are proposals. They are invoked from the Command Palette, from the buttons and context menus of the relevant views, and from the Explorer context menu. When a precondition is missing, the reason is shown.
+The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-surfer-v2) commands. Of V3, only `kirimasim.openSchematic` exists. The other V3 identifiers are proposals. They are invoked from the Command Palette, from the buttons and context menus of the relevant views, and from the Explorer context menu. When a precondition is missing, the reason is shown.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
@@ -76,7 +76,7 @@ The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-
 | `kirimasim.scanUnr` | V1 | Runs `scan` with the given plan. Starting `analyze` remains a separate, future operation. Its saved output opens with `kirimasim.openResults` |
 | `kirimasim.cancelRun` | V1 | Stops only the selected run, and only if this extension started it |
 | `kirimasim.openWaveform` | V2 | Opens a local waveform, a verified VCD or the waveform of a confirmed UNR replay in a new Surfer window. The user can send signal paths and a waveform tick through WCP, later also to the same window. A replay suggests both, and a failed regression attempt suggests the tick of its first error. Inline traces stay in the details table |
-| `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
+| `kirimasim.openSchematic` | V3 | Shows the [schematic of one instance](../README.md#drawing-a-schematic-v3). Asks before it draws more than 500 nodes or 1,200 edges. Starting from a signal, with a depth and a direction, belongs to P14 M2 |
 
 V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog` and `kirimasim.openAttemptResult`, which preview the logs of a regression attempt and open the result that its simulator wrote.
 
@@ -170,6 +170,6 @@ V0, V1 and V2 were accepted on 2026-12-23. [Integration tests](acceptance.md#int
 ## 8. Open design decisions
 
 - The current minimum versions are VS Code 1.90 and Python 3.12. The workspace host uses `python3` on `PATH` unless `kirimasim.pythonPath` is set. [Tested configurations](../HANDOFF.md#progress) use a separately installed Python. Packaging and distribution remain open.
-- As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. The version of elkjs and the notices to display for its EPL-2.0 license are checked before any dependency is taken in. At present there is no distribution and no runtime dependency; the development packages are listed in the [README](../README.md#license).
+- As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. elkjs 0.12.2 is the only runtime dependency. It is used unmodified under EPL-2.0, in files of its own and with its license text. The [README](../README.md#license) names it, the place of its source code and the development packages. At present there is no distribution.
 - Surfer 0.7.0 serves one WCP client per window and reports no cursor changes. Receiving them, several clients in one window, and safe waveform integration with another host wait for a later version.
 - AI integration and public distribution of the extension are considered separately.

@@ -1082,3 +1082,32 @@ The WSL2 side has not run this change. A testbench that prints times in a unit o
 ### Results of P14 M0 and approval of M1
 
 On 2026-12-24 the maintainer approved the main project's [proposal of P14 M1](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) and chose the placement and the limit of one view from the [results of M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md). [HANDOFF](../HANDOFF.md#next-work) and the [FAQ](faq.md#can-i-see-a-schematic-of-my-design) now say so. No code changed. `./check.sh` passed on macOS with 392 Python tests, 122 TypeScript tests and the translation check.
+
+### Schematics of single modules (P14 M1, step 3)
+
+On 2026-12-24 the branch `p14-m1-schematic`, now based on `fcfb55b`, added the first part of V3. It reads the graphs of `kirimasim inspect --schematic`, whose specification text was still a draft at that time.
+
+| Part | Place |
+| --- | --- |
+| Checks of the graphs, transfer in blocks and the source behind a node | [Reader](../service/kirimasim_reader/schematic.py) and [design](../service/kirimasim_reader/design.py) |
+| The option in the runner, and the answer of an older kirimasim | [Execution](../service/kirimasim_reader/execution.py) |
+| **Open Schematic** and the choice in **Inspect Design…** | [Schematic view](../src/schematic.ts) and [jobs](../src/jobs.ts) |
+| Placement with elkjs and the drawing | [The page](../media/schematic) |
+
+**With real tools on macOS.** A development build of kirimasim passed `scripts/check-v1.py` with `--check-schematic --check-extended --check-timing --check-toggle`. Its four graphs equal [the saved example](example/schematic.json), and all 38 nodes led to a checked source. The released 0.7.1 passed the same script with `--check-stop` and without `--check-schematic`.
+
+**Every module in VS Code.** The optional check draws the graphs of a directory in the real view and compares the numbers of nodes and edges. The times cover the placement and the drawing, while other work kept the computer busy.
+
+| Designs | Drawn | Nothing to draw | Over the limit | Median | 95th percentile | Longest |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 circuits and Ibex of [M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md), VS Code 1.151.1 | 40 | 13 | 0 | 29 ms | 467 ms | 696 ms |
+| The same in VS Code 1.90.0 | 40 | 13 | 0 | 35 ms | 506 ms | 769 ms |
+| CVA6, VS Code 1.151.1 | 143 | 0 | 4 | 11 ms | 389 ms | 1,027 ms |
+
+In the first design set all 2,125 nodes have a position, and the line of each port, instance and undriven signal contains its name.
+
+**Two findings about elkjs.** It spreads the pins of a node over its whole side, so names covered pins. The name is now a label above the box, and the drawing extends the box around it. A label without text reserves no space.
+
+`./check.sh` passed with 342 Python tests, 111 TypeScript tests and the translation check. On macOS the desktop suite passed its 80 trusted checks and the one in Restricted Mode with VS Code 1.151.1 and 1.90.0, both with kirimasim 0.7.1. After each run the test window stayed open and had to be stopped, which the runner reports as a failure ([known limitation](../HANDOFF.md#known-limitations)). The suite without this change did the same on that day. The generated UVM project, which the runner opens after a clean end, was therefore not opened. WSL2 was not tested.
+
+The branch then moved onto the regression features of `d11b44a`. There `./check.sh` passed with 400 Python tests and 127 TypeScript tests, and the desktop suite passed 86 trusted checks with VS Code 1.151.1 and closed by itself.

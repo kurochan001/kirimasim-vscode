@@ -2,7 +2,7 @@
 
 [日本語](interfaces.ja.md) · [README](../README.md) · [Specification](spec.md) · [Acceptance tests](acceptance.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-23
+Draft specification 0.2 · Updated 2026-12-24
 
 ## 1. Versions referred to
 
@@ -621,6 +621,18 @@ The [one-way adapter](../service/kirimasim_reader/wcp.py) uses the [WCP byte-str
 **Shared port.** With `autostart = true` under `[wcp]` in the user's settings, Surfer 0.7.0 ignores `--wcp-initiate`, and every window tries to listen on the same address. The service therefore writes `.surfer/config.toml` with `autostart = false` next to the private copy. Surfer applies the nearest `.surfer` directory last, so this affects that window only. The service neither reads nor changes the user's settings.
 
 **MAP-05**　Following the P14 plan, schematics use an SIR-derived graph that carries source positions and hierarchy paths. Logical dependencies are not inferred from the P8 M1 hierarchy alone. Selection and cancellation are accepted during layout, large graphs collapse hierarchy, and the number of omitted items is shown.
+
+**Reading a graph.** Rows of an inspection with graphs have `schematic` with the numbers of `nodes` and `edges`. `results.detail` returns the graph itself when the request holds only `runId`, `itemId`, `schematic=true` and `offset`. The reply has the field `schematic` with the same members as `designBlock`, in blocks of up to 512 KiB. The assembled JSON contains:
+
+| Field | Content |
+| --- | --- |
+| `graph` | `definition`, `nodes`, `edges` and `omitted` as kirimasim wrote them. A node for an exported child instance also has its `itemId` |
+| `path` | `itemId` and `label` of each instance from the topmost exported one down to this one |
+| `sources` | The recorded inputs that nodes refer to, with their SHA-256. It is empty when the run records do not prove the inputs |
+
+The reader refuses a graph whose edges leave its nodes or whose fields have the wrong type. An unknown `kind` of a node is kept, and unknown fields are ignored. A request with `node` instead of `schematic` returns the checked source behind that node as `nodeSource`, with the same rules as `definitionSource`.
+
+**Drawing.** The Webview receives names only as text. Its content security policy allows the scripts, style sheet and files of the extension and a worker from a `blob:` address, and nothing from the network. The page can ask only for a node or a step of the path that it was sent. The extension looks each one up in its own copy.
 
 ## 6. VS Code references
 

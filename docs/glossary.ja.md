@@ -2,7 +2,7 @@
 
 [English](glossary.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [FAQ](faq.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月23日更新
+仕様案 0.2 · 2026年12月24日更新
 
 この拡張機能の資料に出てくる言葉を短く説明します。厳密な定義は[要求・動作仕様書](spec.ja.md)と[入出力仕様](interfaces.ja.md)にあり、この用語集と食い違うときは仕様が正です。例は同梱の[フォーマル例](example/report.json)、[シミュレーション結果](example/runs/example/idle-result.json)、[UNR の scan](example/scan/report.json) から取っています。
 
@@ -17,7 +17,7 @@
 | フォーク | InFormal のフォークである kirimasim-formal です。レポートでは `backend=informal` です。到達例と反例を VCD で出力します |
 | 独自版 | slang と Z3 で独自に実装した kirimasim-formal-native です。レポートでは `backend=native` です。到達例と反例をレポート内の `trace` に書きます |
 | フォーマル2方式 | フォークと独自版の2つの検証器のことです。結果の形式は [kirimasim-formal-tests の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) に従います |
-| V0〜V4 | [拡張機能の開発段階](spec.ja.md#7-実装順と完了条件)です。保存結果を扱う V0、実行・設計解析を加えた V1、ローカルの波形を開く V2 は受け入れ済みです。V3 で回路図、V4 で一時停止値の追跡を計画しています |
+| V0〜V4 | [拡張機能の開発段階](spec.ja.md#7-実装順と完了条件)です。保存結果を扱う V0、実行・設計解析を加えた V1、ローカルの波形を開く V2 は受け入れ済みです。回路図を加える V3 は開発中で、V4 では一時停止値の追跡を計画しています |
 | P13・P14 | 本体の計画です。P13 は Surfer による波形連携、P14 は統合デバッグです。どちらの計画も承認済みです。P14 の M0〜M5 は、V0〜V4 とは別の計画です |
 | P8・P9・P12 | 本体の計画です。P8 は設計の照会、P9 は一時停止した実行の制御、P12 はコード計測です。V1 は P8 の静的照会と P12 の行・分岐・式・FSM の計測結果を利用します |
 | UVM | Universal Verification Methodology の略です。[New UVM Project](uvm.ja.md) ではローカルのテンプレートから検証プロジェクトを作ります |
@@ -31,7 +31,7 @@
 | Workspace Extension | ワークスペース側（WSL や SSH の接続先を含む）で動く拡張機能です。この拡張機能の `package.json` は `extensionKind` を `["workspace"]` にしており、ファイルやツールと同じ環境で処理します |
 | アクティビティバーとビュー | VS Code の左端のアイコン列に `Kirimasim` を置き、プロジェクト、Runs、Formal、Coverage / UNR、比較などのビューを並べます |
 | Tree View | VS Code 標準のツリー表示です。Kirimasim のサイドバーにはプロジェクト、設計、回帰を含む 7 つのビューがあります |
-| Webview | 拡張機能が HTML を描画する画面です。初期の候補は回路図だけで、CSP とメッセージの検査を適用します |
+| Webview | 拡張機能が HTML を描画する画面です。使うのは[回路図](../README.ja.md#回路図を表示するv3)だけで、CSP とメッセージの検査を適用します |
 | ワークスペースの信頼・制限モード | VS Code は信頼されていないフォルダーを制限モードで開きます。この拡張機能は、制限モードでは説明とテキスト表示だけを許し、サービスも外部ツールも起動しません |
 | ルート（ワークスペースフォルダー） | ワークスペースに追加したフォルダーの1つです。設定、サービス、キャッシュをルートごとに分けます。結果から参照できるファイルも、許可したルートの中に限ります |
 | リモート（WSL2・Remote SSH） | ファイルとツールが手元とは別の環境にある構成です。URI の scheme と authority を保ち、リモートのパスを手元のパスに置き換えません |
@@ -91,7 +91,7 @@
 | `kirimasim.result/1` | kirimasim が `--result` で書く実行結果です。到達した段階、終了値、終了理由、件数、関連ファイルを持ちます |
 | `kirimasim.coverage/1` | kirimasim が `--coverage` で書く計測値です。V0 は `directives` を読み、V1 で bin とコード計測（`code`）に広げます |
 | `directives` | `kirimasim.coverage/1` のうちカバー文の記録です。それぞれ種類、完全名、ソース位置を持ち、`cover-property` なら `attempts`、`successes`、`vacuous`、`cover-sequence` なら `attempts` と `matches` を持ちます |
-| `kirimasim.introspect/1` | `kirimasim inspect` が標準出力に書く設計の静的情報です。階層、ポート、パラメーターを持ちます。V1 で扱います |
+| `kirimasim.introspect/1` | `kirimasim inspect` が標準出力に書く設計の静的情報です。階層、ポート、パラメーターを持ちます。V1 で扱います。`--schematic` を付けると、V3 で使うグラフも加わります |
 | `stage` と `end.reason` | 実行がどの段階まで進んだかと、シミュレーションの終わり方です。`finish`、`quiescent`、`stop`、`time_limit` などを区別します |
 | 計測設定 | **シミュレーションを実行…** で選ぶ、4種類の決まった計測の組です。波形とコードカバレッジを記録するかが決まります。[選び方](faq.ja.md#計測設定はどれを選べばよいですか)を参照してください |
 | 打ち切り | 時間の上限などでシミュレーションが途中で止まったことです。`--max-time-ok` で終了値が0でも、打ち切りとして表示します |
@@ -163,8 +163,9 @@
 | WCP | Waveform Control Protocol の略です。拡張機能から信号パスと tick を Surfer に送れます。ファイルを開くだけなら WCP 接続は使いません |
 | 波形のハッシュ | 波形ファイルを特定する SHA-256 です。シミュレーターか拡張機能が記録し、Surfer を開く前に拡張機能が照合します。[誰が記録したか](reference.ja.md#実行前後の照合)で表示が変わります |
 | tick | 波形の時間単位です。[フォーマルのサンプル](interfaces.ja.md#5-ソース信号時間の対応)は観測の通し番号で、時刻との対応には再生記録が必要です |
-| SIR | kirimasim の中間表現です。回路図は SIR 由来の接続グラフを使う案です（V3） |
-| elkjs | グラフを自動で配置するライブラリです。回路図の配置に使う案で、取り込む前にライセンスと版を確認します |
+| SIR | kirimasim の中間表現です。回路図のグラフは、kirimasim が SIR から作ります（V3） |
+| elkjs | 回路図のノードを配置するライブラリです。拡張機能が実行時に使う唯一の npm パッケージです。[ライセンス](../README.ja.md#ライセンス) |
+| 回路図、ノード、線 | モジュール1つの図です。ノードは、ポート、子インスタンス、代入先の信号とそのプロセスを表します。線は、駆動元から依存する側へつながります |
 | `kirimasim.debug` | P14 の最初の提案にあった、別の統合デバッグサービスの名前です。承認された計画では 2 つ目のサービスを作らず、このリポジトリの Python サービスを広げます |
 
 ## 要求 ID と試験 ID

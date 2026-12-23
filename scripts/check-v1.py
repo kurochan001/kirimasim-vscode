@@ -245,8 +245,23 @@ def check_control(reader: Service, opened: dict, *, fsm: bool, recorded: bool = 
     print(f"T14 {info['codeDefinitions']} checked {', '.join(arms)} with line and branch counts")
 
 
+def compare_schematic(reader: Service, opened: dict, raw: bytes) -> None:
+    """P14 M1. The graphs equal the saved example, and every node leads to the recorded source."""
+    saved = strictjson.loads((ROOT / "docs/example/schematic.json").read_bytes())
+    result = strictjson.loads(raw)
+    require(result["graphs"] == saved["graphs"], "the graphs differ from docs/example/schematic.json")
+    require(result["instances"] == saved["instances"], "the instances differ from docs/example/schematic.json")
+    count = 0
+    for number, instance in enumerate(saved["instances"], 1):
+        for node in range(len(saved["graphs"][instance["graph"]]["nodes"])):
+            source = reader.detail({"runId": opened["runId"], "itemId": f"p{number}", "node": node, "offset": 0})["nodeSource"]
+            require(source["path"] == "test/fixtures/schematic.sv" and int(source["line"]) > 0, "a node has no source")
+            count += 1
+    print(f"Schematics: {len(result['graphs'])} graphs as saved, {count} nodes with a checked source")
+
+
 def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing: bool = False,
-          check_extended: bool = False) -> None:
+          check_extended: bool = False, check_schematic: bool = False) -> None:
     def run(*args: str) -> bytes:
         result = subprocess.run([str(binary), *args], cwd=root, stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=30)
@@ -416,10 +431,16 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
             mixed = reader.open({"path": f"run/{option}.json"})
             check_control(reader, mixed, fsm="fsm" in option)
         cases.append(("simulation", "control", "control.sv", 0, True))
+    if check_schematic:
+        path = "test/fixtures/schematic.sv"  # The name in the saved example, whose positions repeat it.
+        (root / path).parent.mkdir(parents=True)
+        (root / path).write_bytes((ROOT / path).read_bytes())
+        cases.append(("inspect", "accumulator", path, 0, False))
     for kind, top, filename, expected_exit, instrument in cases:
         job = Execution(reader.root, str(binary))
         try:
-            extra = {"extendedCoverage": True} if filename == "control.sv" else {}
+            extra = {"extendedCoverage": True} if filename == "control.sv" else {
+                "schematic": True} if top == "accumulator" else {}
             preview = job.preview({"kind": kind, "top": top, "sources": [filename],
                                    "instrument": instrument, "timeoutSeconds": 30, **extra})
             require(not (root / preview["output"]).exists(), "preview had side effects")
@@ -455,6 +476,8 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
                 check_port_parts(reader, reopened)
             elif filename == "byte_demo.sv":
                 check_string_bytes(reader, reopened, partial=False)
+            elif top == "accumulator":
+                compare_schematic(reader, reopened, (root / state["result"]).read_bytes())
             elif kind == "inspect":
                 require(reopened["kind"] == "design" and reopened["total"] == 4, "missing design")
                 require(state.get("sourcesVerified") is True, "inspect inputs changed")
@@ -546,11 +569,12 @@ if __name__ == "__main__":
     parser.add_argument("--check-toggle", action="store_true", help="also read line and branch counts from code-2")
     parser.add_argument("--check-timing", action="store_true", help="also check timing violations at exit zero")
     parser.add_argument("--check-extended", action="store_true", help="test inspect metadata, reports and expression/FSM coverage (kirimasim 0.7.1+)")
+    parser.add_argument("--check-schematic", action="store_true", help="also check schematics (kirimasim after 0.7.2)")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
         binary = options.binary.resolve(strict=True)
         check(binary, Path(directory), check_toggle=options.check_toggle, check_timing=options.check_timing,
-              check_extended=options.check_extended)
+              check_extended=options.check_extended, check_schematic=options.check_schematic)
         if options.check_stop:
             for reason in ("requested", "timeout"):
                 check_stop(binary, Path(directory), reason)

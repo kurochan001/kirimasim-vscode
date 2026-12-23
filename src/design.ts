@@ -5,6 +5,51 @@ import { Translate } from './text';
 
 type Fields = { [key: string]: Json };
 
+export interface SchematicNode {
+  kind: string;
+  name: string;
+  definition?: string;
+  direction?: string;
+  value?: string;
+  incomplete?: boolean;
+  location?: { file: string; line: string; column: string };
+  /** The child instance behind the node, if the output of the inspection includes it. */
+  itemId?: string;
+}
+
+export interface Schematic {
+  name: string;
+  /** From the topmost exported instance down to this one. */
+  path: Array<{ itemId: string; label: string }>;
+  graph: {
+    definition: string;
+    nodes: SchematicNode[];
+    edges: Array<{ from: number; to: number; signal: string; fromPin?: string; toPin?: string; select?: string; width?: string }>;
+    omitted: Record<string, string>;
+  };
+  /** The recorded inputs behind the nodes, with their SHA-256. */
+  sources: Record<string, string>;
+}
+
+/** Read the graph of an instance. The reader has checked its fields, and the blocks are checked here. */
+export async function readSchematic(
+  runId: string, itemId: string, path: string,
+  read: (offset: number) => Promise<DetailResult>, current: () => boolean,
+): Promise<Schematic | undefined> {
+  const first = await read(0);
+  const block = first.schematic;
+  if (!current() || first.changed || !isObject(block) || typeof block.size !== 'number' || typeof block.sha256 !== 'string') {
+    return undefined;
+  }
+  const target = { design: 'schematic', itemId, path, size: block.size, sha256: block.sha256 } as const;
+  const data = await verifiedBytes(target, runId, async (offset) => offset ? read(offset) : first, current);
+  if (!data) {
+    return undefined;
+  }
+  const answer = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data));
+  return answer.runId === runId && answer.itemId === itemId ? answer : undefined;
+}
+
 /** Request blocks only when a single instance does not fit the ordinary detail response. */
 export async function readDesignDetail(
   runId: string, itemId: string, path: string,
@@ -32,7 +77,7 @@ export async function readDesignDetail(
       || !/^[a-f0-9]{64}$/.test(block.sha256)) {
     return undefined;
   }
-  const target = { design: true, itemId, path, size: block.size, sha256: block.sha256 } as const;
+  const target = { design: 'designBlock', itemId, path, size: block.size, sha256: block.sha256 } as const;
   let changed: DetailResult | undefined;
   const data = await verifiedBytes(target, runId, async (offset) => {
     const part = offset ? await read(offset) : first;

@@ -151,7 +151,17 @@ export class Jobs implements vscode.Disposable {
       return this.execute(folder, { kind, top, sources, depth: Number(depth), backend: method.backend }, sources);
     }
     if (kind === 'inspect') {
-      return this.execute(folder, { kind, top, sources, instrument: false }, sources);
+      const choices: Array<vscode.QuickPickItem & { schematic: boolean }> = [
+        { label: t('Hierarchy, ports and parameters'), schematic: false },
+        { label: t('Hierarchy and schematics'), schematic: true,
+          description: t('kirimasim newer than 0.7.2 · only for a design that kirimasim can simulate') },
+      ];
+      const choice = await this.dialogs.showQuickPick(choices, { title: t('Select what to inspect') });
+      if (!choice) {
+        return;
+      }
+      return this.execute(folder, { kind, top, sources, instrument: false,
+        ...(choice.schematic ? { schematic: true } : {}) }, sources);
     }
     const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean }> = [
       { label: t('Four-state simulation and coverage') },
@@ -321,6 +331,10 @@ export class Jobs implements vscode.Disposable {
         scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
       };
       parts.push(mismatch[plan.kind]);
+    } else if (result.schematicRefused) {
+      parts.push(t('This kirimasim has no schematics. Use a version newer than 0.7.2, or inspect the hierarchy only.'));
+    } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {
+      parts.push(t('kirimasim could not prepare the design for schematics. Check stderr.log, or inspect the hierarchy only.'));
     } else if (result.state === 'finished' && !result.result && !result.recordError && !result.truncated?.includes('design.json')) {
       parts.push(t('No readable result. Check stderr.log.'));
     }

@@ -25,6 +25,7 @@ LINE_DIRECTIVE = re.compile(rb"`line(?![0-9A-Za-z_$])")
 RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
+SCHEMATIC = "--schematic"
 
 
 @dataclass(slots=True)
@@ -206,6 +207,8 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
                         summary["extendedCoverage"] = True
                     if isinstance(args, list) and "--wave=" + directory + "/waves.fst" in args:
                         summary["waveFormat"] = "fst"
+                elif isinstance(args, list) and SCHEMATIC in args:
+                    summary["schematic"] = True
                 if (args != expected_simulator_args(summary)
                         or any(not p.lower().endswith((".sv", ".v")) for p in doc["sources"])):
                     summary["inputMismatch"] = True
@@ -275,11 +278,12 @@ def planned_waveform(output: str, args: list[str]) -> str | None:
 
 
 def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, instrument: bool,
-                   wave_format: str = "vcd", *, extended: bool = False) -> tuple[list[str], str]:
+                   wave_format: str = "vcd", *, extended: bool = False,
+                   schematic: bool = False) -> tuple[list[str], str]:
     """Fixed command shapes shared by the preview and record checks."""
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
     if kind == "inspect":
-        args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json"]
+        args = ["inspect", "--top=" + top, *files, "--depth=all", "--format=json", *[SCHEMATIC] * schematic]
         result = output + "/design.json"
     else:
         result = output + "/result.json"
@@ -296,7 +300,7 @@ def expected_simulator_args(fields: Record) -> list[str]:
     """Reconstruct the fixed argument list without returning request arguments to the editor."""
     args, _ = simulator_args(fields["operation"], fields["top"], fields["sourcePaths"], fields["directory"],
                              fields.get("instrument", False), fields.get("waveFormat", "vcd"),
-                             extended=fields.get("extendedCoverage", False))
+                             extended=fields.get("extendedCoverage", False), schematic=fields.get("schematic", False))
     return args
 
 

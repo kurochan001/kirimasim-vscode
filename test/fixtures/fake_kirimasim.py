@@ -14,6 +14,13 @@ for arg in args:
     if arg.startswith("./"):
         assert Path(arg).is_file()
 
+if args[0] == "inspect" and args[-1] == "--schematic":
+    if args[1] == "--top=old":
+        print("kirimasim: error: invalid inspect option '--schematic' (CLI.md 2.9)", file=sys.stderr)
+        sys.exit(2)
+    assert args[1:-1] == ["--top=accumulator", "./test/fixtures/schematic.sv", "--depth=all", "--format=json"]
+    sys.stdout.buffer.write((example / "schematic.json").read_bytes())
+    sys.exit(0)
 if args[0] == "inspect":
     assert args[1] == "--top=demo"
     assert args[-2:] == ["--depth=all", "--format=json"]

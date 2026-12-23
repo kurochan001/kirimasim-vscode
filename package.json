@@ -221,6 +221,13 @@
         "icon": "$(go-to-file)"
       },
       {
+        "command": "kirimasim.openSchematic",
+        "title": "%command.openSchematic%",
+        "category": "Kirimasim",
+        "icon": "$(circuit-board)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "kirimasim.showDetails",
         "title": "%command.showDetails%",
         "category": "Kirimasim",
@@ -292,6 +299,10 @@
         },
         {
           "command": "kirimasim.openAttemptResult",
+          "when": "false"
+        },
+        {
+          "command": "kirimasim.openSchematic",
           "when": "false"
         },
         {
@@ -386,6 +397,11 @@
           "command": "kirimasim.showDetails",
           "when": "view =~ /^kirimasim\\./ && viewItem =~ /^item/",
           "group": "inline@1"
+        },
+        {
+          "command": "kirimasim.openSchematic",
+          "when": "view == kirimasim.design && viewItem == item.schematic",
+          "group": "inline@2"
         },
         {
           "command": "kirimasim.openRegressionLog",
@@ -516,5 +532,8 @@
     "@types/node": "20.19.43",
     "@types/vscode": "1.90.0",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "elkjs": "0.12.2"
   }
 }

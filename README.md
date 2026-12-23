@@ -50,7 +50,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 | V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
 | V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
 | V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Accepted for local folders. Tested with Surfer on macOS, not yet on Linux. A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
-| V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | Not started |
+| V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | In progress. [Schematics of single modules](#drawing-a-schematic-v3) need a kirimasim newer than 0.7.2. Links to waveforms are not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
@@ -119,14 +119,14 @@ The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF 
 The extension targets desktop VS Code 1.90 or later. The reader requires Python 3.12 or later. Building needs npm and Node.js 21 or later, because `npm test` passes a glob pattern to `node --test`. Run the following commands at the root of the repository.
 
 ```bash
-npm ci                 # install the development packages
+npm ci                 # install elkjs and the development packages
 ./check.sh             # the reader service, the fixed data, then the extension
 npm run test:vscode    # the tests that need VS Code, trusted and in Restricted Mode
 ```
 
 | Command | What it does | Needs |
 | --- | --- | --- |
-| `npm ci` | Installs the development packages listed under [License](#license) | Node.js and npm |
+| `npm ci` | Installs elkjs and the development packages listed under [License](#license) | Node.js and npm |
 | `./check.sh` | Runs the Python tests of the fixed data, the readers and the protocol, then `npm test`. Without `node_modules` it checks only the Python side and says so. `PYTHON` chooses the interpreter | Python 3.12 or later |
 | `npm test` | Compiles the TypeScript code, tests the client and the comparison, and checks that every message has a Japanese translation | `npm ci` |
 | `npm run test:vscode` | Starts the installed VS Code with a new profile, opens two temporary copies of `docs/example` as two workspace folders, and runs [the suite](test/vscode/suite.ts) trusted and in Restricted Mode. It does not download VS Code | VS Code. Set `VSCODE_BINARY` if it is not in its usual place |
@@ -157,7 +157,7 @@ The diagram shows which process runs each source file. The table lists the direc
 | [`scripts/`](scripts) | The translation check that `npm test` runs, the opt-in checks with real tools (`check-v1.py`, `check-formal.py`, `check-unr.py`, `check-waveforms.py` and [`check-uvm.py`](scripts/check-uvm.py)) and the reader benchmark |
 | [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
 | [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md), the screenshots in [`docs/images/`](docs/images) and the [bundled example](docs/example) |
-| [`media/`](media) | The activity bar icon, which is provisional |
+| [`media/`](media) | The page of [schematics](media/schematic) and the activity bar icon, which is provisional |
 
 ## Using V0
 
@@ -420,6 +420,33 @@ To open the definition, run **Inspect Design…** on [design.sv](test/fixtures/d
 
 The extension checks the exact input path and SHA-256. A changed input or unsaved edit invalidates the preview. After reverting an edit, choose **Go to Source** again. After a disk change, restore the original bytes and reopen the design, or inspect the revised design again. Definitions in unrecorded includes and older results without these checks remain text only. The rule for [`` `line ``](#run-options-and-cancellation) applies here too.
 
+## Drawing a schematic (V3)
+
+**A schematic shows one module at a time.** It has the ports, the child instances and the logic between them, with an edge from each driver to what depends on it. kirimasim derives the graph from the design that it would simulate. The extension only places and draws it.
+
+1. Choose **Kirimasim: Open Results…** on [schematic.json](docs/example/schematic.json), which kirimasim wrote from [schematic.sv](test/fixtures/schematic.sv).
+2. In **Design**, select `accumulator` and choose **Open Schematic** at the right end of its row.
+3. Point at an edge to read its signal and width. Select the arrow on `half[0].add` to open that instance. The path at the top leads back.
+
+![The schematic of accumulator. The ports take, raw, clk and clear enter on the left. The instances front, link, half[1].add and half[0].add are in the middle, and busy, held, high and low leave on the right. Only held, a latch, has a blue frame.](docs/images/v3-schematic.png)
+
+For your own design, choose **Kirimasim: Inspect Design…** and then **Hierarchy and schematics**. A click on a node then opens the recorded source at that line, with the same checks as [Go to Source](#opening-rtl-from-coverage). The saved example holds no hashes of its inputs, so there a click only names the position.
+
+| Frame | Node |
+| --- | --- |
+| Green, rounded | A port. A thick frame marks an interface port |
+| Purple | A child instance. The arrow opens its own schematic |
+| Blue | A register or latch. A small triangle at the bottom marks an edge in its event list, such as a clock or a reset |
+| Orange | A combinational process |
+| Plain | A continuous assignment, a gate, or a net with several drivers |
+| Dashed | Another kind of process, or a value that nothing in this drawing drives. Also a process that uses class objects, whose inputs can be incomplete |
+
+Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the keyboard, **Tab** goes from node to node, **Enter** opens the source, the arrow keys move and `+`, `-` and `0` zoom.
+
+**Large modules.** Above 500 nodes or 1,200 edges the extension asks before it draws. **Cancel** ends the placement at any time, and it stops by itself after 60 seconds.
+
+**What it needs.** The `kirimasim inspect` of 0.7.2 and earlier writes no schematics. A design that kirimasim cannot simulate has no graph either, so choose **Hierarchy, ports and parameters** for it. Following a signal across modules and links to waveforms belong to later parts of V3.
+
 ## Viewing coverage (V1)
 
 Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
@@ -586,4 +613,4 @@ The documents refer to the [P13 waveform integration plan](https://github.com/ku
 
 kirimasim-vscode is licensed under the Apache License 2.0 with LLVM Exceptions (`Apache-2.0 WITH LLVM-exception`), the same license as kirimasim, as P14 of the main project proposes. See the [canonical LICENSE](LICENSE), the [reading copy](LICENSE.md) and the [Japanese reference translation](LICENSE.ja.md). Files without a separate notice are under this license.
 
-The reader service uses only the Python standard library. The extension has no runtime npm dependencies. The development packages used for building and testing are TypeScript 5.9 (Apache-2.0), `@types/vscode` 1.90 and `@types/node` 20 (MIT), and `undici-types`, required by `@types/node` (MIT).
+The reader service uses only the Python standard library. The extension needs one npm package at run time, [elkjs](https://github.com/kieler/elkjs) 0.12.2, which places the nodes of schematics. It is used unmodified under the Eclipse Public License 2.0 (EPL-2.0) and stays in its own files under `node_modules/elkjs`, together with its license text. Its source code is available from the linked repository. The development packages used for building and testing are TypeScript 5.9 (Apache-2.0), `@types/vscode` 1.90 and `@types/node` 20 (MIT), and `undici-types`, required by `@types/node` (MIT).

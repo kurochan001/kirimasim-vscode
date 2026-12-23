@@ -85,6 +85,20 @@ The [CLI check](../scripts/check-v1.py) generates a temporary module with 4,096 
 
 The [reader tests](../tests/test_reader_design.py) also cover a single parameter spanning five blocks. Only the first and last blocks should read the entire file. Replace a file during a hash check and expect `changed` without a block. The [extension tests](../test/design.test.ts) split a UTF-8 character between blocks and reject mismatched IDs, offsets, sizes or contents.
 
+### Schematics of single modules (P14 M1)
+
+Open [schematic.json](example/schematic.json) and choose **Open Schematic** on `accumulator`. Expect 20 nodes and 24 edges. `clk`, `clear`, `take` and `raw` enter on the left, and `low`, `high`, `held` and `busy` leave on the right. `held` is a latch with a blue frame. Open `half[0].add` with its arrow and go back with the path at the top. Repeat both with **Tab** and **Enter** alone, and look at the drawing in a high contrast theme.
+
+Then choose **Inspect Design…** on a copy of [schematic.sv](../test/fixtures/schematic.sv) with top `accumulator` and **Hierarchy and schematics**. A click on `held` must open the `always_latch` line of the recorded source. Edit the file on disk. The drawing must show that the inspection changed, and no node may open a source or another instance. With kirimasim 0.7.2 or earlier the same command must say that this version has no schematics.
+
+| Check | Where |
+| --- | --- |
+| Fields, indices and types of a graph, transfer in blocks, sources and changed inputs | [Reader tests](../tests/test_reader_schematic.py) |
+| Every edge is drawn, no node covers another, the same graph gives the same drawing | [Extension tests](../test/schematic.test.ts) |
+| The real page draws, one level down and up, a node opens its source, a changed input, invalid messages of the page | [Desktop suite](../test/vscode/suite.ts) |
+| Every module of a directory of inspections is drawn completely, with the times | `KIRIMASIM_TEST_SCHEMATICS=<directory> node out/test/vscode/run.js trusted` after `npm test` |
+| The graphs of a real kirimasim equal the saved example, and all nodes lead to a source | [CLI check](../scripts/check-v1.py) with `--check-schematic` |
+
 ### Inspecting a definition (UI-04, T09 and T32)
 
 Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.

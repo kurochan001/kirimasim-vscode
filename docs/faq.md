@@ -2,7 +2,7 @@
 
 [日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Troubleshooting](troubleshooting.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-23
+Draft specification 0.2 · Updated 2026-12-24
 
 Answers to common questions. The grounds are in the specification; where this FAQ disagrees with it, the specification holds. The [glossary](glossary.md) explains the terms.
 
@@ -18,11 +18,11 @@ Answers to common questions. The grounds are in the specification; where this FA
 
 V0, V1 and V2 are accepted. Compare a simulation miss with a formal witness in the [bundled example](../README.md#what-the-bundled-example-shows), or [run a simulation](../README.md#running-kirimasim-v1) and open [verified RTL from coverage](../README.md#opening-rtl-from-coverage). You can also inspect a design, run formal verification, scan a UNR plan, review saved regressions and [create a UVM project](uvm.md).
 
-[V2](../README.md#opening-a-waveform-in-surfer-v2) opens local VCD and FST files in Surfer. The [schematic screenshot](../README.md#fsm-waveforms-and-schematic) uses an externally generated SVG. The linked schematic view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria).
+[V2](../README.md#opening-a-waveform-in-surfer-v2) opens local VCD and FST files in Surfer. The [schematic screenshot](../README.md#fsm-waveforms-and-schematic) uses an externally generated SVG. [Schematics of your own design](#can-i-see-a-schematic-of-my-design) are the first part of [V3](spec.md#7-implementation-order-and-completion-criteria), which is in progress.
 
 ### Can I see a schematic of my design?
 
-Not in the extension yet. The view belongs to [V3](spec.md#7-implementation-order-and-completion-criteria). A prototype on the separate branch [`p14-m0`](https://github.com/kurochan001/kirimasim-vscode/tree/p14-m0/prototype/p14-m0) [measured](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md) that kirimasim can supply the connections and that the layout is fast enough. The view itself follows with [P14 M1](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md). The prototype drew the picture below from the same `fsm.sv` as the [bundled example](../README.md#what-the-bundled-example-shows). It is not merged, and the extension may end up different.
+Yes, one module at a time, once you have a kirimasim newer than 0.7.2. Choose **Inspect Design…**, then **Hierarchy and schematics**, and **Open Schematic** on an instance in **Design**. The [README](../README.md#drawing-a-schematic-v3) shows it with a saved example that needs no kirimasim. Links to waveforms and tracing across modules come [later](spec.md#7-implementation-order-and-completion-criteria). A prototype drew the picture below from the `fsm.sv` of the [bundled example](../README.md#what-the-bundled-example-shows) and [measured](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md) that the layout is fast enough. It showed every operator. The extension shows one node for each assigned signal instead.
 
 ![A schematic drawn by the prototype from fsm.sv. The port clk drives the registers lo and hi on the left. Their outputs pass through logic operators to two multiplexers on the right. The port en selects between the new and the old value, and each result returns to its register.](images/p14-m0-schematic.png)
 
@@ -63,7 +63,7 @@ They are separate pieces of work. V0–V4 are this repository's proposed stages,
 
 ### Why a VS Code extension rather than a separate application?
 
-Because source editing, search, diffs, the terminal and remote connections can be left to the editor. You can investigate the RTL in the same window while looking at verification results. Only the schematic, which needs dedicated drawing, is proposed as a Webview.
+Because source editing, search, diffs, the terminal and remote connections can be left to the editor. You can investigate the RTL in the same window while looking at verification results. Only the schematic, which needs dedicated drawing, is a Webview.
 
 ### Why put a Python service in between?
 

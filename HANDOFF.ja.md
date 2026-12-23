@@ -38,7 +38,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## 次の作業
 
-1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2は `--schematic` を加えるもので、先に仕様の文面の承認が必要です。続いて、このリポジトリに回路図の画面を作ります（手順3）。elkjs 0.12.2 が最初の実行時の依存になります。[M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md) の結果から、配置は Brandes–Köpf 方式、1画面の上限は 500 ノード・1,200 エッジに決まりました。ブランチ `p14-m0` の試作はマージしません。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
+1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2は `--schematic` を加えます。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）は、このリポジトリのブランチ `p14-m1-schematic` に実装済みで、kirimasim の開発版での試験に合格しています。**手順2の形式を読むので、kirimasim の `INTROSPECTION_SPEC` に加える手順2の文面が承認されるまで、`main` に入れないでください。** 形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4では、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を macOS、WSL2、VS Code 1.90 で繰り返します。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
 2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
 4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。WSL2 ではまだ試験していません。issue 6 は再実行を起動するため、別にレビューが必要です。
@@ -98,13 +98,13 @@ npm run test:vscode
 ## 進捗
 
 - [`service/`](service) に Python の読取、実行、ビューア、UVM 用のサービスがあります。読取サービスは [IPC-01](docs/interfaces.ja.md#v0-の通信例) を実装し、シミュレーターなしで保存済みの結果を開きます。
-- [`src/`](src) は プロジェクト、Runs、Formal、Coverage / UNR、設計、回帰テスト、比較 を提供します。制限モードでは Python も外部ツールも起動しません。
+- [`src/`](src) は プロジェクト、Runs、Formal、Coverage / UNR、設計、回帰テスト、比較 と[回路図の画面](src/schematic.ts)を提供します。回路図のページは [`media/schematic/`](media/schematic) にあります。制限モードでは Python も外部ツールも起動しません。
 
 | 選択 | 理由 |
 |---|---|
 | VS Code `^1.90.0` | `@types/vscode` 1.90 でコンパイルしており、使う API はすべてそれより古い版からあります。ワークスペースの信頼（1.57）、`vscode.l10n`（1.73）、Tree View、テキスト文書の内容提供、ファイル監視です。下限は Ubuntu 24.04 で確認しました |
 | Python 3.12 以降 | 仕様が Python 3.12 を挙げており、UNR のデータを書いた kirimasim-unr もこの版で動きます。サービスは標準ライブラリだけを使います。古い Python では `service/main.py` が1行の説明と終了値3で止まり、拡張機能は `UNAVAILABLE` と表示します。3.12.14 と 3.14.7 で試しました |
-| 実行時の npm パッケージなし | 使うのは [README](README.ja.md#ライセンス) に挙げた開発用パッケージだけです。`@vscode/test-electron` は取り込まず、`npm run test:vscode` はインストール済みの VS Code を起動します |
+| 実行時の npm パッケージは1つ | 回路図のノードの配置に [elkjs](README.ja.md#ライセンス) 0.12.2 を使います。版を固定し、変更せずに、[ページ](media/schematic/page.js)のワーカーの中だけで元のファイルから読み込みます。ほかはすべて開発用です。`@vscode/test-electron` は取り込まず、`npm run test:vscode` はインストール済みの VS Code を起動します |
 | ルートごとに1つのサービス | ワークスペースフォルダーで最初に開いたときに、そのフォルダーを `--root` としてサービスを起動し、参照はすべてその中で解決します（ENV-06）。フォルダーを外すと、そのサービスだけを止めます |
 | 上限 | 1行 1 MiB、ファイル 64 MiB、JSON の深さ 64、1ページ 500 件です。ファイルの上限は設定 `kirimasim.maxFileMegabytes` に従います。それぞれを決める設定とサービスのオプションは[上限の表](docs/interfaces.ja.md#障害時の扱い)にあります |
 

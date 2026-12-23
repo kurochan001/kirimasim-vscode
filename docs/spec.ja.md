@@ -2,7 +2,7 @@
 
 [English](spec.md) · [README](../README.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · [開発引き継ぎ](../HANDOFF.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月23日更新
+仕様案 0.2 · 2026年12月24日更新
 
 ## 1. 目的と設計判断
 
@@ -43,7 +43,7 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 - **拡張機能**　TypeScript で画面、選択状態、コマンド、URI とソース位置の変換を扱います。VS Code の Workspace Extension としてワークスペース側で動作します。
 - **Python サービス**　レポートの検査、ページ単位の読み出し、プロセスの起動と停止を担当します。最初はこのリポジトリ内の最小限の読取処理から始めます。本体の P14 はこのサービスを広げ、2 つ目は作りません。設計照会や波形解析は、本体の機能が使えるようになったものから利用し、二重に実装しません。
 - **各 CLI**　シミュレーション、検証、再生、回帰の判定を担当します。出力形式と終了値の意味は発行元の仕様に従います。
-- **波形と回路図**　波形は外部 Surfer に渡します。回路図は SIR に由来する接続グラフを受け取り、Web Worker で elkjs による配置を行う案です。拡張機能は RTL を再解析しません。
+- **波形と回路図**　波形は外部 Surfer に渡します。回路図は SIR に由来する接続グラフを受け取り、Web Worker の中で elkjs を使って配置します。拡張機能は RTL を再解析しません。
 
 ## 4. 画面と操作
 
@@ -62,7 +62,7 @@ VS Code の拡張機能を共通の入口にします。ソース編集、検索
 
 ### コマンド契約
 
-V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを実装しました。V3 の識別子は提案です。コマンドパレット、該当ビューのボタンとコンテキストメニュー、エクスプローラーのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
+V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを実装しました。V3 で実装したのは `kirimasim.openSchematic` だけで、ほかの V3 の識別子は提案です。コマンドパレット、該当ビューのボタンとコンテキストメニュー、エクスプローラーのコンテキストメニューから呼び出します。実行条件が不足した操作には理由を表示します。
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
@@ -76,7 +76,7 @@ V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを�
 | `kirimasim.scanUnr` | V1 | 計画を指定して `scan`。`analyze` の起動は今後の別操作とする。保存済みの出力は `kirimasim.openResults` で開く |
 | `kirimasim.cancelRun` | V1 | 選択した、この拡張機能が起動した実行だけを停止 |
 | `kirimasim.openWaveform` | V2 | ローカルの波形、照合した VCD、確認できた UNR の再生の波形を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信でき、2回目以降は同じウィンドウにも送れる。再生では両方の候補を示す。失敗した回帰テストの試行では、最初のエラーの tick を候補に示す。インライントレースは詳細の表に表示する |
-| `kirimasim.showSchematic` | V3 | モジュールまたは信号を起点に表示。深さ・方向・ノード上限を選ぶ |
+| `kirimasim.openSchematic` | V3 | [インスタンス1つの回路図](../README.ja.md#回路図を表示するv3)を表示。ノード 500 個か線 1,200 本を超えるときは描画前に確認。信号を起点に深さと方向を選ぶ表示は P14 M2 で扱う |
 
 V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog`、試行のシミュレーターが書いた結果を開く `kirimasim.openAttemptResult` が加わります。
 
@@ -170,6 +170,6 @@ V0・V1・V2 は 2026年12月23日に受け入れ済みです。macOS と WSL2 �
 ## 8. 設計上の未決事項
 
 - 現在の下限は VS Code 1.90、Python 3.12 です。`kirimasim.pythonPath` が未設定ならワークスペース側の `PATH` から `python3` を探します。[試験した構成](../HANDOFF.ja.md#進捗)では別途導入した Python を使っています。パッケージ化と配布方法は未決定です。
-- 拡張機能のライセンスは、P14 の提案どおり kirimasim と同じ `Apache-2.0 WITH LLVM-exception` とします。elkjs の版と、その EPL-2.0 に基づいて表示する通知は、依存関係を取り込む前に確認します。現時点では配布物も実行時の依存もありません。開発用パッケージは [README](../README.ja.md#ライセンス) にあります。
+- 拡張機能のライセンスは、P14 の提案どおり kirimasim と同じ `Apache-2.0 WITH LLVM-exception` とします。実行時の依存は elkjs 0.12.2 だけです。EPL-2.0 に基づき、変更せずに、ライセンス文と一緒に別のファイルとして使います。elkjs とそのソースコードの入手先、開発用パッケージは [README](../README.ja.md#ライセンス) に記載しています。現時点では配布物はありません。
 - Surfer 0.7.0 の WCP は、1つのウィンドウにつき1クライアントだけに対応し、カーソルの変更は通知しません。カーソル変更の受信、1つのウィンドウでの複数クライアント対応、別ホストへの安全な波形連携は、以後の版で検討します。
 - AI 連携や拡張機能の公開配布は別途検討します。

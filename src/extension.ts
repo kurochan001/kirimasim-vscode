@@ -12,6 +12,7 @@ import { CheckResult, FileReports } from './reports';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { boundedInteger } from './settings';
+import { SchematicView } from './schematic';
 import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
@@ -54,6 +55,7 @@ export interface Api {
   coverage: ItemsProvider;
   design: ItemsProvider;
   regression: ItemsProvider;
+  schematic: SchematicView;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder): Promise<void>;
   compareKeys(keys: CompareKey[]): Promise<void>;
@@ -113,6 +115,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   const regression = new ItemsProvider('kirimasim.regression', ['regression', ...ANALYSES], registry, services, pageSize);
   const providers = [formal, coverage, design, regression];
   const details = new DetailsProvider(registry, services, invalidate);
+  const schematic = new SchematicView(context.extensionUri, registry, services, details, invalidate);
 
   function releasePages(entry: RunEntry): void {
     providers.forEach((provider) => provider.release(entry));
@@ -129,7 +132,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   const regressionView = vscode.window.createTreeView(regression.viewId, { treeDataProvider: regression, showCollapseAll: true });
   const comparisonView = vscode.window.createTreeView('kirimasim.comparison', { treeDataProvider: comparison });
   context.subscriptions.push(
-    log, services, runs, ...providers, comparison, details, formalView, coverageView, designView, regressionView, comparisonView,
+    log, services, runs, ...providers, comparison, schematic, details, formalView, coverageView, designView, regressionView, comparisonView,
     vscode.window.registerTreeDataProvider('kirimasim.runs', runs),
     vscode.workspace.registerTextDocumentContentProvider(DETAIL_SCHEME, details),
   );
@@ -823,6 +826,12 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   });
 
+  register('kirimasim.openSchematic', async (node?: Node) => {
+    if (trusted() && node?.type === 'item' && node.kind === 'design' && node.item.schematic) {
+      await schematic.open(node);
+    }
+  });
+
   register('kirimasim.goToSource', async (node?: Node) => {
     if (!trusted()) {
       return;
@@ -976,6 +985,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         // ENV-08: release only the removed root: its service, watchers, runs and comparison.
         const key = rootKey(folder);
         jobs.release(key);
+        schematic.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);
@@ -1015,7 +1025,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, open, openCompleted, compareKeys };
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, compareKeys };
 }
 
 export function deactivate(): void {

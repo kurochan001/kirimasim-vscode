@@ -1082,3 +1082,32 @@ WSL2 では未確認です。独自の単位で時刻を表示し、単位の文
 ### P14 M0 の結果と M1 の承認
 
 2026年12月24日に、メンテナーが本体の [P14 M1 の提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)を承認し、[M0 の結果](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md)から配置の方式と1画面の上限を選びました。[HANDOFF](../HANDOFF.ja.md#次の作業) と [FAQ](faq.ja.md#設計の回路図は見られますか) に反映しました。コードは変えていません。`./check.sh` は macOS で Python 392件、TypeScript 122件、翻訳の検査に合格しました。
+
+### モジュール単位の回路図（P14 M1 の手順3）
+
+2026年12月24日に、`fcfb55b` を基にした現在のブランチ `p14-m1-schematic` で、V3 の最初の部分を加えました。`kirimasim inspect --schematic` のグラフを読みます。この時点で、グラフの仕様の文面はまだ案でした。
+
+| 部分 | 場所 |
+| --- | --- |
+| グラフの検査、ブロックごとの転送、ノードに対応するソース | [読取サービス](../service/kirimasim_reader/schematic.py)と[設計](../service/kirimasim_reader/design.py) |
+| 実行サービスのオプションと、古い kirimasim の応答の扱い | [実行](../service/kirimasim_reader/execution.py) |
+| **回路図を開く** と、**設計を解析…** での選択 | [回路図の画面](../src/schematic.ts)と[実行の操作](../src/jobs.ts) |
+| elkjs による配置と描画 | [ページ](../media/schematic) |
+
+**macOS での実物の試験**　kirimasim の開発版は、`scripts/check-v1.py` の `--check-schematic --check-extended --check-timing --check-toggle` に合格しました。4つのグラフは[保存済みの例](example/schematic.json)と一致し、38 個のノードすべてから照合済みのソースを開けました。公開版の 0.7.1 も、同じスクリプトに `--check-stop` 付き、`--check-schematic` なしで合格しました。
+
+**VS Code での全モジュールの描画**　任意の確認として、ディレクトリにあるグラフを実際の画面で描き、ノードと線の数を照合します。時間は、配置と描画の合計です。ほかの作業でコンピューターの負荷が高い状態で測りました。
+
+| 設計 | 描画した数 | 描くものなし | 上限超過 | 中央値 | 95 パーセンタイル | 最長 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md) の 25 回路と Ibex、VS Code 1.151.1 | 40 | 13 | 0 | 29 ms | 467 ms | 696 ms |
+| 同じ設計、VS Code 1.90.0 | 40 | 13 | 0 | 35 ms | 506 ms | 769 ms |
+| CVA6、VS Code 1.151.1 | 143 | 0 | 4 | 11 ms | 389 ms | 1,027 ms |
+
+25 回路と Ibex では、2,125 個のノードすべてに位置があります。ポート、インスタンス、駆動元のない信号は、示された行にその名前があります。
+
+**elkjs について分かった2点**　ピンはノードの辺全体に広がるため、名前とピンが重なりました。そこで、名前を箱の上のラベルとして渡し、描画するときに箱を名前の位置まで広げました。文字のないラベルには、場所が確保されません。
+
+`./check.sh` は Python 342件、TypeScript 111件、翻訳の検査に合格しました。macOS のデスクトップの試験は、VS Code 1.151.1 と 1.90.0 の両方で、kirimasim 0.7.1 を使い、信頼済みの 80 項目と制限モードの1項目に合格しました。どの実行でも、終了後に試験用のウィンドウが閉じないため停止させました。実行スクリプトはこれを失敗と報告します（[既知の制限](../HANDOFF.ja.md#制限事項)）。この変更を含まない版でも、同じ日に同じことが起きました。このため、正常終了の後に実行される、生成した UVM プロジェクトを開く確認は行っていません。WSL2 では試験していません。
+
+その後、このブランチを `d11b44a` の回帰テストの機能の上に移しました。`./check.sh` は Python 400件、TypeScript 127件に合格し、デスクトップの試験は VS Code 1.151.1 で信頼済みの 86 項目に合格して、ウィンドウも自動で閉じました。

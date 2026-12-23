@@ -10,6 +10,7 @@ import { Job, Preview } from '../../src/execution';
 import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
 import type { RunEntry } from '../../src/runs';
+import { Drawn, LIMIT } from '../../src/schematic';
 import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
 import { momentText, openWaveform, suggested } from '../../src/waveform';
@@ -65,6 +66,19 @@ async function editDocument(file: vscode.Uri, viewColumn?: vscode.ViewColumn): P
   return doc;
 }
 
+/** What the page of the schematic reports next after the given work. */
+function drawnBy(api: Api, work: () => unknown): Promise<Drawn> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the schematic was not drawn')), 70_000);
+    const done = api.schematic.onDidEnd((result) => {
+      clearTimeout(timer);
+      done.dispose();
+      resolve(result);
+    });
+    void work();
+  });
+}
+
 function itemLabels(nodes: Node[]): string[] {
   return nodes.filter((n) => n.type === 'item').map((n) => (n.type === 'item' ? String(n.item.id ?? n.item.name) : ''));
 }
@@ -113,6 +127,39 @@ class MemoryFiles implements vscode.FileSystemProvider {
   rename(uri: vscode.Uri): void {
     throw vscode.FileSystemError.NoPermissions(uri);
   }
+}
+
+/** Draws the outputs of `kirimasim inspect --schematic --depth=all --format=json` in KIRIMASIM_TEST_SCHEMATICS. */
+async function drawAll(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
+  const uri = (rel: string) => vscode.Uri.joinPath(folder.uri, rel);
+  await step('P14 M1 draw every module of the given inspections', async () => {
+    const times: Array<{ ms: number; name: string }> = [];
+    const counts: Record<string, number> = {};
+    for (const [name] of await vscode.workspace.fs.readDirectory(uri('schematics'))) {
+      const file = uri('schematics/' + name);
+      const { graphs, instances } = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(file)).toString());
+      const entry = await api.open(file);
+      assert.ok(entry?.opened && entry.runId && entry.connection !== undefined, name);
+      for (const [index, graph] of graphs.entries()) {
+        const item = { itemId: `p${instances.findIndex((i: { graph: number }) => i.graph === index) + 1}` };
+        const result = await drawnBy(api, () => api.schematic.open({ type: 'item', view: 'kirimasim.design', kind: 'design',
+          entry, item, runId: entry.runId as string, connection: entry.connection as number }));
+        const large = graph.nodes.length > LIMIT.nodes || graph.edges.length > LIMIT.edges;
+        const place = `${name}: ${graph.definition}`;
+        assert.equal(result.type, !graph.nodes.length ? 'empty' : large ? 'asked' : 'drawn', `${place} ${result.reason ?? ''}`);
+        if (result.type === 'drawn') {
+          assert.deepEqual([result.nodes, result.edges], [graph.nodes.length, graph.edges.length], place);
+          times.push({ ms: result.ms ?? 0, name: place });
+        }
+        counts[result.type] = (counts[result.type] ?? 0) + 1;
+      }
+      await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.design', entry });
+    }
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    times.sort((a, b) => a.ms - b.ms);
+    const at = (part: number) => times[Math.min(times.length - 1, Math.floor(times.length * part))];
+    say(`     ${JSON.stringify(counts)}, ms: median ${at(0.5).ms}, 95th percentile ${at(0.95).ms}, longest ${at(1).ms} (${at(1).name})`);
+  });
 }
 
 async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
@@ -1550,6 +1597,78 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(await children(api.design, top), []);
   });
 
+  await step('P14 M1 draw one hierarchy level at a time and follow a node to the recorded source', async () => {
+    const source = uri('test/fixtures/schematic.sv');
+    const original = await vscode.workspace.fs.readFile(source);
+    const outputs: vscode.Uri[] = [];
+    const notices: string[] = [];
+    let top = 'accumulator';
+    const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => top,
+      showQuickPick: async (items, options) => {
+        assert.equal(options.title, 'Select what to inspect');
+        return items[1];
+      },
+      showWarningMessage: async (message, _options, ...buttons) => {
+        notices.push(message);
+        return buttons[0];
+      },
+    });
+    const drawn = (work: () => unknown) => drawnBy(api, work);
+    let entry: RunEntry | undefined;
+    try {
+      await jobs.launch('inspect');
+      assert.equal(outputs.length, 1);
+      entry = await api.open(outputs[0]);
+      const run = (await children(api.design)).find((n) => n.type === 'run' && n.entry === entry);
+      assert.ok(entry && run);
+      const root = await until('schematic root', async () => (await children(api.design, run)).find((n) => n.type === 'item'));
+      assert.equal(api.design.getTreeItem(root).contextValue, 'item.schematic');
+      const first = await drawn(() => vscode.commands.executeCommand('kirimasim.openSchematic', root));
+      assert.deepEqual([first.type, first.nodes, first.edges], ['drawn', 20, 24], first.reason);
+      const graph = () => api.schematic.current?.data.graph.nodes ?? [];
+      const index = (name: string) => graph().findIndex((n) => n.name === name);
+
+      await api.schematic.receive({ type: 'source', node: graph().findIndex((n) => n.name === 'held' && n.kind === 'latch') });
+      const editor = await until('source of the node', () => vscode.window.visibleTextEditors.find((e) =>
+        e.document.uri.scheme === 'kirimasim-detail' && e.document.uri.path === '/test/fixtures/schematic.sv'));
+      assert.equal(editor.document.getText(), Buffer.from(original).toString());
+      assert.match(editor.document.lineAt(editor.selection.start.line).text, /always_latch/);
+
+      const second = await drawn(() => api.schematic.receive({ type: 'open', node: index('half[0].add') }));
+      assert.equal(second.type, 'drawn');
+      assert.deepEqual(api.schematic.current?.data.path.map((s) => s.label), ['accumulator', 'half[0].add']);
+      const back = await drawn(() => api.schematic.receive({ type: 'up', index: 0 }));
+      assert.deepEqual([back.type, back.itemId], ['drawn', first.itemId]);
+      // Whatever the page sends, only nodes and steps of the drawing lead anywhere.
+      for (const message of [undefined, 'open', { type: 'open', node: 999 }, { type: 'open', node: index('clk') },
+        { type: 'up', index: -1 }, { type: 'source', node: 'clk' }, { type: 'drawn', request: -1 }]) {
+        await api.schematic.receive(message);
+      }
+      assert.equal(api.schematic.current?.itemId, first.itemId);
+
+      await vscode.workspace.fs.writeFile(source, Buffer.concat([original, Buffer.from('// changed\n')]));
+      await until('changed RTL', () => entry?.state === 'changed' || undefined);
+      const shown = api.schematic.current;
+      await api.schematic.receive({ type: 'open', node: index('half[0].add') });
+      assert.equal(api.schematic.current, shown);
+      assert.notEqual(api.design.getTreeItem(root).contextValue, 'item.schematic');
+
+      top = 'old';
+      await jobs.launch('inspect');
+      assert.equal(outputs.length, 1);
+    } finally {
+      jobs.dispose();
+      await vscode.workspace.fs.writeFile(source, original);
+      if (entry) {
+        await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.design', entry });
+      }
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    }
+    assert.equal(api.schematic.current, undefined);
+  });
+
   await step('T13 keep a generate scope, escaped name and raw string bytes in 0.7.1', async () => {
     const entry = await api.open(uri('docs/example/byte-demo.json'));
     const run = (await children(api.design)).find(n => n.type === 'run' && n.entry === entry);
@@ -2357,7 +2476,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
       showOpenDialog: async () => [source],
       showInputBox: async () => 'demo',
-      showQuickPick: async () => undefined,
+      showQuickPick: async (items) => items[0],
       showWarningMessage: async (_, options, ...buttons) => {
         prompts.push({ detail: options.detail ?? '', buttons });
         return answers.shift();
@@ -2427,7 +2546,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const jobs = new Jobs(api.services, async () => assert.fail('unexpected output'), {
       showOpenDialog: async () => [target],
       showInputBox: async () => 'demo',
-      showQuickPick: async () => undefined,
+      showQuickPick: async (items) => items[0],
       showWarningMessage: async (_, _options, ...items) => {
         prompts.push(items);
         if (prompts.length !== 1) {
@@ -2471,7 +2590,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
       showOpenDialog: async () => [target],
       showInputBox: async () => 'demo',
-      showQuickPick: async () => undefined,
+      showQuickPick: async (items) => items[0],
       showWarningMessage: async (_, options, ...items) => {
         prompts.push(items);
         if (prompts.length === 1) {
@@ -2517,7 +2636,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const jobs = new Jobs(api.services, async () => assert.fail('unexpected output'), {
       showOpenDialog: async () => [source],
       showInputBox: async () => 'demo',
-      showQuickPick: async () => undefined,
+      showQuickPick: async (items) => items[0],
       showWarningMessage: async (_, options, ...items) => {
         prompts.push({ options: items, detail: options.detail ?? '' });
         if (prompts.length === 1) {
@@ -2565,7 +2684,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const jobs = new Jobs(api.services, async () => assert.fail('unexpected output'), {
         showOpenDialog: async () => [selected],
         showInputBox: async () => 'demo',
-        showQuickPick: async () => undefined,
+        showQuickPick: async (items) => items[0],
         showWarningMessage: async (_, _options, ...items) => {
           prompts.push(items);
           return undefined;
@@ -3047,7 +3166,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const jobs = new Jobs(api.services, async (output) => { opened.push(output); }, {
       showOpenDialog: async () => [source],
       showInputBox: async () => 'demo',
-      showQuickPick: async () => undefined,
+      showQuickPick: async (items) => items[0],
       showWarningMessage: async (_, options, ...buttons) => {
         directory = options.detail?.match(/New output directory  (runs\/[a-f0-9]{32})/)?.[1];
         return buttons[0];
@@ -3099,7 +3218,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
       showOpenDialog: async () => [source],
       showInputBox: async () => 'demo',
-      showQuickPick: async () => undefined,
+      showQuickPick: async (items) => items[0],
       showWarningMessage: async (_, _options, ...buttons) => buttons[0],
     });
     try {
@@ -3513,7 +3632,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
           showOpenDialog: async () => [other, kind === 'simulation' ? errors : uri('test/fixtures/design.sv')],
           showInputBox: async () => kind === 'simulation' ? 'error_demo' : 'demo',
-          showQuickPick: async (items) => items[1],
+          showQuickPick: async (items, options) => items[options.title === 'Select what to inspect' ? 0 : 1],
           showWarningMessage: async (_, _options, ...buttons) => buttons[0],
         });
         try {
@@ -3930,6 +4049,8 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     assert.throws(() => api.services.viewer(folder), { name: 'ServiceError', message: refusal });
     await vscode.commands.executeCommand('kirimasim.openRunOutput', { type: 'output' });
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'item', kind: 'design', item: { definitionSource: {} } });
+    await vscode.commands.executeCommand('kirimasim.openSchematic', { type: 'item', kind: 'design', item: { schematic: {} } });
+    assert.equal(api.schematic.current, undefined);
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'firstError' });
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);
@@ -3969,6 +4090,8 @@ export async function run(): Promise<void> {
   assert.ok(folder, 'a workspace folder is open');
   if (process.env.KIRIMASIM_TEST_MODE === 'untrusted') {
     await untrusted(api, folder);
+  } else if (process.env.KIRIMASIM_TEST_SCHEMATICS) {
+    await drawAll(api, folder);
   } else {
     await trusted(api, folder);
   }

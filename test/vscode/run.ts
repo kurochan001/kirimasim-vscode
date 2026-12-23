@@ -1,6 +1,7 @@
 // Runs the integration suite in a real VS Code: once trusted, once in Restricted Mode.
 // Usage: npm run test:vscode   (VSCODE_BINARY selects the VS Code executable)
 // Each run uses a new user data directory and two temporary copies of docs/example.
+// KIRIMASIM_TEST_SCHEMATICS=<directory> only draws the inspections in that directory and reports the times.
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -57,6 +58,9 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_surfer.py'), viewer);
     chmodSync(viewer, 0o700);
     if (mode === 'trusted') {
+      if (process.env.KIRIMASIM_TEST_SCHEMATICS) {
+        cpSync(process.env.KIRIMASIM_TEST_SCHEMATICS, path.join(tmp, 'a', 'schematics'), { recursive: true });
+      }
       const simulation = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/runs/example/idle-result.json'), 'utf8'));
       simulation.args = ['--result=viewer/sim.json', '--wave=viewer/a 1.vcd'];
       simulation.files = { coverage: [], waveforms: ['viewer/a 1.vcd'] };
@@ -138,7 +142,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_scan.py'), scanner);
     chmodSync(scanner, 0o700);
     cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
-    for (const name of ['design.sv', 'control.sv']) {
+    for (const name of ['design.sv', 'control.sv', 'schematic.sv']) {
       cpSync(path.join(ROOT, 'test', 'fixtures', name), path.join(tmp, 'a', 'test', 'fixtures', name));
     }
     const native = path.join(tmp, 'kirimasim-formal-native');
@@ -172,7 +176,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       env: { ...process.env, KIRIMASIM_TEST_MODE: mode, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
       // A stalled Electron shutdown can ignore SIGTERM and keep spawnSync blocked after its timeout.
       // This process belongs to the disposable profile. A timeout always fails the suite.
-      stdio: 'inherit', timeout: 180_000, killSignal: 'SIGKILL',
+      stdio: 'inherit', timeout: process.env.KIRIMASIM_TEST_SCHEMATICS ? 600_000 : 180_000, killSignal: 'SIGKILL',
     });
     const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
     process.stdout.write(`--- ${mode} ---\n${text}\n`);

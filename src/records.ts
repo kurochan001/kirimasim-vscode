@@ -74,7 +74,7 @@ export function logText(text: string): string {
 interface SourceTarget {
   itemId: string;
   /** The field of the response that holds the block. */
-  field: 'firstErrorSource' | 'definitionSource' | 'coverageSource' | 'attemptSource';
+  field: 'firstErrorSource' | 'definitionSource' | 'coverageSource' | 'attemptSource' | 'nodeSource';
   path: string;
   line: string;
   column?: string;
@@ -86,7 +86,8 @@ interface DesignTarget {
   path: string;
   size: number;
   sha256: string;
-  design: true;
+  /** The field of the response that holds the block. */
+  design: 'designBlock' | 'schematic';
 }
 
 /** MAP-02: a byte position inside a UTF-8 character cannot designate a VS Code column. */
@@ -117,7 +118,7 @@ export async function verifiedBytes(
       return undefined;
     }
     const detail = await read(offset);
-    const block = 'design' in target ? detail.designBlock : !('path' in target) ? detail.log
+    const block = 'design' in target ? detail[target.design] : !('path' in target) ? detail.log
       : detail[target.field];
     if (!current() || detail.changed || detail.runId !== runId || detail.itemId !== target.itemId || !isObject(block)
       || block.sha256 !== target.sha256 || block.offset !== offset || typeof block.base64 !== 'string'

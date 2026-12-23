@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { readDesignDetail } from './design';
 import { detailDocument } from './format';
-import { DetailResult, isObject, ServiceError } from './protocol';
+import { DetailResult, isObject, Json, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
 import { logText, streams, streamText, utf16Column, verifiedBytes } from './records';
 import type { Node } from './views';
@@ -16,6 +16,17 @@ import { folderPath, matchEditor, Services } from './services';
 
 export const DETAIL_SCHEME = 'kirimasim-detail';
 const t = vscode.l10n.t;
+
+/** A node of a schematic, with the recorded input that the reader named for it. */
+export interface SchematicSource {
+  type: 'schematic';
+  entry: RunEntry;
+  runId: string;
+  connection: number;
+  itemId: string;
+  node: number;
+  target: { path: string; line: string; column: string; sha256: string };
+}
 
 /** `log` is true for a stream of a run, or names the log of an attempt. */
 export function detailUri(entry: RunEntry, itemId: string, label: string, log: boolean | string = false): vscode.Uri {
@@ -214,21 +225,23 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const choice = found.length < 2 ? found[0] : (await vscode.window.showQuickPick(
       found.map((source) => ({ label: String(source.path), source })),
       { title: t('Several files fit the name in the first error. Which one was used?') }))?.source;
-    return choice && this.showSource(node, choice);
+    return choice && this.showSource(node, { chosen: choice });
   }
 
   /** Open the exact input bytes in a read-only editor without following a path from JSON. */
-  async showSource(node: Extract<Node, { type: 'item' | 'firstError' }>, chosen?: { [key: string]: unknown }): Promise<string | undefined> {
+  async showSource(node: Extract<Node, { type: 'item' | 'firstError' }> | SchematicSource,
+    { chosen, ...show }: vscode.TextDocumentShowOptions & { chosen?: { [key: string]: unknown } } = {}): Promise<string | undefined> {
     const { entry, runId, connection } = node;
     const client = this.services.current(entry.rootKey);
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
     const firstError = node.type === 'firstError';
+    const schematic = node.type === 'schematic';
     // Neither a covered file nor the source of an attempt is an input of the open result.
     const separate = node.type === 'item' && node.kind !== 'design';
-    const itemId = firstError ? 'firstError' : node.item.itemId;
-    const field = firstError ? 'firstErrorSource' as const : chosen ? 'attemptSource' as const
+    const itemId = firstError ? 'firstError' : schematic ? node.itemId : node.item.itemId;
+    const field = firstError ? 'firstErrorSource' as const : schematic ? 'nodeSource' as const : chosen ? 'attemptSource' as const
       : separate ? 'coverageSource' as const : 'definitionSource' as const;
-    const target = firstError ? entry.opened?.firstErrorSource : chosen ?? node.item[field];
+    const target = firstError ? entry.opened?.firstErrorSource : schematic ? node.target : chosen ?? node.item[field];
     const blocked = t('The run or its inputs changed or have unsaved edits. Check the files and reopen the result.');
     const unavailable = t('The recorded source or line could not be verified. Check the reported location.');
     if (!folder || !client || !isObject(target) || typeof target.path !== 'string' || typeof target.line !== 'string'
@@ -247,7 +260,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const edited = () => separate
       && vscode.workspace.textDocuments.some((d) => d.isDirty && matchEditor(d.uri, folder)(file));
     const current = () => vscode.workspace.isTrusted && this.registry.get(entry.key) === entry && entry.state === 'open'
-      && entry.opened?.kind === (field === 'definitionSource' ? 'design' : chosen ? 'regression' : 'simulation') && entry.runId === runId && entry.connection === connection
+      && entry.opened?.kind === (field === 'definitionSource' || schematic ? 'design' : chosen ? 'regression' : 'simulation') && entry.runId === runId && entry.connection === connection
       && client.connection === connection && this.services.current(entry.rootKey) === client
       && inRoot(source.path) && !this.dirtySources(entry).length && !edited();
     if (edited()) {
@@ -257,9 +270,9 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       return blocked;
     }
     try {
-      const action = field === 'definitionSource' ? 'definition' : 'source';
+      const action: Record<string, Json> = schematic ? { node: node.node } : field === 'definitionSource' ? { definition: true } : { source: true };
       const bytes = await verifiedBytes(source, runId, async (offset) => {
-        const response = await client.request<DetailResult>('results.detail', { runId, itemId, [action]: true, offset, ...(chosen ? { path: source.path } : {}) });
+        const response = await client.request<DetailResult>('results.detail', { runId, itemId, ...action, offset, ...(chosen ? { path: source.path } : {}) });
         if (current() && response.changed) {
           this.invalidate(entry, response.changed.reason);
         }
@@ -293,7 +306,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         const bom = line === 0 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
         const column = utf16Column(doc.lineAt(line).text, source.column, bom);
         const start = new vscode.Position(line, column ?? 0);
-        await vscode.window.showTextDocument(doc, { preview: true, selection: new vscode.Range(start, start) });
+        await vscode.window.showTextDocument(doc, { ...show, preview: true, selection: new vscode.Range(start, start) });
         if (!current() || doc.isClosed || !this.pendingSources.has(uri.toString())) {
           return blocked;
         }

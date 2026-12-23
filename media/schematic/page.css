@@ -1,0 +1,43 @@
+/* Copyright (c) 2026 The kirimasim Authors
+   SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; color: var(--vscode-editor-foreground); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); }
+[hidden] { display: none !important; }
+header { display: flex; gap: 12px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
+#path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
+#path > * + *::before { content: "›"; padding: 0 6px; color: var(--vscode-descriptionForeground); }
+#path button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
+#path span { font-weight: 600; }
+#counts { color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.tools { display: flex; gap: 4px; }
+.tools button, #action { font: inherit; padding: 2px 9px; cursor: pointer; border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent)); border-radius: 2px;
+  color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+#stale { padding: 6px 12px; color: var(--vscode-inputValidation-warningForeground, var(--vscode-editor-foreground)); background: var(--vscode-inputValidation-warningBackground); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder); }
+main { position: relative; flex: 1; min-height: 0; }
+#notice { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+#drawing { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+.scene { transform-origin: 0 0; }
+.wire polyline { fill: none; stroke: var(--vscode-editor-foreground); stroke-opacity: 0.5; }
+.wire.bus polyline { stroke-width: 2; }
+.wire circle { fill: var(--vscode-editor-foreground); }
+.wire .touch { stroke-width: 9; stroke-opacity: 0; pointer-events: stroke; }
+.wire.lit polyline:not(.touch), .wire:hover polyline:not(.touch) { stroke: var(--vscode-focusBorder); stroke-opacity: 1; }
+.node { cursor: pointer; outline: none; }
+.node .body { fill: var(--vscode-editorWidget-background); stroke: var(--vscode-editor-foreground); }
+.node[data-kind="port"] .body, .node[data-kind="interface"] .body { stroke: var(--vscode-charts-green); }
+.node[data-kind="interface"] .body, .node[data-kind="instance"] .body { stroke-width: 2; }
+.node[data-kind="instance"] .body { stroke: var(--vscode-charts-purple); }
+.node[data-kind="register"] .body, .node[data-kind="latch"] .body { stroke: var(--vscode-charts-blue); stroke-width: 2; }
+.node[data-kind="comb"] .body { stroke: var(--vscode-charts-orange); }
+.node[data-kind="process"] .body, .node[data-kind="signal"] .body, .node.incomplete .body { stroke-dasharray: 5 3; }
+.node.lit .body, .node:focus-visible .body { stroke: var(--vscode-focusBorder); stroke-width: 3; }
+.node text { fill: var(--vscode-editor-foreground); font: 12px var(--vscode-editor-font-family, monospace); text-anchor: middle; pointer-events: none; }
+.node .second { fill: var(--vscode-descriptionForeground); }
+.node .pin { font-size: 9px; text-anchor: start; fill: var(--vscode-descriptionForeground); }
+.node .pin.out { text-anchor: end; }
+.node .clock { fill: none; stroke: var(--vscode-charts-blue); }
+.open { outline: none; }
+.open rect { fill: transparent; stroke: transparent; }
+.open path { fill: none; stroke: var(--vscode-textLink-foreground); stroke-width: 1.5; }
+.open:hover rect, .open:focus-visible rect { fill: var(--vscode-toolbar-hoverBackground, transparent); stroke: var(--vscode-focusBorder); }

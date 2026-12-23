@@ -263,11 +263,12 @@ class Service:
         run = self.store.get(params.get("runId"))
         item_id = params.get("itemId")
         out: dict[str, Any] = {"runId": run.run_id, "itemId": item_id}
-        if "designBlock" in params:
-            if (not isinstance(run.opened, design.Design) or params["designBlock"] is not True
-                    or params.keys() - {"runId", "itemId", "designBlock", "offset"}):
-                raise ReaderError(INVALID_INPUT, "expected a design detail block request", field="designBlock")
-            return self._design_block(run.opened, self.store.item(run, item_id), params)
+        for form in ("designBlock", "schematic"):
+            if form in params:
+                if (not isinstance(run.opened, design.Design) or params[form] is not True
+                        or params.keys() - {"runId", "itemId", form, "offset"}):
+                    raise ReaderError(INVALID_INPUT, "expected a design detail block request", field=form)
+                return self._design_block(run.opened, self.store.item(run, item_id), params, form)
         opened = run.opened
         first_error = opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True
         item = None if first_error else self.store.item(run, item_id)
@@ -275,7 +276,8 @@ class Service:
         # A regression opens the source of a first error, and lists the files of an attempt.
         regression_file = opened.kind == "regression" and next(
             (key for key in ("files", "sources", "source") if params.get(key) is True), None)
-        preview = (first_error or coverage or params.get("definition") is True or params.get("log") is True
+        node = isinstance(opened, design.Design) and "node" in params
+        preview = (first_error or coverage or node or params.get("definition") is True or params.get("log") is True
                    or bool(regression_file))
         versions: dict[str, os.stat_result] = {}
         changed = self._changed(opened, versions=versions)
@@ -300,6 +302,10 @@ class Service:
             data = (attempt_files.listing(self.root, opened, item) if regression_file == "files"
                     else attempt_files.sources(self.root, item) if regression_file == "sources"
                     else attempt_files.source_block(self.root, item, params))
+        elif node:
+            field = "nodeSource"
+            data = records.source_block(self.root, opened,
+                                        opened.node_source(item_id, check.integer(params, "node")), params)
         elif params.get("definition") is True:
             field = "definitionSource"
             target = item.row.get(field) if opened.kind == "design" else None
@@ -317,9 +323,9 @@ class Service:
             return {**out, "changed": changed}
         return {**out, field: data}
 
-    def _design_block(self, opened: design.Design, item: Item, params: dict[str, Any]) -> dict[str, Any]:
+    def _design_block(self, opened: design.Design, item: Item, params: dict[str, Any], form: str) -> dict[str, Any]:
         out = {"runId": params["runId"], "itemId": params["itemId"], "origin": item.detail["origin"]}
-        payload = opened.encode_detail(item, params)
+        payload = opened.encode_detail(item, params, form)
         size = len(payload.data)
         offset = records.block_offset(params, size)
         end = offset + records.BLOCK
@@ -339,7 +345,7 @@ class Service:
             opened.encoded = None
         block = records.encode_block(opened.summary["result"]["path"], size, payload.digest, offset,
                                      payload.data[offset:end])
-        return {**out, "designBlock": block}
+        return {**out, form: block}
 
     def _changed_paths(self, opened: Opened, versions: dict[str, os.stat_result] | None = None) -> dict[str, str] | None:
         """Check link targets and the file versions recorded for this read."""

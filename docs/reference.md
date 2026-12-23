@@ -2,7 +2,7 @@
 
 [日本語](reference.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md)
 
-Updated 2026-12-23
+Updated 2026-12-24
 
 Look up commands, settings, files and messages here. The [README](../README.md) shows each workflow step by step. Where this page disagrees with the [specification](spec.md), the specification holds.
 
@@ -31,6 +31,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Open Formal Report with Plan…](../README.md#using-v0) | Yes | A `.json` file in Explorer | Shows which targets and assumptions of the plan are missing or extra |
 | [Compare Results…](../README.md#using-v0) | Yes | Title of **Runs** and **Comparison** | Lays the same point of several results side by side |
 | Show Details | — | Any item | Opens its details as read-only text |
+| [Open Schematic](../README.md#drawing-a-schematic-v3) | — | An instance in **Design**, if the inspection wrote schematics | Draws the ports, instances and logic of its module |
 | [Go to Source](#when-the-rtl-does-not-open) | — | Items in **Formal**, **Coverage / UNR** and **Design**, **First error** in **Runs**, and an attempt in **Regression** whose first error names a file and line | Opens checked RTL, or says why not. For an attempt it opens the current file, marked `provenance unverified` |
 | Open as Text | — | A result in **Runs** | Opens the original file, or reveals the directory |
 | Open Run Output | — | Results and logs listed under a run record | Opens the recorded output after checking its hash |
@@ -116,6 +117,7 @@ The arguments are fixed for each operation, and the dialog shows them in full.
 
 ```text
 inspect    inspect --top=<top> ./<source>… --depth=all --format=json
+schematics … --depth=all --format=json --schematic
 preset 1   --state=4 --top=<top> --result=runs/<id>/result.json --coverage=runs/<id>/coverage.json ./<source>…
 preset 2   … --code-coverage=line,branch --wave=runs/<id>/waves.vcd ./<source>…
 preset 3   … --code-coverage=line,branch --wave=runs/<id>/waves.fst ./<source>…
@@ -178,6 +180,18 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | The first error of this attempt names no file and line… | The runner wrote the error in another form | Choose **Preview Attempt Log**, or **Open Attempt Result** and its **First error** |
 | The first error names a file outside the workspace folder… | The simulation used a file that this folder does not contain | Open a folder that contains it |
 | The file of the first error was not found… | The file was moved, or the name starts at a directory that is not above the attempt | Open the file yourself |
+
+### When a schematic is not drawn
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| This kirimasim has no schematics… | kirimasim 0.7.2 or earlier | Use a newer version, or inspect the hierarchy only |
+| kirimasim could not prepare the design for schematics… | kirimasim cannot simulate the design, or the RTL has an error | Read `stderr.log`, or inspect the hierarchy only |
+| This module has … nodes and … edges… | More than 500 nodes or 1,200 edges | Choose **Draw Anyway**, or open one of its instances instead |
+| The layout took longer than 60 seconds and was stopped. | The module is too large to place | Open one of its instances instead |
+| The inspection changed or was closed… | A file changed after it was opened | Choose **Reopen Results**, then **Open Schematic** |
+| … is not one of the checked inputs of this inspection… | A saved file without its run records, or an included file | Run **Inspect Design…** yourself with that file selected |
+| … has no position in the source. | kirimasim recorded none | Use the name only |
 
 ### Error codes
 
@@ -245,6 +259,7 @@ They appear under the result in **Runs**. The result stays readable.
 | --- | --- | --- | --- | --- | --- |
 | Open and compare saved results | Tested | Earlier | Tested | Earlier | No |
 | Simulate, inspect and open RTL from coverage | Tested | Earlier | Tested | Earlier | No |
+| Draw a schematic | Development build only | Not tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Create a UVM project | Tested | Earlier | Tested | Earlier | No |

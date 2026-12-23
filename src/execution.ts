@@ -9,7 +9,7 @@ export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
   | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean;
-      waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean }
+      waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean; schematic?: boolean }
   | { kind: 'scan'; plan: string }
   | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
@@ -35,6 +35,8 @@ export interface Snapshot {
   version?: string;
   inputMismatch?: boolean;
   exitMismatch?: boolean;
+  /** This kirimasim does not know the option for schematics. */
+  schematicRefused?: boolean;
 }
 
 export interface Preview extends Snapshot {
@@ -45,6 +47,7 @@ export interface Preview extends Snapshot {
   depth?: number;
   companion?: string;
   coverageVerified?: boolean;
+  schematic?: boolean;
   simulationRecords?: Record<string, string>;
   simulationSourcesVerified?: boolean;
   cwd: string;

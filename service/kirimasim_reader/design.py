@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import check as c
-from . import records, strictjson
-from .errors import INVALID_INPUT, ReaderError
+from . import records, schematic, strictjson
+from .errors import INVALID_INPUT, UNAVAILABLE, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
 
@@ -21,7 +21,7 @@ Record = dict[str, Any]
 
 @dataclass
 class EncodedDetail:
-    item_id: str
+    key: tuple[str, str]
     data: bytes
     digest: str
     versions: dict[str, os.stat_result] = field(default_factory=dict)
@@ -32,14 +32,56 @@ class Design(Opened):
     # Keep one encoding per open design while reading a large instance. A different
     # selection can evict it because detail comes from the immutable opening snapshot.
     encoded: EncodedDetail | None = None
+    graphs: list[Record] | None = None
+    graph_of: list[int] = field(default_factory=list)
+    """The graph of each instance, in the order of the items."""
 
-    def encode_detail(self, item: Item, params: Record) -> EncodedDetail:
-        item_id = params["itemId"]
-        if self.encoded is not None and self.encoded.item_id == item_id:
+    def encode_detail(self, item: Item, params: Record, form: str) -> EncodedDetail:
+        key = params["itemId"], form
+        if self.encoded is not None and self.encoded.key == key:
             return self.encoded
-        detail = {"runId": params["runId"], "itemId": item_id, **item.detail}
-        data = strictjson.dumps(detail).encode("utf-8")
-        return EncodedDetail(item_id, data, hashlib.sha256(data).hexdigest())
+        body = self._schematic(item, key[0]) if form == "schematic" else item.detail
+        data = strictjson.dumps({"runId": params["runId"], "itemId": key[0], **body}).encode("utf-8")
+        return EncodedDetail(key, data, hashlib.sha256(data).hexdigest())
+
+    def _graph(self, item_id: str) -> Record:
+        if self.graphs is None:
+            raise ReaderError(UNAVAILABLE, "this inspection has no schematics", field="schematic")
+        # A design has one view, so the number in the ID is the place of the instance.
+        return self.graphs[self.graph_of[int(item_id[1:]) - 1]]
+
+    def _schematic(self, item: Item, item_id: str) -> Record:
+        """A graph with what belongs to this instance only: its children and the way up."""
+        graph = self._graph(item_id)
+        items = self.views["design"]
+        path = item.row["name"]
+        below = {items[i].row["name"]: f"p{i + 1}" for i in self.children.get(path, ())}
+        nodes = [{**node, "itemId": below[f"{path}.{node['name']}"]}
+                 if node["kind"] == "instance" and f"{path}.{node['name']}" in below else node
+                 for node in graph["nodes"]]
+        files = {node["location"]["file"] for node in nodes if "location" in node}
+        # Published ancestors only. A filtered export can start below the top.
+        places = {other.row["name"]: i for i, other in enumerate(items)}
+        parents = _published_parents(set(places))
+        chain = [path]
+        while parent := parents[chain[0]]:
+            chain.insert(0, parent)
+        return {"origin": item.detail["origin"], "name": path, "graph": {**graph, "nodes": nodes},
+                # The recorded inputs behind the nodes. Another file has no source to open.
+                "sources": {name: digest for name, digest in self.checked_inputs.items() if name in files},
+                "path": [{"itemId": f"p{places[name] + 1}", "label": items[places[name]].row["label"]}
+                         for name in chain]}
+
+    def node_source(self, item_id: str, node: int) -> Record | None:
+        """The recorded input behind a node, or None if the file was not one of them."""
+        nodes = self._graph(item_id)["nodes"]
+        if not 0 <= node < len(nodes):
+            raise ReaderError(INVALID_INPUT, "unknown node", field="node")
+        loc = nodes[node].get("location")
+        if not loc or loc["file"] not in self.checked_inputs:
+            return None
+        return {"path": loc["file"], "line": loc["line"], "column": loc["column"],
+                "sha256": self.checked_inputs[loc["file"]]}
 
 
 def matches_request(request: Record, doc: Record) -> bool:
@@ -47,7 +89,7 @@ def matches_request(request: Record, doc: Record) -> bool:
     top = request["top"]
     prefix = top + "."
     instances = doc.get("instances")
-    if not isinstance(instances, list):
+    if not isinstance(instances, list) or (request.get("schematic") and "graphs" not in doc):
         return False
     paths: set[str] = set()
     links: dict[str, str] = {}
@@ -84,7 +126,8 @@ def attach_inputs(root: Root, opened: Opened) -> None:
     inputs, metadata = records.verified_inputs(root, opened, top["definition"])
     if not inputs:
         return
-    matched = set()
+    matched = {node["location"]["file"] for graph in getattr(opened, "graphs", None) or ()
+               for node in graph["nodes"] if "location" in node} & inputs.keys()
     for item in items:
         loc = item.detail.get("location")
         if loc and loc["file"] in inputs and loc["line"] != "0":
@@ -147,6 +190,8 @@ def _ports(o: Record, key: str, field: str) -> list[Record]:
             raise c.inconsistent(prefix + ".index", "port index differs from declaration order")
         kind = _choice(p, "kind", prefix, ("data", "multi", "interface", "null"))
         port = {"index": index, "kind": kind, **_strings(p, prefix, "name")}
+        if "location" in p:
+            port["location"] = schematic.position(p, "location", prefix)
         ports.append(port)
         if kind in ("null", "interface"):
             for extra in ("size", "direction", "vector", "type", "parts", "highConn", "lowConn", "lowConnKind"):
@@ -284,6 +329,8 @@ def read(doc: Record, file: FileBytes) -> Opened:
                "result": {"path": file.rel, "sha256": file.sha256}, "observedExitCode": None}
     items: list[Item] = []
     seen: set[str] = set()
+    graphs = schematic.read(doc)
+    graph_of = []
     for index, value in enumerate(c.array(doc, "instances")):
         field = f"instances[{index}]"
         instance = c.obj(value, field)
@@ -300,9 +347,19 @@ def read(doc: Record, file: FileBytes) -> Opened:
             at = field + ".location"
             loc = c.obj(instance["location"], at)
             detail["location"] = {"file": c.text(loc, "file", at), "line": c.counter(loc, "line", at)}
+        if "instanceLocation" in instance:
+            detail["instanceLocation"] = schematic.position(instance, "instanceLocation", field)
         detail["ports"] = _ports(instance, "ports", field)
         detail["parameters"] = _parameters(instance, field)
-        items.append(Item({**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}, detail))
+        row = {**identity, "ports": len(detail["ports"]), "parameters": len(detail["parameters"])}
+        if graphs is not None:
+            number = c.integer(instance, "graph", field)
+            if not 0 <= number < len(graphs) or graphs[number]["definition"] != identity["definition"]:
+                raise c.inconsistent(field + ".graph", "the instance refers to a graph of another definition")
+            graph_of.append(number)
+            row["schematic"] = {key: len(graphs[number][key]) for key in ("nodes", "edges")}
+        items.append(Item(row, detail))
     children = _hierarchy(items, seen)
     summary["roots"] = len(children.get("", ()))
-    return Design("design", summary, {"design": items}, sources=[Source.from_file(file)], children=children)
+    return Design("design", summary, {"design": items}, sources=[Source.from_file(file)], children=children,
+                  graphs=graphs, graph_of=graph_of)

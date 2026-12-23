@@ -21,7 +21,7 @@ from typing import Any
 from . import check, design, formal, scan, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
-from .records import LOG_LIMIT, TERMINAL, formal_arguments, planned_waveform, simulator_args
+from .records import LOG_LIMIT, SCHEMATIC, TERMINAL, formal_arguments, planned_waveform, simulator_args
 
 Record = dict[str, Any]
 STOP_GRACE = 0.5
@@ -91,7 +91,7 @@ def resolve_executable(inputs: LaunchInputs, configured: str, name: str) -> tupl
 def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) -> Record:
     kind = check.text(params, "kind")
     allowed = {
-        "inspect": {"sources", "top", "instrument"},
+        "inspect": {"sources", "top", "instrument", "schematic"},
         "simulation": {"sources", "top", "instrument", "waveFormat", "extendedCoverage"},
         "scan": {"plan"},
         "formal": {"sources", "top", "depth", "backend"},
@@ -171,9 +171,12 @@ def _simulator(inputs: LaunchInputs, params: Record, kind: str, output: str) -> 
     wave_format = params.get("waveFormat", "vcd")
     if wave_format not in ("vcd", "fst") or ("waveFormat" in params and not instrument):
         raise ReaderError(INVALID_INPUT, "choose vcd or fst with line and branch coverage", field="waveFormat")
+    schematic = check.boolean(params, "schematic") if "schematic" in params else False
     sources = _sources(inputs, params)
-    args, result = simulator_args(kind, top, sources, output, instrument, wave_format, extended=extended)
-    return {"top": top, "sources": sources, "args": args, "result": result}
+    args, result = simulator_args(kind, top, sources, output, instrument, wave_format, extended=extended,
+                                  schematic=schematic)
+    return {"top": top, "sources": sources, "args": args, "result": result,
+            **({"schematic": True} if schematic else {})}
 
 
 def _reserve(root: Root, run_id: str) -> int:
@@ -467,6 +470,8 @@ class Execution:
                 candidate = result.copy()
                 design_sha256 = capture.hashes["design.json"].hexdigest() if inspection else None
                 self._artifact(plan, candidate, design_sha256)
+                if plan.get("schematic") and candidate["exitCode"] == 2 and self._refused(plan):
+                    candidate["schematicRefused"] = True
                 # The first source can be replaced while the last one is hashed.
                 # Keep the result and exit code, but withhold source navigation.
                 if candidate.get("sourcesVerified") and not inputs.files_current():
@@ -499,6 +504,14 @@ class Execution:
                 except OSError:
                     self.snapshot["recordError"] = True
                 os.close(folder)
+
+    def _refused(self, plan: Record) -> bool:
+        """Whether this kirimasim is too old to know the option for schematics."""
+        try:
+            log = self.root.read(os.path.join(self.root.real, plan["output"], "stderr.log"), limit=LOG_LIMIT)
+        except ReaderError:
+            return False
+        return f"invalid inspect option '{SCHEMATIC}'".encode() in log.data
 
     def _artifact(self, plan: Record, result: Record, design_sha256: str | None) -> None:
         """Extract the recorded tool version without an extra unconfirmed CLI invocation."""

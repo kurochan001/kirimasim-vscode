@@ -34,6 +34,7 @@
   "command.closeResults": "結果を閉じる",
   "command.clearComparison": "比較を解除",
   "command.goToSource": "ソースへ移動",
+  "command.openSchematic": "回路図を開く",
   "command.showDetails": "詳細を表示",
   "command.reopenResults": "結果を開き直す",
   "command.filter": "絞り込み…",

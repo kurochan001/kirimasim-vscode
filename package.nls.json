@@ -34,6 +34,7 @@
   "command.closeResults": "Close Results",
   "command.clearComparison": "Clear Comparison",
   "command.goToSource": "Go to Source",
+  "command.openSchematic": "Open Schematic",
   "command.showDetails": "Show Details",
   "command.reopenResults": "Reopen Results",
   "command.filter": "Filter…",

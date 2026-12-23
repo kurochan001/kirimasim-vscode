@@ -746,7 +746,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.description = d.description;
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
-      item.contextValue = `item.${node.kind}`;
+      item.contextValue = node.kind === 'design' && node.item.schematic && node.entry.state === 'open' ? 'item.schematic' : `item.${node.kind}`;
       if (node.kind === 'regression') {
         const { hasLog, position, waveforms, rerun } = node.item;
         const open = node.entry.state === 'open';

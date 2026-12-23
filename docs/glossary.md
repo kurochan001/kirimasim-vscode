@@ -2,7 +2,7 @@
 
 [日本語](glossary.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-23
+Draft specification 0.2 · Updated 2026-12-24
 
 Short explanations of the terms used in the documents of this extension. The exact definitions are in the [specification](spec.md) and the [interfaces](interfaces.md); where this glossary disagrees with them, the specification holds. Examples are taken from the bundled [formal example](example/report.json), [simulation result](example/runs/example/idle-result.json) and [UNR scan](example/scan/report.json).
 
@@ -17,7 +17,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Fork | kirimasim-formal, the fork of InFormal. Its reports say `backend=informal`. It writes witnesses and counterexamples as VCD |
 | Native checker | kirimasim-formal-native, implemented independently with slang and Z3. Its reports say `backend=native`. It writes witnesses and counterexamples as a `trace` inside the report |
 | Both formal methods | The two checkers, the fork and the native checker. Their result format follows the [shared specification of kirimasim-formal-tests (Japanese)](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
-| V0–V4 | The [stages of this extension](spec.md#7-implementation-order-and-completion-criteria). V0 covers saved results, V1 adds execution and inspection, and V2 opens local waveforms. All three are accepted. V3 and V4 cover planned schematics and tracing of paused values |
+| V0–V4 | The [stages of this extension](spec.md#7-implementation-order-and-completion-criteria). V0 covers saved results, V1 adds execution and inspection, and V2 opens local waveforms. All three are accepted. V3 adds schematics and is in progress. V4 plans the tracing of paused values |
 | P13, P14 | Plans of the main project. P13 is the waveform integration with Surfer and P14 the integrated debugging. Both plans are approved. M0–M5 of P14 are a separate plan from V0–V4 |
 | P8, P9, P12 | Plans of the main project. P8 covers design inspection, P9 controls paused execution and P12 covers code measurements. V1 uses P8 static queries and P12 line, branch, expression and FSM data |
 | UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
@@ -31,7 +31,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Workspace Extension | An extension that runs on the workspace side, including WSL and SSH hosts. The `package.json` of this extension sets `extensionKind` to `["workspace"]`, so that processing happens in the same environment as the files and tools |
 | Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with views including Project, Runs, Formal, Coverage / UNR and Comparison |
 | Tree View | VS Code's tree list. The Kirimasim sidebar uses seven views, including Project, Design and Regression |
-| Webview | A panel in which the extension draws HTML. The only initial candidate is the schematic, with a CSP and checks of messages |
+| Webview | A panel in which the extension draws HTML. Only the [schematic](../README.md#drawing-a-schematic-v3) uses one, with a CSP and checks of messages |
 | Workspace Trust, Restricted Mode | VS Code opens untrusted folders in Restricted Mode. There, this extension allows only its description and text display, and starts neither the service nor external tools |
 | Root (workspace folder) | One folder added to the workspace. Settings, the service and caches are kept per root. Files that a result may refer to are limited to allowed roots |
 | Remote (WSL2, Remote SSH) | A setup in which the files and tools are in another environment. The scheme and authority of URIs are kept, and remote paths are never replaced with local ones |
@@ -91,7 +91,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | `kirimasim.result/1` | The run result that kirimasim writes with `--result`. It holds the stage reached, the exit code, the end reason, counts and related files |
 | `kirimasim.coverage/1` | The measurements that kirimasim writes with `--coverage`. V0 reads `directives`; V1 extends to bins and code instrumentation (`code`) |
 | `directives` | The records of `kirimasim.coverage/1` for cover statements: the kind, full name and source of each, with `attempts`, `successes` and `vacuous` for a `cover-property`, and `attempts` and `matches` for a `cover-sequence` |
-| `kirimasim.introspect/1` | Static information about the design that `kirimasim inspect` writes to standard output: hierarchy, ports and parameters. Handled in V1 |
+| `kirimasim.introspect/1` | Static information about the design that `kirimasim inspect` writes to standard output: hierarchy, ports and parameters. Handled in V1. With `--schematic` it also holds the graphs of V3 |
 | `stage` and `end.reason` | How far the run progressed, and how the simulation ended. `finish`, `quiescent`, `stop`, `time_limit` and others are distinguished |
 | Preset | One of the four fixed sets of measurements for **Run Simulation…**. It decides whether a waveform and code coverage are recorded. [How to choose](faq.md#which-measurement-preset-should-i-choose) |
 | Cut-off | The simulation stopped partway, for example at a time limit. Under `--max-time-ok` it is still shown as a cut-off even with exit code 0 |
@@ -163,8 +163,9 @@ Short explanations of the terms used in the documents of this extension. The exa
 | WCP | Waveform Control Protocol. The extension can send signal paths and a tick to Surfer. File-only opening uses no WCP connection |
 | Waveform digest | The SHA-256 that identifies a waveform file. The simulator or the extension records it, and the extension compares it before Surfer opens. [Who recorded it](reference.md#checks-around-a-run) |
 | Tick | One unit of the waveform’s time scale. A [formal sample](interfaces.md#5-mapping-sources-signals-and-time) is an observation number and requires a replay record to map it to time |
-| SIR | kirimasim's intermediate representation. The proposal is for schematics to use a connection graph derived from SIR (V3) |
-| elkjs | A library for automatic graph layout. Proposed for laying out schematics; its license and version are checked before it is taken in |
+| SIR | kirimasim's intermediate representation. kirimasim derives the graphs of schematics from it (V3) |
+| elkjs | The library that places the nodes of schematics. The only npm package that the extension needs at run time. [License](../README.md#license) |
+| Schematic, node, edge | The drawing of one module. A node is a port, a child instance, an assigned signal or its process. An edge leads from a driver to what depends on it |
 | `kirimasim.debug` | The name of a separate debugging service in the first P14 proposal. The approved plan extends the Python service of this repository instead and makes no second one |
 
 ## Requirement and test IDs

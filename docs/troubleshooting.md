@@ -2,13 +2,13 @@
 
 [日本語](troubleshooting.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Glossary](glossary.md)
 
-Draft specification 0.2 · Updated 2026-12-23
+Draft specification 0.2 · Updated 2026-12-24
 
 Find the text you see on the screen, then follow the last column. Nothing here requires you to edit a result file. Editing one removes the evidence that the extension checks.
 
 The reference explains the messages in capital letters and those of **Go to Source**: [error codes](reference.md#error-codes), [warnings on a simulation](reference.md#warnings-on-a-simulation) and [when the RTL does not open](reference.md#when-the-rtl-does-not-open).
 
-[Three things to try first](#three-things-to-try-first) · [Results do not open](#results-do-not-open) · [Marks in Runs](#marks-in-runs) · [After a file changed](#after-a-file-changed) · [Runs do not start or end as expected](#runs-do-not-start-or-end-as-expected) · [Counts are missing](#counts-are-missing) · [Waveforms and Surfer](#waveforms-and-surfer) · [Formal verification and UNR](#formal-verification-and-unr) · [Regressions](#regressions) · [UVM projects](#uvm-projects) · [Reporting a problem](#reporting-a-problem)
+[Three things to try first](#three-things-to-try-first) · [Results do not open](#results-do-not-open) · [Marks in Runs](#marks-in-runs) · [After a file changed](#after-a-file-changed) · [Runs do not start or end as expected](#runs-do-not-start-or-end-as-expected) · [Counts are missing](#counts-are-missing) · [Schematics](#schematics) · [Waveforms and Surfer](#waveforms-and-surfer) · [Formal verification and UNR](#formal-verification-and-unr) · [Regressions](#regressions) · [UVM projects](#uvm-projects) · [Reporting a problem](#reporting-a-problem)
 
 ## Three things to try first
 
@@ -90,6 +90,17 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | **unknown** instead of a number | The tool recorded that it does not know the number. It is not 0 |
 | **No code section in this file** | The simulation ran without code coverage. Use preset 2, 3 or 4 |
 | **The simulation result has no coverage hash. The association is unverified.** | The result comes from an older kirimasim. The counts are readable, but nothing proves that they belong to this run |
+
+## Schematics
+
+| What you see | Cause | What to do |
+|---|---|---|
+| **Open Schematic** is missing in **Design** | The inspection wrote the hierarchy only, or its files changed | Choose **Inspect Design…** and then **Hierarchy and schematics**, or **Reopen Results** |
+| **This kirimasim has no schematics…** | kirimasim 0.7.2 or earlier | Use a newer version, or inspect the hierarchy only |
+| **kirimasim could not prepare the design for schematics…** | kirimasim cannot simulate the design, or the RTL has an error | Read `stderr.log` of the run. The hierarchy alone may still work |
+| A signal ends at a dashed node | Nothing in this module drives it. It can come from a package, an `initial` block or a hierarchical reference | Select the node to see its declaration |
+| An `initial` block or a `$display` process is missing | Processes without an effect on the drawing are only counted | Point at **Not drawn** at the top right to see the reasons |
+| A click opens no source | The file is not a recorded input of the inspection | Inspect the design yourself. See [the messages](reference.md#when-a-schematic-is-not-drawn) |
 
 ## Waveforms and Surfer
 
