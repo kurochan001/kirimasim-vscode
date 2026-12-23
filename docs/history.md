@@ -937,3 +937,25 @@ Work on `4bc0615` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Node.js 2
 | Twelve seeded defects | All were caught |
 
 WSL2, Remote SSH and Surfer on Linux were not tested.
+
+### WSL2 checks of the V2 features
+
+On 2026-12-23 `e305ac5` was tested from Windows 11 (build 26300) with VS Code 1.151.1 and Remote-WSL 1.104.7 on Ubuntu 24.04.4 x64 under WSL2, with the release kirimasim 0.7.1 (`e7a1e0c8ec14`). The clones and outputs were disposable. This covers T16, T17 and T39, the [comparison after a file notification](#file-notifications-are-checked-before-a-result-counts-as-changed-run-05-t32) and the [waveform digests](#waveforms-identified-by-the-simulator-v2), as far as they work without Surfer.
+
+| Check | Result |
+|---|---|
+| Python 3.12.3 and 3.14.0 | 334 tests passed with each |
+| TypeScript tests and translations | 106 tests, 560 messages and 51 package keys passed |
+| [Desktop suite](../test/vscode/suite.ts) with kirimasim 0.7.1 and the UVM template `63202a3` | 74 trusted checks, the generated project in a new window and Restricted Mode passed on the first run. The suite recorded the five viewer steps as `skip` |
+| Desktop suite without real tools, trusted mode only | 74 trusted checks passed, with the same five steps as `skip` |
+| [T21 probe](acceptance.md#t21-on-the-workspace-host) | Passed on the `wsl` host |
+| [V1 script](../scripts/check-v1.py) with Python 3.12 and 3.14 | Passed with the extended, timing, toggle and stop checks |
+| [U0 script](../scripts/check-unr.py) with kirimasim-unr `e03afd0` and `4864eca` | One HIT, one MISS and two NOT_RUN verdicts with each |
+| [U3](../scripts/check-uvm.py) with the templates `63202a3` and `33d0495` | 298 files in 51 directories with each |
+| One seeded defect: ignore a save through a hard link | Caught by `T15 and T32 saving a hard link to the rows…`. After the save, the result stayed open until the step timed out |
+
+All T09, T12 and T32 steps passed in both runs of the desktop suite. The RUN-05 step waits until the reader has compared the files, so the notifications for identical bytes and for a replaced file did arrive on this host. The suite ran unmodified. Earlier WSL2 runs left out the Surfer steps in the launcher, which is no longer necessary.
+
+**macOS does not reveal the hard link defect.** It was rebuilt from the description of the one that the [macOS suite missed](#file-notifications-are-checked-before-a-result-counts-as-changed-run-05-t32). On WSL2 the watcher did not report the save for the original name, so the result depends on the save event that the extension handles itself.
+
+Surfer and the formal checkers are not installed on this host. The desktop suite was not run with the template `33d0495`, and the generated specification was not opened in Word. Remote SSH was not tested.
