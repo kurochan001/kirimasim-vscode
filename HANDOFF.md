@@ -23,7 +23,8 @@
 ## Next work for V2
 
 1. **Waveform identity.** Review the [optional simulator digest](docs/interfaces.md#waveform-hashes) before using it. The current preview checks the extension’s `completion.json`. Preserve the unverified status for older runs without a digest.
-2. **Late file reports.** Just after a run on a busy host, VS Code can report the creation of `completion.json` after the result is open. The extension then marks an unchanged result as changed. Decide whether to compare the hash before doing so.
+
+**A file notification no longer marks a result by itself.** The [reader compares the content](docs/history.md#file-notifications-are-checked-before-a-result-counts-as-changed-run-05-t32) first. When a view watches another file, add it to the reader's inputs or to `shown_file` in the [records](service/kirimasim_reader/records.py). Otherwise every notification for it marks the result as changed.
 
 **T16 is done, and its limits stay.** Only [the replay checks](service/kirimasim_reader/replay.py) may give a sample a time. A plain formal report never gets one. The reader opens saved `analyze` outputs and does not start `analyze`. It refuses `UNREACHABLE` points and review candidates until V4 can show their conditions and grounds. Try [the bundled output](README.md#reviewing-a-saved-unr-analysis-v2). Run the desktop suite on WSL2 once, where the four viewer steps are recorded as `skip`.
 
@@ -115,7 +116,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 - The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
 - On macOS a test window of VS Code occasionally stays open after its checks pass. The runner then stops it, names the window and fails. Rerun `npm run test:vscode`.
-- On a busy host a result can be marked as changed just after its run, because VS Code reports its last file late. **Reopen Results** clears it. This [made T09 unstable](docs/history.md#linked-surfer-windows-t17-t39), and the desktop suite now waits for the report. `T38 scan a separate run…` may have failed once for the same reason.
+- A log or coverage file that could not be read at opening has nothing to compare with. Any notification for it marks the result as changed, even if the file is the same. **Reopen Results** clears it.
 
 ## Boundaries and future work
 

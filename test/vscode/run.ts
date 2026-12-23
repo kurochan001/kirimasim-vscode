@@ -73,7 +73,6 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       cpSync(path.join(tmp, 'a', 'docs/example/regression'), pair, { recursive: true });
       linkSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'alternate.jsonl'));
       cpSync(path.join(pair, 'results.jsonl'), path.join(tmp, 'a', 'copy.jsonl'));
-      // A delayed creation event for the input pair would invalidate the run mid-preview.
       const linked = path.join(tmp, 'a', 'linked-attempts');
       cpSync(pair, linked, { recursive: true });
       const first = path.join(linked, 'tests/wrap-23');
@@ -82,7 +81,6 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       mkdirSync(retry);
       writeFileSync(path.join(retry, 'output.log'), 'rerun only');
       linkSync(path.join(retry, 'output.log'), path.join(first, 'output.log'));
-      // Late creation events must not invalidate either input during the comparison.
       const coverage = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/runs/example/idle.json'), 'utf8'));
       coverage.directives[0].source = [0, 12, 0];
       for (const name of ['idle-no-column.json', 'copy-no-column.json']) {
@@ -104,7 +102,6 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       writeFileSync(path.join(tmp, 'a', 'wide.json'), JSON.stringify(sample), { flag: 'wx' });
 
       // Prepare the initial T40 and T12/T37 inputs before the workspace opens.
-      // A delayed creation event must not look like an edit during a read.
       const design = JSON.parse(readFileSync(path.join(tmp, 'a', 'docs/example/design.json'), 'utf8'));
       const wide = 10n ** 4300n;
       const params = [

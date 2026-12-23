@@ -203,6 +203,44 @@ class RecordTests(ReaderCase):
         self.assertEqual(detail["changed"]["path"], self.rel + "/completion.json")
         self.assertTrue(self.open()["streams"][0]["verified"])
 
+    def test_t12_t32_file_events_of_a_record_its_logs_and_its_rtl(self):
+        self.check_file_events(self.open())
+        with self.subTest("a log that was missing or differed when the record was opened"):
+            self.log.write_bytes(b"other\n")
+            self.check_file_events(self.open(), unchecked=(self.rel + "/stderr.log",))
+            self.log.unlink()
+            self.check_file_events(self.open(), unchecked=(self.rel + "/stderr.log",))
+            self.log.write_bytes(b"--password=secret\n")
+        with self.subTest("no completion yet"):
+            completion = self.completion.read_bytes()
+            self.completion.unlink()
+            opened = self.open()
+            self.assertEqual(self.ok("results.check", runId=opened["runId"], paths=self.watched(opened))["unchecked"], [])
+            self.completion.write_bytes(completion)
+            changed = self.ok("results.check", runId=opened["runId"], paths=[self.rel + "/completion.json"])["changed"]
+            self.assertEqual(changed["path"], self.rel + "/completion.json")
+        for prepare in (self.inspection, self.simulation_error):
+            with self.subTest(prepare.__name__):
+                rtl = prepare().relative_to(self.root).as_posix()
+                opened = self.ok("results.open", path=self.plan["result"])
+                self.assertIn(rtl, self.watched(opened))
+                self.check_file_events(opened)
+
+    def test_t12_a_replacement_during_a_file_check_is_reported(self):
+        run = self.open()["runId"]
+        log = self.rel + "/stderr.log"
+        for target, reading in ((self.request, self.completion), (self.completion, self.log)):
+            with self.subTest(target=target.name):
+                original = target.read_bytes()
+                with self.replace_during_read(reading, target, original + b" "):
+                    changed = self.ok("results.check", runId=run, paths=[log])["changed"]
+                self.assertEqual(changed["path"], self.rel + "/" + target.name)
+                target.write_bytes(original)
+        # Logs can be large. They are read only if one of them was reported.
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            self.assertEqual(self.ok("results.check", runId=run, paths=[self.rel + "/request.json"])["unchecked"], [])
+            self.assertFalse(any(call.args[0].endswith(".log") for call in read.call_args_list))
+
     def test_t13_t18_recheck_saved_inputs_after_reading_rtl(self):
         for action, field in (("definition", "definitionSource"), ("source", "firstErrorSource")):
             with self.subTest(action=action):

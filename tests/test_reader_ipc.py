@@ -7,6 +7,8 @@ import os
 import unittest
 from contextlib import redirect_stderr
 from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 
 from support import ROOT, ReaderCase, run_service, write_json
 from kirimasim_reader.errors import ReaderError
@@ -39,6 +41,36 @@ class ExchangeTests(ReaderCase):
         self.assertEqual(self.ok("results.list", **params, filter=filt | {"kind": "cover-sequence"})["matched"], 0)
         for item_id in ["p0", "p01", "p-1", "p7", "p１", "p" + "9" * 5000, None]:
             self.fails("STALE_REFERENCE", "results.detail", runId=run, itemId=item_id)
+
+    def test_t32_file_events_of_every_kind_of_result(self):
+        for path in ("report.json", "design.json", "coverage.json", "control-coverage.json", "byte-demo.json",
+                     "runs/example/idle-result.json", "regression", "scan", "scan-drive", "analyze"):
+            with self.subTest(result=path):
+                self.check_file_events(self.ok("results.open", path="docs/example/" + path))
+
+    def test_t32_file_events_of_links_and_of_files_that_were_not_read(self):
+        report, plan = "docs/example/report.json", "docs/example/formal-plan.json"
+        link = self.root / "alias.json"
+        link.symlink_to(plan)
+        run = self.ok("results.open", path=report, plan="alias.json")["runId"]
+        self.assertEqual(self.ok("results.check", runId=run, paths=["alias.json", plan])["unchecked"], [])
+        link.unlink()
+        link.symlink_to(report)
+        self.assertEqual(self.ok("results.check", runId=run, paths=["alias.json"])["changed"]["path"], "alias.json")
+        link.unlink()
+        link.symlink_to(plan)
+        # Only the names of this view select a file. Any other name is returned without being opened.
+        others = ["docs/example/design.json", "../outside.json", "/etc/hosts", ""]
+        with patch.object(self.service.root, "read", wraps=self.service.root.read) as read:
+            self.assertEqual(self.ok("results.check", runId=run, paths=others)["unchecked"], others)
+            self.assertEqual({Path(call.args[0]).name for call in read.call_args_list}, {"report.json", "formal-plan.json"})
+        # One changed input is enough, whichever file was reported.
+        self.put(plan, {})
+        self.assertEqual(self.ok("results.check", runId=run, paths=[report])["changed"]["path"], plan)
+        for bad in ({}, {"paths": report}, {"paths": [1]}, {"paths": [report], "path": report}):
+            self.fails("INVALID_INPUT", "results.check", runId=run, **bad)
+        self.ok("results.close", runId=run)
+        self.fails("STALE_REFERENCE", "results.check", runId=run, paths=[report])
 
     def test_t14_escaped_instance_from_code_filters_the_same_code_and_directives(self):
         path = r"demo.\scope.0 [2].\inst.with[0] "
@@ -119,7 +151,8 @@ class ExchangeTests(ReaderCase):
 
     def test_hello(self):
         self.assertEqual(self.ok("hello")["capabilities"],
-                         ["results.open", "results.list", "results.detail", "results.close", "results.waveform"])
+                         ["results.open", "results.list", "results.detail", "results.close", "results.waveform",
+                          "results.check"])
 
     def test_t35_internal_error_does_not_log_input_or_traceback(self):
         def fail(params):
@@ -371,7 +404,6 @@ class ProcessTests(unittest.TestCase):
 
     def test_t35_no_secrets_in_diagnostics(self):
         import tempfile
-        from pathlib import Path
         with tempfile.TemporaryDirectory() as tmp:
             doc = json.loads((ROOT / "docs/example/runs/example/idle-result.json").read_text())
             doc["args"] += ["+password=hunter2-secret", "--token=tok-secret"]

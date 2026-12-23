@@ -541,6 +541,7 @@
   "{0} is not a folder of files on this host.": "{0} はこのホストの実ファイルのフォルダーではありません。",
   "{0} is not inside a workspace folder of files on this host. Only results inside an open folder are read.": "{0} はこのホストの実ファイルのワークスペースフォルダーの中にありません。開いているフォルダーの中の結果だけを読みます。",
   "{0} is not open.": "{0} は開いていません。",
+  "{0} no longer matches the opened result. Use Reopen Results to read it again.": "{0} は、開いた時点の内容と一致しなくなりました。「結果を開き直す」で読み直してください。",
   "{0} of {1}": "{1} 件中 {0} 件",
   "{0} ports · {1} parameters": "ポート {0} 個 · パラメーター {1} 個",
   "{0} results": "{0} 件の結果",

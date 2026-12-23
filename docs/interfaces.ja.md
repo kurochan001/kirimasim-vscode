@@ -302,6 +302,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `results.detail` | 実行 ID と項目 ID から詳細、出典、証拠の参照を返す。開いた後で入力が変わっていれば、`changed` にそのパスと理由を入れ、証拠は返さない |
 | `results.close` | 閲覧用の `runId` と関連するカーソルを解放し、`closed=true` を返す。ジョブ停止と分ける |
 | `results.waveform` | 指定した `runId` 内のシミュレーションの `index`、フォーマルの `itemId`、または UNR の `itemId` と確認済みの再生の `index` から波形を特定。再生では `focus` も返し、サンプル、立ち上がりの `tick` と `time`、その直前の tick（`before`）、信号のパスを含める（[MAP-03](#5-ソース信号時間の対応)）。シミュレーションの基準が不明な場合だけユーザー指定の `cwd` を受け付ける。ルートからの相対パスと、シミュレーション完了記録またはフォーマルレポート読込時の SHA-256 を返す。ハッシュがない単体・旧版のシミュレーション結果は null。確認の前後に開いている結果を再検査 |
+| `results.check` | `runId` と、ファイル通知に含まれていた `paths` を受け取る。その表示の入力と、`paths` に含まれるログと RTL を、開いた時点で分かっているハッシュと比べる。`results.detail` と同じ `changed` か、ハッシュが分からないパスの一覧 `unchecked` を返す。パスは、この表示で使うファイルを選ぶためだけに使う。それ以外のパスは開かずに `unchecked` で返す |
 | `viewer.preview` | ローカルの `path` と設定した Surfer の実行ファイルを確認。ファイルサイズ、両方のパスとハッシュ、1回限りのトークンを返す |
 | `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` にはユーザー入力の `signals` と、10進文字列または null の `tick` を指定する。起動と WCP 通信の成否は別々に返す。`focus` を指定した場合は、`focused`、`linked` と、ID が得られなかった信号の一覧 `missing` も返す |
 | `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ3項目を返す。連携していなければ何も送らず `linked=false` を返す |
@@ -383,6 +384,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 
 - 3件以上を同じ行にまとめるには、すべての組で直接の対応を確認します。根拠がそろわないときは、対応を確認できた組ごとに表示し、不一致や来歴未確認の組も残します。同じカバレッジファイルなら、ファイル番号と記録されたカウンターも照合します。異なるソース表でファイル番号が違う場合は対応表が必要です。
 - `results.open` が必要に応じて返す `watchedPaths` は、VCD やリンクを含む監視対象のルート相対パスです。`results.detail` はハッシュを照合し、証拠を返す前にファイルの識別情報や更新時刻、リンク先を再確認します。照合中に差し替えを検出すると `changed` を返します。以前の判定は表示したまま、拡張機能が該当する比較を解除し、トレース、VCD 参照、試行の出力先を非表示にします。入力に未保存の編集がある場合も、取り消すまで同様に扱います。
+- ファイル通知を受け取るか、ハードリンク経由で保存すると、`results.check` を送ります。応答に `changed` がなく `unchecked` が空の場合だけ、結果を `open` のままにします。エラー、時間切れ、それ以外の応答では変更ありにします。照合は結果ごとに1つずつ行い、その間に届いた通知は次の照合にまとめます。照合中に結果が開き直された場合は、新しい `runId` でもう一度照合します。
 - ソース座標の各値は、精度を保つため $2^{53}$ 以上なら10進文字列、それより小さければ JSON の整数で送ります。
 - 期限切れの `results.open` が遅れて成功した場合、同じ接続で `results.close` を1回送ります。遅れた応答でビューに実行を追加しません。
 
@@ -393,7 +395,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 ```
 
 ```json
-{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close","results.waveform"]}}
+{"v":1,"id":"q1","result":{"capabilities":["results.open","results.list","results.detail","results.close","results.waveform","results.check"]}}
 ```
 
 応答の例です。エラー時には再試行の可否と理由を含めます。
@@ -419,7 +421,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 {"v":1,"id":"q7","result":{"closed":true}}
 ```
 
-![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
+![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform、results.check の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
 
 - `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
 - `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。 同じ実行内で条件と次の開始位置が同じなら、読取サービスはカーソルを再利用します。ページサイズだけは変更できます。実行の表示を閉じるとその実行のカーソルをまとめて解放します。

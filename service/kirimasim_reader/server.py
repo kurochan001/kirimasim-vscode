@@ -28,7 +28,7 @@ from .paths import DEFAULT_MAX_FILE_BYTES, Root
 from .runs import Store
 
 DEFAULT_MAX_FRAME_BYTES = 1024 * 1024
-CAPABILITIES = ["results.open", "results.list", "results.detail", "results.close", "results.waveform"]
+CAPABILITIES = ["results.open", "results.list", "results.detail", "results.close", "results.waveform", "results.check"]
 UNR_PARTS = {"kirimasim-unr.report/1", "kirimasim-unr.points/1", "kirimasim-unr.review/1"}
 KNOWN_FAMILIES = {
     "kirimasim-formal": formal.SCHEMA,
@@ -59,6 +59,7 @@ class Service:
             "results.detail": self.detail,
             "results.close": self.close,
             "results.waveform": self.waveform,
+            "results.check": self.check,
         }
 
     # -- methods ---------------------------------------------------------------
@@ -383,6 +384,41 @@ class Service:
         if self._changed(opened, versions=versions) or self._changed_paths(opened, versions):
             raise ReaderError(STALE_REFERENCE, "reopen the result before using its waveform")
         return {"path": rel, "sha256": digest, **({"focus": focus} if focus else {})}
+
+    def check(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Tell a late or repeated file event from a real change (RUN-05).
+
+        The paths only name files of this view and never open another one. A file without a
+        recorded digest is returned in ``unchecked``, because nothing shows that it is the same.
+        """
+        if params.keys() != {"runId", "paths"}:
+            raise ReaderError(INVALID_INPUT, "expected runId and paths")
+        opened = self.store.get(params["runId"]).opened
+        paths = check.strings(params, "paths")
+        versions: dict[str, os.stat_result] = {}
+        unchecked: list[str] = []
+        changed = self._changed(opened, versions=versions)
+        known = {source.rel for source in opened.sources} | opened.aliases.keys()
+        if opened.summary.get("completionMissing"):
+            known.add(opened.summary["directory"] + "/completion.json")
+        for path in paths:
+            if changed:
+                break
+            if path in known:
+                continue
+            try:
+                found = records.shown_file(self.root, opened, path)
+            except ReaderError as exc:
+                changed = {"path": path, "reason": exc.message}
+                break
+            if found is None:
+                unchecked.append(path)
+            elif found[0].sha256 != found[1]:
+                changed = {"path": path, "reason": f"{path} changed after it was opened"}
+            else:
+                versions[found[0].real] = found[0].info
+        changed = changed or self._changed_paths(opened, versions)
+        return {"runId": params["runId"], **({"changed": changed} if changed else {"unchecked": unchecked})}
 
     def close(self, params: dict[str, Any]) -> dict[str, Any]:
         self.store.close(params.get("runId"))

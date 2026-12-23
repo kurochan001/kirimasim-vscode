@@ -6,6 +6,7 @@ import { compare, Member } from './compare';
 import { coveragePosition, measurementLabel, sourceIssue } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
+import { CheckResult, FileReports } from './reports';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { boundedInteger } from './settings';
@@ -42,6 +43,7 @@ interface OpenOptions {
 /** What the commands need; exported for the integration tests. */
 export interface Api {
   registry: RunRegistry;
+  reports: FileReports;
   runs: RunsProvider;
   services: Services;
   comparison: ComparisonProvider;
@@ -162,6 +164,18 @@ export function activate(context: vscode.ExtensionContext): Api {
     details.refreshRun(entry.key);
   }
 
+  const reports = new FileReports(async (entry, paths) => {
+    const client = services.current(entry.rootKey);
+    if (!client || client.connection !== entry.connection) {
+      throw ServiceError.of('STALE_REFERENCE', t('{0} is not open.', entry.path));
+    }
+    return client.request<CheckResult>('results.check', { runId: entry.runId as string, paths });
+  }, (entry, note) => {
+    if (registry.get(entry.key) === entry) {
+      invalidate(entry, note);
+    }
+  }, (file) => t('{0} no longer matches the opened result. Use Reopen Results to read it again.', file));
+
   function watch(entry: RunEntry, folder: vscode.WorkspaceFolder): void {
     unwatch(entry);
     const list: vscode.Disposable[] = [];
@@ -173,13 +187,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       const dir = vscode.Uri.joinPath(folder.uri, path.posix.dirname(rel));
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(dir, literal ? base : '*'));
       const mine = (uri: vscode.Uri) => literal || sameFile(uri, target);
-      // Events can arrive late after reconnecting. Their delivery time cannot date a change.
+      // Events can arrive late. Their delivery time cannot date a change, so each one is checked.
+      const report = (uri: vscode.Uri, note: string) => mine(uri) && void reports.add(entry, rel, note);
       list.push(watcher,
-        watcher.onDidChange((uri) => mine(uri) && invalidate(entry,
+        watcher.onDidChange((uri) => report(uri,
           t('VS Code reported a change to {0}. Use Reopen Results to check it.', rel))),
-        watcher.onDidDelete((uri) => mine(uri) && invalidate(entry,
+        watcher.onDidDelete((uri) => report(uri,
           t('VS Code reported that {0} was deleted. Use Reopen Results to check it.', rel))),
-        watcher.onDidCreate((uri) => mine(uri) && invalidate(entry,
+        watcher.onDidCreate((uri) => report(uri,
           t('VS Code reported that {0} was created. Use Reopen Results to check it.', rel))));
     }
     watchers.set(entry.key, list);
@@ -492,7 +507,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       for (const entry of registry.forRoot(rootKey(folder))) {
         const rel = sourcesOf(entry).find((source) => match(vscode.Uri.joinPath(base, source)));
         if (rel && event === 'save') {
-          invalidate(entry, t('VS Code reported a change to {0}. Use Reopen Results to check it.', rel));
+          void reports.add(entry, rel, t('VS Code reported a change to {0}. Use Reopen Results to check it.', rel));
         } else if (rel) {
           if (isDirty && comparison.involves(entry.key)) {
             comparison.set(undefined, t('The comparison was cleared because {0} has unsaved edits.', rel));
@@ -882,7 +897,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, runs, services, comparison, formal, coverage, design, regression, open, openCompleted, compareKeys };
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, open, openCompleted, compareKeys };
 }
 
 export function deactivate(): void {

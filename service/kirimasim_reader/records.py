@@ -464,6 +464,18 @@ def source_block(root: Root, opened: Opened, target: Record | None, params: Reco
     return {**target, **block}
 
 
+def shown_file(root: Root, opened: Opened, path: str) -> tuple[FileBytes, str] | None:
+    """Read again a log or RTL file of this view that is not one of its inputs, with its known digest."""
+    for item in opened.views.get("execution", ()):
+        if isinstance(item, LogItem) and item.detail["origin"] == path:
+            log = root.read(os.path.join(root.real, path), missing=INCOMPLETE, limit=LOG_LIMIT, preview=True,
+                            check_links=item.check_links)
+            return log, item.row["sha256"]
+    if digest := opened.checked_inputs.get(path):
+        return root.read(os.path.join(root.real, path), preview=True), digest
+    return None
+
+
 def block(root: Root, item: Item, params: Record) -> Record:
     """A caller can choose only an item and a bounded block, never a filename."""
     assert isinstance(item, LogItem)

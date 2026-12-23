@@ -9,6 +9,7 @@ import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
 import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
+import type { RunEntry } from '../../src/runs';
 import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
 import { openWaveform, suggested } from '../../src/waveform';
@@ -116,20 +117,12 @@ class MemoryFiles implements vscode.FileSystemProvider {
 
 async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
   const uri = (rel: string) => vscode.Uri.joinPath(folder.uri, rel);
-  // A run writes completion.json last. On a busy host VS Code can report its creation only after the
-  // result is open, and the extension then marks the fresh entry as changed. Wait for the report first.
-  const reported = new Set<string>();
-  const records = vscode.workspace.createFileSystemWatcher('**/runs/*/completion.json');
-  for (const event of [records.onDidCreate, records.onDidChange]) {
-    event((file) => reported.add(file.toString()));
-  }
-  const openFresh = async (output: vscode.Uri, cwd?: string) => {
-    const directory = /^.*\/runs\/[0-9a-f]{32}(?=\/|$)/.exec(output.path)?.[0];
-    const record = directory && output.with({ path: directory + '/completion.json' });
-    for (let wait = 0; record && existsSync(record.fsPath) && !reported.has(record.toString()) && wait < 50; wait++) {
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return api.open(output, cwd);
+  /** Write a file again and wait until the extension has compared it. */
+  const rewriteSame = async (entry: RunEntry, file: vscode.Uri) => {
+    const before = api.reports.unchanged.get(entry) ?? 0;
+    await vscode.workspace.fs.writeFile(file, await vscode.workspace.fs.readFile(file));
+    await until('the check of identical bytes', () => (api.reports.unchanged.get(entry) ?? 0) > before || entry.state !== 'open');
+    assert.equal(entry.state, 'open', entry.note);
   };
   const formalItem = (label: string) => until(`the item ${label}`, async () => {
     const [run] = await children(api.formal);
@@ -153,12 +146,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.commands.executeCommand('kirimasim.openRunOutput', log);
       return log;
     };
-    let action = run.entry.state === 'changed' ? undefined : await open();
-    // A delayed notification for a just-written record can invalidate the action during opening.
-    if (!action || run.entry.state === 'changed') {
-      await vscode.commands.executeCommand('kirimasim.reopenResults', run);
-      action = await open();
-    }
+    const action = await open();
     return until(name, () => {
       assert.equal(run.entry.state, 'open', run.entry.note);
       const doc = vscode.window.activeTextEditor?.document;
@@ -379,7 +367,6 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(sim.opened.total, 2, 'clearing keeps the original results');
   });
 
-  // This comes first. A late file event from the next step would mark a freshly opened run as changed.
   await viewerStep('T16 review a replay at the tick of its last sample', async () => {
     const entry = await api.open(uri('docs/example/analyze'));
     const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
@@ -594,6 +581,39 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.clearComparison');
   });
 
+  await step('RUN-05 a file event without a change keeps the result, its evidence and the comparison', async () => {
+    const entry = api.registry.all().find((e) => e.opened?.kind === 'formal' && e.rootKey === folder.uri.toString());
+    assert.ok(entry);
+    await api.compareKeys(api.registry.open().map((e) => ({ runKey: e.key, itemId: 'p1' })));
+    const doc = await showDetails(await formalItem('cp_10'));
+    const trace = () => /sample \| en/.test(doc.getText());
+    await until('the trace', trace);
+    const file = uri('docs/example/report.json');
+    const original = await vscode.workspace.fs.readFile(file);
+    const { runId } = entry;
+    let withheld = false;
+    const listener = vscode.workspace.onDidChangeTextDocument((e) => { withheld ||= e.document === doc && !trace(); });
+    try {
+      await rewriteSame(entry, file);
+      // Another file with the same bytes takes the name.
+      const before = api.reports.unchanged.get(entry) ?? 0;
+      writeFileSync(uri('same.json').fsPath, original);
+      renameSync(uri('same.json').fsPath, file.fsPath);
+      await until('the check of the replacement', () => (api.reports.unchanged.get(entry) ?? 0) > before || entry.state !== 'open');
+      assert.deepEqual([entry.state, entry.runId, entry.note, withheld, trace()], ['open', runId, undefined, false, true]);
+      assert.ok(api.comparison.comparison);
+      await vscode.workspace.fs.writeFile(file, Buffer.concat([original, Buffer.from('\n')]));
+      await until('one more byte', () => entry.state === 'changed' && !trace());
+      assert.match(entry.note ?? '', /^docs\/example\/report\.json no longer matches/);
+      assert.equal(api.comparison.comparison, undefined);
+    } finally {
+      listener.dispose();
+      await vscode.workspace.fs.writeFile(file, original);
+    }
+    await vscode.commands.executeCommand('kirimasim.reopenResults', { type: 'run', view: 'kirimasim.runs', entry } as Node);
+    assert.equal(entry.state, 'open');
+  });
+
   await step('a details tab of an earlier connection never shows another item', async () => {
     const previousItem = await formalItem('cp_10');
     const doc = await showDetails(previousItem);
@@ -762,18 +782,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(await children(api.regression), []);
     const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
-    // A late restore event would correctly invalidate the newly opened run.
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(directory, 'results.jsonl'));
-    let seen = false;
-    try {
-      watcher.onDidCreate(() => { seen = true; });
-      watcher.onDidChange(() => { seen = true; });
-      unlinkSync(file.fsPath);
-      writeFileSync(file.fsPath, original);
-      await until('restored results.jsonl', () => seen);
-    } finally {
-      watcher.dispose();
-    }
+    unlinkSync(file.fsPath);
+    writeFileSync(file.fsPath, original);
     await vscode.commands.executeCommand('kirimasim.reopenResults', run);
     assert.equal(entry.state, 'open');
     const [restored] = await children(api.regression);
@@ -1523,7 +1533,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.commands.executeCommand('workbench.action.files.revert');
       assert.equal(results.length, 1);
       assert.equal(results[0].code, 0);
-      const run = await openFresh(results[0].manifest);
+      const run = await api.open(results[0].manifest);
       assert.equal(run?.opened?.kind, 'unr');
       assert.deepEqual(run?.opened?.result, { path: run?.path, sha256: results[0].hash });
 
@@ -1549,16 +1559,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.ok(fields().some((n) => n.type === 'field' && n.value.includes('does not match the confirmed inputs')));
       const log = await showRunLog(record, 'stderr.log');
       assert.match(log.getText(), /^stderr\.log/);
-      // A delayed creation event for the scan can arrive while testing the independent
-      // execution record. Recheck all four outputs and the original manifest hash.
-      if (run?.state === 'changed') {
-        const scan = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === run);
-        assert.ok(scan);
-        await vscode.commands.executeCommand('kirimasim.reopenResults', scan);
-        assert.equal(run.opened?.kind, 'unr');
-        assert.deepEqual(run.opened?.result, { path: run.path, sha256: results[0].hash });
-      }
-      assert.equal(run?.state, 'open');
+      assert.equal(run?.state, 'open', run?.note);
 
       // A nested workspace may contain this project's runs as well as unrelated files.
       await changeFolders(1, 0, { uri: uri('runs'), name: 'output files' });
@@ -1715,7 +1716,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         const bytes = readFileSync(wave.fsPath);
         const digest = createHash('sha256').update(bytes).digest('hex');
         writeFileSync(wave.fsPath, 'a different run');
-        const sim = await openFresh(results[0]);
+        const sim = await api.open(results[0]);
         assert.equal(sim?.opened?.waveformSha256, digest);
         const node = () => api.runs.getChildren().find((n) => n.type === 'run' && n.entry === sim);
         const run = node();
@@ -2125,7 +2126,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         const request = vscode.Uri.joinPath(output, '..', 'request.json');
         const plan = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(request)).toString());
         assert.equal(plan.sources[name], createHash('sha256').update(index === 0 ? original : saved).digest('hex'));
-        const entry = await openFresh(output);
+        const entry = await api.open(output);
         assert.equal(entry?.opened?.kind, 'design');
         assert.equal(entry?.opened?.total, 4);
         assert.ok(entry);
@@ -2400,7 +2401,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.workspace.fs.writeFile(uri(first + '/release'), Buffer.alloc(0));
       await pending[0];
       assert.deepEqual(outputs.map((out) => out.toString()), [uri(first + '/result.json').toString()]);
-      const result = await openFresh(outputs[0]);
+      const result = await api.open(outputs[0]);
       assert.equal(result?.opened?.kind, 'simulation');
       const args = result?.opened?.args;
       assert.ok(Array.isArray(args));
@@ -2534,24 +2535,21 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.ok(stdout);
       await vscode.commands.executeCommand('kirimasim.openRunOutput', stdout);
 
-      // A late event can block opening the log, leaving a different run's identical text visible.
       const visibleRun = () => new URLSearchParams(vscode.window.activeTextEditor?.document.uri.query).get('run');
       const oldLog = vscode.window.activeTextEditor?.document;
-      const shown = visibleRun() === saved.key;
       const previous = saved.runId;
-      if (saved.state === 'open') {
-        assert.ok(shown, 'the log belongs to the recovered run');
-        assert.match(oldLog?.getText() ?? '', /waiting for release/);
-        const requestFile = uri(plan.output + '/request.json');
-        const bytes = await vscode.workspace.fs.readFile(requestFile);
-        await vscode.workspace.fs.writeFile(requestFile, bytes);
-      }
-      await until('file event after recovery', () => saved.state === 'changed');
-      assert.match(saved.note ?? '', /^VS Code reported .*runs\/[0-9a-f]{32}\/.*Reopen Results/);
+      assert.equal(visibleRun(), saved.key, 'the log belongs to the recovered run');
+      assert.match(oldLog?.getText() ?? '', /waiting for release/);
+      const requestFile = uri(plan.output + '/request.json');
+      await rewriteSame(saved, requestFile);
+      assert.match(oldLog?.getText() ?? '', /waiting for release/);
+      const bytes = await vscode.workspace.fs.readFile(requestFile);
+      await vscode.workspace.fs.writeFile(requestFile, Buffer.concat([bytes, Buffer.from('\n')]));
+      await until('changed request after recovery', () => saved.state === 'changed');
+      assert.match(saved.note ?? '', /^runs\/[0-9a-f]{32}\/request\.json no longer matches .*Reopen Results/);
       assert.ok(!api.runs.getChildren(run).some((n) => n.type === 'output'));
-      if (shown) {
-        await until('withheld partial log', () => oldLog?.getText().includes('Reopen the run'));
-      }
+      await until('withheld partial log', () => oldLog?.getText().includes('Reopen the run'));
+      await vscode.workspace.fs.writeFile(requestFile, bytes);
       await vscode.commands.executeCommand('kirimasim.reopenResults', run);
       assert.equal(saved.state, 'open');
       assert.notEqual(saved.runId, previous);
@@ -2616,14 +2614,14 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(reopened?.opened?.recordedExitCode, 0);
       assert.equal(reopened?.connection, live.connection);
       assert.deepEqual(reopened?.opened?.result, live.opened?.result);
-      // Deliver a file event after the action was listed, even on hosts with fast watchers.
       const requestFile = vscode.Uri.joinPath(directory, 'request.json');
-      if (saved.state === 'open') {
-        await vscode.workspace.fs.writeFile(requestFile, await vscode.workspace.fs.readFile(requestFile));
-      }
-      await until('nested record notification', () => saved.state === 'changed');
-      assert.match(saved.note ?? '', /^VS Code reported .*runs\/[0-9a-f]{32}\//);
+      await rewriteSame(saved, requestFile);
+      const bytes = await vscode.workspace.fs.readFile(requestFile);
+      await vscode.workspace.fs.writeFile(requestFile, Buffer.concat([bytes, Buffer.from('\n')]));
+      await until('changed nested record', () => saved.state === 'changed');
+      assert.match(saved.note ?? '', /^runs\/[0-9a-f]{32}\/request\.json no longer matches/);
       assert.ok(!api.runs.getChildren(record).some((n) => n.type === 'output'));
+      await vscode.workspace.fs.writeFile(requestFile, bytes);
       await vscode.commands.executeCommand('kirimasim.reopenResults', record);
       assert.equal(saved.state, 'open');
       assert.notEqual(saved.runId, stderr.runId);
@@ -2714,7 +2712,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === live);
     assert.ok(run);
     assert.match(String(api.runs.getTreeItem(run).description), /Exit code mismatch/);
-    const saved = await openFresh(vscode.Uri.joinPath(outputs[1], '..'));
+    const saved = await api.open(vscode.Uri.joinPath(outputs[1], '..'));
     assert.equal(saved?.opened?.exitMismatch, true);
     const record = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === saved);
     assert.ok(record);
@@ -2724,16 +2722,6 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.commands.executeCommand('kirimasim.openRunOutput', link);
     };
     await follow();
-    // If a late event expired the first action during the read, recheck
-    // the complete record and follow a fresh link before testing the exit codes.
-    if (saved?.state === 'changed' && api.registry.all().at(-1) === saved) {
-      const artifact = saved.opened?.artifact;
-      assert.ok(artifact);
-      await vscode.commands.executeCommand('kirimasim.reopenResults', record);
-      assert.equal(saved.opened?.exitMismatch, true);
-      assert.deepEqual(saved.opened?.artifact, artifact);
-      await follow();
-    }
     assert.equal(api.registry.all().length, before + 3);
     const reopened = api.registry.all().at(-1);
     assert.equal(reopened?.opened?.kind, 'simulation');
@@ -2781,7 +2769,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(live.state, 'changed');
     assert.equal(live.opened?.observedExitCode, 2);
     assert.match(live.note ?? '', /Reopening failed/);
-    const direct = await openFresh(outputs[1]);
+    const direct = await api.open(outputs[1]);
     assert.equal(direct?.opened?.kind, 'simulation');
     assert.equal(direct?.opened?.observedExitCode, null);
     assert.equal(direct?.opened?.recordedExitCode, undefined);
@@ -2857,7 +2845,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       jobs.dispose();
     }
     assert.equal(outputs.length, 1);
-    const entry = await openFresh(outputs[0]);
+    const entry = await api.open(outputs[0]);
     assert.ok(entry?.opened);
     const run = (await children(api.design)).find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
@@ -2935,7 +2923,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(actions()[0].label, /stderr\.log/);
     const log = await showRunLog(record, 'stderr.log');
     assert.match(log.getText(), /^stderr\.log/);
-    const standalone = await openFresh(outputs[0]);
+    const standalone = await api.open(outputs[0]);
     assert.equal(standalone?.opened?.total, 4);
     const tree = (await children(api.design)).find((n) => n.type === 'run' && n.entry === standalone);
     assert.ok(tree);
@@ -2966,7 +2954,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       if (simulator) { await config.update('executablePath', previous, vscode.ConfigurationTarget.Global); }
     }
     assert.equal(outputs.length, 1);
-    const entry = await openFresh(outputs[0]);
+    const entry = await api.open(outputs[0]);
     assert.ok(entry?.opened);
     if (simulator) {
       const request = vscode.Uri.joinPath(outputs[0], '..', 'request.json');
@@ -3023,7 +3011,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       jobs.dispose();
     }
     assert.equal(outputs.length, 1);
-    const entry = await openFresh(outputs[0]);
+    const entry = await api.open(outputs[0]);
     assert.ok(entry?.opened);
     const run = (await children(api.coverage)).find(n => n.type === 'run' && n.entry === entry);
     assert.ok(run);
@@ -3071,7 +3059,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       jobs.dispose();
     }
     assert.equal(outputs.length, 1);
-    const entry = await openFresh(outputs[0], '.');
+    const entry = await api.open(outputs[0], '.');
     assert.ok(entry?.opened);
     const run = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
@@ -3099,7 +3087,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(!vscode.languages.getDiagnostics(source).some((d) => d.source === 'kirimasim'));
     // A second open of the same bytes has its own run, preview and diagnostic.
     await vscode.window.showTextDocument(preview.document, { preview: false });
-    const second = await openFresh(outputs[0]);
+    const second = await api.open(outputs[0]);
     const secondRun = api.runs.getChildren().find((n) => n.type === 'run' && n.entry === second);
     assert.ok(secondRun);
     const secondError = api.runs.getChildren(secondRun).find((n) => n.type === 'firstError');
@@ -3182,7 +3170,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         jobs.dispose();
       }
       assert.equal(outputs.length, 1);
-      const entry = await openFresh(outputs[0]);
+      const entry = await api.open(outputs[0]);
       assert.ok(entry?.opened);
       const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
       assert.ok(run);
@@ -3271,7 +3259,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
           jobs.dispose();
         }
         assert.equal(outputs.length, 1);
-        const entry = await openFresh(outputs[0]);
+        const entry = await api.open(outputs[0]);
         assert.ok(entry?.opened);
         const view = kind === 'simulation' ? api.runs : api.design;
         const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
@@ -3325,7 +3313,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         assert.equal(prompts[0].includes('Companion executable'), backend === 'informal');
         assert.equal(opened.length, 1);
         assert.equal(opened[0].code, 0);
-        const entry = await openFresh(opened[0].report);
+        const entry = await api.open(opened[0].report);
         assert.ok(entry?.runId);
         assert.equal(entry.opened?.backend, backend);
         assert.equal(entry.opened?.status, 'COVERED');
@@ -3430,6 +3418,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     writeFileSync(replacement.fsPath, 'restored diagnostic', { flag: 'wx' });
     renameSync(replacement.fsPath, stderr.fsPath);
     await until('restored diagnostic', () => entry.state === 'changed');
+    // This log could not be read at opening, so nothing shows that it is the same.
+    assert.match(entry.note ?? '', /^VS Code reported .*\/stderr\.log/);
+    await vscode.commands.executeCommand('kirimasim.reopenResults', run);
     const restored = await showRunLog(run, 'stderr.log');
     assert.match(restored.getText(), /no hash[\s\S]*restored diagnostic/);
     assert.doesNotMatch(restored.getText(), /private-argument/);

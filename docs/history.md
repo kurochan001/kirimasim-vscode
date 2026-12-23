@@ -890,3 +890,24 @@ Work on `0102dca` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Node.js 2
 **The cause of the unstable T09 step.** `T09: a line directive in another input…` failed again, and then `T13, UI-04 and T32…` once. In 24 runs of a probe, VS Code reported the creation of `completion.json` 102 ms after the result was open in one case, and the extension marked that result as changed. In the other 23 the report came first and the result stayed open. The suite now waits for that report before it opens a fresh result. It then passed twice with a load average above 70. The [T38 failure](#times-of-formal-samples-from-unr-replays-t16) fits the same cause, but this was not shown. The extension itself is unchanged, so on a busy host a result can still ask to be reopened just after its run.
 
 WSL2, Remote SSH and Surfer on Linux were not tested.
+
+### File notifications are checked before a result counts as changed (RUN-05, T32)
+
+On 2026-12-23 a file notification stopped marking a result as changed by itself. As [recorded above](#linked-surfer-windows-t17-t39), VS Code can report the last file of a run after its result is open. The extension now sends [`results.check`](interfaces.md#v0-exchange-example), and the reader compares the content.
+
+Some watched files are not inputs that the reader already rechecked: the logs of a run record, and the RTL of a definition or a first error. Rechecking the inputs alone would have hidden a real change to them. They are now compared too. A file without a known hash, such as a log that was missing at opening, still marks the result after any notification.
+
+Work on `a291806` was tested on macOS 27.3 arm64 with VS Code 1.151.1, Node.js 26.13.1 and kirimasim 0.7.1.
+
+| Check | Result |
+|---|---|
+| Python 3.12.14 and 3.14.7 | 332 tests passed with each. For every watched file of ten bundled results, a run record, a design and a first error, the same bytes left the result open, and a changed or deleted file was reported |
+| TypeScript tests and translations | 106 tests, 556 messages and 51 package keys passed |
+| Desktop suite without real tools | 78 trusted checks and Restricted Mode passed in each of three runs |
+| Desktop suite with kirimasim 0.7.1 and the UVM template `63202a3` | 78 trusted checks, the generated project and Restricted Mode passed in each of two runs |
+| [U0](../scripts/check-unr.py) and [V1](../scripts/check-v1.py) scripts | Passed with kirimasim 0.7.1. U0 used kirimasim-unr `e03afd0` |
+| Twelve seeded defects | Eleven were caught. The missed one ignores a save through a hard link. macOS reports such a save under both names, so the watcher finds the change anyway. The previous commit gives the same result |
+
+The desktop suite no longer waits for late notifications, and one helper and two steps no longer reopen a result because of one. Two steps that expected **changed** after writing identical bytes now expect the result to stay open, and then change a byte. The late notification itself was not reproduced with the new code. Writing identical bytes to an open result stands in for it.
+
+WSL2 and Remote SSH were not tested.

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="735.6" viewBox="0 0 960 735.6">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">V0 の通信例：拡張機能と読取サービス</title>
-  <desc id="desc">拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties[0] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。</desc>
+  <desc id="desc">拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform、results.check の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties[0] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -66,7 +66,7 @@
   <text x="144" y="194" class="small"><tspan class="mono" font-size="12">hello</tspan></text>
   <text x="116" y="206" class="tag end">q1</text>
   <path d="M608 232 H133" class="return"/>
-  <text x="596" y="224" class="small end"><tspan class="mono" font-size="12">capabilities</tspan>: open, list, detail, close, waveform</text>
+  <text x="596" y="224" class="small end"><tspan class="mono" font-size="12">capabilities</tspan>: open, list, detail, close, waveform, check</text>
   <path d="M132 266 H607" class="arrow"/>
   <text x="144" y="258" class="small"><tspan class="mono" font-size="12">results.open</tspan> <tspan class="mono" font-size="12">docs/example/report.json</tspan></text>
   <text x="116" y="270" class="tag end">q3</text>

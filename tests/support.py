@@ -158,6 +158,48 @@ class ReaderCase(unittest.TestCase):
         self.assertEqual(response["error"]["code"], code, response["error"])
         return response["error"]
 
+    @staticmethod
+    def watched(opened: dict[str, Any]) -> list[str]:
+        """The files that the extension watches, as sourcesOf in src/runs.ts collects them."""
+        lists = [opened.get(key) for key in ("watchedPaths", "files")]
+        paths = {path for paths in lists if isinstance(paths, list) for path in paths}
+        paths |= {c["path"] for c in opened.get("coverage", ()) if isinstance(c, dict) and "path" in c}
+        if "result" in opened:
+            paths.add(opened["result"]["path"])
+        return sorted(paths)
+
+    def check_file_events(self, opened: dict[str, Any], *, unchecked: tuple[str, ...] = ()) -> None:
+        """Identical bytes change nothing. A real change of any watched file never passes as unchanged."""
+        run, watched = opened["runId"], self.watched(opened)
+        self.assertTrue(watched)
+        same = {"runId": run, "unchecked": [*unchecked]}
+        self.assertEqual(self.ok("results.check", runId=run, paths=watched), same)
+        for path in watched:
+            file = self.root / path
+            original = file.read_bytes() if file.exists() else None
+            with self.subTest(path=path):
+                if original is not None:
+                    other = file.with_name("same.new")
+                    other.write_bytes(original)
+                    other.replace(file)
+                    result = self.ok("results.check", runId=run, paths=[path])
+                    self.assertEqual(result, {"runId": run, "unchecked": [p for p in unchecked if p == path]})
+                for change in ("write", "delete"):
+                    if change == "write":
+                        file.write_bytes((original or b"") + b"\n")
+                    else:
+                        file.unlink()
+                    if original is None and change == "delete":
+                        break
+                    result = self.ok("results.check", runId=run, paths=[path])
+                    if path in unchecked:
+                        self.assertEqual(result, {"runId": run, "unchecked": [path]})
+                    else:
+                        self.assertEqual(result["changed"]["path"], path)
+            if original is not None:
+                file.write_bytes(original)
+        self.assertEqual(self.ok("results.check", runId=run, paths=watched), same)
+
     def all_items(self, run_id: str, view: str) -> list[dict[str, Any]]:
         out, cursor = [], None
         while True:
