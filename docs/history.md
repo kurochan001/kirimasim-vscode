@@ -1115,3 +1115,21 @@ The branch then moved onto the regression features of `d11b44a`. There `./check.
 **After the rework of the graphs.** On the same day kirimasim's draft changed how it follows processes, nets and connections, and the time to make a graph no longer grows with the square of the cells on one bus. The 25 circuits and Ibex now have 2,115 nodes, all with a position. The panel explains the new count `switch` of the switches that pass signals both ways. In [the example](example/schematic.json) only the order of the edges changed. VS Code 1.151.1 drew the 40 modules with a 95th percentile of 321 ms and at most 665 ms. Of CVA6 it drew 142 modules, with 204 and 599 ms, and asked before the 3 above the limit. `./check.sh` passed with 400 Python and 128 TypeScript tests. The desktop suite with kirimasim 0.7.1 and the UVM template passed 86 trusted checks, the generated project and Restricted Mode, and all windows closed by themselves.
 
 **Search in a schematic.** In the whole drawing of a large module no name can be read, for example at 13 % of the size for the 199 nodes of `ibex_id_stage`. The maintainer therefore asked for a search on 2026-12-24. It covers the names of nodes, modules, pins and signals, because a wire between two instances has a signal but no node. [The order of the matches](../media/schematic/graph.js) has a test in `test/schematic.test.ts`. The keys were tried in headless Chrome on the example and on `hpdcache_ctrl` of CVA6 with 317 nodes, and `/`, **Cmd+F** and **Escape** also in VS Code 1.151.1 on macOS. An instance larger than the panel is shown from its name on. **Ctrl+F** on Linux was not tried. The messages now ask for a kirimasim newer than 0.7.3, which has no `--schematic` either. `./check.sh` passed with 400 Python tests and 129 TypeScript tests, and the desktop suite passed its 87 trusted checks and the one in Restricted Mode with VS Code 1.151.1 and 1.90.0, both with kirimasim 0.7.1. With the build of the final `--schematic`, `scripts/check-v1.py` found the four graphs of the example unchanged.
+
+### WSL2 checks of the regression views and schematics
+
+On 2026-12-24 `0802ed4` was tested from Windows 11 (build 26300) with VS Code 1.151.1 and Remote-WSL 1.104.7 on Ubuntu 24.04.4 x64 under WSL2, with the release kirimasim 0.7.1 (`e7a1e0c8ec14`). The clones and outputs were disposable. This covers issues [7](#measurements-and-formal-checks-of-an-attempt-io-06), [3](#regressions-of-the-uvm-template-io-06-u9), [5](#failure-groups-comparisons-and-bisections-io-06) and [4](#logs-results-waveforms-and-sources-of-an-attempt-io-06) and the [schematic view](#schematics-of-single-modules-p14-m1-step-3), as far as they work without Surfer and without a kirimasim that has `--schematic`. Everything passed on the first run, although other work kept the computer busy.
+
+| Check | Result |
+|---|---|
+| `./check.sh` with Python 3.14.0 and Node.js 25.2.1 | 400 Python tests, 129 TypeScript tests, 678 messages and 53 package keys passed |
+| The Python tests with 3.12.3 | 400 tests passed |
+| [Desktop suite](../test/vscode/suite.ts) with kirimasim 0.7.1 for preset 4 and the UVM template `35cda4d` | 80 trusted checks, the generated project in a new window and Restricted Mode passed. The suite recorded seven viewer steps as `skip` |
+| [T21 probe](acceptance.md#t21-on-the-workspace-host) | Passed on the `wsl` host |
+| [V1 script](../scripts/check-v1.py) with Python 3.12 and 3.14 | Passed with the extended, timing, toggle and stop checks |
+| [U0 script](../scripts/check-unr.py) with kirimasim-unr `cf3d3e5` | One HIT, one MISS and two NOT_RUN verdicts |
+| [U3](../scripts/check-uvm.py) with the templates `35cda4d` and `63202a3` | 355 files in 53 directories, and 298 files in 51 directories |
+
+Two of the skipped steps belong to the regression views. They open the trace of a formal check and the waveform of a diagnostic rerun in Surfer, which needs a local folder.
+
+**Not covered here.** The schematic step of the suite uses the test simulator, so no graph on this host came from a real kirimasim, and `scripts/check-v1.py` ran without `--check-schematic`. The drawing times were not measured, and **Ctrl+F** in a schematic was not tried by hand. No regression saved by `dv.py regress` was opened.
