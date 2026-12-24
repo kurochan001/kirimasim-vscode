@@ -4,7 +4,7 @@
 // The schematic page: elkjs in a worker, and an SVG drawing with pan and zoom.
 // Every name comes from the design. It is only ever set as text.
 'use strict';
-/* global acquireVsCodeApi, ELK, schematicGraph */
+/* global acquireVsCodeApi, ELK, schematicGraph, schematicLayouts */
 (() => {
   const vscode = acquireVsCodeApi();
   const NS = 'http://www.w3.org/2000/svg';
@@ -12,8 +12,6 @@
   const at = (id) => document.getElementById(id);
   const svg = at('drawing');
   let workerUrl;
-  let elk;
-  let stop; // ends the layout that is running
   let shown; // the last message of the extension
   let scene;
   let size = { width: 1, height: 1 };
@@ -21,31 +19,10 @@
   const view = { x: 0, y: 0, k: 1 };
 
   // A webview starts a worker only from a blob: address, so the unmodified file of elkjs is fetched.
-  async function start() {
+  async function load() {
     workerUrl ??= URL.createObjectURL(await (await fetch(document.body.dataset.worker)).blob());
-    elk = new ELK({ workerFactory: () => new Worker(workerUrl) });
   }
-
-  /** The placed graph, or the word for why there is none. */
-  async function place(graph) {
-    if (!elk) { await start(); }
-    let timer;
-    const ended = new Promise((resolve) => {
-      stop = resolve;
-      timer = setTimeout(() => resolve('timeout'), TIME_LIMIT);
-    });
-    try {
-      const result = await Promise.race([elk.layout(schematicGraph.convert(graph)), ended]);
-      if (typeof result === 'string') {
-        elk.terminateWorker();
-        elk = undefined;
-      }
-      return result;
-    } finally {
-      clearTimeout(timer);
-      stop = undefined;
-    }
-  }
+  const layouts = schematicLayouts(() => new ELK({ workerFactory: () => new Worker(workerUrl) }), TIME_LIMIT);
 
   function make(name, attributes, parent, text) {
     const element = document.createElementNS(NS, name);
@@ -179,11 +156,13 @@
       vscode.postMessage({ type: 'asked', request });
       return;
     }
-    notice(texts.placing, texts.cancel, () => stop?.('cancelled'));
+    notice(texts.placing, texts.cancel, () => layouts.stop('cancelled'));
     const begin = performance.now();
     let placed;
     try {
-      placed = await place(graph);
+      await load();
+      if (!current()) { return; }
+      placed = await layouts.place(schematicGraph.convert(graph));
     } catch (error) {
       if (current()) {
         notice();
@@ -204,7 +183,7 @@
   }
 
   function show(message) {
-    stop?.('replaced');
+    layouts.stop('replaced');
     shown = message;
     svg.replaceChildren();
     scene = undefined;

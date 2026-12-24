@@ -22,6 +22,8 @@ interface Shown {
   connection: number;
   itemId: string;
   data: Schematic;
+  /** The number of the request that the page answers. */
+  request: number;
 }
 
 const ENDS = ['drawn', 'failed', 'timeout', 'cancelled', 'empty', 'asked'] as const;
@@ -87,7 +89,7 @@ export class SchematicView implements vscode.Disposable {
     if (!data || !live()) {
       return this.warn(this.changedText());
     }
-    this.shown = { entry, runId, connection, itemId, data };
+    this.shown = { entry, runId, connection, itemId, data, request };
     this.stale = false;
     const panel = this.panel ?? this.create();
     panel.title = noLinks(t('Schematic · {0}', data.path[data.path.length - 1].label));
@@ -134,6 +136,7 @@ export class SchematicView implements vscode.Disposable {
 <div id="notice" role="status" hidden><div id="text"></div><button id="action" hidden></button></div></main>
 <script nonce="${nonce}" src="${uri('node_modules', 'elkjs', 'lib', 'elk-api.js')}"></script>
 <script nonce="${nonce}" src="${uri('media', 'schematic', 'graph.js')}"></script>
+<script nonce="${nonce}" src="${uri('media', 'schematic', 'layout.js')}"></script>
 <script nonce="${nonce}" src="${uri('media', 'schematic', 'page.js')}"></script>
 </body></html>`;
     webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
@@ -155,7 +158,7 @@ export class SchematicView implements vscode.Disposable {
     const edges = graph.edges.length;
     const omitted = Object.entries(graph.omitted).map(([why, count]) => `${why} ${count}`).join(', ');
     void this.panel.webview.postMessage({
-      type: 'show', request: this.request, path: path.map((step) => step.label),
+      type: 'show', request: this.shown.request, path: path.map((step) => step.label),
       graph,
       texts: {
         counts: t('{0} nodes · {1} edges', nodes, edges) + (omitted ? ' · ' + t('Not drawn: {0}', omitted) : ''),
@@ -203,7 +206,7 @@ export class SchematicView implements vscode.Disposable {
     const { entry, runId, connection, itemId, data } = shown;
     const end = ENDS.find((type) => type === message.type);
     if (end) {
-      if (message.request !== this.request) {
+      if (message.request !== shown.request) {
         return;
       }
       const reason = typeof message.reason === 'string' ? message.reason : undefined;

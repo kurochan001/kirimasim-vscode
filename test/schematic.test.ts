@@ -14,6 +14,8 @@ interface Placed { width: number; height: number; children: Box[]; edges: Array<
 const root = resolve('.');
 const { convert, lines, short } = require(join(root, 'media', 'schematic', 'graph.js')) as {
   convert(graph: Graph): Placed; lines(node: Graph['nodes'][number]): string[]; short(text: string, max?: number): string };
+const layouts = require(join(root, 'media', 'schematic', 'layout.js')) as (create: () => unknown, limit: number) => {
+  place(graph: string): Promise<string>; stop(word: string): void };
 const ELK = require('elkjs/lib/elk-api.js');
 const { Worker } = require('elkjs/lib/elk-worker.min.js');
 const graphs: Graph[] = JSON.parse(readFileSync('docs/example/schematic.json', 'utf8')).graphs;
@@ -52,6 +54,34 @@ test('P14 M1 each driver of a pin keeps a line of its own', () => {
   assert.deepEqual(children[2].ports.map((p) => p.pin), ['in', 'in', 'clk']);
   assert.equal(sideOf(edges[3].targets[0]).layoutOptions['elk.port.side'], 'SOUTH');
   assert.equal(sideOf(edges[3].sources[0]).layoutOptions['elk.port.side'], 'EAST');
+});
+
+test('P14 M1 a layout that is replaced, cancelled or too long does not disturb the next one', async () => {
+  const workers: string[] = [];
+  const { place, stop } = layouts(() => {
+    const own = workers.push('runs') - 1;
+    return {
+      // A stopped worker never answers, like the real one.
+      layout: (graph: string) => new Promise((done) => setImmediate(() => {
+        if (graph !== 'slow' && workers[own] === 'runs') {
+          done(`${graph} by ${own}`);
+        }
+      })),
+      terminateWorker: () => { workers[own] = 'ended'; },
+    };
+  }, 50);
+  assert.equal(await place('a'), 'a by 0');
+  assert.equal(await place('b'), 'b by 0', 'a finished layout keeps its worker');
+  const replaced = place('slow');
+  assert.deepEqual(await Promise.all([replaced, place('c')]), ['replaced', 'c by 1']);
+  const cancelled = place('slow');
+  stop('cancelled');
+  assert.equal(await cancelled, 'cancelled');
+  assert.equal(await place('slow'), 'timeout');
+  assert.equal(await place('d'), 'd by 3');
+  assert.deepEqual(workers, ['ended', 'ended', 'ended', 'runs']);
+  stop('cancelled'); // Nothing runs, so nothing ends.
+  assert.equal(await place('e'), 'e by 3');
 });
 
 test('P14 M1 a long name keeps both ends', () => {
