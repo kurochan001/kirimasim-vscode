@@ -162,7 +162,8 @@ export class SchematicView implements vscode.Disposable {
       graph,
       texts: {
         counts: t('{0} nodes · {1} edges', nodes, edges) + (omitted ? ' · ' + t('Not drawn: {0}', omitted) : ''),
-        omitted: omitted ? t('These processes drive nothing in the drawing, or only at the start or the end.') : undefined,
+        omitted: omitted ? t('These processes drive nothing in the drawing, or only at the start or the end.')
+          + (graph.omitted.switch ? ' ' + t('switch counts the switches that pass signals both ways, such as tran.') : '') : undefined,
         large: nodes > LIMIT.nodes || edges > LIMIT.edges
           ? t('This module has {0} nodes and {1} edges. The drawing can take a minute and be hard to read.', nodes, edges) : undefined,
         empty: t('Nothing to draw. This module has no ports, instances or logic.'),

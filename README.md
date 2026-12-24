@@ -436,7 +436,7 @@ For your own design, choose **Kirimasim: Inspect Design…** and then **Hierarch
 | --- | --- |
 | Green, rounded | A port. A thick frame marks an interface port |
 | Purple | A child instance. The arrow opens its own schematic |
-| Blue | A register or latch. A small triangle at the bottom marks an edge in its event list, such as a clock or a reset |
+| Blue | A register or latch. A small triangle at the bottom marks what its event list waits for, such as a clock or a reset |
 | Orange | A combinational process |
 | Plain | A continuous assignment, a gate, or a net with several drivers |
 | Dashed | Another kind of process, or a value that nothing in this drawing drives. Also a process that uses class objects, whose inputs can be incomplete |
