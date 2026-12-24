@@ -217,6 +217,8 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 | 回帰テスト | `DUPLICATE_ATTEMPT` | 2つの行が同じ試行を指す。両方を除外する |
 | 回帰テスト | `REPLAY_MISMATCH` | 再実行の対象に含まれない行があり、除外した |
 | 回帰テスト | `FIELD_OMITTED` | 判定と一緒に記録された項目の形式が不正か、大きすぎる。その項目を省き、試行は残す |
+| 回帰テスト | `PART_MISSING`、`PART_UNREADABLE` | UVM テンプレートの `summary.json` にある部分が、存在しないか読めない。残りの部分は表示する |
+| 回帰テスト | `PART_NOT_LISTED`、`SUMMARY_MISMATCH` | `summary.json` と各部分が食い違う。試行は各部分から読む |
 | 実行記録 | `LOG_CHANGED`、`LOG_UNAVAILABLE` | ログが記録したハッシュと異なる、または読めない |
 | 実行記録 | `LOG_SHARED` | ログがほかの出力と同じファイルなので、表示しない |
 | 実行記録 | `LOG_CAPTURE_FAILED` | ログのファイルを作れなかった。次の実行の前にディレクトリを確かめる |

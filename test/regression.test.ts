@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { attemptLabel, attemptStatus, detailDocument, noteLines, regressionState, runFields } from '../src/format';
+import { attemptLabel, attemptStatus, detailDocument, noteLines, regressionAlert, regressionState, runFields } from '../src/format';
 import { plain } from '../src/text';
 
 const opened = {
@@ -97,4 +97,70 @@ test('T15 and ENV-09: keep the attempt verdict when a log is ambiguous and mask 
   assert.match(text, /pass · diagnostic rerun · invalid or shared log directory/);
   assert.match(text, /API_KEY=\*\*\*/);
   assert.doesNotMatch(text, /private-[abde]|command:|\]\(/);
+});
+
+const single = { finished: true, interrupted: false, cleanup_error: false, partial: false, rejected: 0, planDigest: 'a'.repeat(64) };
+const template = {
+  run: 'nightly', date: '2026-12-24', commit: '5f0c3a9be1d2', changed: true, partial: false, masterSeed: '7',
+  tools: { kirimasim: '0.7.1' }, items: { 'REG-01': 'pass', 'FIFO-01': 'fail', 'APB-01': 'pass' },
+};
+const uvm = {
+  total: 6, warnings: [] as unknown[], template,
+  parts: [{ ...single, name: 'sim', counts: { pass: 3, fail: 1 } }, { ...single, name: 'formal', counts: { pass: 2 } }],
+};
+const uvmRun = (opened: { [key: string]: unknown }) => ({ kind: 'regression', rootName: 'root', path: 'work/nightly', opened });
+
+test('IO-06: a template regression shows its summary as written and each part apart', () => {
+  const summary = Object.fromEntries(runFields(uvmRun(uvm), plain));
+  assert.equal(summary.Completion, 'Finished');
+  assert.equal(summary.run, 'nightly · 2026-12-24');
+  assert.equal(summary['source.commit'], 'Uncommitted changes on 5f0c3a9be1d2');
+  assert.equal(summary['Master seed'], '7');
+  assert.equal(summary['Items · pass'], '2 · REG-01, APB-01');
+  assert.equal(summary['Items · fail'], '1 · FIFO-01');
+  assert.equal(summary['Part · sim'], 'Finished · 3 pass · 1 fail');
+  const labels = runFields(uvmRun(uvm), plain).map(([label]) => label);
+  assert.ok(labels.indexOf('Items · fail') < labels.indexOf('Items · pass'));
+  assert.equal(summary['tools.kirimasim'], '0.7.1');
+  // One plan is named once. Parts of different plans show both.
+  assert.equal(runFields(uvmRun(uvm), plain).filter(([label]) => label === 'Plan digest').length, 1);
+  const mixed = { ...uvm, parts: [uvm.parts[0], { ...uvm.parts[1], planDigest: 'b'.repeat(64) }] };
+  assert.equal(runFields(uvmRun(mixed), plain).filter(([label]) => label === 'Plan digest').length, 2);
+  const outside = Object.fromEntries(runFields(uvmRun({ ...uvm, template: { ...template, commit: null, changed: null, masterSeed: null } }), plain));
+  assert.equal(outside['source.commit'], 'not in Git');
+  assert.equal('Master seed' in outside, false);
+});
+
+test('IO-06: a conflict between the summary and a part is shown and never resolved', () => {
+  assert.equal(regressionAlert(uvm), false);
+  const parts = [uvm.parts[0], { ...uvm.parts[1], finished: false, interrupted: true }];
+  assert.equal(regressionState({ ...uvm, parts }, plain), 'sim: Finished · formal: Unfinished · Interrupted');
+  assert.equal(regressionAlert({ ...uvm, parts }), true);
+  const cases: Array<[{ [key: string]: unknown }, RegExp, RegExp]> = [
+    [{ code: 'PART_MISSING', part: 'evidence', reason: 'INCOMPLETE', path: 'work/nightly/evidence/regression.json' },
+      /Finished · Missing or unreadable part$/, /The part evidence is missing\. summary\.json names it\./],
+    [{ code: 'PART_UNREADABLE', part: 'evidence', reason: 'REFUSED', path: 'evidence/regression.json' },
+      /Missing or unreadable part$/, /cannot be read\. REFUSED in evidence\/regression\.json/],
+    [{ code: 'PART_NOT_LISTED', part: 'formal' }, /Conflicting summary$/, /The part formal is there/],
+    [{ code: 'SUMMARY_MISMATCH', part: 'sim', field: 'results', recorded: '4 pass', found: '1 fail, 3 pass' },
+      /Conflicting summary$/, /results of sim: summary\.json says 4 pass, but the results say 1 fail, 3 pass\./],
+  ];
+  for (const [warning, state, line] of cases) {
+    const found = { ...uvm, kind: 'regression', warnings: [warning] };
+    assert.match(regressionState(found, plain), state);
+    assert.match(noteLines(found, plain)[0], line);
+    assert.equal(regressionAlert(found), true);
+  }
+});
+
+test('IO-06: a warning and the details name the part of an attempt', () => {
+  const [line] = noteLines({ ...uvm, kind: 'regression', warnings: [{ code: 'INVALID_INPUT', line: 3, field: 'class', part: 'sim' }] }, plain);
+  assert.equal(line, '- INVALID_INPUT: sim: Invalid class on line 3 of results.jsonl.');
+  const parts = [uvm.parts[0], { ...uvm.parts[1], finished: false, planDigest: 'b'.repeat(64) }];
+  const detail = { kind: 'test', item: 'FIFO-01', test: 'f_fifo', seed: null, attempt: '1', part: 'formal', status: 'pass', class: 'pass',
+    exit_code: 0, origin: 'formal/results.jsonl:1' };
+  const text = detailDocument(uvmRun({ ...uvm, parts }), detail, plain);
+  assert.match(text, /^Unfinished$/m);
+  assert.match(text, /^Origin: formal\/results\.jsonl:1 in work\/nightly$/m);
+  assert.match(text, new RegExp(`^plan\\.digest = ${'b'.repeat(64)}$`, 'm'));
 });

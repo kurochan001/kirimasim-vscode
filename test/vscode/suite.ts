@@ -1002,6 +1002,44 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('IO-06 a regression of the UVM template opens with its parts, summary and conflicts', async () => {
+    const folder = uri('uvm-regression-copy');
+    await vscode.workspace.fs.copy(uri('docs/example/uvm-regression'), folder);
+    const summary = vscode.Uri.joinPath(folder, 'summary.json');
+    const entry = await api.open(folder);
+    assert.equal(entry?.opened?.kind, 'regression');
+    const [run] = await children(api.regression);
+    assert.equal(api.regression.getTreeItem(run).description, 'Regression · Finished');
+    const parts = await children(api.regression, run);
+    assert.deepEqual(parts.map((node) => api.regression.getTreeItem(node).label), ['sim', 'evidence', 'formal']);
+    const rows = await until('the simulated part', async () => {
+      const found = await children(api.regression, parts[0]);
+      return found.length === 4 ? found : undefined;
+    });
+    const failed = rows.find((node) => api.regression.getTreeItem(node).description === 'fail') as Node;
+    assert.equal(api.regression.getTreeItem(failed).label, 'FIFO-01 / t_fifo · seed 2 · attempt 1');
+    assert.match((await showDetails(failed)).getText(), /^Origin: sim\/results\.jsonl:4 in uvm-regression-copy$/m);
+    const fields = async (of: RunEntry) => (await children(api.runs, { type: 'run', view: 'kirimasim.runs', entry: of }))
+      .map((node) => api.runs.getTreeItem(node)).map((item) => `${String(item.label)}: ${String(item.description ?? '')}`);
+    const shown = await fields(entry);
+    assert.ok(shown.includes('Items · fail: 1 · FIFO-01'), shown.join('\n'));
+    assert.ok(shown.some((line) => /^source\.commit: Uncommitted changes on 5f0c3a9b/.test(line)));
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+
+    // Without one part, the others stay usable and the summary is contradicted openly.
+    await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder, 'evidence'), { recursive: true });
+    const partly = await api.open(summary);
+    assert.ok(partly);
+    const [again] = await children(api.regression);
+    assert.equal(api.regression.getTreeItem(again).description, 'Regression · Finished · Missing or unreadable part');
+    const [note, ...left] = await children(api.regression, again);
+    assert.match(String(api.regression.getTreeItem(note).label), /missing or cannot be read/);
+    assert.deepEqual(left.map((node) => api.regression.getTreeItem(node).label), ['sim', 'formal']);
+    assert.ok((await fields(partly)).some((line) => line.startsWith('PART_MISSING: The part evidence is missing.')));
+    await vscode.commands.executeCommand('kirimasim.closeResults', again);
+    await vscode.workspace.fs.delete(folder, { recursive: true });
+  });
+
   await step('T15 and T36 regression attempts, selected scope and bounded log access', async () => {
     const file = uri('docs/example/regression/results.jsonl');
     const entry = await api.open(file);

@@ -503,6 +503,12 @@ If you see **Partially loaded**, expand **Runs** to find the affected lines in `
 
 kirimasim-regress judged these values, and the extension shows its words. `observed` means that the plan has no rule for the value. A check that is `bounded` holds up to its depth and is no proof. If a check left a trace, or the attempt a recorded waveform, choose **Open Waveform in Surfer…** on the attempt. The regression records no hash of these files, and the dialog says so.
 
+**A regression of the UVM template.** `dv.py regress` of kirimasim-uvm-template writes up to three regressions, `sim`, `evidence` and `formal`, and adds them up in `summary.json`. Open that directory or its `summary.json`. [The third example](docs/example/uvm-regression) has all three parts and one failure.
+
+![Regression lists the parts sim, evidence and formal, and sim holds a failed attempt. Runs shows the items by their verdict, the failed one first, and each part with its counts.](docs/images/v1-uvm-regression.png)
+
+**Runs** shows what `summary.json` says about the items, the commit, the master seed and the tools. The attempts come from the parts. When the two differ, both values are shown with **Conflicting summary**. A part that is missing or cannot be read is named, and the others stay usable. An interrupted regression has no `summary.json` yet. Open one of its parts alone.
+
 Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.
 
 **Preview Attempt Log** shows up to the first 96 KiB of the selected attempt's `output.log` in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The regression record has no log hash, so the extension cannot confirm that the file still contains the original output. The example omits logs.

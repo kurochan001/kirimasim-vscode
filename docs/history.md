@@ -1019,3 +1019,22 @@ On 2026-12-24, in the working tree based on `cbd4c20`, the details of a regressi
 | Saved regressions of kirimasim-uvm-template `1c39c8a` | 39 regressions with 1,060 attempts opened, and no field was left out. 24 attempts have measurements, 3 of them outside a limit, and 32 have formal checks |
 
 A real Surfer was not started for this change, and the WSL2 side has not run it.
+
+### Regressions of the UVM template (IO-06, U9)
+
+On 2026-12-24, in the working tree based on `d5d4dcc`, the directory that `dv.py regress` of kirimasim-uvm-template writes became one result ([issue 3](https://github.com/kurochan001/kirimasim-vscode/issues/3)). It was taken for an unfinished UNR scan before. The format is that of `1c39c8a`.
+
+| Part | Change |
+|---|---|
+| [Reader](../service/kirimasim_reader/uvm_regression.py) | Reads each part with the reader of a single regression, and compares `summary.json` with what the parts say. Differences and missing parts are reported and change nothing |
+| [Views](../src/views.ts) | **Regression** groups the attempts by part. **Runs** shows the items by verdict, each part, the commit, the master seed and the tools |
+| Directories without a result | The error names the four kinds that can be opened. For an interrupted regression it names the parts that open alone |
+| [Example](example/uvm-regression) | Three parts from kirimasim-regress `b5c0c29` with synthetic tests. The code of the template wrote `summary.json` |
+
+| Check on macOS | Result |
+|---|---|
+| `./check.sh` | 360 Python tests, 114 TypeScript tests and the translation check passed. Every compared field was changed in each part, and 24 malformed summaries were refused with the field at fault |
+| Desktop suite with VS Code 1.151.1 | 82 trusted checks passed |
+| Regressions of the template saved on this Mac | Three with one or three parts opened without a difference. They hold 252, 252 and 11 attempts and 117 items. One that was interrupted before its summary named its three parts |
+
+A real `dv.py regress` was not started for this change, and the WSL2 side has not run it. The coverage totals, the counts of simulations and the list of failures in `summary.json` are not shown yet.

@@ -16,7 +16,7 @@
 | kirimasim-formal-native | [slang＋Z3 版](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/README.ja.md)、[判定と trace の出力](https://github.com/kurochan001/kirimasim-formal-native/blob/71b5a55335dda0256ff2bb2434da3f0ba2bc34e4/src/main.cpp) |
 | kirimasim-formal-tests | [両検証器の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
 | kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py)、[ソース名の読取](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
-| kirimasim-uvm-template | [create/1 とプレビューの承認](#uvm-create1)、[試験に使用したテンプレート](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8) |
+| kirimasim-uvm-template | [create/1 とプレビューの承認](#uvm-create1)、[試験に使用したテンプレート](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8)、[回帰テストの集計（英語）](https://github.com/kurochan001/kirimasim-uvm-template/blob/1c39c8a3f1a06a0536f8687148ea11093521e854/docs/manual/REFERENCE.md#summary-of-a-regression)、[集計の出力処理](https://github.com/kurochan001/kirimasim-uvm-template/blob/1c39c8a3f1a06a0536f8687148ea11093521e854/scripts/regression.py) |
 | kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/report.py) |
 | 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.ja.md) は、どちらも計画承認済み |
 
@@ -237,6 +237,20 @@ U0 が未達と報告しただけで除外候補を作ることはありませ�
 
 [同梱例](example/regression)と、[測定値とフォーマル検査を含む例](example/regression-evidence)は `kind=regression`、`view=regression` で開きます。`filter.kind` で `build` または `test` を指定できます。各行に1から始まる JSONL の行番号を保持します。識別子が重複する試行はすべて除外します。除外した行を全件数え、警告を最大50件返します。`partial` は読取状況を表し、実行の完了状態や選択範囲と区別します。完了記録そのものがない場合は組が不完全です。記録はあっても完了フラグが欠けていれば完了状態は不明です。`finished=true` で結果ファイルが存在しないか空なら `INCOMPLETE` です。最初の結果を待つ間も両ファイルのパスを監視します。
 
+**kirimasim-uvm-template のディレクトリ。** `dv.py regress` は、`sim`、`evidence`、`formal` の各部分と並べて `summary.json`（`kirimasim-uvm-template.regression/1`）を書きます。各部分は、上で説明した回帰テストです。ディレクトリと `summary.json` のどちらを開いても、同じ `kind=regression` の結果になります。
+
+| `results.open` の項目 | 内容 |
+| --- | --- |
+| `template` | `summary.json` の `run`、`date`、`commit`、`changed`、`tools`、`masterSeed`、`partial` と、`items` にある項目ごとの判定。記録のまま渡す。ここでの `partial` はテンプレートの用語 |
+| `parts` | 読めた部分ごとの概要。`name`、`total`、`counts`、完了に関する項目、計画のダイジェストを持つ |
+| `counts`、`total` | すべての部分を合わせた試行の数 |
+
+行と詳細には `part` があり、`origin` はその名前で始まります。`filter.part` で部分を1つ選べます。ログ、波形、共通のディレクトリは、部分の中で解決します。別の部分の試行であっても、同じログを共有することは認めません。
+
+根拠は各部分の結果で、集計によって変わることはありません。リーダーは `tags`、`start`、`end`、`jobs`、`results`、`master_seed` を比べ、違いごとに `SUMMARY_MISMATCH` を返し、`recorded` と `found` に両方の値を入れます。除外した行がある部分では `results` を比べません。項目の判定は行から導けないため、照合せずに表示します。`summary.json` のほかの項目は表示しません。
+
+`summary.json` にあるのに存在しない部分は `PART_MISSING`、読めない部分は `PART_UNREADABLE` とし、`reason` に理由のコードを入れます。残りの部分は開き、存在しない部分のファイルも監視します。記載がないのに存在する部分は `PART_NOT_LISTED` とします。読める部分が1つもなければ、最初のエラーを返します。部分の名前は英数字と `_`、`-` だけの64文字以内、数は最大16です。[例](example/uvm-regression)には3つの部分があります。
+
 `kirimasim-regress.results/1` のオブジェクトを厳密に解析できた場合、試行を識別する5項目を判定などの他の項目と独立に検査します。5項目がすべて有効で同じ試行を指す行が複数あれば、順序を問わず該当行をすべて除外します。`DUPLICATE_ATTEMPT` は最初の行番号を `firstLine`、重複した行番号を `line` に示します。同じ行に不正な項目の警告も出ることがあります。警告の上限に達した後も、`rejected` には除外した行を1行につき1件として数えます。
 
 このオブジェクトの `directory` が有効な相対パスなら、識別項目や結果が不正でもディレクトリの重複検査に含めます。解析できない行や未対応のスキーマからは、試行の識別情報もディレクトリも取得しません。
@@ -437,7 +451,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 
 ![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform、results.check の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
 
-- `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
+- `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance`、`part` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
 - `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。 同じ実行内で条件と次の開始位置が同じなら、読取サービスはカーソルを再利用します。ページサイズだけは変更できます。実行の表示を閉じるとその実行のカーソルをまとめて解放します。
 - 拡張機能は要求ごとに接続、ビューと選択の世代を記録します。実行、項目、フィルターを切り替えるたびに世代を進めます。「続きを読む」は `cursor` を受け取ったページに結び付け、次のページを要求する直前に世代を進めます。同じ操作を繰り返しても要求は1回だけ送ります。A → B → A と戻った場合も古い A の操作と応答は破棄します。完了済みの `id` への重複応答や未知の `id` で画面を更新しません。
 

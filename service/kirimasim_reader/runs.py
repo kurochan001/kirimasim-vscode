@@ -18,7 +18,7 @@ from .model import Item, Opened
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
-FILTER_KEYS = ("kind", "status", "instance")
+FILTER_KEYS = ("kind", "status", "instance", "part")
 Filter = tuple[tuple[str, str], ...]
 
 

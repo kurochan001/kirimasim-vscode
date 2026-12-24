@@ -148,6 +148,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | `regression.json` and `results.jsonl` | The record of a regression run, and the per-test results, one per line. The two are read as a pair |
 | Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
 | Measurement, formal check of an attempt | Values that a runner recorded and kirimasim-regress judged by the rules of the plan. [The details](../README.md#viewing-a-saved-regression-v1) of an attempt list them |
+| Part of a template regression | `sim`, `evidence` or `formal` in the output of `dv.py regress`. Each is a regression of its own, and `summary.json` adds them up |
 | Known failure, skip | A fail with `known=true`, and a result with `class="not run"` whose reason starts with `skipped:` |
 
 ## Waveforms and future integration

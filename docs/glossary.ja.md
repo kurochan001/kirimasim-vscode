@@ -148,6 +148,7 @@
 | `regression.json` と `results.jsonl` | 回帰の実行記録と、テストごとの結果（1行1件）です。2つを組にして読みます |
 | 試行（`attempt`） | 同じテストを何回目に実行したかです。結果は `kind, item, test, seed, attempt` の組で識別します |
 | 試行の測定値・フォーマル検査 | ランナーが記録し、kirimasim-regress が計画の規則で判定した値です。試行の[詳細](../README.ja.md#保存した回帰結果を表示するv1)に並びます |
+| テンプレートの回帰テストの部分 | `dv.py regress` の出力にある `sim`、`evidence`、`formal` です。それぞれが1つの回帰テストで、`summary.json` がまとめて集計します |
 | 既知の失敗・スキップ | `known=true` の fail と、`class="not run"` で理由が `skipped:` で始まる結果です |
 
 ## 波形と将来の連携

@@ -12,7 +12,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, check, design, formal, records, regression, scan, simulation, strictjson, unr
+from . import PROTOCOL, VERSION, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -37,6 +37,7 @@ KNOWN_FAMILIES = {
     "kirimasim.result": simulation.SCHEMA,
     "kirimasim.coverage": simulation.COVERAGE_SCHEMA,
     "kirimasim-unr.manifest": unr.MANIFEST,
+    "kirimasim-uvm-template.regression": uvm_regression.SCHEMA,
 }
 
 
@@ -109,7 +110,7 @@ class Service:
             # A directory alias selects a whole regression. A redirected member
             # would silently switch runs before the pair reader saw the selection.
             parent, name = os.path.split(selected)
-            if (name.casefold() in (regression.META, regression.LINES)
+            if (name.casefold() in (regression.META, regression.LINES, uvm_regression.SUMMARY)
                     and real != os.path.join(self.root.resolve(parent or "."), name)):
                 raise ReaderError(REFUSED, "select the original regression files together in one directory",
                                   path=selected, field=name)
@@ -129,8 +130,12 @@ class Service:
                 opened = regression.read(real, self.root, self.max_json_depth)
             elif location and not manifest:
                 opened = records.read(self.root, location[1])
-            else:
+            elif manifest or any(os.path.lexists(os.path.join(real, name)) for name in unr.OUTPUTS):
                 opened = unr.read(real, self.root, self.max_json_depth)
+            elif os.path.lexists(os.path.join(real, uvm_regression.SUMMARY)):
+                opened = uvm_regression.read(real, self.root, self.max_json_depth)
+            else:
+                raise self._unknown_directory(real)
         elif os.path.basename(real) == regression.LINES:
             opened = regression.read(os.path.dirname(real), self.root, self.max_json_depth)
         else:
@@ -170,6 +175,17 @@ class Service:
         run = self.store.add(opened)
         return {"runId": run.run_id, "kind": opened.kind, "total": opened.total, "warnings": opened.warnings,
                 **opened.summary}
+
+    def _unknown_directory(self, real: str) -> ReaderError:
+        """Name what can be opened. A regression without its summary still has parts that open alone."""
+        rel = self.root.rel(real)
+        parts = [name for name in uvm_regression.PARTS if os.path.lexists(os.path.join(real, name, regression.META))]
+        if parts:
+            return ReaderError(INCOMPLETE, f"{rel} has no {uvm_regression.SUMMARY} yet. Open a part alone: {', '.join(parts)}",
+                               path=rel, field=uvm_regression.SUMMARY, retryable=True)
+        return ReaderError(INCOMPLETE, f"{rel} is no known result directory. Expected {regression.META} (kirimasim-regress), "
+                           f"{uvm_regression.SUMMARY} (kirimasim-uvm-template), manifest.json (kirimasim-unr) or a run record",
+                           path=rel, field="path")
 
     def _open_file(self, real: str, cwd: str | None, expected: str | None = None,
                    record: records.ExecutionRecord | None = None) -> Opened:
@@ -214,6 +230,10 @@ class Service:
             if os.path.basename(real) != regression.META:
                 raise ReaderError(INVALID_INPUT, "select the run's regression.json", path=file.rel)
             return regression.read(os.path.dirname(real), self.root, self.max_json_depth, metadata=(file, doc))
+        if schema == uvm_regression.SCHEMA:
+            if os.path.basename(real) != uvm_regression.SUMMARY:
+                raise ReaderError(INVALID_INPUT, f"select the regression's {uvm_regression.SUMMARY}", path=file.rel)
+            return uvm_regression.read(os.path.dirname(real), self.root, self.max_json_depth, summary=(file, doc))
         if schema == unr.MANIFEST:
             if os.path.basename(real) != "manifest.json":
                 raise ReaderError(INVALID_INPUT, f"{file.rel} is not the run's manifest.json", path=file.rel)
@@ -270,7 +290,7 @@ class Service:
         elif params.get("log") is True:
             field = "log"
             data = (records.block(self.root, item, params) if opened.kind == "execution"
-                    else regression.preview_log(self.root, opened, item, versions))
+                    else regression.preview_log(self.root, item, versions))
         else:
             return {**out, **item.detail, **opened.locate(item)}
         # The preview itself can be unchanged while its request, result or completion is replaced.
@@ -387,8 +407,7 @@ class Service:
             digest = next(s.sha256 for s in opened.sources if s.rel == rel)
             focus = {**{k: replay[k] for k in ("sample", "tick", "time", "before")}, "signals": [replay["clock"], *replay["signals"]]}
         elif opened.kind == "regression" and params.keys() == {"runId", "itemId", "index"}:
-            rel = regression.waveform(self.root, opened, self.store.item(run, params["itemId"]),
-                                      check.integer(params, "index"))
+            rel = regression.waveform(self.root, self.store.item(run, params["itemId"]), check.integer(params, "index"))
         else:
             raise ReaderError(INVALID_INPUT,
                               "expected a simulation waveform, a formal property, a replayed point or an attempt")

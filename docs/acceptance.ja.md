@@ -201,6 +201,8 @@ kirimasim 0.7.1 以降で、2つのソースをシミュレーションします
 
 `formal_arbiter` で「波形を Surfer で開く…」を選びます。`grant/both` と `grant/fair` のトレースが候補に出て、確認画面にはハッシュの記録がないことが表示されます。[リーダーの試験](../tests/test_reader_evidence.py)では、各項目を不正な値に置き換えます。判定は残り、その項目だけに `FIELD_OMITTED` が付きます。1つ目の例の詳細が以前と同じこと、件数の上限を超えても不合格の値が残ること、試行のディレクトリの外にあるトレースを候補に出さないことも確認します。
 
+kirimasim-uvm-template の回帰テストについては、[その例](example/uvm-regression)をディレクトリと `summary.json` の両方から開きます。どちらでも `sim`、`evidence`、`formal` に試行が4件、1件、1件並びます。**Runs** では「項目 · fail」に `FIFO-01` があり、コミットに「未コミットの変更あり」と付きます。コピーで `evidence` を削除して開き直すと、残りの2つの部分は表示され、**Runs** に欠けた部分の名前が出ます。コピーの `summary.json` で `jobs` を変えると、「集計と結果が不一致」と両方の数が表示されます。[リーダーの試験](../tests/test_reader_uvm_regression.py)では、比べる項目を部分ごとに変えて確認します。
+
 `regression.json` のコピーに `finished=false` と `cleanup_error=true` を設定し、「未完了」と「後処理に失敗」を確認します。後処理失敗を残して `finished=true` に変えると「完了情報に矛盾あり（finished=true）」と後処理失敗が表示されます。試行数は変わりません。
 
 再実行の[デスクトップ試験](../test/vscode/suite.ts)では `counter/wrap` の seed 23、42 と seed なしの `counter/stall` を選びます。**再実行の結果あり** に「3 件中 2 件」と表示されます。seed 23 の試行が2件、ビルドとスキップしたテストを含めて計4行になります。2行目（seed 17）は `REPLAY_MISMATCH` で除外されます。**再実行の結果に不足あり** と **一部のみ読取** の両方を確認します。[読取試験](../tests/test_reader_regression.py)では未完了の再実行、重複、ビルドだけが記録された完了済みの再実行も確認します。

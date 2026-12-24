@@ -30,3 +30,5 @@ CLAUDE.local.md
 !/docs/example/analyze/**
 # The traces of two formal checks in the regression example.
 !/docs/example/regression-evidence/**
+# The log of the failed attempt in the example of kirimasim-uvm-template.
+!/docs/example/uvm-regression/**

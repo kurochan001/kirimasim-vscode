@@ -30,8 +30,10 @@ ReplayKey = tuple[str, str, str | None]
 class Attempt(Item):
     # Other spellings may become aliases after opening, when a missing directory appears.
     variants: tuple[str, ...] = ()
-    # Shared by all attempts, including directory names from rejected rows.
+    # Shared by all attempts, including directory names from rejected rows. Relative to the root.
     directories: tuple[str, ...] = ()
+    # The directory of this regression, relative to the root. The recorded names are relative to it.
+    base: str = ""
 
 
 def _metadata(doc: Record) -> tuple[Record, set[ReplayKey]]:
@@ -209,8 +211,9 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
     """Check paths of surviving attempts against all recorded directories, including rejected rows."""
     active = {item.detail["directory"] for item in items}
     groups: dict[str, list[str]] = {}
-    candidates = tuple(name for name in directories if is_child_path(name))
-    for name in candidates:
+    children = [name for name in directories if is_child_path(name)]
+    candidates = tuple(os.path.normpath(os.path.join(base, name)) for name in children)
+    for name in children:
         groups.setdefault(unicodedata.normalize("NFD", name.casefold()), []).append(name)
     variants: dict[str, tuple[str, ...]] = {}
     shared: set[str] = set()
@@ -222,6 +225,7 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
             shared.update(_shared_directories(root, base, names))
 
     for item in items:
+        item.base = base
         directory = item.detail["directory"]
         if not directory:
             continue
@@ -276,14 +280,12 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
     return opened
 
 
-def preview_log(root: Root, opened: Opened, item: Item, inputs: dict[str, os.stat_result]) -> Record:
+def preview_log(root: Root, item: Item, inputs: dict[str, os.stat_result]) -> Record:
     """An explicit request can read only this attempt's output.log inside this run."""
     if not isinstance(item, Attempt) or not item.detail.get("directory"):
         raise ReaderError(INVALID_INPUT, "no output directory recorded for this attempt", field="directory")
     relative = item.row.get("logPath")
-    base = opened.summary["directory"]
-    directory = item.detail["directory"]
-    if not relative or directory in _shared_directories(root, base, item.variants):
+    if not relative or item.detail["directory"] in _shared_directories(root, item.base, item.variants):
         raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
 
     def check_links(info: os.stat_result) -> None:
@@ -291,7 +293,7 @@ def preview_log(root: Root, opened: Opened, item: Item, inputs: dict[str, os.sta
             raise ReaderError(REFUSED, "the attempt log is a regression input", field="output.log",
                               path=relative, logConflict="input")
         for other in item.directories:
-            if other != directory and root.matches_file(os.path.join(root.real, base, other, "output.log"), info):
+            if other != os.path.dirname(relative) and root.matches_file(os.path.join(root.real, other, "output.log"), info):
                 raise ReaderError(REFUSED, "multiple attempts refer to the same log file",
                                   field="output.log", path=relative, logConflict="attempt")
 
@@ -306,12 +308,11 @@ def preview_log(root: Root, opened: Opened, item: Item, inputs: dict[str, os.sta
     return preview
 
 
-def waveform(root: Root, opened: Opened, item: Item, index: int) -> str:
+def waveform(root: Root, item: Item, index: int) -> str:
     """A recorded waveform of this attempt alone. The publisher gives no digest, so its content is unverified."""
     found = item.detail.get("waveforms", [])
     if not isinstance(item, Attempt) or not 0 <= index < len(found):
         raise ReaderError(INVALID_INPUT, "unknown waveform index", field="index")
-    base = opened.summary["directory"]
-    if item.detail["directory"] in _shared_directories(root, base, item.variants):
+    if item.detail["directory"] in _shared_directories(root, item.base, item.variants):
         raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
-    return os.path.normpath(os.path.join(base, found[index]["path"]))
+    return os.path.normpath(os.path.join(item.base, found[index]["path"]))

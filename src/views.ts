@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
 import {
   attemptLabel, attemptStatus, coverageFile, exitDisagrees, issueLines, measurementLabel, measurementStatus,
-  missingReplayResults, noteLines, partialMeasurements, regressionState, runFields, simulationAlerts,
+  noteLines, partialMeasurements, regressionAlert, regressionParts, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
@@ -30,6 +30,9 @@ export type Node =
   | { type: 'edge'; edge: Edge; mismatch: boolean }
   | { type: 'member'; member: Member }
   | { type: 'lines'; label: string; lines: string[] };
+
+/** A group that holds one part of a regression of kirimasim-uvm-template. */
+const PART = 'part:';
 
 function base(p: string): string {
   return path.posix.basename(p) || p;
@@ -273,7 +276,13 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         return ['assert', 'cover'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
       }
       if (entry.opened?.kind === 'regression') {
-        return ['build', 'test'].map((group) => ({ type: 'group', view: this.viewId, entry, group }));
+        const parts = regressionParts(entry.opened);
+        const nodes: Node[] = (parts?.map((part) => PART + str(part.name)) ?? ['build', 'test'])
+          .map((group) => ({ type: 'group', view: this.viewId, entry, group }));
+        if (parts && entry.opened.warnings.some((w) => w.code === 'PART_MISSING' || w.code === 'PART_UNREADABLE')) {
+          nodes.unshift({ type: 'message', icon: 'warning', label: t('A part of this regression is missing or cannot be read. Check it in Runs.') });
+        }
+        return nodes;
       }
       const withheld = coverageWarning(entry);
       const groups = coverageGroups(entry);
@@ -338,7 +347,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     const previous = this.pages.get(key);
     const filter: Record<string, string> = entry.opened?.kind === 'design'
       ? { parent: group === 'all' ? '' : group }
-      : { ...this.filter, ...(['assert', 'cover', 'build', 'test'].includes(group) ? { kind: group } : {}) };
+      : { ...this.filter, ...(group.startsWith(PART) ? { part: group.slice(PART.length) }
+        : ['assert', 'cover', 'build', 'test'].includes(group) ? { kind: group } : {}) };
     let state: PageState;
     try {
       const client = this.services.current(entry.rootKey);
@@ -618,8 +628,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
         : entry.state === 'changed' || alerts.length || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
-          || (entry.opened?.kind === 'regression' && (entry.opened.partial || missingReplayResults(entry.opened)
-            || entry.opened.rerunsWithoutOriginal || entry.opened.interrupted || entry.opened.cleanup_error))
+          || (entry.opened?.kind === 'regression' && regressionAlert(entry.opened))
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
@@ -654,7 +663,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
         bins: t('Functional bins'), code: t('Code coverage'), coverage: t('Cover statements'),
         assert: t('Asserts'), cover: t('Covers'), build: t('Builds'), test: t('Tests'),
       };
-      const label = labels[node.group];
+      const label = node.group.startsWith(PART) ? node.group.slice(PART.length) : labels[node.group];
       const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.group}`;
       const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;

@@ -114,7 +114,29 @@ function duplicateCoverage(first: string, t: Translate): string {
   return t('Same file as {0}. Only the first reference is used.', first);
 }
 
+/** What the summary of kirimasim-uvm-template and its parts do not agree on. The parts are the evidence. */
+function partWarning(issue: Fields, t: Translate): string | undefined {
+  const part = str(issue.part);
+  switch (issue.code) {
+    case 'PART_MISSING':
+      return t('The part {0} is missing. summary.json names it.', part);
+    case 'PART_UNREADABLE':
+      return t('The part {0} cannot be read. {1} in {2}', part, str(issue.reason), str(issue.path));
+    case 'PART_NOT_LISTED':
+      return t('The part {0} is there, but summary.json does not name it.', part);
+    case 'SUMMARY_MISMATCH':
+      return t('{0} of {1}: summary.json says {2}, but the results say {3}.', str(issue.field), part, logText(str(issue.recorded)), logText(str(issue.found)));
+    default:
+      return undefined;
+  }
+}
+
 function regressionWarning(issue: Fields, t: Translate): string {
+  const message = lineWarning(issue, t);
+  return issue.part === undefined ? message : `${str(issue.part)}: ${message}`;
+}
+
+function lineWarning(issue: Fields, t: Translate): string {
   if (issue.code === 'REPLAY_MISMATCH') {
     return t('Line {0} of results.jsonl was excluded because the item, test and seed did not match the replay selection.', str(issue.line));
   }
@@ -140,6 +162,7 @@ export function issueLines(issues: unknown, t: Translate, kind?: unknown): strin
   }
   return issues.filter(isObject).map((i) => {
     const message = kind === 'regression' && typeof i.line === 'number' ? regressionWarning(i, t)
+      : kind === 'regression' && i.part !== undefined ? partWarning(i, t) ?? str(i.message)
       : i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
       : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
       : i.code === 'WAVEFORM_REPLACED' ? t('The waveform was replaced before the extension read it at completion.')
@@ -239,7 +262,39 @@ export function missingReplayResults(o: Fields): boolean {
     && typeof o.replay.attempts === 'number' && o.replay.matched < o.replay.attempts;
 }
 
+/** The parts of a regression of kirimasim-uvm-template, or undefined for a single regression. */
+export function regressionParts(o: Fields | undefined): Fields[] | undefined {
+  return Array.isArray(o?.parts) ? o.parts.filter(isObject) : undefined;
+}
+
+/** The regression that an attempt belongs to. */
+function partOf(o: Fields, detail: Fields): Fields {
+  return regressionParts(o)?.find((part) => part.name === detail.part) ?? o;
+}
+
+const PART_CODES = ['PART_MISSING', 'PART_UNREADABLE', 'PART_NOT_LISTED', 'SUMMARY_MISMATCH'];
+
+/** Whether the state of a regression needs a warning icon. */
+export function regressionAlert(o: Fields): boolean {
+  return (regressionParts(o) ?? [o]).some((part) => part.partial || part.rerunsWithoutOriginal || part.interrupted
+    || part.cleanup_error || missingReplayResults(part))
+    || (Array.isArray(o.warnings) && o.warnings.some((w) => isObject(w) && PART_CODES.includes(str(w.code))));
+}
+
 export function regressionState(o: Fields, t: Translate): string {
+  const parts = regressionParts(o);
+  if (parts) {
+    const each = parts.map((part) => regressionState(part, t));
+    const states = new Set(each).size === 1 ? [each[0]] : parts.map((part, index) => `${str(part.name)}: ${each[index]}`);
+    const codes = Array.isArray(o.warnings) ? o.warnings.filter(isObject).map((w) => w.code) : [];
+    if (codes.includes('PART_MISSING') || codes.includes('PART_UNREADABLE')) {
+      states.push(t('Missing or unreadable part'));
+    }
+    if (codes.includes('PART_NOT_LISTED') || codes.includes('SUMMARY_MISMATCH')) {
+      states.push(t('Conflicting summary'));
+    }
+    return states.join(' · ');
+  }
   const states: string[] = [];
   if ([o.finished, o.interrupted, o.cleanup_error].some((v) => typeof v !== 'boolean')) {
     states.push(t('Completion unknown'));
@@ -281,7 +336,47 @@ export function attemptStatus(row: Fields, t: Translate): string {
   return row.logUnavailable ? t('{0} · invalid or shared log directory', description) : description;
 }
 
+/** What summary.json of kirimasim-uvm-template says, then the state of each part (IO-06). Nothing is judged again. */
+function templateFields(o: Fields, template: Fields, parts: Fields[], t: Translate): Array<[string, string]> {
+  const commit = template.commit === null ? t('not in Git') : logText(str(template.commit));
+  const rows: Array<[string, string]> = [
+    [t('Kind'), t('Regression of kirimasim-uvm-template')],
+    [t('Completion'), regressionState(o, t)],
+  ];
+  const items = new Map<string, string[]>();
+  for (const [item, verdict] of Object.entries(isObject(template.items) ? template.items : {})) {
+    items.set(str(verdict), [...(items.get(str(verdict)) ?? []), item]);
+  }
+  // What did not pass stands first, because a long list can hide the rest.
+  for (const [verdict, names] of [...items].sort(([a], [b]) => Number(a === 'pass') - Number(b === 'pass'))) {
+    rows.push([t('Items · {0}', logText(verdict)), `${names.length} · ${names.map(logText).join(', ')}`]);
+  }
+  for (const part of parts) {
+    const counts = Object.entries(isObject(part.counts) ? part.counts : {}).map(([status, count]) => `${str(count)} ${status}`);
+    rows.push([t('Part · {0}', str(part.name)), [regressionState(part, t), ...counts].join(' · ')]);
+  }
+  rows.push([t('Attempts loaded'), str(o.total)],
+    ['run', `${logText(str(template.run))} · ${logText(str(template.date))}`],
+    // The mark stands before the commit, so a narrow sidebar does not clip it.
+    ['source.commit', template.changed === true ? t('Uncommitted changes on {0}', commit) : commit],
+    ['partial', str(template.partial)]);
+  if (template.masterSeed !== null) {
+    rows.push([t('Master seed'), str(template.masterSeed)]);
+  }
+  for (const digest of new Set(parts.map((part) => str(part.planDigest)))) {
+    rows.push([t('Plan digest'), digest]);
+  }
+  for (const [tool, version] of Object.entries(isObject(template.tools) ? template.tools : {})) {
+    rows.push([`tools.${logText(tool)}`, logText(str(version))]);
+  }
+  return rows;
+}
+
 function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
+  const parts = regressionParts(o);
+  if (parts && isObject(o.template)) {
+    return templateFields(o, o.template, parts, t);
+  }
   const rows: Array<[string, string]> = [
     [t('Kind'), t('Regression')],
     [t('Completion'), regressionState(o, t)],
@@ -688,10 +783,11 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     lines.push(partial, '');
   }
   if (run.kind === 'regression') {
-    lines.push(regressionState(run.opened, t), t('Origin: {0} in {1}', str(detail.origin), run.path),
+    const regression = partOf(run.opened, detail);
+    lines.push(regressionState(regression, t), t('Origin: {0} in {1}', str(detail.origin), run.path),
       t('Kind: {0}', str(detail.kind)), t('Attempt result {0}', attemptStatus(detail, t)),
       `class = ${str(detail.class)}    exit_code = ${str(detail.exit_code)}`,
-      `plan.digest = ${str(run.opened.planDigest)}`);
+      `plan.digest = ${str(regression.planDigest)}`);
     for (const key of ['reason', 'first_error', 'known_issue', 'directory']) {
       if (detail[key]) {
         lines.push(`${key} = ${logText(str(detail[key]))}`);

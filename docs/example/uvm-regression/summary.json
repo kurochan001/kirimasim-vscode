@@ -1,0 +1,99 @@
+{
+ "schema": "kirimasim-uvm-template.regression/1",
+ "run": "uvm-regression",
+ "date": "2026-12-24",
+ "source": {
+  "commit": "5f0c3a9be1d24786c0a1b2d3e4f5061728394a5b",
+  "changed": true
+ },
+ "tools": {
+  "kirimasim": "0.7.1 e7a1e0c8ec14",
+  "kirimasim-regress": "b5c0c29892ec",
+  "kirimasim-formal": "5cca4536bf33"
+ },
+ "master_seed": null,
+ "parts": {
+  "sim": {
+   "tags": [
+    "functional"
+   ],
+   "start": "2026-12-24T06:10:46Z",
+   "end": "2026-12-24T06:10:46Z",
+   "jobs": 4,
+   "results": {
+    "pass": 3,
+    "fail": 1
+   }
+  },
+  "evidence": {
+   "tags": [
+    "evidence"
+   ],
+   "start": "2026-12-24T06:10:46Z",
+   "end": "2026-12-24T06:10:46Z",
+   "jobs": 1,
+   "results": {
+    "pass": 1
+   }
+  },
+  "formal": {
+   "tags": [
+    "formal"
+   ],
+   "start": "2026-12-24T06:10:47Z",
+   "end": "2026-12-24T06:10:47Z",
+   "jobs": 1,
+   "results": {
+    "pass": 1
+   }
+  }
+ },
+ "partial": false,
+ "items": {
+  "REG-01": "pass",
+  "FIFO-01": "fail",
+  "CLK-01": "not run"
+ },
+ "simulations": {
+  "runs": 4,
+  "passed": 3
+ },
+ "formal": {
+  "assert": {
+   "bounded": 1
+  },
+  "cover": {
+   "reached": 1
+  }
+ },
+ "coverage": {},
+ "failures": [
+  {
+   "part": "sim",
+   "item": "FIFO-01",
+   "test": "t_fifo",
+   "seed": 2,
+   "result": "fail",
+   "known_issue": null,
+   "reason": "FAIL",
+   "log": "",
+   "runs": [
+    {
+     "run": "t_fifo, bridge, seed 2",
+     "reason": "UVM_ERROR SB_MISMATCH: entry 7 is 0x3c, expected 0x5a",
+     "again": "python3 scripts/dv.py sim --test t_fifo --build bridge --seed 2 --waves"
+    }
+   ]
+  }
+ ],
+ "seeds": {
+  "t_fifo": [
+   1,
+   2
+  ],
+  "t_registers": [
+   1,
+   2
+  ]
+ }
+}

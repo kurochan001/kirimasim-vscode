@@ -217,6 +217,8 @@ They appear under the result in **Runs**. The result stays readable.
 | Regression | `DUPLICATE_ATTEMPT` | Two lines name the same attempt. Both are excluded |
 | Regression | `REPLAY_MISMATCH` | A line lies outside the selection of the replay and is excluded |
 | Regression | `FIELD_OMITTED` | A recorded value beside the verdict is malformed or too large. The attempt stays without it |
+| Regression | `PART_MISSING`, `PART_UNREADABLE` | A part that `summary.json` of the UVM template names is absent or cannot be read. The others stay |
+| Regression | `PART_NOT_LISTED`, `SUMMARY_MISMATCH` | `summary.json` and the parts differ. The attempts come from the parts |
 | Run record | `LOG_CHANGED`, `LOG_UNAVAILABLE` | The log differs from its recorded hash, or cannot be read |
 | Run record | `LOG_SHARED` | The log is the same file as another output, so it is hidden |
 | Run record | `LOG_CAPTURE_FAILED` | The log files could not be created. Check the directory before the next run |

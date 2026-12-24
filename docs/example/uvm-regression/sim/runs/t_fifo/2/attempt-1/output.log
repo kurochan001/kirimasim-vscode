@@ -1,0 +1,2 @@
+UVM_ERROR SB_MISMATCH: entry 7 is 0x3c, expected 0x5a
+FAIL
