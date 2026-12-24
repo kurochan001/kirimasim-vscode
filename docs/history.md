@@ -1133,3 +1133,7 @@ On 2026-12-24 `0802ed4` was tested from Windows 11 (build 26300) with VS Code 1.
 Two of the skipped steps belong to the regression views. They open the trace of a formal check and the waveform of a diagnostic rerun in Surfer, which needs a local folder.
 
 **Not covered here.** The schematic step of the suite uses the test simulator, so no graph on this host came from a real kirimasim, and `scripts/check-v1.py` ran without `--check-schematic`. The drawing times were not measured, and **Ctrl+F** in a schematic was not tried by hand. No regression saved by `dv.py regress` was opened.
+
+### README screenshots of the schematic view
+
+On 2026-12-25 [the start of the README](../README.md#quick-start) gained the schematic of `accumulator` and a table row that leads to it. [Drawing a schematic](../README.md#drawing-a-schematic-v3) now shows the search for `half` instead, with one selected node and three other matches. Both new screenshots, in English and Japanese, come from macOS with VS Code 1.151.1, built from `9bb85a0`, and use the bundled [schematic.json](example/schematic.json). `./check.sh` passed with 400 Python and 129 TypeScript tests.

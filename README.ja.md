@@ -25,6 +25,7 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 | [同梱の例を開く](#最初の利用場面) | **Runs → 結果を開く** | F5 で開くフォルダーの [`report.json`](docs/example/report.json)。シミュレーターは不要です |
 | [未達点を比較](#同梱の例で確認できること) | **比較 → 結果を比較** | [同じルートで開いた 3 件の結果](#v0-の使い方) |
 | [UVM 案件を作る](#new-uvm-project) | **プロジェクト → UVM プロジェクトを新規作成** | Git、テンプレートのクローン、親フォルダー |
+| [回路図を見る](#回路図を表示するv3) | **設計 → 回路図を開く** | 同梱の [`schematic.json`](docs/example/schematic.json)。**Runs → 結果を開く** で開きます。シミュレーターは不要です |
 | [シミュレーション](#サンプルでシミュレーションを実行する) | **Runs → ▶ シミュレーションを実行…** | kirimasim、[`timing.sv`](test/fixtures/timing.sv)、トップ名 `top` |
 | [波形を見る](#surfer-で波形を開くv2) | **Runs → result.json → 波形を Surfer で開く…** | VCD または FST を記録した実行とローカルの Surfer |
 | [フォーマル検証](#フォーマル検証を実行するv1) | **コマンドパレット → Kirimasim: フォーマル検証を実行…** | 単独で検証できる DUT 1 ファイルと対応する検証器 |
@@ -40,6 +41,10 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 ![同梱の例を開いた Kirimasim のサイドバーを表示した VS Code。プロジェクト、Runs、Formal、Coverage / UNR、設計、回帰テスト、比較の7つのビューが並ぶ。Runs ビューには report.json（フォーマル、fsm、INCONCLUSIVE）、idle-result.json（シミュレーション、finish 40 ns）、scan（UNR の scan、終了値 0）が並ぶ。Formal ビューには assert がなく、cp_10 はサンプル2で COVERED、cp_11 は深さ3まで NOT_REACHED。Coverage / UNR ビューでは tb.dut.cp_10 と tb.dut.cp_11 がともに試行4・成功0で、scan の測定点 state_10 と state_11 は MISS、到達性 NOT_RUN。エディターには cp_10 の読み取り専用の詳細があり、種類 cover、判定 COVERED、サンプル2と、en、hi、lo のサンプル0〜2を表にした trace を示す。](docs/images/v0-formal.ja.png)
 
 *macOS の VS Code 1.151.1（日本語の表示言語）で、ソースからビルドした拡張機能に[同梱の例](docs/example)を開いた画面です。操作は [V0 の使い方](#v0-の使い方)にあります。*
+
+![設計ビューの横に開いた回路図。設計ビューには、モジュール accumulator と、その子 link、front、half[0].add、half[1].add が並ぶ。回路図では、左からポート take、raw、clk、clear が入り、中央にインスタンス front、link、half[1].add、half[0].add が並び、右へ busy、held、high、low が出る。青い枠はラッチの held だけ。](docs/images/v3-schematic.ja.png)
+
+*同梱の [schematic.json](docs/example/schematic.json) にある `accumulator` の回路図です。操作は[回路図を表示する](#回路図を表示するv3)にあります。*
 
 ## 開発の状況
 
@@ -428,7 +433,9 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 2. **設計** ビューで `accumulator` を選び、行の右端の **回路図を開く** を押します。
 3. 線にポインターを合わせると、信号名と幅が出ます。`half[0].add` の矢印を選ぶと、そのインスタンスに移ります。上端のパスで戻れます。
 
-![accumulator の回路図。左からポート take、raw、clk、clear が入り、中央にインスタンス front、link、half[1].add、half[0].add が並び、右へ busy、held、high、low が出る。青い枠はラッチの held だけ。](docs/images/v3-schematic.ja.png)
+![検索欄に half と入力した accumulator の回路図。件数は 1 / 4。最もよく合うインスタンス half[0].add と、それにつながる線は青い。インスタンス half[1].add と、ノード half[0].add.value、half[1].add.value は黄色い枠。](docs/images/v3-schematic-search.ja.png)
+
+*[冒頭](#目的別の使い方)と同じ回路図で、**ノードを検索** に `half` と入力した画面です。*
 
 自分の設計では、**Kirimasim: 設計を解析…** を実行し、**階層と回路図** を選びます。この場合は、ノードをクリックすると、記録したソースの該当行が開きます。照合の内容は[ソースへ移動](#カバレッジから-rtl-を開く)と同じです。同梱の例には入力のハッシュがないので、クリックしても位置を示すだけです。
 

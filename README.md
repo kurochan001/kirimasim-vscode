@@ -25,6 +25,7 @@ The extension checks that simulation, formal verification and UNR results come f
 | [Explore the bundled example](#first-use-case) | **Runs → Open Results** | [`report.json`](docs/example/report.json) in the folder opened by F5. No simulator required |
 | [Compare a miss with a witness](#what-the-bundled-example-shows) | **Comparison → Compare Results** | [Open the simulation, formal and scan results](#using-v0) in the same workspace folder |
 | [Create a UVM project](#new-uvm-project) | **Project → New UVM Project** | Git, a trusted template clone and a parent folder |
+| [See a schematic](#drawing-a-schematic-v3) | **Design → Open Schematic** | The bundled [`schematic.json`](docs/example/schematic.json), opened with **Runs → Open Results**. No simulator required |
 | [Run a simulation](#run-the-sample-simulation) | **Runs → ▶ Run Simulation…** | kirimasim, [`timing.sv`](test/fixtures/timing.sv) and top `top` |
 | [See the waveform](#opening-a-waveform-in-surfer-v2) | **Runs → result.json → Open Waveform in Surfer…** | A VCD or FST run and local Surfer |
 | [Run formal verification](#running-formal-verification-v1) | **Command Palette → Kirimasim: Run Formal Verification…** | One standalone DUT and a supported checker |
@@ -40,6 +41,10 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 ![VS Code with the Kirimasim side bar open on the bundled example. It lists seven views: Project, Runs, Formal, Coverage / UNR, Design, Regression and Comparison. The Runs view lists report.json (formal, fsm, INCONCLUSIVE), idle-result.json (simulation, finish 40 ns) and scan (UNR scan, exit code 0). The Formal view shows no asserts, cp_10 COVERED at sample 2 and cp_11 NOT_REACHED within depth 3. The Coverage / UNR view shows tb.dut.cp_10 and tb.dut.cp_11 with 4 attempts and 0 successes each, and the scan points state_10 and state_11 as MISS with reachability NOT_RUN. The editor shows the read-only details of cp_10: kind cover, verdict COVERED, sample 2, and its trace as a table of samples 0 to 2 for en, hi and lo.](docs/images/v0-formal.png)
 
 *Built from source and running in VS Code 1.151.1 on macOS, with the [bundled example](docs/example) open. More in [Using V0](#using-v0).*
+
+![A schematic beside the Design view, which lists the module accumulator with its children link, front, half[0].add and half[1].add. The ports take, raw, clk and clear enter on the left. The instances front, link, half[1].add and half[0].add are in the middle, and busy, held, high and low leave on the right. Only held, a latch, has a blue frame.](docs/images/v3-schematic.png)
+
+*The schematic of `accumulator` from the bundled [schematic.json](docs/example/schematic.json). More in [Drawing a schematic](#drawing-a-schematic-v3).*
 
 ## Development status
 
@@ -428,7 +433,9 @@ The extension checks the exact input path and SHA-256. A changed input or unsave
 2. In **Design**, select `accumulator` and choose **Open Schematic** at the right end of its row.
 3. Point at an edge to read its signal and width. Select the arrow on `half[0].add` to open that instance. The path at the top leads back.
 
-![The schematic of accumulator. The ports take, raw, clk and clear enter on the left. The instances front, link, half[1].add and half[0].add are in the middle, and busy, held, high and low leave on the right. Only held, a latch, has a blue frame.](docs/images/v3-schematic.png)
+![The schematic of accumulator after typing half into the search field, which counts 1 / 4. The best match, the instance half[0].add, has a blue frame, and so do its edges. The instance half[1].add and the two nodes half[0].add.value and half[1].add.value have yellow frames.](docs/images/v3-schematic-search.png)
+
+*The same drawing as [at the top](#quick-start), with `half` typed into **Find a node**.*
 
 For your own design, choose **Kirimasim: Inspect Design…** and then **Hierarchy and schematics**. A click on a node then opens the recorded source at that line, with the same checks as [Go to Source](#opening-rtl-from-coverage). The saved example holds no hashes of its inputs, so there a click only names the position.
 
