@@ -26,7 +26,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 **回答の方法**　`wsl2.jsonl` を、ブランチ `p14-m0` に `prototype/p14-m0/results/wsl2.jsonl` としてコミットしてください。`main` では、この節を日英の回答に置き換え、最後の行を含む表、3 つの版、気付いた点（`bk` の失敗など）を書いてください。ブランチはマージしません。時間がかかりすぎる場合は、途中で止めて、そこまでの結果を報告してください。書き終えた行はファイルに残ります。
 
-## 現在の状況 · 2026年12月23日
+## 現在の状況 · 2026年12月24日
 
 **V0・V1・V2 は受け入れ済みです。再開地点は `main` です。** 根拠にした試験は [V2 の受け入れの記録](docs/history.ja.md#v2-の受け入れ)にあり、macOS と WSL2 で必要な再試験はありません。V2 では、波形を Surfer で開き、2回目以降の指定を[同じウィンドウ](docs/history.ja.md#surfer-のウィンドウとの連携t17t39)に送れます。[確認できた UNR の再生](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)からはフォーマルのサンプルの時刻が分かり、[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
 
@@ -38,7 +38,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## 次の作業
 
-1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2は `--schematic` を加えます。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）は、このリポジトリのブランチ `p14-m1-schematic` に実装済みで、kirimasim の開発版での試験に合格しています。**手順2の形式を読むので、kirimasim の `INTROSPECTION_SPEC` に加える手順2の文面が承認されるまで、`main` に入れないでください。** 形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4では、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を macOS、WSL2、VS Code 1.90 で繰り返します。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
+1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2は `--schematic` を加えます。仕様の文面は同じ日に承認されましたが、まだ kirimasim の `main` には入っていません。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` に入り、kirimasim の開発版での試験に合格しています。このオプションを持つリリースはまだなく、0.7.3 では使えません。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4では、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を macOS、WSL2、VS Code 1.90 で繰り返し、負荷のない状態で時間を測ります。[Issue 6](https://github.com/kurochan001/kirimasim-vscode/issues/6)（失敗した試行の再実行）は M1 の後に進めます。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
 2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
 4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。WSL2 ではまだ試験していません。issue 6 は再実行を起動するため、別にレビューが必要です。
