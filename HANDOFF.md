@@ -2,7 +2,31 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Request to the WSL2 side · 2026-12-23
+## Request to the WSL2 side · 2026-12-25
+
+**Please check P14 M1 with a real kirimasim on WSL2.** Do not run it together with the measurement below. No release has `--schematic`, so build kirimasim's `main` at `138dbb2fa` or later with its `release` preset. `KIRIMASIM` is that checkout, `KIRIMASIM_DEV` the executable built from it and `KIRIMASIM_TESTS` a clone of [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests). Run the commands from the root of this repository on `main`.
+
+```bash
+git pull && npm ci && npm test
+python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic
+mkdir ../schematics-wsl2
+for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
+  o="../schematics-wsl2/$(basename "$f" .sv).json"
+  "$KIRIMASIM_DEV" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
+done
+KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/run.js trusted
+```
+
+| Step | Expected |
+|---|---|
+| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source` |
+| The loop | 36 inspections. Only `holdout_waveform.sv` ends with errors, because it needs a macro and another module |
+| The last command | Every module is drawn completely, and the output lists the times. Run no builds or test suites meanwhile. The rest of the desktop suite needs no repeat |
+| By hand | [The steps](docs/acceptance.md#schematics-of-single-modules-p14-m1) with `KIRIMASIM_DEV` as `kirimasim.executablePath`. Open the search with **Ctrl+F** |
+
+**How to reply.** Add the record to the end of the [development history](docs/history.md) in both languages, with the versions, the times and anything that differs. Then remove this section on `main`.
+
+## Earlier request to the WSL2 side · 2026-12-23
 
 **Please measure the layout times of P14 M0 on WSL2.** The [approved proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.md) wants them because the Mac is fast. They do not decide the targets, and V0–V2 need no retest. Use the branch `p14-m0` at `68d136c` or later, which stops a layout after 60 seconds. Node.js 21+ and Python 3.12+ are enough, without kirimasim, RTL or Surfer. The [prototype's README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md) explains the parts.
 
@@ -26,7 +50,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 **How to reply.** Commit `wsl2.jsonl` to the branch `p14-m0` as `prototype/p14-m0/results/wsl2.jsonl`. Replace this section on `main` with a reply in both languages that holds the table with its last line, the three versions and anything unusual, such as a failure with `bk`. Do not merge the branch. If the run takes far too long, stop it and report the rows written so far, which stay in the file.
 
-## Current status · 2026-12-24
+## Current status · 2026-12-25
 
 **V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
 
@@ -38,7 +62,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## Next work
 
-1. **The first part of V3 comes with P14 M1.** Its [proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) was approved on 2026-12-24. Step 1, the positions of ports and instances in `inspect`, is on kirimasim's `main` since [`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480). Step 2 adds `--schematic`. Its specification text was approved on the same day, and the option is not on kirimasim's `main` yet. The [schematic view](README.md#drawing-a-schematic-v3) (step 3) is on `main` here and passes with a development build of kirimasim. No release has the option, and 0.7.3 rejects it. After a change of the format, regenerate [schematic.json](docs/example/schematic.json) and run `scripts/check-v1.py` with `--check-schematic`. Step 4 repeats [the checks](docs/acceptance.md#schematics-of-single-modules-p14-m1) on macOS, WSL2 and VS Code 1.90, and measures the times on a calm machine. On WSL2 the view has [passed with the test simulator only](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics), so `--check-schematic` and the times are open there. [Issue 6](https://github.com/kurochan001/kirimasim-vscode/issues/6), the rerun of a failed attempt, comes after M1. The rest of V3 and V4 wait for [their contracts](docs/spec.md#7-implementation-order-and-completion-criteria).
+1. **The first part of V3 comes with P14 M1.** Its [proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) was approved on 2026-12-24. Step 1, the positions of ports and instances in `inspect`, is on kirimasim's `main` since [`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480). Step 2, `--schematic`, followed on 2026-12-25 with [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d). The [schematic view](README.md#drawing-a-schematic-v3) (step 3) is on `main` here. No release has the option, and 0.7.3 rejects it. After a change of the format, regenerate [schematic.json](docs/example/schematic.json) and run `scripts/check-v1.py` with `--check-schematic`. Step 4 repeats [the checks](docs/acceptance.md#schematics-of-single-modules-p14-m1) on macOS, WSL2 and VS Code 1.90, and measures the times on a calm machine. On WSL2 the view has [passed with the test simulator only](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics), so `--check-schematic` and the times are open there. [Issue 6](https://github.com/kurochan001/kirimasim-vscode/issues/6), the rerun of a failed attempt, comes after M1. The rest of V3 and V4 wait for [their contracts](docs/spec.md#7-implementation-order-and-completion-criteria).
 2. **Request the digest of the simulator.** Wait for a kirimasim release with `--wave-digest`. 0.7.1 rejects the option, and development builds report the same version. Then add it to presets 2 and 3 together with [the expected arguments](service/kirimasim_reader/records.py), and keep opening the records of earlier runs.
 3. **Checks still open.** Surfer on Linux, V2 over Remote SSH, and opening the generated UVM specification in Word.
 4. **Saved regressions.** [Issue 7](docs/history.md#measurements-and-formal-checks-of-an-attempt-io-06), [issue 3](docs/history.md#regressions-of-the-uvm-template-io-06-u9), [issue 5](docs/history.md#failure-groups-comparisons-and-bisections-io-06) and [issue 4](docs/history.md#logs-results-waveforms-and-sources-of-an-attempt-io-06) are implemented. They [passed on WSL2](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics) at `0802ed4`, except for the steps with Surfer. Issue 6 starts reruns and needs its own review.
