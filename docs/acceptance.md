@@ -89,7 +89,7 @@ The [reader tests](../tests/test_reader_design.py) also cover a single parameter
 
 Open [schematic.json](example/schematic.json) and choose **Open Schematic** on `accumulator`. Expect 20 nodes and 24 edges. `clk`, `clear`, `take` and `raw` enter on the left, and `low`, `high`, `held` and `busy` leave on the right. `held` is a latch with a blue frame. Open `half[0].add` with its arrow and go back with the path at the top. Repeat both with **Tab** and **Enter** alone, and look at the drawing in a high contrast theme.
 
-Then choose **Inspect Design…** on a copy of [schematic.sv](../test/fixtures/schematic.sv) with top `accumulator` and **Hierarchy and schematics**. A click on `held` must open the `always_latch` line of the recorded source. Edit the file on disk. The drawing must show that the inspection changed, and no node may open a source or another instance. With kirimasim 0.7.2 or earlier the same command must say that this version has no schematics.
+Then choose **Inspect Design…** on a copy of [schematic.sv](../test/fixtures/schematic.sv) with top `accumulator` and **Hierarchy and schematics**. A click on `held` must open the `always_latch` line of the recorded source. Edit the file on disk. The drawing must show that the inspection changed, and no node may open a source or another instance. Type `half` into **Find a node**. The count must read `1 / 4`, four nodes are marked, and **Enter** moves to the next one. With kirimasim 0.7.3 or earlier **Inspect Design…** must say that this version has no schematics.
 
 | Check | Where |
 | --- | --- |

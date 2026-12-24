@@ -130,6 +130,7 @@ export class SchematicView implements vscode.Disposable {
 <link rel="stylesheet" href="${uri('media', 'schematic', 'page.css')}"></head>
 <body data-worker="${uri('node_modules', 'elkjs', 'lib', 'elk-worker.min.js')}">
 <header><nav id="path" aria-label="${text(t('Path of the instance'))}"></nav><span id="counts"></span>
+<input id="find" type="search" spellcheck="false" disabled placeholder="${text(t('Find a node'))}" aria-label="${text(t('Find a node'))}"><span id="found" role="status"></span>
 <div class="tools">${button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), text(t('Fit')))}</div></header>
 <div id="stale" role="alert" hidden></div>
 <main><svg id="drawing" role="group" aria-label="${text(t('Schematic'))}"></svg>
@@ -170,7 +171,7 @@ export class SchematicView implements vscode.Disposable {
         placing: t('Placing the nodes…'), cancel: t('Cancel'), cancelled: t('The drawing was cancelled.'),
         timeout: t('The layout took longer than 60 seconds and was stopped.'),
         drawAgain: t('Draw Again'), drawAnyway: t('Draw Anyway'), open: t('Open This Instance'), bits: t('bits'),
-        noPosition: t('No position in the source'),
+        noPosition: t('No position in the source'), noMatch: t('No match'),
         incomplete: t('Inputs can be missing, because the process uses class objects.'),
       },
     });

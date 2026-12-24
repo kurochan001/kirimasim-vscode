@@ -12,8 +12,8 @@ interface Box { id: string; x: number; y: number; width: number; height: number;
 interface Placed { width: number; height: number; children: Box[]; edges: Array<{ id: string; sources: string[]; targets: string[]; sections?: unknown[] }> }
 
 const root = resolve('.');
-const { convert, lines, short } = require(join(root, 'media', 'schematic', 'graph.js')) as {
-  convert(graph: Graph): Placed; lines(node: Graph['nodes'][number]): string[]; short(text: string, max?: number): string };
+const { convert, find, lines, short } = require(join(root, 'media', 'schematic', 'graph.js')) as {
+  convert(graph: Graph): Placed; find(graph: Graph, text: string): number[]; lines(node: Graph['nodes'][number]): string[]; short(text: string, max?: number): string };
 const layouts = require(join(root, 'media', 'schematic', 'layout.js')) as (create: () => unknown, limit: number) => {
   place(graph: string): Promise<string>; stop(word: string): void };
 const ELK = require('elkjs/lib/elk-api.js');
@@ -91,6 +91,21 @@ test('P14 M1 a long name keeps both ends', () => {
   assert.ok(short(name).startsWith('aaa') && short(name).endsWith('_last_part'));
   assert.deepEqual(lines({ kind: 'instance', name: 'u', definition: 'leaf' }), ['u', 'leaf']);
   assert.deepEqual(lines({ kind: 'constant', name: 'x', value: "4'h3" }), ['x', "4'h3"]);
+});
+
+test('P14 M1 a search finds nodes by name, module, signal and pin, whole names first', () => {
+  const graph: Graph = { definition: 'm', omitted: {}, nodes: [{ kind: 'port', name: 'req_valid' }, { kind: 'instance', name: 'u_fifo', definition: 'Queue' },
+    { kind: 'instance', name: 'u_out', definition: 'stage' }, { kind: 'register', name: 'q[3:0]' }, { kind: 'assign', name: 'valid' }],
+  edges: [{ from: 1, fromPin: 'head', to: 2, toPin: 'tail', signal: 'n_valid' }, { from: 2, fromPin: 'last', to: 3, signal: 'next' },
+    { from: 4, to: 3, toPin: 'event', signal: 'valid' }] };
+  assert.deepEqual(find(graph, 'valid'), [4, 0, 1]); // The name, a part of a name, and the driver of a signal.
+  assert.deepEqual(find(graph, ' QUEUE '), [1]);
+  assert.deepEqual(find(graph, 'next'), [2]); // No node has the name of this signal.
+  assert.deepEqual(find(graph, 'q'), [0, 3, 1]);
+  assert.deepEqual(find(graph, 'q[3'), [3]); // Not a pattern.
+  assert.deepEqual([find(graph, 'head'), find(graph, 'tail')], [[1], [2]]); // The pins of both ends.
+  assert.deepEqual(find(graph, 'event'), []); // The pin of a clock is not a name of the design.
+  assert.deepEqual([find(graph, ''), find(graph, '  '), find(graph, 'none')], [[], [], []]);
 });
 
 test('P14 M1 a schematic is shown only when all its blocks match', async () => {

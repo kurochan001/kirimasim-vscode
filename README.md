@@ -50,7 +50,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 | V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
 | V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
 | V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Accepted for local folders. Tested with Surfer on macOS, not yet on Linux. A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
-| V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | In progress. [Schematics of single modules](#drawing-a-schematic-v3) need a kirimasim newer than 0.7.2. Links to waveforms are not started |
+| V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | In progress. [Schematics of single modules](#drawing-a-schematic-v3) need a kirimasim newer than 0.7.3. Links to waveforms are not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
@@ -443,9 +443,11 @@ For your own design, choose **Kirimasim: Inspect Design…** and then **Hierarch
 
 Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the keyboard, **Tab** goes from node to node, **Enter** opens the source, the arrow keys move and `+`, `-` and `0` zoom.
 
+**Finding a node.** Press `/`, **Ctrl+F** or **Cmd+F**, or select **Find a node** at the top. Then type a part of a name, a module, a pin or a signal. The drawing moves to the best match and marks the others in yellow. For a signal it shows the node that drives it. **Enter** goes to the next match and **Shift+Enter** to the previous one. **Escape** ends the search and keeps the node selected, so that **Enter** opens its source.
+
 **Large modules.** Above 500 nodes or 1,200 edges the extension asks before it draws. **Cancel** ends the placement at any time, and it stops by itself after 60 seconds.
 
-**What it needs.** The `kirimasim inspect` of 0.7.2 and earlier writes no schematics. A design that kirimasim cannot simulate has no graph either, so choose **Hierarchy, ports and parameters** for it. Following a signal across modules and links to waveforms belong to later parts of V3.
+**What it needs.** The `kirimasim inspect` of 0.7.3 and earlier writes no schematics. A design that kirimasim cannot simulate has no graph either, so choose **Hierarchy, ports and parameters** for it. Following a signal across modules and links to waveforms belong to later parts of V3.
 
 ## Viewing coverage (V1)
 

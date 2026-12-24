@@ -9,6 +9,12 @@ header { display: flex; gap: 12px; align-items: center; padding: 6px 12px; borde
 #path button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
 #path span { font-weight: 600; }
 #counts { color: var(--vscode-descriptionForeground); white-space: nowrap; }
+#find { font: inherit; width: 11em; min-width: 4em; padding: 2px 6px; border-radius: 2px; color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--vscode-contrastBorder, transparent)); }
+#find::placeholder { color: var(--vscode-input-placeholderForeground); }
+#find:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#find:disabled { opacity: 0.5; }
+#found { min-width: 4em; color: var(--vscode-descriptionForeground); white-space: nowrap; }
 .tools { display: flex; gap: 4px; }
 .tools button, #action { font: inherit; padding: 2px 9px; cursor: pointer; border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent)); border-radius: 2px;
   color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
@@ -31,6 +37,7 @@ main { position: relative; flex: 1; min-height: 0; }
 .node[data-kind="register"] .body, .node[data-kind="latch"] .body { stroke: var(--vscode-charts-blue); stroke-width: 2; }
 .node[data-kind="comb"] .body { stroke: var(--vscode-charts-orange); }
 .node[data-kind="process"] .body, .node[data-kind="signal"] .body, .node.incomplete .body { stroke-dasharray: 5 3; }
+.node.found .body { stroke: var(--vscode-charts-yellow); stroke-width: 3; vector-effect: non-scaling-stroke; }
 .node.lit .body, .node:focus-visible .body { stroke: var(--vscode-focusBorder); stroke-width: 3; }
 .node text { fill: var(--vscode-editor-foreground); font: 12px var(--vscode-editor-font-family, monospace); text-anchor: middle; pointer-events: none; }
 .node .second { fill: var(--vscode-descriptionForeground); }

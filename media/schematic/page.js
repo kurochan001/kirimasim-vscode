@@ -16,6 +16,8 @@
   let scene;
   let size = { width: 1, height: 1 };
   let moved = false; // by the user, since everything was shown
+  let spots = []; // of the nodes: where they are, and how to light them
+  let found = { nodes: [], at: 0 }; // by the search
   const view = { x: 0, y: 0, k: 1 };
 
   // A webview starts a worker only from a blob: address, so the unmodified file of elkjs is fetched.
@@ -53,6 +55,34 @@
     apply();
   }
 
+  /** Show the node `step` further among those that were found. */
+  function visit(step) {
+    const { nodes } = found;
+    spots[nodes[found.at]]?.light(false);
+    if (nodes.length) { found.at = (found.at + step + nodes.length) % nodes.length; }
+    const spot = spots[nodes[found.at]];
+    at('found').textContent = spot ? `${found.at + 1} / ${nodes.length}` : at('find').value.trim() ? shown.texts.noMatch : '';
+    if (!spot) { return; }
+    spot.light(true);
+    const box = spot.g.querySelector('.body').getBoundingClientRect();
+    const area = svg.getBoundingClientRect();
+    if (view.k >= 0.8 && box.left >= area.left && box.right <= area.right && box.top >= area.top && box.bottom <= area.bottom) { return; }
+    const { x, y, width, height } = spot;
+    view.k = Math.max(view.k, 1);
+    // In the middle, or from its name on when it is larger than the panel.
+    view.x = Math.max(12, (area.width - width * view.k) / 2) - x * view.k;
+    view.y = Math.max(12, (area.height - height * view.k) / 2) - y * view.k;
+    apply();
+  }
+
+  function search() {
+    spots[found.nodes[found.at]]?.light(false);
+    found = { nodes: scene ? schematicGraph.find(shown.graph, at('find').value) : [], at: 0 };
+    const all = new Set(found.nodes);
+    spots.forEach(({ g }, index) => g.classList.toggle('found', all.has(index)));
+    visit(0);
+  }
+
   /** A click or Enter. Dragging the drawing over a node is neither. */
   function onPress(element, action) {
     element.addEventListener('click', (event) => {
@@ -70,6 +100,7 @@
 
   function draw(graph, placed, texts) {
     svg.replaceChildren();
+    spots = [];
     scene = make('g', { class: 'scene' }, svg);
     size = { width: placed.width || 1, height: placed.height || 1 };
     const wires = make('g', { class: 'wires' }, scene);
@@ -116,6 +147,7 @@
           schematicGraph.short(port.pin, schematicGraph.PIN_TEXT));
       }
       const light = (on) => [g, ...near[index]].forEach((element) => element.classList.toggle('lit', on));
+      spots[index] = { g, light, x: box.x, y: box.y + top, width: box.width, height: box.height - top };
       g.addEventListener('focus', () => light(true));
       g.addEventListener('blur', () => light(false));
       onPress(g, () => { g.focus(); vscode.postMessage({ type: 'source', node: index }); });
@@ -131,6 +163,7 @@
       }
     }
     fit();
+    at('find').disabled = false;
   }
 
   /** Replace the drawing by a sentence, with a button when something can be done. */
@@ -187,6 +220,10 @@
     shown = message;
     svg.replaceChildren();
     scene = undefined;
+    at('find').value = '';
+    at('find').disabled = true;
+    search();
+    spots = [];
     at('stale').hidden = true;
     const path = at('path');
     path.replaceChildren();
@@ -230,7 +267,13 @@
     }
   }, { passive: false });
   addEventListener('keydown', (event) => {
-    if (!scene || event.ctrlKey || event.metaKey || event.altKey) { return; }
+    if (!scene || event.target === at('find')) { return; }
+    if (event.key === '/' || (event.ctrlKey || event.metaKey) && event.key === 'f') {
+      event.preventDefault();
+      at('find').select();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) { return; }
     const step = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[event.key];
     if (step) {
       view.x += step[0];
@@ -250,6 +293,17 @@
   });
   // Opening a source beside the drawing changes its width.
   new ResizeObserver(() => { if (scene && !moved) { fit(); } }).observe(svg);
+  at('find').addEventListener('input', search);
+  at('find').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { visit(event.shiftKey ? -1 : 1); } else if (event.key === 'Escape') {
+      // Go on at the node, where Enter opens its source.
+      const spot = spots[found.nodes[found.at]];
+      at('find').value = '';
+      search();
+      (spot?.g ?? at('find')).focus();
+    } else { return; }
+    event.preventDefault();
+  });
   at('in').onclick = () => scene && zoom(1.25);
   at('out').onclick = () => scene && zoom(0.8);
   at('fit').onclick = () => scene && fit();

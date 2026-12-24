@@ -185,7 +185,7 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 
 | Message | Cause | Next step |
 | --- | --- | --- |
-| This kirimasim has no schematics… | kirimasim 0.7.2 or earlier | Use a newer version, or inspect the hierarchy only |
+| This kirimasim has no schematics… | kirimasim 0.7.3 or earlier | Use a newer version, or inspect the hierarchy only |
 | kirimasim could not prepare the design for schematics… | kirimasim cannot simulate the design, or the RTL has an error | Read `stderr.log`, or inspect the hierarchy only |
 | This module has … nodes and … edges… | More than 500 nodes or 1,200 edges | Choose **Draw Anyway**, or open one of its instances instead |
 | The layout took longer than 60 seconds and was stopped. | The module is too large to place | Open one of its instances instead |

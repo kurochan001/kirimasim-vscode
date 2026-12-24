@@ -96,8 +96,9 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | What you see | Cause | What to do |
 |---|---|---|
 | **Open Schematic** is missing in **Design** | The inspection wrote the hierarchy only, or its files changed | Choose **Inspect Design…** and then **Hierarchy and schematics**, or **Reopen Results** |
-| **This kirimasim has no schematics…** | kirimasim 0.7.2 or earlier | Use a newer version, or inspect the hierarchy only |
+| **This kirimasim has no schematics…** | kirimasim 0.7.3 or earlier | Use a newer version, or inspect the hierarchy only |
 | **kirimasim could not prepare the design for schematics…** | kirimasim cannot simulate the design, or the RTL has an error | Read `stderr.log` of the run. The hierarchy alone may still work |
+| The names of a large module are too small to read | The whole drawing is fitted to the panel | Type a name into **Find a node**, or zoom with **Ctrl** or **Cmd** and the wheel |
 | A signal ends at a dashed node | Nothing in this module drives it. It can come from a package, an `initial` block or a hierarchical reference | Select the node to see its declaration |
 | An `initial` block or a `$display` process is missing | Processes without an effect on the drawing are only counted | Point at **Not drawn** at the top right to see the reasons |
 | Two signals joined by a `tran` have no line between them | A switch that passes signals both ways has no direction to draw. **Not drawn** counts it as `switch` | Open the source of the module |
