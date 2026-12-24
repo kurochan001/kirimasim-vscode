@@ -31,6 +31,8 @@ export interface Snapshot {
   waveformSha256?: string | null;
   /** results.jsonl of a new regression. */
   attemptsSha256?: string;
+  /** kirimasim-regress failed itself, or could not end a job. */
+  jobsMayRemain?: boolean;
   designChanged?: boolean;
   outputConflict?: boolean;
   inputsChanged?: boolean;
@@ -199,6 +201,9 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
     }
   }
   if (snapshot.attemptsSha256 !== undefined && (plan.kind !== 'rerun' || !result || !/^[0-9a-f]{64}$/.test(snapshot.attemptsSha256))) {
+    return false;
+  }
+  if (snapshot.jobsMayRemain !== undefined && (plan.kind !== 'rerun' || !result || typeof snapshot.jobsMayRemain !== 'boolean')) {
     return false;
   }
   if ((snapshot.inputsChanged !== undefined && typeof snapshot.inputsChanged !== 'boolean')

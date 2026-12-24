@@ -1195,6 +1195,14 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.match(String(api.regression.getTreeItem((await attempts(again))[1]).contextValue), /^item\.regressionLog\.source\.repeatable\.waveform$/);
       assert.deepEqual(states(await attempts(original)), states(before));
       assert.equal(original?.state, 'open');
+      // The attempts are checked too, because regression.json does not name them.
+      const summary = readFileSync(uri(again!.path).fsPath);
+      const digests = [summary, readFileSync(uri(again!.path.replace('regression.json', 'results.jsonl')).fsPath)]
+        .map((bytes) => createHash('sha256').update(bytes).digest('hex'));
+      assert.equal(await api.openCompleted(uri(again!.path), digests[0], 1, folder, digests[0]), undefined);
+      const reopened = await api.openCompleted(uri(again!.path), digests[0], 1, folder, digests[1]);
+      assert.equal(reopened?.state, 'open');
+      await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', entry: reopened });
       await vscode.commands.executeCommand('kirimasim.goToSource', (await attempts(again))[1]);
       await until('the script of the plan', () => /run \(provenance unverified\)\.py$/.test(vscode.window.activeTextEditor?.document.uri.path ?? ''));
 

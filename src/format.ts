@@ -207,6 +207,10 @@ export function inputsChangedWarning(t: Translate): string {
   return t('An input or executable changed or could not be verified before launch. Review a new preview before starting again.');
 }
 
+export function jobsRemainWarning(t: Translate): string {
+  return t('kirimasim-regress ended with an error of its own or could not end a job. Jobs may still be running. Check stderr.log.');
+}
+
 export function designChangedWarning(t: Translate): string {
   return t('Could not verify design.json against the inspection output. Run Inspect Design again.');
 }
@@ -625,6 +629,9 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     }
     if (o.inputMismatch) {
       rows.push([t('Warning'), t('The recorded result does not match the confirmed inputs.')]);
+    }
+    if (o.jobsMayRemain) {
+      rows.push([t('Warning'), jobsRemainWarning(t)]);
     }
     if (Array.isArray(o.truncated) && o.truncated.length) {
       rows.push([t('Warning'), t('Truncated output in {0}', o.truncated.map(str).join(', '))]);

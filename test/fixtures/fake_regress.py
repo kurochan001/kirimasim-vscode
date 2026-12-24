@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Repeat the failed attempts of a saved regression as `kirimasim-regress run --rerun` does, without a simulator.
-# Files in the root of the plan choose the behaviour: fixed, slow, stubborn, refuse, other.
+# Files in the root of the plan choose the behaviour: fixed, slow, stubborn, refuse, other, crash, grace.
 
 import hashlib
 import json
@@ -23,18 +23,20 @@ failed = [row for row in saved if row["kind"] == "test" and row["test"] == test 
 plan = json.loads((source / "regression.json").read_bytes())["plan"]
 stopped = []
 signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
+grace = root / "grace"  # Another setting than the saved regression has.
+settings = {"run.grace": {"value": grace.read_text(), "from": "personal"}} if grace.exists() else {}
 output.mkdir(parents=True)
 (output / "plan.json").write_bytes((source / "plan.json").read_bytes())
 
 
-def finish(interrupted):
+def finish(finished, interrupted=False):
     attempts = [{"item": row["item"], "test": "another" if (root / "other").exists() else test, "seed": row["seed"]}
                 for row in failed]
     (output / "regression.json").write_text(json.dumps({
         "schema": "kirimasim-regress.regression/1", "tool": "fake", "plan": plan,
         "selection": {"items": [], "tests": [test], "tags": [], "priority": None, "not_selected": 0},
         "places": {"root": str(root.resolve()), "out": str(output.resolve()), "home": None},
-        "finished": not interrupted, "interrupted": interrupted, "cleanup_error": False,
+        "finished": finished, "interrupted": interrupted, "cleanup_error": False, "jobs": 8, "settings": settings,
         "replay": {"source": source.name, "plan_digest": plan["digest"],
                    "results_sha256": hashlib.sha256(raw).hexdigest(), "attempts": attempts}}))
 
@@ -47,6 +49,8 @@ def record(row, attempt, verdict, reason="", place=None):
 
 
 finish(False)
+if (root / "crash").exists():
+    raise PermissionError("tb/run.py")
 for row in failed:
     for attempt in (1, 2):
         place = f"runs/{test}/{row['seed']}/attempt-{attempt}"
@@ -59,12 +63,16 @@ for row in failed:
             print("started", flush=True)
             while not stopped or (root / "stubborn").exists():
                 time.sleep(0.02)
-            time.sleep(0.8)  # Longer than the extension gives the other tools.
+            print("stopping", flush=True)
+            helper = subprocess.Popen(["sleep", "0.8"])  # As ps does, it belongs to the group of this process.
+            if helper.wait():  # Longer than the extension gives the other tools.
+                sys.exit("the helper was stopped too")
             job.kill()
             job.wait()
             for left in failed:
                 record(left, 1, "not run", "interrupted")
-            finish(True)
+            (root / "signals").write_text(str(len(stopped)))
+            finish(False, interrupted=True)
             sys.exit(130)
         if (root / "fixed").exists():
             record(row, attempt, "pass", place=place)
@@ -72,5 +80,6 @@ for row in failed:
         if attempt == 2:
             (output / place / "out" / "waves.vcd").write_text("$enddefinitions $end\n#0\n")
         record(row, attempt, "fail", "exit code 1", place)
+finish(True)
 print(f"{len(failed)} repeated")
 sys.exit(0 if (root / "fixed").exists() else 1)

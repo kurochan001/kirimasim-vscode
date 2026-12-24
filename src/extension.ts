@@ -40,7 +40,7 @@ interface OpenOptions {
   plan?: string;
   replace?: RunEntry;
   from?: Extract<Node, { type: 'output' }>;
-  completion?: { sha256: string; exitCode: number | null };
+  completion?: { sha256: string; exitCode: number | null; attemptsSha256?: string };
   attempt?: RunEntry['attempt'];
 }
 
@@ -57,7 +57,8 @@ export interface Api {
   regression: ItemsProvider;
   schematic: SchematicView;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
-  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder): Promise<RunEntry | undefined>;
+  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder,
+    attemptsSha256?: string): Promise<RunEntry | undefined>;
   compareKeys(keys: CompareKey[]): Promise<void>;
   rerunAttempt(node: Node | undefined, runner?: Jobs): Promise<void>;
 }
@@ -531,8 +532,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     context.subscriptions.push(vscode.commands.registerCommand(id, fn as (...args: unknown[]) => unknown));
 
   async function openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null,
-    owner: vscode.WorkspaceFolder): Promise<RunEntry | undefined> {
-    // The completion digest and relative output path belong to the runner's original root.
+    owner: vscode.WorkspaceFolder, attemptsSha256?: string): Promise<RunEntry | undefined> {
+    // The completion digests and relative output path belong to the runner's original root.
     const folder = vscode.workspace.workspaceFolders?.find((f) => rootKey(f) === rootKey(owner));
     const root = folder && folderPath(folder);
     if (!trusted(uri) || !folder || !root) {
@@ -542,7 +543,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!rel.startsWith('runs/') || vscode.Uri.joinPath(folder.uri, rel).toString() !== uri.toString()) {
       return undefined;
     }
-    return openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode } });
+    return openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode, attemptsSha256 } });
   }
   const jobs = new Jobs(services, openCompleted);
   const projects = new Projects(services, context.workspaceState, log, undefined, context.globalState);

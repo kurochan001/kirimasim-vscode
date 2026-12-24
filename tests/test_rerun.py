@@ -156,10 +156,12 @@ class RerunTests(ReaderCase):
         started = time.monotonic()
         with patch("kirimasim_reader.execution.os.killpg", wraps=os.killpg) as signals:
             end = self.run_to_end(job, ref, stop=True)
+        # A signal to the whole group would end the helpers with which the tool finds its jobs.
+        self.assertEqual([call.args[1] for call in signals.call_args_list if call.args[1]], [])
+        self.assertEqual((self.project / "signals").read_text(), "1")
         # Much later than the other tools get, and long before the limit of this one.
         self.assertGreater(plan["stopSeconds"], 30)
         self.assertLess(time.monotonic() - started, 8)
-        self.assertEqual([call.args[1] for call in signals.call_args_list if call.args[1]], [signal.SIGTERM])
         self.assertEqual((end["state"], end["exitCode"], end["stopReason"]), ("cancelled", 130, "requested"))
         with self.assertRaises(ProcessLookupError):
             os.kill(int((self.project / "pid").read_text()), 0)
@@ -195,15 +197,101 @@ class RerunTests(ReaderCase):
         written = json.loads((self.root / plan["result"]).read_text())
         self.assertTrue(written["interrupted"])
 
+    def test_output_that_cannot_be_recorded_stops_the_tool_once(self):
+        (self.project / "slow").touch()
+        for stop in (False, True):
+            job, plan, ref = self.prepare()
+
+            class Full:
+                def __init__(self, file):
+                    self.file = file
+
+                def __getattr__(self, name):
+                    return getattr(self.file, name)
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *error):
+                    self.file.close()
+
+                def write(self, data):
+                    if stop and b"stopping" not in data:
+                        job.cancel(ref)
+                        return self.file.write(data)
+                    raise OSError("disk full")
+
+            new = execution._new_file
+            with patch.object(execution, "_new_file",
+                              side_effect=lambda folder, name: Full(new(folder, name)) if name == "stdout.log"
+                              else new(folder, name)):
+                end = self.run_to_end(job, ref)
+            self.assertEqual((end["state"], (self.project / "signals").read_text()), ("endUnconfirmed", "1"))
+            self.assertTrue(json.loads((self.root / plan["result"]).read_text())["interrupted"])
+
     def test_the_wait_covers_the_grace_period_of_each_running_job(self):
-        self.assertEqual(rerun.stop_wait(1, 10), 26)
-        with patch("os.cpu_count", return_value=4):
-            self.assertEqual(rerun.stop_wait(100, 10), 74)
+        self.assertEqual(rerun.stop_wait({}, 1), 26)
+        # The tool can run more jobs than this host has processors.
+        self.assertEqual(rerun.stop_wait({"jobs": 64}, 100), 1034)
+        self.assertEqual(rerun.stop_wait({"jobs": 2}, 100), 42)
         for value, seconds in (("90s", 90), ("2m", 120), ("1h", 3600), ("soon", 10), (5, 10), (None, 10)):
             self.assertEqual(rerun._grace({"settings": {"run.grace": {"value": value}}}), seconds)
-        self.save(ROWS, settings={"run.grace": {"value": "1m", "from": "personal"}})
-        with patch("os.cpu_count", return_value=1):
-            self.assertEqual(self.prepare()[1]["stopSeconds"], 76)
+        self.save(ROWS, jobs=1, settings={"run.grace": {"value": "1m", "from": "personal"}})
+        self.assertEqual(self.prepare()[1]["stopSeconds"], 76)
+
+    def test_the_settings_of_the_new_run_can_only_lengthen_the_wait(self):
+        (self.project / "slow").touch()
+        for grace, state in (("1s", "endUnconfirmed"), ("20s", "cancelled")):
+            (self.project / "grace").write_text(grace)
+            job, plan, ref = self.prepare()
+            plan = job.plan = {**job.plan, "stopSeconds": 0.2}
+            with (patch.object(rerun, "KILL_ROUNDS", 0.0), patch.object(rerun, "MARGIN", -1.9),
+                  patch.object(execution, "_plan", return_value=plan)):
+                end = self.run_to_end(job, ref, stop=True)
+            self.assertEqual(end["state"], state, grace)
+            if state == "endUnconfirmed":
+                os.kill(int((self.project / "pid").read_text()), signal.SIGKILL)
+
+    def test_a_script_that_starts_the_tool_passes_the_stop_on(self):
+        (self.project / "slow").touch()
+        tool = self.root / "tool"
+        self.binary.rename(tool)
+        self.binary.write_text(f"#!/bin/sh\n'{tool}' \"$@\"\nexit 3\n")
+        self.binary.chmod(0o700)
+        job, plan, ref = self.prepare()
+        end = self.run_to_end(job, ref, stop=True)
+        self.assertEqual((end["state"], (self.project / "signals").read_text()), ("cancelled", "1"))
+        self.assertTrue(json.loads((self.root / plan["result"]).read_text())["interrupted"])
+
+    def test_a_tool_that_fails_itself_is_no_failed_attempt(self):
+        (self.project / "crash").touch()
+        job, plan, ref = self.prepare()
+        end = self.run_to_end(job, ref)
+        self.assertEqual((end["state"], end["exitCode"], end["jobsMayRemain"]), ("finished", 1, True))
+        record = self.ok("results.open", path=plan["output"])
+        self.assertTrue(record["jobsMayRemain"])
+        for doc, remain in (({"finished": True, "interrupted": False, "cleanup_error": False}, False),
+                            ({"finished": False, "interrupted": True, "cleanup_error": False}, False),
+                            ({"finished": False, "interrupted": True, "cleanup_error": True}, True), ({}, True)):
+            self.assertEqual(rerun.jobs_may_remain(doc), remain, doc)
+
+    def test_a_new_run_is_never_written_into_the_saved_regression(self):
+        root = Root(str(self.source))
+        settings = self.settings(regression=".", root=".")
+        with self.assertRaises(ReaderError) as raised:
+            Execution(root, str(self.binary)).preview(settings)
+        self.assertEqual((raised.exception.code, raised.exception.field), ("REFUSED", "output"))
+        shutil.copytree(self.source, self.root / "runs")
+        self.refused("REFUSED", "output", regression="runs")
+
+    def test_a_rerun_record_beside_another_result_leaves_it_readable(self):
+        job, plan, ref = self.prepare()
+        self.run_to_end(job, ref)
+        place = self.root / plan["output"]
+        shutil.copy(ROOT / "docs/example/design.json", place)
+        self.assertEqual(self.ok("results.open", path=plan["output"] + "/design.json")["kind"], "design")
+        write_json(place / "result.json", {"schema": "kirimasim.result/1", "args": []})
+        self.assertNotIn("INTERNAL_ERROR", json.dumps(self.call("results.open", path=plan["output"] + "/result.json")))
 
     def test_requests_that_the_saved_regression_cannot_answer(self):
         self.refused("INVALID_INPUT", "test", test="lost")

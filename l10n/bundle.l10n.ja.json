@@ -24,6 +24,8 @@
   "The root of the plan must be inside the same workspace folder.": "計画のルートは、同じワークスペースフォルダーの中から選んでください。",
   "repeats {0}": "{0} の再実行",
   "The workspace folder": "ワークスペースフォルダー",
+  "The new run would be written into this regression. Open the folder above it and start from there.": "新しい実行がこの回帰テストの中に書き込まれてしまいます。1つ上のフォルダーを開いて、そこから始めてください。",
+  "kirimasim-regress ended with an error of its own or could not end a job. Jobs may still be running. Check stderr.log.": "kirimasim-regress 自体がエラーで終わったか、ジョブを終了できませんでした。ジョブが動き続けている可能性があります。stderr.log を確認してください。",
   "This regression keeps no plan.json, so its attempts cannot run again.": "この回帰テストには plan.json がないため、試行を再実行できません。",
   "Use as Root of the Plan": "計画のルートにする",
   "Where Are the Files That the Plan Names?": "計画に書かれたファイルはどこにありますか？",

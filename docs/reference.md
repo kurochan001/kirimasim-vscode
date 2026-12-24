@@ -198,6 +198,8 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | The root of the plan must be inside the same workspace folder. | You chose a folder outside it | Open the folder that contains both the regression and the files of its plan |
 | kirimasim-regress refused the request… | Exit code 2, for example for an error in the settings file of the project | Read `stderr.log` of the run |
 | The new regression does not hold the confirmed attempts… | The regression changed between the confirmation and the start of the tool | Reopen the regression and start again |
+| The new run would be written into this regression… | The workspace folder is the directory of the regression | Open the folder above it |
+| kirimasim-regress ended with an error of its own or could not end a job… | For example a script that cannot be started, or a job that ignores every signal | Read `stderr.log` of the run and check whether a job is still running |
 
 ### When a schematic is not drawn
 

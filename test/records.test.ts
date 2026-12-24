@@ -37,6 +37,11 @@ test('T12 and T32 reload checks the original path, hashes and source of the exit
   const observed = { sha256: result.sha256, exitCode: 2 };
   assert.ok(matchesOrigin(observed, result.path, live));
   assert.ok(!matchesOrigin(observed, result.path, saved));
+  // A regression keeps its attempts in a second file.
+  const attempts = { ...observed, attemptsSha256: 'c'.repeat(64) };
+  assert.ok(matchesOrigin(attempts, result.path, { ...live, resultsSha256: 'c'.repeat(64) }));
+  assert.ok(!matchesOrigin(attempts, result.path, { ...live, resultsSha256: 'd'.repeat(64) }));
+  assert.ok(!matchesOrigin(attempts, result.path, live));
 });
 
 test('UI-08 join split UTF-8 and verify every log block before displaying any text', async () => {
@@ -177,6 +182,7 @@ test('IO-01 live and historical exit codes are compared separately with results'
   assert.equal(formal['Exit code expected by the specification'], '0');
   assert.match(formal.Warning, /formal verdict/);
   assert.match(fields('execution', { operation: 'simulation', exitMismatch: true }).Warning, /result file/);
+  assert.match(fields('execution', { operation: 'rerun', jobsMayRemain: true }).Warning, /may still be running/);
   assert.equal(fields('simulation', { exitCode: 1, observedExitCode: null }).Warning, undefined);
   assert.equal(fields('unr', { exitCode: 4, recordedExitCode: 4 }).Warning, undefined);
   assert.equal(fields('formal', { status: 'INCONCLUSIVE', observedExitCode: 4 }).Warning, undefined);

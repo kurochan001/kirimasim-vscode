@@ -332,6 +332,8 @@ test('RUN-03 only a stopped rerun keeps a result, and only a rerun names a file 
   for (const [preview, end, state] of [[rerun, stopped, 'cancelled'], [rerun, complete, 'finished'],
     [rerun, { ...stopped, attemptsSha256: 'x' }, 'endUnconfirmed'], [rerun, { ...stopped, inputMismatch: true }, 'endUnconfirmed'],
     [rerun, { ...complete, state: 'endUnconfirmed' }, 'endUnconfirmed'],
+    [rerun, { ...stopped, jobsMayRemain: true }, 'cancelled'], [rerun, { ...stopped, jobsMayRemain: 1 as never }, 'endUnconfirmed'],
+    [{ ...rerun, kind: 'scan' }, { ...complete, jobsMayRemain: true }, 'endUnconfirmed'],
     [{ ...rerun, kind: 'simulation' }, stopped, 'endUnconfirmed'],
     [{ ...rerun, kind: 'scan' }, { ...complete, attemptsSha256: '2'.repeat(64) }, 'endUnconfirmed']] as const) {
     const final = await simulateFor(preview, { state: 'running' }, end).job.run(() => undefined);

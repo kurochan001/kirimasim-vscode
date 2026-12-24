@@ -152,7 +152,8 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     if "inputsChanged" in doc and check.boolean(doc, "inputsChanged"):
         _require(state == "failedToStart" and not summary.get("outputConflict"), "inputsChanged")
         summary["inputsChanged"] = True
-    metadata = {"result", "resultSha256", "waveformSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch"}
+    metadata = {"result", "resultSha256", "waveformSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch",
+                "jobsMayRemain"}
     if _before_launch(doc):
         _require(not doc.get("truncated") and not doc.get("logSha256") and metadata.isdisjoint(doc), "state")
     truncated = check.strings(doc, "truncated", optional=True) or []
@@ -181,6 +182,9 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     if "attemptsSha256" in doc:
         _require("artifact" in summary and summary["operation"] == "rerun", "attemptsSha256")
         summary["attemptsSha256"] = _hash(doc["attemptsSha256"], "attemptsSha256")
+    if "jobsMayRemain" in doc:
+        _require("artifact" in summary and summary["operation"] == "rerun", "jobsMayRemain")
+        summary["jobsMayRemain"] = check.boolean(doc, "jobsMayRemain")
 
 
 def matches(record: Opened, result: Opened) -> bool:
@@ -359,7 +363,6 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
         summary, doc, completion, records = _metadata(root, directory)
     except ReaderError:
         return {}, []
-    paths = doc["sources"]
     if (summary["operation"] != kind or summary.get("artifact") != artifact or doc.get("cwd") != root.real
             or "requestSha256" not in completion or summary.get("sourcesVerified") is not True):
         return {}, []
@@ -371,7 +374,7 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
           or summary["recordedExitCode"] != result["exitCode"] or result["args"] != doc.get("args")
           or not result["base"] or result["base"]["path"] != "."):
         return {}, []
-    return paths, records
+    return doc["sources"], records
 
 
 def _log_links(root: Root, path: str, other_names: tuple[str, ...]) -> LinkCheck:

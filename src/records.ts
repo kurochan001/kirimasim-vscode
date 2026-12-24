@@ -6,7 +6,7 @@ import { noLinks, Translate } from './text';
 
 /** A reload must verify the same result before it can show either kind of exit code. */
 export type ResultOrigin =
-  | { sha256: string; exitCode: number | null }
+  | { sha256: string; exitCode: number | null; attemptsSha256?: string }
   | { sha256: string; recordHashes: Record<string, string>; recordedExitCode: number };
 
 export function linkedOrigin(record: OpenResult | undefined, opened: OpenResult): ResultOrigin | undefined {
@@ -22,7 +22,9 @@ export function matchesOrigin(origin: ResultOrigin, path: string, opened: OpenRe
     return false;
   }
   if ('exitCode' in origin) {
-    return opened.recordedExitCode === undefined;
+    // The summary of a regression does not name the attempts beside it.
+    return opened.recordedExitCode === undefined
+      && (origin.attemptsSha256 === undefined || opened.resultsSha256 === origin.attemptsSha256);
   }
   return opened.observedExitCode === null && opened.recordedExitCode === origin.recordedExitCode
     && ['request.json', 'completion.json'].every((name) => /^[a-f0-9]{64}$/.test(origin.recordHashes[name])

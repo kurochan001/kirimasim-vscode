@@ -1162,4 +1162,16 @@ On 2026-12-25 [issue 6](https://github.com/kurochan001/kirimasim-vscode/issues/6
 
 In a first test a child process outlived the stop. `kirimasim-regress` finds the processes of a job by a variable in their environment, and macOS does not show the environment of its own programs such as `sleep`. A child in another session that runs such a program therefore survives a stop on macOS. That is a limit of the tool. The test now uses a Python process.
 
-`./check.sh` passed with 414 Python tests, 132 TypeScript tests, 704 messages and 55 package keys. The desktop suite passed 87 trusted checks, the generated UVM project and Restricted Mode with VS Code 1.151.1 and 1.90.0, kirimasim 0.7.1 and the UVM template, once more with the real kirimasim-regress. WSL2 and Remote SSH were not tested.
+**A review before the merge found seven problems.** Each was reproduced or read in the code, corrected and given a test that fails without the correction. The first three could leave jobs running after a stop.
+
+| Problem | Correction |
+|---|---|
+| The wait took the grace period from the saved regression. A longer one set later was cut off after 26 seconds | A stop also reads the settings that the tool writes into the new `regression.json`. A grace period of 40 seconds now ends after 40.6 seconds without a kill |
+| The wait counted at most as many jobs as the host has processors | It counts the jobs of the tool |
+| The signal went to the process group and could end the `ps` with which the tool looks for the rest of a job. In 4 of 16 stops a job stayed | Only the tool gets the signal |
+| A crash of the tool looked like a failed attempt | A warning says that jobs may still be running (`jobsMayRemain`) |
+| A `design.json` beside the record of a rerun ended with an internal error | The operation is compared first |
+| With the directory of the regression as the workspace folder, the new run went into it | The preview is refused |
+| The new regression opened without a check of its `results.jsonl` | Its hash is compared too |
+
+`./check.sh` passed with 420 Python tests, 132 TypeScript tests, 706 messages and 55 package keys. The desktop suite passed 87 trusted checks, the generated UVM project and Restricted Mode with VS Code 1.151.1 and 1.90.0, kirimasim 0.7.1 and the UVM template, once more with the real kirimasim-regress. WSL2 and Remote SSH were not tested.

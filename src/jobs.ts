@@ -8,7 +8,7 @@ import { Backend, canSaveEdits, Choice, Edit, endedWithResult, inputPaths, Job, 
 import { ServiceError } from './protocol';
 import { processState } from './records';
 import type { RunEntry } from './runs';
-import { coverageAssociation, designChangedWarning, exitWarning, inputsChangedWarning, outputConflictWarning, seedList } from './format';
+import { coverageAssociation, designChangedWarning, exitWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks, quote } from './text';
 
@@ -119,7 +119,8 @@ export class Jobs implements vscode.Disposable {
   private readonly sessions = new Map<ServiceClient, Session>();
 
   constructor(private readonly services: Services,
-    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null, owner: vscode.WorkspaceFolder) => Promise<RunEntry | undefined | void>,
+    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null, owner: vscode.WorkspaceFolder,
+      attempts?: string) => Promise<RunEntry | undefined | void>,
     private readonly dialogs: RunDialogs = vscode.window) {}
 
   /** Repeat the failed attempts of one test. Returns the new regression when it was opened. */
@@ -318,7 +319,8 @@ export class Jobs implements vscode.Disposable {
         this.notify(folder, plan, result);
         if (endedWithResult(plan, result) && result.result === plan.result && result.resultSha256
             && !result.recordError && current() && !client.closed) {
-          return await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null, folder) || undefined;
+          return await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null, folder,
+            result.attemptsSha256) || undefined;
         }
       }
       return undefined;
@@ -338,6 +340,9 @@ export class Jobs implements vscode.Disposable {
     const { code, field, unsupportedOptions } = error.body;
     if (rerun && code === 'INCOMPLETE' && field === 'plan.json') {
       return t('This regression keeps no plan.json, so its attempts cannot run again.');
+    }
+    if (rerun && code === 'REFUSED' && field === 'output') {
+      return t('The new run would be written into this regression. Open the folder above it and start from there.');
     }
     if (rerun && code === 'STALE_REFERENCE') {
       return t('The regression changed after it was opened. Reopen it before running an attempt again.');
@@ -399,6 +404,8 @@ export class Jobs implements vscode.Disposable {
         rerun: t('The new regression does not hold the confirmed attempts. It was left unopened.'),
       };
       parts.push(mismatch[plan.kind]);
+    } else if (result.jobsMayRemain) {
+      parts.push(jobsRemainWarning(t));
     } else if (plan.kind === 'rerun' && result.result) {
       parts.push(result.state === 'cancelled' ? t('The new regression holds the attempts that ended before the stop.')
         : result.exitCode === 0 ? t('Every attempt passed. Waveforms are written only after a failure.')
@@ -420,7 +427,7 @@ export class Jobs implements vscode.Disposable {
     const review = t('View Run Record');
     // An attempt that fails again is what a rerun is for.
     const ok = result.state === 'finished' && (result.exitCode === 0 || (plan.kind === 'rerun' && result.exitCode === 1)) && result.result
-      && result.sourcesVerified !== false && !result.exitMismatch && !result.truncated?.length;
+      && result.sourcesVerified !== false && !result.exitMismatch && !result.jobsMayRemain && !result.truncated?.length;
     const response = ok ? vscode.window.showInformationMessage(message, review)
       : vscode.window.showWarningMessage(message, review);
     void response.then((choice) => {

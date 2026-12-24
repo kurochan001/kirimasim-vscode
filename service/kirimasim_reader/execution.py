@@ -270,21 +270,49 @@ class _Capture:
         return {name: digest.hexdigest() for name, digest in self.hashes.items() if name != "design.json"}
 
 
-def _end_jobs(process: subprocess.Popen, seconds: float) -> None:
+@dataclass
+class JobTool:
+    """A process that runs jobs in sessions of their own and ends them itself after one signal.
+
+    Only the process gets the signal. Its group also holds the helpers, such as ps, with which it finds
+    what is left of a job. ``seconds`` is asked at the stop, when the settings of the run are known.
+    """
+
+    seconds: Callable[[], float]
+    signalled: bool = False
+
+    def terminate(self, process: subprocess.Popen) -> None:
+        os.kill(process.pid, signal.SIGTERM)
+        self.signalled = True
+
+
+def _end_jobs(process: subprocess.Popen, jobs: JobTool) -> None:
     """Without a reader or the time to end its jobs, kirimasim-regress would leave them running."""
     try:
         if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
-            process.communicate(timeout=seconds)
+            if not jobs.signalled:
+                jobs.terminate(process)
+            process.communicate(timeout=jobs.seconds())
     except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
 
 
 def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
-             inspect: bool, file_limit: int, capture: _Capture, stop_seconds: float | None = None) -> Record:
-    stdout = "design.json" if inspect else "stdout.log"
+             inspect: bool, file_limit: int, capture: _Capture, jobs: JobTool | None = None) -> Record:
     assert process.stdout is not None and process.stderr is not None
-    with process.stdout, process.stderr, _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
+    with process.stdout, process.stderr:
+        try:
+            return _record_run(process, folder, stop_reason, timeout, inspect, file_limit, capture, jobs)
+        except (OSError, ValueError):
+            if jobs:
+                _end_jobs(process, jobs)
+            raise
+
+
+def _record_run(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
+                inspect: bool, file_limit: int, capture: _Capture, jobs: JobTool | None) -> Record:
+    stdout = "design.json" if inspect else "stdout.log"
+    with _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
         # Neither stream belongs to this run until both destinations opened exclusively.
         capture.hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log")}
 
@@ -302,27 +330,20 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                 if written != len(captured):
                     raise OSError("partial run output write")
 
-        if stop_seconds is None:
-            return monitor_process(process, stop_reason, timeout, record)
-        try:
-            return monitor_process(process, stop_reason, timeout, record, grace=stop_seconds, ends_jobs=True)
-        except (OSError, ValueError):
-            _end_jobs(process, stop_seconds)
-            raise
+        return monitor_process(process, stop_reason, timeout, record, jobs=jobs)
 
 
 def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str | None], timeout: int,
                     receive: Callable[[bool, bytes], None], *, grace: float = STOP_GRACE,
-                    ends_jobs: bool = False) -> Record:
+                    jobs: JobTool | None = None) -> Record:
     """Drain both pipes. The sole owner of poll/wait/signal never signals a reaped leader.
 
-    With ``ends_jobs`` the process ends jobs in sessions of their own after the first signal. The grace
-    period is then long, and its end is noticed at once. Killing the process would leave such jobs behind,
-    so the end stays unconfirmed after that.
+    With ``jobs`` the grace period is long, and its end is noticed at once. Killing the process would leave
+    its jobs behind, so the end stays unconfirmed after that.
     """
     deadline = time.monotonic() + timeout
     kill_at = end_by = None
-    killed = False
+    killed = forwarded = False
     reason = None
     assert process.stdout is not None and process.stderr is not None
     with selectors.DefaultSelector() as io:
@@ -330,10 +351,17 @@ def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str
         io.register(process.stderr, selectors.EVENT_READ, True)
         while True:
             now = time.monotonic()
-            if kill_at is not None and ends_jobs and not io.get_map() and process.poll() is not None:
-                # Nothing is left to read. The next round checks that the whole group is gone.
-                kill_at = None
-            elif kill_at is not None:
+            if kill_at is not None and jobs and process.poll() is not None:
+                if _group_gone(process.pid):
+                    kill_at = None  # What is left to read is drained below.
+                elif not forwarded:
+                    # A script that started the tool ended without passing the signal on.
+                    forwarded = True
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+            if kill_at is not None:
                 # Leave an exited leader unreaped during the grace interval. Its PID
                 # cannot be reused while a surviving child still needs escalation.
                 if now >= kill_at:
@@ -348,19 +376,22 @@ def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str
                     end_by = now + END_WAIT
             elif process.poll() is not None:
                 if not io.get_map() and _group_gone(process.pid):
-                    state = "endUnconfirmed" if killed and ends_jobs else "cancelled" if reason else "finished"
+                    state = "endUnconfirmed" if killed and jobs else "cancelled" if reason else "finished"
                     break
                 if end_by is None:
                     end_by = now + END_WAIT
             elif reason is None and (pending := stop_reason(now >= deadline)):
                 try:
-                    os.killpg(process.pid, signal.SIGTERM)
+                    if jobs:
+                        jobs.terminate(process)
+                    else:
+                        os.killpg(process.pid, signal.SIGTERM)
                 except (ProcessLookupError, PermissionError):
                     if process.poll() is None:
                         raise
                     continue
                 reason = pending
-                kill_at = time.monotonic() + grace
+                kill_at = time.monotonic() + (jobs.seconds() if jobs else grace)
             if end_by is not None and now >= end_by:
                 state = "endUnconfirmed"
                 break
@@ -491,8 +522,9 @@ class Execution:
                                            start_new_session=True)
                 self._update(state="running")
             inspection = plan["kind"] == "inspect"
+            jobs = (JobTool(lambda: rerun.current_stop_wait(self.root, plan)) if plan["kind"] == "rerun" else None)
             result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"],
-                              inspection, self.root.max_file_bytes, capture, plan.get("stopSeconds"))
+                              inspection, self.root.max_file_bytes, capture, jobs)
             # A stopped kirimasim-regress still records the attempts that ended.
             ended = result["state"] == "finished" or (plan["kind"] == "rerun" and result["state"] == "cancelled")
             if ended and "design.json" not in capture.truncated:
@@ -612,6 +644,8 @@ class Execution:
             if isinstance(version, str):
                 result["version"] = version[:128]
             if plan["kind"] == "rerun":
+                if rerun.jobs_may_remain(doc):
+                    result["jobsMayRemain"] = True
                 # The summary names no hash of the attempts beside it. A stop can come before the first one.
                 try:
                     lines = os.path.join(self.root.real, os.path.dirname(plan["result"]), regression.LINES)

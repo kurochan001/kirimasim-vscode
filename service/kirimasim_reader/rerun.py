@@ -16,6 +16,7 @@ from .records import RERUN_INPUTS, TEST_NAME, rerun_arguments
 
 PLAN_SCHEMA = "kirimasim-regress.plan/1"
 GRACE = 10.0  # kirimasim-regress waits this long after its signal, unless run.grace says otherwise.
+MARGIN = 10.0
 KILL_ROUNDS = 6.0  # Then it kills what is left of the job, in rounds of 0.1 s.
 Record = dict[str, Any]
 
@@ -46,7 +47,6 @@ def _runner(doc: Record, test: str) -> Record:
 
 
 def _grace(doc: Record) -> float:
-    """The grace period of the saved settings. The same project settings apply to a rerun."""
     settings = doc.get("settings")
     entry = settings.get("run.grace") if isinstance(settings, dict) else None
     value = entry.get("value") if isinstance(entry, dict) else None
@@ -55,9 +55,21 @@ def _grace(doc: Record) -> float:
     return GRACE
 
 
-def stop_wait(jobs: int, grace: float) -> float:
+def stop_wait(doc: Record, attempts: int) -> float:
     """How long a stop may take. kirimasim-regress ends its running jobs one after the other."""
-    return 10.0 + (grace + KILL_ROUNDS) * max(1, min(jobs, os.cpu_count() or 1))
+    jobs = doc.get("jobs")
+    running = min(jobs, attempts) if strictjson.is_int(jobs) and jobs > 0 else attempts
+    return MARGIN + (_grace(doc) + KILL_ROUNDS) * max(1, running)
+
+
+def current_stop_wait(root: Root, plan: Record) -> float:
+    """The settings can differ from those of the saved regression. The tool writes its own before the first job."""
+    try:
+        file = root.read(os.path.join(root.real, plan["result"]))
+        doc = check.obj(strictjson.loads(file.data), "")
+    except (OSError, ReaderError):
+        return plan["stopSeconds"]
+    return max(plan["stopSeconds"], stop_wait(doc, len(plan["seeds"])))
 
 
 def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
@@ -65,6 +77,9 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     if not TEST_NAME.fullmatch(test):
         raise ReaderError(INVALID_INPUT, "expected the name of a test", field="test")
     directory, place = _directory(root, params, "regression"), _directory(root, params, "root")
+    if directory == "." or (output + "/").casefold().startswith((directory + "/").casefold()):
+        raise ReaderError(REFUSED, "the new run would be written into this regression, open the folder above it",
+                          field="output")
     base = os.path.normpath(os.path.join(root.real, directory))
     metadata = read(os.path.join(base, regression.META), field=regression.META, missing=INCOMPLETE)
     results = read(os.path.join(base, regression.LINES), field=regression.LINES, missing=INCOMPLETE)
@@ -103,8 +118,13 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     files = dict(zip(RERUN_INPUTS, (metadata, results, plan), strict=True))
     return {"test": test, "seeds": seeds, "regression": directory, "root": place, "runner": runner,
             "inputs": {name: {"path": file.rel, "sha256": file.sha256} for name, file in files.items()},
-            "stopSeconds": stop_wait(len(seeds), _grace(doc)),
+            "stopSeconds": stop_wait(doc, len(seeds)),
             "args": rerun_arguments(directory, place, test, output), "result": f"{output}/regression/{regression.META}"}
+
+
+def jobs_may_remain(doc: Record) -> bool:
+    """The tool names a job that it could not end, and leaves the first form of its file when it fails itself."""
+    return doc.get("cleanup_error") is True or (doc.get("finished") is not True and doc.get("interrupted") is not True)
 
 
 def matches(request: Record, doc: Record) -> bool:
