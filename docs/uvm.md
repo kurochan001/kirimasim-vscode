@@ -119,5 +119,5 @@ This track leaves V0–V4 and UNR U0 unchanged. The [template plan](https://gith
 | U5 | UVM Project Wizard | Future |
 | U6 | Generate DUT-specific UVM code | Future |
 | U7 | Integrate kirimasim inspect | Future |
-| U8 | Run smoke tests and regressions from the GUI | Future |
+| U8 | Run smoke tests and regressions from the GUI | Started. A failed attempt of the parts `sim` and `formal` can [run again](../README.md#running-a-failed-attempt-again). The rest is future work |
 | U9 | Connect verification plans, coverage and sign-off | Started. [Saved regressions of `dv.py regress`](../README.md#viewing-a-saved-regression-v1) can be opened. The rest is future work |

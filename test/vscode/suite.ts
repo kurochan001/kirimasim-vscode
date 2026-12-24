@@ -1139,6 +1139,113 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('RUN-01–03 IO-06 a failed attempt runs again with waveforms and its regression stays beside the new one', async () => {
+    const saved = readFileSync(uri('rerun/nightly/results.jsonl').fsPath);
+    const script = uri('rerun/tb/run.py');
+    const reviews: string[] = [];
+    const choices: string[] = [];
+    const jobs = new Jobs(api.services, api.openCompleted, {
+      showOpenDialog: async () => assert.fail('the regression records the root of its plan'),
+      showInputBox: async () => assert.fail('a rerun asks for no name'),
+      showQuickPick: async (items) => items[0],
+      showWarningMessage: async (message, options, ...buttons) => {
+        assert.equal(message, 'Run the failed attempts of this test again?');
+        reviews.push(options.detail ?? '');
+        return buttons.find((button) => button === choices[0]) && choices.shift();
+      },
+    });
+    const active = () => vscode.window.activeTextEditor?.document.getText() ?? '';
+    const attempts = async (entry: RunEntry | undefined) => {
+      const run = (await children(api.regression)).find((node) => node.type === 'run' && node.entry === entry) as Node;
+      return until('the attempts', async () => {
+        const rows = await children(api.regression, (await children(api.regression, run)).at(-1));
+        return rows.length ? rows : undefined;
+      });
+    };
+    const states = (rows: Node[]) => rows.map((row) => api.regression.getTreeItem(row))
+      .map((item) => `${String(item.label).replace('ORDER-1 / ', '')} | ${String(item.description)}`);
+    const newest = () => api.registry.all().filter((entry) => /^runs\/[0-9a-f]{32}\/regression\/regression\.json$/.test(entry.path)).at(-1);
+    const original = await api.open(uri('rerun/nightly'));
+    const before = await attempts(original);
+    const failed = before.find((row) => /repeatable/.test(String(api.regression.getTreeItem(row).contextValue)));
+    assert.ok(failed);
+    assert.equal(before.filter((row) => /repeatable/.test(String(api.regression.getTreeItem(row).contextValue))).length, 1);
+    assert.match(states([failed])[0], /^order · seed 7 · attempt 1 \| fail$/);
+    try {
+      // Dismissing starts nothing. An unsaved file is named, although no plan can say who reads it.
+      const edited = await editDocument(script);
+      choices.push('Dismiss');
+      await api.rerunAttempt(failed, jobs);
+      choices.length = 0;
+      assert.equal(newest(), undefined);
+      assert.match(reviews[0], /Unsaved edits in "rerun\/tb\/run\.py"/);
+      choices.push('Save and Review Again', 'Run');
+      await api.rerunAttempt(failed, jobs);
+      assert.equal(edited.isDirty, false);
+      assert.equal(reviews.length, 3);
+      assert.match(reviews[2], /Regression {2}"rerun\/nightly"\nTest {2}"order"\nFailed seeds, all of which run again {2}7\nScript of the saved plan {2}"tb\/run\.py"\nRoot of the plan {2}"rerun"/);
+      assert.match(reviews[2], /"run", "--rerun", "\.\/rerun\/nightly", "--root", "\.\/rerun", "--test", "order", "--wave-rerun", "--out", "runs\/[0-9a-f]{32}\/regression"/);
+      assert.doesNotMatch(reviews[2], /recorded|Unsaved/);
+
+      // The failure came back. The attempt with waveforms is shown, and the first regression is as it was.
+      const again = newest();
+      assert.equal(again?.state, 'open');
+      assert.deepEqual(states(await attempts(again)), ['order · seed 7 · attempt 1 | fail', 'order · seed 7 · attempt 2 | fail · diagnostic rerun']);
+      assert.match(active(), /^ORDER-1 \/ order · seed 7 · attempt 2\n/);
+      assert.match(String(api.regression.getTreeItem((await attempts(again))[1]).contextValue), /^item\.regressionLog\.source\.repeatable\.waveform$/);
+      assert.deepEqual(states(await attempts(original)), states(before));
+      assert.equal(original?.state, 'open');
+      await vscode.commands.executeCommand('kirimasim.goToSource', (await attempts(again))[1]);
+      await until('the script of the plan', () => /run \(provenance unverified\)\.py$/.test(vscode.window.activeTextEditor?.document.uri.path ?? ''));
+
+      // After a fix there is only the attempt that passed.
+      writeFileSync(uri('rerun/fixed').fsPath, '');
+      choices.push('Run');
+      await api.rerunAttempt(failed, jobs);
+      const passed = newest();
+      assert.notEqual(passed, again);
+      assert.deepEqual(states(await attempts(passed)), ['order · seed 7 · attempt 1 | pass']);
+      assert.match(active(), /^ORDER-1 \/ order · seed 7 · attempt 1\n/);
+
+      // A stop ends the job in its own session before the run counts as cancelled.
+      writeFileSync(uri('rerun/slow').fsPath, '');
+      choices.push('Run');
+      const running = api.rerunAttempt(failed, jobs);
+      const pid = uri('rerun/pid').fsPath;
+      await until('the job', () => existsSync(pid) && readFileSync(pid, 'utf8').length > 0);
+      await jobs.cancel();
+      await running;
+      assert.throws(() => process.kill(Number(readFileSync(pid, 'utf8')), 0), /ESRCH/);
+      const stopped = newest();
+      const row = (await children(api.regression)).find((node) => node.type === 'run' && node.entry === stopped) as Node;
+      const shownRow = api.regression.getTreeItem(row);
+      assert.match(String(shownRow.label), /^regression · [0-9a-f]{12}$/);
+      assert.equal(shownRow.description, 'Regression · Unfinished · Interrupted · repeats nightly');
+      assert.deepEqual(states(await attempts(stopped)), ['order · seed 7 · attempt 1 | not run']);
+
+      // The run record names what was repeated.
+      const record = await api.open(uri((stopped as RunEntry).path.split('/').slice(0, 2).join('/')));
+      const shown = (await children(api.runs)).find((node) => node.type === 'run' && node.entry === record) as Node;
+      const fields = (await children(api.runs, shown)).map((node) => api.runs.getTreeItem(node)).map((item) => `${String(item.label)}: ${String(item.description)}`);
+      for (const field of ['Operation: rerun', 'Test: order', 'Repeated seeds: 7', 'Repeated regression: rerun/nightly', 'Root of the plan: rerun', 'Process state: Cancelled']) {
+        assert.ok(fields.includes(field), `${field}\n${fields.join('\n')}`);
+      }
+
+      // A regression that changed on disk needs to be opened again first.
+      writeFileSync(uri('rerun/nightly/results.jsonl').fsPath, Buffer.concat([saved, saved]));
+      await until('the changed regression', () => original?.state === 'changed');
+      const count = reviews.length;
+      await api.rerunAttempt(failed, jobs);
+      assert.equal(reviews.length, count);
+    } finally {
+      jobs.dispose();
+      writeFileSync(uri('rerun/nightly/results.jsonl').fsPath, saved);
+      for (const entry of api.registry.all().filter((e) => e.path.startsWith('rerun/') || e.path.startsWith('runs/'))) {
+        await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry });
+      }
+    }
+  });
+
   await step('IO-06 failure groups, a comparison and a bisection lead to the attempts of an open regression', async () => {
     const base = 'docs/example/analyses';
     const active = () => vscode.window.activeTextEditor?.document.getText() ?? '';

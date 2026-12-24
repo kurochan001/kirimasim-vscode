@@ -137,6 +137,9 @@ def read(directory: str, root: Root, depth: int, *, summary: tuple[FileBytes, Re
         for item in rows:
             item.row["part"] = item.detail["part"] = name
             item.detail["origin"] = f"{name}/{item.detail['origin']}"
+            if name == "evidence":
+                # Its tests judge the merged coverage, which only dv.py names in their environment.
+                item.row.pop("repeatable", None)
             for issue in item.row.get("issues", ()):
                 # The row and its detail share this list.
                 issue.update(part=name, message=f"{name}/{issue['message']}")

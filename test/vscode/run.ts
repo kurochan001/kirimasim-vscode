@@ -1,14 +1,17 @@
 // Runs the integration suite in a real VS Code: once trusted, once in Restricted Mode.
 // Usage: npm run test:vscode   (VSCODE_BINARY selects the VS Code executable)
 // Each run uses a new user data directory and two temporary copies of docs/example.
+// KIRIMASIM_TEST_REGRESS=<file> takes the real kirimasim-regress for the rerun of a failed attempt.
 // KIRIMASIM_TEST_SCHEMATICS=<directory> only draws the inspections in that directory and reports the times.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, cpSync, existsSync, linkSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
+const REGRESS = process.env.KIRIMASIM_TEST_REGRESS;
 const CANDIDATES = [
   process.env.VSCODE_BINARY,
   '/Applications/Visual Studio Code.app/Contents/MacOS/Code',
@@ -42,6 +45,36 @@ function openGenerated(tmp: string, user: string): boolean {
     return false;
   }
   return true;
+}
+
+/** A regression with one failure. KIRIMASIM_TEST_REGRESS=<file> makes and repeats it with the real kirimasim-regress. */
+function prepareRerun(root: string): void {
+  cpSync(path.join(ROOT, 'test', 'fixtures', 'rerun'), root, { recursive: true });
+  if (REGRESS) {
+    const made = spawnSync(REGRESS, ['run', 'plan.toml', '--out', 'nightly'], { cwd: root, encoding: 'utf8' });
+    if (made.status !== 1) {
+      throw new Error(`kirimasim-regress ended with ${made.status}: ${made.stderr}`);
+    }
+    return;
+  }
+  const source = path.join(root, 'nightly');
+  const tests = [{ name: 'order', script: 'tb/run.py', seeds: [1, 7] }, { name: 'level', script: 'tb/run.py', seeds: [1] }];
+  const plan = JSON.stringify({ schema: 'kirimasim-regress.plan/1', item: [{ id: 'ORDER-1', test: tests }] });
+  const row = (test: string, seed: number, verdict: string) => {
+    const directory = `runs/${test}/${seed}/attempt-1`;
+    mkdirSync(path.join(source, directory), { recursive: true });
+    writeFileSync(path.join(source, directory, 'output.log'), 'UVM_ERROR @ 5: entry 2 left before entry 1\n');
+    return JSON.stringify({ schema: 'kirimasim-regress.results/1', kind: 'test', item: 'ORDER-1', test, seed, attempt: 1,
+      command: ['recorded'], class: verdict, reason: verdict === 'fail' ? 'exit code 1' : '', exit_code: verdict === 'fail' ? 1 : 0,
+      first_error: verdict === 'fail' ? 'UVM_ERROR @ 5: entry 2 left before entry 1' : '', directory, wave: false, known: false }) + '\n';
+  };
+  const lines = [row('order', 1, 'pass'), row('order', 7, 'fail'), row('level', 1, 'pass')].join('');
+  writeFileSync(path.join(source, 'plan.json'), plan);
+  writeFileSync(path.join(source, 'results.jsonl'), lines);
+  writeFileSync(path.join(source, 'regression.json'), JSON.stringify({
+    schema: 'kirimasim-regress.regression/1', tool: 'fake', plan: { digest: createHash('sha256').update(plan).digest('hex') },
+    selection: { items: [], tests: [], tags: [], priority: null, not_selected: 0 },
+    places: { root: realpathSync(root), out: '/elsewhere', home: null }, finished: true, interrupted: false, cleanup_error: false }));
 }
 
 function runMode(mode: 'trusted' | 'untrusted'): boolean {
@@ -116,6 +149,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       params[0].value.dec = '-2';
       writeFileSync(path.join(tmp, 'a', 'bad-param.json'), JSON.stringify(design), { flag: 'wx' });
 
+      prepareRerun(path.join(tmp, 'a', 'rerun'));
       const runId = 'f'.repeat(32);
       const output = 'runs/' + runId;
       const incomplete = path.join(tmp, 'a', output);
@@ -141,6 +175,9 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
     const scanner = path.join(tmp, 'test scanner');
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_scan.py'), scanner);
     chmodSync(scanner, 0o700);
+    const regress = path.join(tmp, 'test regress');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_regress.py'), regress);
+    chmodSync(regress, 0o700);
     cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
     for (const name of ['design.sv', 'control.sv', 'schematic.sv']) {
       cpSync(path.join(ROOT, 'test', 'fixtures', name), path.join(tmp, 'a', 'test', 'fixtures', name));
@@ -159,6 +196,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
     writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
       ...settings, 'kirimasim.executablePath': simulator, 'kirimasim.unrPath': scanner,
       'kirimasim.formalNativePath': native, 'kirimasim.formalPath': fork, 'kirimasim.surferPath': viewer,
+      'kirimasim.regressPath': REGRESS ?? regress,
       'window.restoreWindows': 'none', 'workbench.startupEditor': 'none', 'update.mode': 'none',
       'workbench.colorTheme': 'Default High Contrast', 'window.autoDetectHighContrast': false,
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',

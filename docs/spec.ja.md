@@ -2,7 +2,7 @@
 
 [English](spec.md) · [README](../README.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · [開発引き継ぎ](../HANDOFF.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月24日更新
+仕様案 0.2 · 2026年12月25日更新
 
 ## 1. 目的と設計判断
 
@@ -78,7 +78,7 @@ V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを�
 | `kirimasim.openWaveform` | V2 | ローカルの波形、照合した VCD、確認できた UNR の再生の波形を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信でき、2回目以降は同じウィンドウにも送れる。再生では両方の候補を示す。失敗した回帰テストの試行では、最初のエラーの tick を候補に示す。インライントレースは詳細の表に表示する |
 | `kirimasim.openSchematic` | V3 | [インスタンス1つの回路図](../README.ja.md#回路図を表示するv3)を表示。ノード 500 個か線 1,200 本を超えるときは描画前に確認。信号を起点に深さと方向を選ぶ表示は P14 M2 で扱う |
 
-V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog`、試行のシミュレーターが書いた結果を開く `kirimasim.openAttemptResult` が加わります。
+V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog`、試行のシミュレーターが書いた結果を開く `kirimasim.openAttemptResult` が加わります。V2 の後に加えた `kirimasim.rerunAttempt` は、1つのテストで失敗した seed を `kirimasim-regress` で再実行します。
 
 ### UVM プロジェクト
 
@@ -102,9 +102,9 @@ UI-03 は短絡により評価を省いた項も含め、正の回数、ゼロ�
 
 入力ファイルを別名のハードリンクで開き、未保存の編集があれば、両方の名前を表示し、ディスク上の版での実行と中止だけを選べるようにします。プロジェクト内の通常ファイルに複数のハードリンクがある場合、ワークスペースのホストでデバイス番号と inode 番号を照合します。確認後も再照合します。別名のハードリンクから編集した場合も RUN-05 に従って該当する証拠の表示を無効にします。
 
-**RUN-02**　1回の実行に一意の `runId` と新規の出力先を割り当てます。検証器がディレクトリを作る契約では、親だけを作成します。引数配列を使い、レポートに残っているコマンド文字列は再実行しません。起動時の cwd、実行版、時刻、入力指紋、結果への参照を記録します。
+**RUN-02**　1回の実行に一意の `runId` と新規の出力先を割り当てます。検証器がディレクトリを作る契約では、親だけを作成します。引数配列を使い、レポートに残っているコマンド文字列は再実行しません。回帰テストで失敗した試行の再実行では、試行の識別子から引数を組み立てます。kirimasim-regress は、回帰テストと一緒に保存された計画に従います。起動時の cwd、実行版、時刻、入力指紋、結果への参照を記録します。
 
-**RUN-03**　待機、実行中、停止要求中、終了、取消、起動失敗を区別します。プロセス状態と検証結果は独立です。終了値0でも、打ち切り・診断・判定を確認します。中断時は子プロセスまで終了を確認し、部分ログを残します。遅着した通知で別の実行の画面を更新しません。
+**RUN-03**　待機、実行中、停止要求中、終了、取消、起動失敗を区別します。プロセス状態と検証結果は独立です。終了値0でも、打ち切り・診断・判定を確認します。中断時は子プロセスまで終了を確認し、部分ログを残します。kirimasim-regress は各ジョブを別のセッションで動かすため、シグナルの後にそれらを終わらせる時間を与えます。遅着した通知で別の実行の画面を更新しません。
 
 実行サービスが要求の保存中に停止要求を受け付けた場合や切断を検知した場合は、ツールを起動しません。取消の記録にはプロセスを起動していないことを明記します。起動後はプロセスグループ全体の終了を確認してから取消を確定します。
 
@@ -136,7 +136,7 @@ V0 では、入力に未保存の編集がある間は証拠を表示せず、�
 | ENV-08 | フォルダー未選択、仮想ファイルシステム、フォルダーの削除 | 同じホストの実ファイルとして扱えるルートがない場合はテキスト閲覧のみ。削除したルートの未処理要求、監視、装飾、読取サービスを解放 |
 | ENV-09 | 引数、環境変数、ログ、結果文字列 | 環境全体や生の引数を診断ログに複製しない。秘密値は既定で伏せる。ラベルやログ内のリンクは文字列として扱い、クリックでコマンドを実行させない |
 
-拡張機能の `package.json` は、`extensionKind` を `["workspace"]`、`capabilities.untrustedWorkspaces.supported` を `"limited"`、`capabilities.virtualWorkspaces.supported` を `false` にしています。実行ファイルやテンプレートを指す設定（`kirimasim.pythonPath`、`executablePath`、`unrPath`、`formalNativePath`、`formalPath`、`surferPath`、`uvmTemplate.path`）は `restrictedConfigurations` に含めます。メニューを隠すだけでは直接呼び出しが残るため、処理の入口でも `workspace.isTrusted` と対象ルートを検査します。信頼付与だけで保留していた操作を開始しません。
+拡張機能の `package.json` は、`extensionKind` を `["workspace"]`、`capabilities.untrustedWorkspaces.supported` を `"limited"`、`capabilities.virtualWorkspaces.supported` を `false` にしています。実行ファイルやテンプレートを指す設定（`kirimasim.pythonPath`、`executablePath`、`unrPath`、`formalNativePath`、`formalPath`、`regressPath`、`surferPath`、`uvmTemplate.path`）は `restrictedConfigurations` に含めます。メニューを隠すだけでは直接呼び出しが残るため、処理の入口でも `workspace.isTrusted` と対象ルートを検査します。信頼付与だけで保留していた操作を開始しません。
 
 | 機能 | 信頼されていないフォルダー（制限モード） | 信頼済みのルート |
 |---|---|---|

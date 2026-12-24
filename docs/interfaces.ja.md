@@ -2,7 +2,7 @@
 
 [English](interfaces.md) · [README](../README.ja.md) · [要求・動作仕様書](spec.ja.md) · [受け入れ試験](acceptance.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月24日更新
+仕様案 0.2 · 2026年12月25日更新
 
 ## 1. 参照した版
 
@@ -276,7 +276,7 @@ Unicode のケースフォールディングと NFD 正規化で一致するデ�
 | `sources=true` | `sources`。最初のエラーが指しうるファイルの `path`、`line`、現在の `sha256` |
 | `source=true`、`path`、`offset` | `attemptSource`。そのうち1つのファイルの一部分 |
 
-**最初のエラーの位置。** 位置が対応している形式なら、行に `position=true` が付きます。調べる順序は `kirimasim-regress triage` と同じで、`first_error` の先頭にある `ファイル:行:`、`simulator_error` の `file` と `line`、`UVM_ERROR ファイル(行) @` か `UVM_FATAL ファイル(行) @` の順です。絶対パスはそのファイルを指します。シミュレーターの作業ディレクトリは記録されないため、相対パスは `out/`、試行のディレクトリ、ルートまでの各親ディレクトリの順に試します。当てはまるファイルがなければ `UNRESOLVED_SOURCE`、ルートの外のファイルが必要なら `REFUSED` を返します。`` `line `` 指示子を含むファイルは、[MAP-01](#5-ソース信号時間の対応) と同じく開きません。
+**最初のエラーの位置。** 位置が対応している形式なら、行に `position=true` が付きます。調べる順序は `kirimasim-regress triage` と同じで、`first_error` の先頭にある `ファイル:行:`、`simulator_error` の `file` と `line`、`UVM_ERROR ファイル(行) @` か `UVM_FATAL ファイル(行) @` の順です。絶対パスはそのファイルを指します。シミュレーターの作業ディレクトリは記録されないため、相対パスは `out/`、試行のディレクトリ、ルートまでの各親ディレクトリ、計画のルートの順に試します。最後のものは、計画のスクリプトが動き始めるディレクトリです。当てはまるファイルがなければ `UNRESOLVED_SOURCE`、ルートの外のファイルが必要なら `REFUSED` を返します。`` `line `` 指示子を含むファイルは、[MAP-01](#5-ソース信号時間の対応) と同じく開きません。
 
 **最初のエラーの時刻。** 試行の波形では、`results.waveform` が `focus` に `time`、`attempt`、`by` を返します。波形の tick で表せるときは `tick` も返します。
 
@@ -288,6 +288,8 @@ Unicode のケースフォールディングと NFD 正規化で一致するデ�
 VCD の時間の単位は `$timescale` から読みます。FST と GHW では、その名前の波形を挙げた `result.json` の精度を使います。単位が分からないか、時刻が tick の整数倍でなければ `tick` を省き、カーソルを動かしません。エラーを報告しなかった診断再実行では、元の試行の時刻を使い、`attempt` にその番号を示します。
 
 **試行の結果ファイル。** 試行から開いた `result.json` は、通常の結果と同じ検査を受けます。拡張機能は、試行の表示名、判定、理由、JSONL の行番号を一緒に保持し、**Runs** に表示します。リーダーは2つの判定を統合しません。
+
+**失敗した試行の再実行。** 概要の `result` に `regression.json` のパスと SHA-256 を入れます。`root` は、記録された `places.root` がワークスペースフォルダーの中にあるとき、その相対パスです。kirimasim-regress が `places` を記録するのは `84029e6` からです。`root` がなければ、拡張機能がフォルダーを尋ねます。`kirimasim-regress run --rerun` が選ぶ項目・テスト・seed で、`plan.json` があれば、行に `repeatable=true` を付けます。このツールが選ぶのは、試行 1 で、分類が `fail`、`error`、`timeout` のものと、`not run` で理由が `interrupted` から始まるものです。テンプレートの回帰テストの `evidence` の行には付けません。そのテストに統合済みのカバレッジを渡すのは `dv.py` だけだからです。実行については[4章](#4-拡張機能と-python-サービスの内部通信案)で説明します。
 
 **`triage`、`diff`、`bisect` の出力。** [リーダー](../service/kirimasim_reader/analyses.py)は `kirimasim-regress.triage/1`、`kirimasim-regress.diff/1`、`kirimasim-regress.bisect/1` を、それぞれ独立した結果として開きます。`bisect.json` のあるディレクトリも開けます。リーダーはファイルの形式を検査し、書かれた内容をそのまま渡します。グループ分けや比較は行いません。
 
@@ -370,7 +372,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `viewer.preview` | ローカルの `path` と設定した Surfer の実行ファイルを確認。ファイルサイズ、両方のパスとハッシュ、1回限りのトークンを返す |
 | `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` には `signals` と、10進文字列または null の `tick` を指定する。`tick` があれば `signals` は空でもよい。起動と WCP 通信の成否は別々に返す。`focus` を指定した場合は、`focused`、`linked` と、ID が得られなかった信号の一覧 `missing` も返す |
 | `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ3項目を返す。連携していなければ何も送らず `linked=false` を返す |
-| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
+| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
 
@@ -380,7 +382,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 
 手動で停止すると250ミリ秒の待機を打ち切ります。クライアントが送る `runs.cancel` は最大1回です。時間切れの場合も含め、`stopping` を受け取った後は `runs.status` だけを繰り返します。同じ `seq` で状態や停止理由が変わった応答は受け付けません。`running` から `waiting`、`stopping` から `waiting` や `running` には戻れません。最初の停止理由を別の理由に変更することもできません。`runs.start` を送らずにプレビューを取り消した場合、起動前の取消だけを確定できます。
 
-`finished` と起動後の取消には符号付き32ビット整数の終了コードが必要です。実行中の応答には終了コードを含められません。`endUnconfirmed` にはグループリーダーの終了コードが入る場合があります。結果を返せるのは `finished` で入力の不一致がなく、プレビューしたパスと SHA-256（小文字16進数64桁）がそろっている場合だけです。未知の状態や矛盾した応答を受け取ると、クライアントは状態の問い合わせを終え、`endUnconfirmed` として未確認の結果と終了コードを破棄します。自然終了が確認できた場合は引き続き停止要求よりも優先します。
+`finished` と起動後の取消には符号付き32ビット整数の終了コードが必要です。実行中の応答には終了コードを含められません。`endUnconfirmed` にはグループリーダーの終了コードが入る場合があります。結果を返せるのは、`finished`（再実行では `cancelled` も可）で入力の不一致がなく、プレビューしたパスと SHA-256（小文字16進数64桁）がそろっている場合だけです。未知の状態や矛盾した応答を受け取ると、クライアントは状態の問い合わせを終え、`endUnconfirmed` として未確認の結果と終了コードを破棄します。自然終了が確認できた場合は引き続き停止要求よりも優先します。
 
 `runs.start` の前にプレビューを取り消すと、その ID で起動できなくなり、ディレクトリは作りません。新しいプレビューは取得できます。すでに出力先を確保した場合、実行サービスは要求を保存し、起動前に停止要求や切断の有無を確認します。起動前の取消では `state=cancelled`、`cancelledBeforeLaunch=true`、`stopReason=requested`、`exitCode=null` を返します。保存した記録の `started` は要求の時刻です。読取サービスはこの記録にログや結果へのリンクを表示しません。起動後に停止が確定した場合はプロセスの終了コードが必要です。
 
@@ -405,6 +407,10 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 スキャンの実行記録では、`scanInputs` の `plan`、`result`、`coverage`、`dut` に記録されたワークスペース相対パスを返します。読取サービスは固定の引数列、入力パスの重複の有無、ハッシュの形式、DUT が `sources` に含まれることを確認します。実行記録は読めてもスキャンの要求に不備があれば、`inputMismatch=true` とし、`artifact` と `scanInputs` を省きます。
 
 `fromExecution` を指定すると、manifest の `argv`、計画のパスとハッシュ、入力パスの基準、順序を含む各入力の役割、パス、SHA-256 をその要求と照合します。入力名は計画のディレクトリを基準に文字列だけで解決し、元の入力ファイルにはアクセスしません。相違があればスキャンの出力3ファイルを読む前に、`inputs` に対する `STALE_REFERENCE` を返します。実行記録とログは引き続き読めます。
+
+再実行の引数は `run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression` です。ワークスペースフォルダー自体は `.` で表します。試行に記録されたコマンドは使いません。プレビューには、`test`、失敗した `seeds`、`stopSeconds`、ハッシュ付きの `inputs.regression`・`inputs.results`・`inputs.plan` が入ります。`runner` は、このテストについて計画が指す `script`、または `build` と `simulator` です。`results.jsonl` のハッシュが要求と異なる場合や除外された行がある場合、`plan.json` がないか SHA-256 が `plan.digest` と異なる場合、そのテストに失敗した試行がない場合は拒否します。実行サービスは `kirimasim-regress` を1回起動します。ジョブを起動するのはこのツールで、それぞれ別のセッションで動きます。
+
+停止すると、`kirimasim-regress` はジョブを1つずつ終わらせてから 130 で終了します。そのため実行サービスは TERM を1回だけ送り、最長 `stopSeconds` まで待ちます。長さは 10 秒に、同時に動くジョブ1つにつき、回帰テストの設定にある猶予と 6 秒を加えたものです。ツールを強制終了した場合はジョブが残っている可能性があるため、状態を `endUnconfirmed` とします。新しい `regression.json` は、`replay.results_sha256`、計画のダイジェスト、再実行したテストと seed の集合が要求と一致するときに受け付けます。一致しなければ `inputMismatch=true` とします。`regression.json` には新しい `results.jsonl` のハッシュがないため、完了記録の `attemptsSha256` に残します。保存した記録を開くと、`test`、`seeds`、`rerunOf`、`rerunRoot` を返します。
 
 状態の応答には `runId`、`seq`、`state` が入ります。`seq` は0から始まり、更新ごとに増えます。状態は `waiting`、`running`、`stopping`、`finished`、`cancelled`、`failedToStart`、`endUnconfirmed` です。実行サービスは `request.json` と、書き込める場合は `completion.json` を保存します。時刻、終了情報、打ち切ったログ名、取得できた結果のパス、ハッシュ、ツールの版を記録します。シミュレーションと scan の整数の `exit_code`、またはフォーマル判定から期待される値がプロセスの終了コードと異なる場合、実行サービスは `exitMismatch=true` とします。この不一致だけなら結果は閲覧できます。
 

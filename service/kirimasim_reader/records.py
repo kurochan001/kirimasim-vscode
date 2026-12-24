@@ -22,10 +22,13 @@ RECORD_LIMIT = 2 * 1024 * 1024
 BLOCK = 512 * 1024  # Leave room for base64 and metadata in a 1 MiB frame.
 LOCATION = re.compile(r"(runs/[0-9a-f]{32})(?:/(?:request|completion)\.json)?")
 LINE_DIRECTIVE = re.compile(rb"`line(?![0-9A-Za-z_$])")
-RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report)\.json")
+RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report|regression/regression)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
 SCHEMATIC = "--schematic"
+TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")  # As kirimasim-regress reads the name of a test.
+RERUN_INPUTS = ("regression", "results", "plan")
+RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
 
 
 @dataclass(slots=True)
@@ -38,6 +41,7 @@ class LogItem(Item):
 class ExecutionRecord(Opened):
     # Keep the ordered input hashes in the reader, separate from display fields.
     scan_request: Record | None = None
+    rerun_request: Record | None = None
 
     @property
     def hashes(self) -> dict[str, str]:
@@ -75,6 +79,10 @@ def _request(doc: Record, directory: str) -> Record:
     job = os.path.basename(directory)
     _require(doc.get("runId") == job and doc.get("output") == directory, "runId")
     kind = check.text(doc, "kind")
+    if kind == "rerun":
+        return {"executionId": job, "directory": directory, "operation": kind, **_rerun_fields(doc, directory),
+                "started": _timestamp(doc, "started"),
+                "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
     top = check.text(doc, "top")
     _require(bool(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9$]*", top)), "top")
     sources = check.obj(doc.get("sources"), "sources")
@@ -94,6 +102,24 @@ def _request(doc: Record, directory: str) -> Record:
         summary.update(backend=backend, depth=depth)
     _require(result is not None and doc.get("result") == directory + "/" + result, "result")
     return summary
+
+
+def _rerun_fields(doc: Record, directory: str) -> Record:
+    """The identity of the repeated attempts, without opening the regression that they came from."""
+    test, source, place = check.text(doc, "test"), check.text(doc, "regression"), check.text(doc, "root")
+    _require(bool(TEST_NAME.fullmatch(test)), "test")
+    _require(all(path == "." or is_child_path(path) for path in (source, place)), "regression/root")
+    seeds = check.array(doc, "seeds")
+    _require(bool(seeds) and all(seed is None or (isinstance(seed, str) and seed.isdecimal() and len(seed) <= 20)
+                                 for seed in seeds), "seeds")
+    inputs = check.obj(doc.get("inputs"), "inputs")
+    _require(inputs.keys() == set(RERUN_INPUTS), "inputs")
+    for name, file in zip(RERUN_INPUTS, RERUN_FILES, strict=True):
+        item = check.obj(inputs[name], name)
+        _require(item.get("path") == os.path.normpath(os.path.join(source, file)), name)
+        _hash(item.get("sha256"), name)
+    _require(doc.get("result") == directory + "/regression/regression.json", "result")
+    return {"test": test, "seeds": seeds, "rerunOf": source, "rerunRoot": place}
 
 
 def _before_launch(doc: Record) -> bool:
@@ -148,16 +174,23 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     if summary["operation"] in ("inspect", "simulation") and "sourcesVerified" in doc:
         summary["sourcesVerified"] = check.boolean(doc, "sourcesVerified")
     if "result" in doc or "resultSha256" in doc:
-        _require(state == "finished" and not summary.get("inputMismatch") and doc.get("result") == expected, "result")
+        # kirimasim-regress records the attempts that ended before a stop. Other tools leave no such result.
+        ended = state == "finished" or (state == "cancelled" and summary["operation"] == "rerun")
+        _require(ended and not summary.get("inputMismatch") and doc.get("result") == expected, "result")
         summary["artifact"] = {"path": expected, "sha256": _hash(doc.get("resultSha256"), "resultSha256")}
+    if "attemptsSha256" in doc:
+        _require("artifact" in summary and summary["operation"] == "rerun", "attemptsSha256")
+        summary["attemptsSha256"] = _hash(doc["attemptsSha256"], "attemptsSha256")
 
 
 def matches(record: Opened, result: Opened) -> bool:
     """Check that the typed result agrees with the recorded operation."""
     fields = record.summary
-    kind = {"inspect": "design", "scan": "unr"}.get(fields["operation"], fields["operation"])
+    kind = {"inspect": "design", "scan": "unr", "rerun": "regression"}.get(fields["operation"], fields["operation"])
     if result.kind != kind or result.summary.get("result") != fields.get("artifact"):
         return False
+    if kind == "regression":
+        return result.summary.get("resultsSha256") == fields.get("attemptsSha256")
     return kind != "formal" or formal.matches_request(fields, result.summary)
 
 
@@ -214,6 +247,9 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
                     summary["inputMismatch"] = True
             elif summary["operation"] == "formal" and not _valid_formal_arguments(doc):
                 summary["inputMismatch"] = True
+            elif (summary["operation"] == "rerun"
+                  and doc.get("args") != rerun_arguments(doc["regression"], doc["root"], doc["test"], directory)):
+                summary["inputMismatch"] = True
             if summary.get("inputMismatch"):
                 # Keep the process history and logs even when the command cannot be verified.
                 summary.pop("artifact")
@@ -245,6 +281,12 @@ def simulation_metadata(root: Root, result: Record, args: list[str], *,
             or "requestSha256" not in completion or request["args"] != args):
         raise ReaderError(REFUSED, "the saved simulation does not match its execution record", field="simulation.record")
     return metadata
+
+
+def rerun_arguments(regression: str, place: str, test: str, output: str) -> list[str]:
+    """Neither a path nor the name of a test can be read as an option."""
+    source, base = ("." if path == "." else "./" + path for path in (regression, place))
+    return ["run", "--rerun", source, "--root", base, "--test", test, "--wave-rerun", "--out", output + "/regression"]
 
 
 def scan_arguments(plan: str, output: str) -> list[str]:
@@ -348,6 +390,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     """A missing completion is not evidence of either a live job or an ended one."""
     summary, request, completion, sources = _metadata(root, directory)
     scan_request = None
+    rerun_request = request if summary["operation"] == "rerun" else None
     if summary["operation"] == "scan":
         try:
             scan_request = _scan_request(request)
@@ -379,12 +422,15 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     _require(set(truncated) <= set(streams) | ({"design.json"} if inspection else set()), "truncated")
     if not include_logs:
         # Rechecking a linked result needs the two records, never the log contents.
-        return ExecutionRecord("execution", summary, {}, sources=sources, scan_request=scan_request)
+        return ExecutionRecord("execution", summary, {}, sources=sources, scan_request=scan_request,
+                               rerun_request=rerun_request)
     reserved = ("request.json", "completion.json", request["result"].removeprefix(directory + "/"))
     if summary["operation"] == "simulation":
         reserved += ("coverage.json", "waves.vcd", "waves.fst")
     elif summary["operation"] == "scan":
         reserved += tuple("scan/" + name for name in unr.OUTPUTS)
+    elif summary["operation"] == "rerun":
+        reserved += tuple("regression/" + name for name in RERUN_FILES)
     items: list[Item] = []
     for name in streams:
         path = directory + "/" + name
@@ -412,7 +458,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     summary.update(observedExitCode=None, watchedPaths=watches, truncated=truncated,
                    streams=[{"itemId": f"p{i}", **item.row} for i, item in enumerate(items, 1)])
     return ExecutionRecord("execution", summary, {"execution": items}, warnings=warnings, sources=sources,
-                           scan_request=scan_request)
+                           scan_request=scan_request, rerun_request=rerun_request)
 
 
 def block_hashes(raw: bytes) -> tuple[bytes, ...]:

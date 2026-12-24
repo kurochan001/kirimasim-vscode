@@ -53,7 +53,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 | Stage | Scope | Status |
 | --- | --- | --- |
 | V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
-| V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
+| V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). Added later: [run a failed attempt again](#running-a-failed-attempt-again). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
 | V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Accepted for local folders. Tested with Surfer on macOS, not yet on Linux. A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | In progress. [Schematics of single modules](#drawing-a-schematic-v3) need a kirimasim newer than 0.7.3. Links to waveforms are not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
@@ -567,6 +567,7 @@ Keep `regression.json` and `results.jsonl` together in the original run director
 | **Go to Source** | The line that the first error names. The action appears when the error has the form `UVM_ERROR file(line) @ time:` or `file:line:`, or when the regression recorded a file and line from the simulator |
 | **Open Attempt Result** | The `result.json` that kirimasim wrote for the attempt. **Runs** shows the verdict of the regression with it, because a simulator does not count the errors that a testbench only prints |
 | **Open Waveform in Surfer…** | A waveform of the attempt or of its diagnostic rerun, with the cursor at the first error if its time is known |
+| **Rerun Failed Attempt…** | A new regression that [repeats the failure](#running-a-failed-attempt-again) with the same seed and with waveforms |
 
 ![Regression lists three attempts of t_fifo, and seed 2 failed twice. Runs shows the result.json of the first failure with the words judged fail in the regression. In the log preview, output.log says FAIL and quotes the first UVM_ERROR message. Below it, run.log shows the messages of the simulation, with the error at line 19 of tb/fifo_tb.sv and time 405000.](docs/images/v1-attempt-files.png)
 
@@ -581,6 +582,29 @@ Two attempts can share a directory even when their paths differ in case or Unico
 If **Preview Attempt Log** reports a shared file, check whether the named log is a hard link to another attempt’s log, `regression.json` or `results.jsonl`. The verdicts stay visible. Restore each attempt’s original log as a separate file and preview it again.
 
 Editing or replacing a log expires its previews. If the reader detects a change during a read, it also withholds the new preview. Other attempts stay available. Once the file is stable and you have saved or reverted any edits, choose **Preview Attempt Log** again. If either regression input changes, reopen the regression. Common credential assignments and passwords in URLs are masked for display. Other private information may remain. Recorded commands are for display only.
+
+### Running a failed attempt again
+
+**Rerun Failed Attempt…** on an attempt in **Regression** repeats a failure with the same seed and, if it fails again, once more with waveforms. After a fix, the same action shows whether the test passes. The extension starts `kirimasim-regress` for this. Set `kirimasim.regressPath` on the workspace host to the absolute path of a trusted executable, or leave it empty to search absolute directories on `PATH`.
+
+![Regression shows two regressions. In nightly, order with seed 7 failed, and the last of the four icons on this row repeats it. Below, the new regression is described as repeats nightly. It has two failed attempts of seed 7, and the second is a diagnostic rerun. Its log shows the same UVM_ERROR message.](docs/images/v1-regression-rerun.png)
+
+1. Point to a failed attempt and choose **Rerun Failed Attempt…**. The action appears when the test failed, ended with an error or a timeout, or was interrupted, and the regression still has its `plan.json`.
+2. Check the dialog. It names the regression, the test, the seeds, the script or build that the plan starts, and the full command. If the regression does not say where the files of its plan are, choose that folder first.
+3. Choose **Run**. The result opens as a new regression in `runs/<id>/regression/`, and the details of the attempt with waveforms open too. The first regression does not change and stays in the view.
+
+| Result | What you see |
+|---|---|
+| The failure came back | Attempts 1 and 2 of the seed. Attempt 2 was started with waveforms. Continue with **Open Waveform in Surfer…** |
+| The test passes now | Attempt 1 only. There is no waveform, because nothing failed |
+| You stopped the run | **Unfinished** and **Interrupted**, with the attempts that ended before |
+
+- `kirimasim-regress` has no option for a single seed, so **every failed seed of the test runs again**. The dialog lists them.
+- The plan saved with the regression applies, not the plan file of today. The RTL, the scripts and the settings files are those on disk now.
+- The plan decides which programs start, and they run with your permissions. Repeat only regressions that you trust.
+- `kirimasim.runTimeoutSeconds` covers the whole rerun. Raise it for long tests.
+- After **Cancel**, `kirimasim-regress` ends its jobs one after the other, each with a grace period of 10 seconds by default. Wait for the notification.
+- In a regression of the UVM template, the attempts of the part `evidence` cannot run again this way. Waveforms of the other parts need [a change in the template](https://github.com/kurochan001/kirimasim-uvm-template/issues/1).
 
 ## Documents
 

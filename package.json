@@ -38,6 +38,7 @@
         "kirimasim.unrPath",
         "kirimasim.formalNativePath",
         "kirimasim.formalPath",
+        "kirimasim.regressPath",
         "kirimasim.surferPath",
         "kirimasim.uvmTemplate.path"
       ]
@@ -282,6 +283,13 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "kirimasim.rerunAttempt",
+        "title": "%command.rerunAttempt%",
+        "category": "Kirimasim",
+        "icon": "$(debug-rerun)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "kirimasim.showLog",
         "title": "%command.showLog%",
         "category": "Kirimasim"
@@ -299,6 +307,10 @@
         },
         {
           "command": "kirimasim.openAttemptResult",
+          "when": "false"
+        },
+        {
+          "command": "kirimasim.rerunAttempt",
           "when": "false"
         },
         {
@@ -419,6 +431,11 @@
           "group": "navigation@3"
         },
         {
+          "command": "kirimasim.rerunAttempt",
+          "when": "isWorkspaceTrusted && view == kirimasim.regression && viewItem =~ /^item\\.regression.*\\.repeatable/",
+          "group": "inline@5"
+        },
+        {
           "command": "kirimasim.goToSource",
           "when": "(view =~ /^kirimasim\\.(formal|coverage|design)$/ && viewItem =~ /^item/) || (view == kirimasim.runs && viewItem == firstError)",
           "group": "navigation@2"
@@ -480,6 +497,12 @@
           "scope": "machine",
           "default": "",
           "markdownDescription": "%config.formalPath%"
+        },
+        "kirimasim.regressPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.regressPath%"
         },
         "kirimasim.runTimeoutSeconds": {
           "type": "integer",

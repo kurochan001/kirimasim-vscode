@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { noteLines, runFields } from '../src/format';
+import { noteLines, runFields, seedList } from '../src/format';
 import { DetailResult, OpenResult } from '../src/protocol';
 import { linkedOrigin, logText, matchesOrigin, processState, Stream, streams, streamText, utf16Column, verifiedBytes } from '../src/records';
 import { plain } from '../src/text';
@@ -193,6 +193,17 @@ test('T38 scan records display only the input names with sensitive values masked
   assert.equal(fields['Coverage file'], 'old/token=***');
   assert.equal(fields['Formal source'], 'dut.sv');
   assert.equal(fields.Sources, 'dut.sv, tb.sv');
+});
+
+test('IO-06 a rerun record names the test, the seeds and the regression that it repeated', () => {
+  const opened = { operation: 'rerun', test: 'order', seeds: ['7', null], rerunOf: 'nightly', rerunRoot: '.', state: 'cancelled' };
+  const fields = Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened }, plain));
+  assert.equal(fields.Test, 'order');
+  assert.equal(fields['Repeated seeds'], '7, unseeded');
+  assert.equal(fields['Repeated regression'], 'nightly');
+  assert.equal(fields['Root of the plan'], '.');
+  assert.ok(!('Top' in fields) && !('Sources' in fields));
+  assert.match(seedList(Array.from({ length: 23 }, (_, seed) => String(seed)), plain), /^0, 1, .*, 19 and 3 more$/);
 });
 
 test('UI-08 distinguish a changed log from an unavailable one in Runs', () => {

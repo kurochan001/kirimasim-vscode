@@ -12,7 +12,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression
+from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regression, rerun, scan, simulation, strictjson, unr, uvm_regression
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -205,7 +205,8 @@ class Service:
         schema = doc.get("schema") if isinstance(doc, dict) else None
         if expected:
             output_schema = {"design.json": design.SCHEMA, "result.json": simulation.SCHEMA,
-                             "report.json": formal.SCHEMA, "manifest.json": unr.MANIFEST}
+                             "report.json": formal.SCHEMA, "manifest.json": unr.MANIFEST,
+                             regression.META: regression.SCHEMA}
             if schema != output_schema.get(os.path.basename(real)):
                 raise ReaderError(STALE_REFERENCE, "unexpected result type for this output", field="schema")
         if not isinstance(schema, str):
@@ -221,6 +222,8 @@ class Service:
                 raise ReaderError(STALE_REFERENCE, "the formal report differs from the request", field="inputs")
             if operation == "scan" and (not record.scan_request or not scan.matches(record.scan_request, doc)):
                 raise ReaderError(STALE_REFERENCE, "the scan inputs differ from the request", field="inputs")
+            if operation == "rerun" and (not record.rerun_request or not rerun.matches(record.rerun_request, doc)):
+                raise ReaderError(STALE_REFERENCE, "the repeated attempts differ from the request", field="inputs")
         try:
             if schema == design.SCHEMA:
                 return design.read(doc, file)

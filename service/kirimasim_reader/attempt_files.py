@@ -119,12 +119,15 @@ def preview_log(root: Root, item: Item, inputs: dict[str, os.stat_result], name:
 
 
 def _bases(item: Attempt) -> list[str]:
-    """From the directory in which a runner works up to the root. No record names the directory of the simulator."""
+    """From the directory in which a runner works up to the root, then the root of the plan, where scripts start.
+
+    No record names the directory of the simulator. A rerun can lie outside the root of its plan.
+    """
     directory = os.path.dirname(item.row["logPath"]) if "logPath" in item.row else item.base
     out = [os.path.join(directory, "out")]
     while out[-1] not in ("", "."):
         out.append(os.path.dirname(out[-1]))
-    return out
+    return out if item.plan_root is None else [*out, item.plan_root]
 
 
 def _source_paths(root: Root, item: Item) -> tuple[list[str], str]:

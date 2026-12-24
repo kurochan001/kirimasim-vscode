@@ -23,6 +23,7 @@ KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/
 | 繰り返しの部分 | 解析結果のファイルが36個できる。エラーになるのは、マクロと別のモジュールが必要な `holdout_waveform.sv` だけ |
 | 最後のコマンド | すべてのモジュールが欠けずに描かれ、時間が表示される。実行中はビルドや試験を動かさない。デスクトップの試験のほかの部分は、やり直さなくてよい |
 | 手作業 | `kirimasim.executablePath` に `KIRIMASIM_DEV` を指定し、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を行う。検索は **Ctrl+F** で開く |
+| 後から追加：`KIRIMASIM_TEST_REGRESS=<ファイル> node out/test/vscode/run.js trusted` | `33024fa` 以降の kirimasim-regress の絶対パスを指定し、デスクトップ試験全体が合格する。Linux で未確認の[失敗した試行の再実行](docs/acceptance.ja.md#回帰テストの試行t15t36)を含む |
 
 **返信の方法**　使った版、時間、異なった点を、日英両方の[開発の履歴](docs/history.ja.md)の末尾に記録してください。その後、`main` のこの節を削除してください。
 
@@ -62,10 +63,10 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## 次の作業
 
-1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2の `--schematic` は、2026年12月25日に [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d) で続きました。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` にあります。このオプションを持つリリースはまだなく、0.7.3 では使えません。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4では、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を macOS、WSL2、VS Code 1.90 で繰り返し、負荷のない状態で時間を測ります。WSL2 での画面の試験は、[試験用のシミュレーターだけで合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しています。`--check-schematic` と時間の測定は、WSL2 ではこれからです。[Issue 6](https://github.com/kurochan001/kirimasim-vscode/issues/6)（失敗した試行の再実行）は M1 の後に進めます。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
+1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2の `--schematic` は、2026年12月25日に [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d) で続きました。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` にあります。このオプションを持つリリースはまだなく、0.7.3 では使えません。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4では、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を macOS、WSL2、VS Code 1.90 で繰り返し、負荷のない状態で時間を測ります。WSL2 での画面の試験は、[試験用のシミュレーターだけで合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しています。`--check-schematic` と時間の測定は、WSL2 ではこれからです。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
 2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
-4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。`0802ed4` で、Surfer を使う手順を除いて [WSL2 でも合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しました。issue 6 は再実行を起動するため、別にレビューが必要です。
+4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。`0802ed4` で、Surfer を使う手順を除いて [WSL2 でも合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しました。[issue 6](docs/history.ja.md#失敗した試行の再実行run-01run-03io-06)（失敗した試行の再実行）は macOS で合格しました。残りは WSL2 での試験と、[テンプレートの issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1) が必要な UVM テンプレートの波形です。
 
 **保存の処理は WSL2 でも試験してください。** [拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 でもデスクトップ試験を実行します。ハードリンク経由の保存を無視してしまう欠陥は、[macOS の試験では見つかりません](docs/history.ja.md#v2-の機能の-wsl2-での試験)。
 
@@ -111,7 +112,7 @@ npm run test:vscode
 | 設計階層と計測（T13・T14・T40） | [design.sv](test/fixtures/design.sv) をトップ `demo` で解析すると4インスタンスです。[coverage.json](docs/example/coverage.json) を開くと、[coverage.sv の24行目](test/fixtures/coverage.sv#L24-L25)の分岐は true が1回、false が0回です。 | [設計](service/kirimasim_reader/design.py)・[計測](service/kirimasim_reader/measurements.py) |
 | フォーマル検証と U0（T38） | [gate.sv](test/fixtures/unr/gate.sv) では深さ3で両方の cover に到達します。[U0 スキャン](README.ja.md#unr-計画をスキャンするv1)には波形・コード計測なしの別実行を使います。HIT と MISS が各1件、到達性はどちらも NOT_RUN です。kirimasim 0.7.1 には kirimasim-unr `c78d672` 以降を使います。 | [フォーマル](service/kirimasim_reader/formal.py)・[スキャン](service/kirimasim_reader/scan.py) |
 | フォーマルのサンプルと再生（T16） | [保存済みの解析](docs/example/analyze/manifest.json)を開きます。`state_10` には再生のサンプル2が 25 ns と表示され、`state_11` は INCONCLUSIVE のままです。別のフォーマル結果の `cp_10` はサンプル2とだけ表示します。[手順](docs/acceptance.ja.md#フォーマルのサンプルと再生t16)を参照してください。 | [再生の検査](service/kirimasim_reader/replay.py)・[UNR](service/kirimasim_reader/unr.py)・[ビューア](src/waveform.ts) |
-| 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。[波形のある例](docs/example/attempt/nightly)では、失敗した試行の **ソースへ移動** で `fifo_tb.sv` の19行目が開きます。拡張機能は回帰テストを起動しません。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
+| 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。[波形のある例](docs/example/attempt/nightly)では、失敗した試行の **ソースへ移動** で `fifo_tb.sv` の19行目が開きます。拡張機能が回帰テスト全体を起動することはなく、[失敗した試行の再実行](docs/acceptance.ja.md#回帰テストの試行t15t36)だけを行います。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
 
 ### CI と結合試験
 
@@ -165,7 +166,7 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 
 ## 境界と将来の作業
 
-- サービス起動時にシミュレーション、検証器、スキャンを実行しません。U0 用の実行と波形・コード計測用の実行を分けます。回帰結果は読み取り専用です。
+- サービス起動時にシミュレーション、検証器、スキャンを実行しません。U0 用の実行と波形・コード計測用の実行を分けます。保存した回帰結果は読み取り専用で、再実行の結果は `runs/` の下の新しい回帰テストになります。ジョブは別のセッションで動くため、猶予が終わる前に `kirimasim-regress` を強制終了しないでください。
 - P13 は Surfer 連携、P14 は統合デバッグの計画です。このリポジトリの V0〜V4 と P14 の M0〜M5 は別の番号です。P14 はこのリポジトリの Python サービスを広げ、2 つ目は作りません。P14 にある設計 DB が既に存在するとは仮定しません。
 - 非公開 RTL、ユーザーの絶対パス、認証情報、実案件のログや波形はテストデータに入れません。ライセンスは kirimasim と同じ `Apache-2.0 WITH LLVM-exception` です。依存を取り込む前に、このライセンスと両立するか確認します。開発用パッケージは [README](README.ja.md#ライセンス) に記載しています。拡張機能のパッケージ配布は別途検討します。
 - 資料はすべて英語版（`X.md`）と日本語版（`X.ja.md`）を置き、英語版を正本とします。両方を同じコミットで直し、用語は[用語集](docs/glossary.ja.md)に合わせます。コマンド、設定、計測設定、メッセージを変えたら、[リファレンス](docs/reference.ja.md)と[困ったときは](docs/troubleshooting.ja.md)も更新します。`tests/test_examples.py` は、入出力仕様の IPC-01 の通信例が両方の版で同じであることを検査します。

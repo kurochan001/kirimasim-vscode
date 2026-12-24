@@ -12,7 +12,7 @@ import {
 } from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
-import { processState, streams } from './records';
+import { logText, processState, streams } from './records';
 import { RunEntry, RunRegistry, viewOf, waveformNames } from './runs';
 import { Services } from './services';
 
@@ -45,12 +45,18 @@ function base(p: string): string {
   return path.posix.basename(p) || p;
 }
 
+/** A regression made by a rerun is always named regression, so the directory of its run follows. */
+function regressionName(directory: string): string {
+  const run = /^runs\/([0-9a-f]{32})\/regression$/.exec(directory);
+  return run ? `regression · ${run[1].slice(0, 12)}` : base(directory);
+}
+
 export function runLabel(entry: RunEntry): string {
   if (entry.opened?.kind === 'execution') {
     return t('Run {0}', String(entry.opened.executionId).slice(0, 12));
   }
   if (entry.opened?.kind === 'regression' && typeof entry.opened.directory === 'string') {
-    return entry.opened.directory === '.' ? entry.rootName : base(entry.opened.directory);
+    return entry.opened.directory === '.' ? entry.rootName : regressionName(entry.opened.directory);
   }
   // Several results can have the same basename. Use the directory for display only.
   const run = /^runs\/([0-9a-f]{32})\//.exec(entry.path);
@@ -607,7 +613,7 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
   }
   const parts: string[] = [];
   if (o.kind === 'execution') {
-    parts.push(entry.rootName, str(o.operation), str(o.top), processState(o.state, t, o.cancelledBeforeLaunch === true));
+    parts.push(entry.rootName, str(o.operation), str(o.top ?? o.test), processState(o.state, t, o.cancelledBeforeLaunch === true));
     if (typeof o.recordedExitCode === 'number') {
       parts.push(t('exit code {0}', o.recordedExitCode));
     }
@@ -618,6 +624,9 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
     }
   } else if (o.kind === 'regression') {
     parts.push(t('Regression'), regressionState(o, t));
+    if (isObject(o.replay) && typeof o.replay.source === 'string') {
+      parts.push(t('repeats {0}', logText(base(o.replay.source))));
+    }
   } else if (ANALYSES.includes(o.kind)) {
     // The counts of a triage already say what they count.
     parts.push(...(o.kind === 'triage' ? [] : [analysisKind(o.kind, t)]), analysisState(o, t));
@@ -748,10 +757,10 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
       item.contextValue = node.kind === 'design' && node.item.schematic && node.entry.state === 'open' ? 'item.schematic' : `item.${node.kind}`;
       if (node.kind === 'regression') {
-        const { hasLog, position, waveforms, rerun } = node.item;
+        const { hasLog, position, repeatable, waveforms, rerun } = node.item;
         const open = node.entry.state === 'open';
         item.contextValue = ['item', hasLog ? 'regressionLog' : 'regression', ...(open && position ? ['source'] : []),
-          ...(open && hasLog && (waveforms || rerun) ? ['waveform'] : [])].join('.');
+          ...(open && repeatable ? ['repeatable'] : []), ...(open && hasLog && (waveforms || rerun) ? ['waveform'] : [])].join('.');
       }
       if (node.entry.state === 'open' && ((node.kind === 'formal' && typeof node.item.vcd === 'string')
           || (node.kind === 'unr' && Array.isArray(node.item.replays)))) {

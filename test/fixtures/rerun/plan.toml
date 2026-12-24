@@ -1,0 +1,23 @@
+# A plan without a simulator. Try the rerun of a failed attempt with it (docs/acceptance.md).
+[plan]
+name = "rerun"
+
+[defaults]
+seed_arg = "--seed {seed}"
+out_arg = "--out"
+wave_arg = ["--waves"]
+timeout = "2m"
+
+[[item]]
+id = "ORDER-1"
+title = "Entries leave in the order in which they came"
+
+[[item.test]]
+name = "order"
+script = "tb/run.py"
+seeds = [1, 7]
+
+[[item.test]]
+name = "level"
+script = "tb/run.py"
+seeds = [1]

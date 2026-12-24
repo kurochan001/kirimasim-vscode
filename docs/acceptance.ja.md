@@ -2,7 +2,7 @@
 
 [English](acceptance.md) · [README](../README.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月24日更新
+仕様案 0.2 · 2026年12月25日更新
 
 試験ごとにホスト、ツールの版、コミット、入力のハッシュ、期待値、実測値、省略した手順と理由を記録します。第 2 節の試験番号は要件を識別するためのものです。1 つの要件を複数の自動試験で確認する場合があります。
 
@@ -238,7 +238,21 @@ kirimasim-uvm-template の回帰テストについては、[その例](example/u
 | **試行の結果ファイルを開く** | **Runs** に `finish 420 ns`、「回帰テストの判定は fail」、警告のアイコンが表示される。「結果を開き直す」の後も変わらない |
 | **波形を Surfer で開く…** | 試行 2 の波形が候補になる。確認画面に 405 ns、試行 2、出所が UVM メッセージの文面であることが表示される。**Surfer で開く** を選ぶと、カーソルが tick 405000 に移る |
 
-seed 1 の試行は合格しているので、選べるのはログと結果だけです。[リーダーの試験](../tests/test_reader_attempt_files.py)では、対応している位置と時刻の形式、VCD と FST の時間の単位、合格した再実行、リンク、ルートの外のファイル、`` `line `` 指示子を確認します。
+seed 1 の試行は合格しているので、選べるのはログと結果だけです。この例には `plan.json` がないため、**失敗した試行を再実行…** はどの試行でも選べません。[リーダーの試験](../tests/test_reader_attempt_files.py)では、対応している位置と時刻の形式、VCD と FST の時間の単位、合格した再実行、リンク、ルートの外のファイル、`` `line `` 指示子を確認します。
+
+**失敗した試行の再実行（RUN-01〜RUN-03、IO-06）。** [test/fixtures/rerun](../test/fixtures/rerun) を使い捨てのワークスペースフォルダーにコピーします。kirimasim-regress が必要で、シミュレーターは不要です。そこで `kirimasim-regress run plan.toml --out nightly` を端末から実行します（終了コードは 1）。`kirimasim.regressPath` を設定し、`nightly` を開きます。
+
+| 手順 | 期待する結果 |
+|---|---|
+| 各試行にポインターを合わせる | `order` の seed 7 でだけ **失敗した試行を再実行…** を選べる |
+| 選んでから確認画面を閉じる | `nightly`、`order`、seed 7、`tb/run.py`、コマンドの全体が表示される。`runs/` は作られない |
+| `tb/run.py` を編集し、保存せずにもう一度選ぶ | 確認画面にファイル名が出て、保存するかを選べる |
+| 編集を取り消してから **実行** | 2つ目の回帰テストに seed 7 の試行 1 と 2 があり、どちらも `fail`。`waves.vcd` のある試行 2 の詳細が開く。`nightly` は変わらず、失敗の表示も残る |
+| `kirimasim-regress run --rerun nightly --root . --test order --wave-rerun --out byhand` と比べる | 判定、理由、最初のエラーが同じ。終了コードは 1 |
+| `fixed` というファイルを作り、もう一度実行 | 試行 1 が成功する。2回目の試行と波形はない |
+| `slow` というファイルを作り、もう一度実行して **キャンセル** | 「未完了」と「中断」が表示され、試行は `not run`。`pid` に番号のあるプロセスは終了している |
+
+[デスクトップ試験](../test/vscode/suite.ts)は、[合成のツール](../test/fixtures/fake_regress.py)で同じことを確認します。`KIRIMASIM_TEST_REGRESS` を指定すると実物を使います。[サービスの試験](../tests/test_rerun.py)では、変更された回帰テスト、別の実行の計画、リンク、停止を無視するツール、ディスクの空き不足、保存した記録も確認します。
 
 `regression.json` のコピーに `finished=false` と `cleanup_error=true` を設定し、「未完了」と「後処理に失敗」を確認します。後処理失敗を残して `finished=true` に変えると「完了情報に矛盾あり（finished=true）」と後処理失敗が表示されます。試行数は変わりません。
 

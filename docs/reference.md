@@ -2,7 +2,7 @@
 
 [日本語](reference.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md)
 
-Updated 2026-12-24
+Updated 2026-12-25
 
 Look up commands, settings, files and messages here. The [README](../README.md) shows each workflow step by step. Where this page disagrees with the [specification](spec.md), the specification holds.
 
@@ -20,6 +20,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Inspect Design…](../README.md#viewing-a-saved-design-v1) | Yes | — | `kirimasim inspect` |
 | [Run Formal Verification…](../README.md#running-formal-verification-v1) | Yes | — | `kirimasim-formal-native`, or `kirimasim-formal` with its sibling `informal` |
 | [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
+| [Rerun Failed Attempt…](../README.md#running-a-failed-attempt-again) | — | A failed attempt in **Regression** | `kirimasim-regress run --rerun` |
 | [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a waveform, a trace or a diagnostic rerun in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 
@@ -63,6 +64,7 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.formalNativePath` | empty: `kirimasim-formal-native` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.formalPath` | empty: `kirimasim-formal` on `PATH` | Absolute path, with `informal` in the same directory | User | From the next confirmation dialog |
 | `kirimasim.unrPath` | empty: `kirimasim-unr` on `PATH` | Absolute path | User | From the next confirmation dialog |
+| `kirimasim.regressPath` | empty: `kirimasim-regress` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.surferPath` | empty: `surfer` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
@@ -90,11 +92,12 @@ An example for the host's user settings. Replace the paths with your own.
 | Open the first result of a folder | One Python reader for that folder. It ends when you remove the folder or close the window | None |
 | Choose a command that runs a tool | One Python process that hashes the files for the dialog. It creates nothing | None |
 | **Run** in the dialog | The tool, once | Host, executable, inputs, arguments and new directory |
+| **Run** in the dialog of **Rerun Failed Attempt…** | `kirimasim-regress`, once. It starts what the saved plan names, for every failed seed of the test | Host, executable, regression, test, seeds, script or build, arguments and new directory |
 | **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
 | Anything in Restricted Mode | None | — |
 
-Programs start without a shell, from a list of arguments that the extension builds. A command line or a path found in a result file is never run.
+Programs start without a shell, from a list of arguments that the extension builds. The extension never runs a command line or a path found in a result file. In a rerun, `kirimasim-regress` itself follows the saved plan.
 
 ## Files of a run
 
@@ -113,6 +116,8 @@ Each run gets a new directory `runs/<id>/` in the workspace folder. `<id>` has 3
 | `native/report.json` or `informal/report.json` | — | — | — | — | — | Yes | — |
 | `scan/manifest.json` and three more files | — | — | — | — | — | — | Yes |
 
+A rerun writes `request.json`, `completion.json` and both logs, and `kirimasim-regress` fills `regression/` with `regression.json`, `results.jsonl`, `plan.json` and the directories of the attempts.
+
 The arguments are fixed for each operation, and the dialog shows them in full.
 
 ```text
@@ -124,6 +129,7 @@ preset 3   … --code-coverage=line,branch --wave=runs/<id>/waves.fst ./<source>
 preset 4   … --code-coverage=line,branch,expression,fsm ./<source>…
 formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
+rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
 
 | Question | Answer |
@@ -180,6 +186,18 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | The first error of this attempt names no file and line… | The runner wrote the error in another form | Choose **Preview Attempt Log**, or **Open Attempt Result** and its **First error** |
 | The first error names a file outside the workspace folder… | The simulation used a file that this folder does not contain | Open a folder that contains it |
 | The file of the first error was not found… | The file was moved, or the name starts at a directory that is not above the attempt | Open the file yourself |
+
+### When a failed attempt does not run again
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| This regression keeps no plan.json… | The file was deleted, or was not copied with the regression | Restore it, or start `kirimasim-regress` yourself with the plan |
+| The regression changed after it was opened… | `results.jsonl` differs from what the view shows | Choose **Reopen Results**, then the attempt again |
+| `REFUSED` with … is not the plan of this regression | `plan.json` belongs to another run or was edited | Restore the original file |
+| `REFUSED` with … has lines that cannot be read… | Some lines of `results.jsonl` were rejected, so the failed seeds are not certain | Restore the original file |
+| The root of the plan must be inside the same workspace folder. | You chose a folder outside it | Open the folder that contains both the regression and the files of its plan |
+| kirimasim-regress refused the request… | Exit code 2, for example for an error in the settings file of the project | Read `stderr.log` of the run |
+| The new regression does not hold the confirmed attempts… | The regression changed between the confirmation and the start of the tool | Reopen the regression and start again |
 
 ### When a schematic is not drawn
 
@@ -262,6 +280,7 @@ They appear under the result in **Runs**. The result stays readable.
 | Draw a schematic | Development build only | Not tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
+| Run a failed attempt again | Tested | Not tested | Not tested | Not tested | No |
 | Create a UVM project | Tested | Earlier | Tested | Earlier | No |
 | Open a waveform in Surfer | Tested | Not tested | Not available | Not available | No |
 | Open a file as text | Yes | Yes | Yes | Yes | Yes |

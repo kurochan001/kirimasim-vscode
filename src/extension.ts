@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { ANALYSES, attemptFilter, findRegression } from './analyses';
 import { attemptLabel } from './attempts';
 import { compare, Member } from './compare';
-import { coveragePosition, measurementLabel, sourceIssue } from './format';
+import { coveragePosition, measurementLabel, partOf, sourceIssue } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListItem, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { CheckResult, FileReports } from './reports';
@@ -57,8 +57,9 @@ export interface Api {
   regression: ItemsProvider;
   schematic: SchematicView;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
-  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder): Promise<void>;
+  openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder): Promise<RunEntry | undefined>;
   compareKeys(keys: CompareKey[]): Promise<void>;
+  rerunAttempt(node: Node | undefined, runner?: Jobs): Promise<void>;
 }
 
 function relative(root: string, file: string): string {
@@ -530,18 +531,18 @@ export function activate(context: vscode.ExtensionContext): Api {
     context.subscriptions.push(vscode.commands.registerCommand(id, fn as (...args: unknown[]) => unknown));
 
   async function openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null,
-    owner: vscode.WorkspaceFolder): Promise<void> {
+    owner: vscode.WorkspaceFolder): Promise<RunEntry | undefined> {
     // The completion digest and relative output path belong to the runner's original root.
     const folder = vscode.workspace.workspaceFolders?.find((f) => rootKey(f) === rootKey(owner));
     const root = folder && folderPath(folder);
     if (!trusted(uri) || !folder || !root) {
-      return;
+      return undefined;
     }
     const rel = relative(root, uri.fsPath);
     if (!rel.startsWith('runs/') || vscode.Uri.joinPath(folder.uri, rel).toString() !== uri.toString()) {
-      return;
+      return undefined;
     }
-    await openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode } });
+    return openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode } });
   }
   const jobs = new Jobs(services, openCompleted);
   const projects = new Projects(services, context.workspaceState, log, undefined, context.globalState);
@@ -678,14 +679,22 @@ export function activate(context: vscode.ExtensionContext): Api {
     if ('reason' in match) {
       return match.reason;
     }
-    const target = match.entry;
+    const reason = await showAttempt(match.entry, attemptFilter(row, match.part), row);
+    if (reason === undefined && !match.confirmed) {
+      void inform(t('This older file has no hash of the results. The regression was found by its plan or start time alone.'));
+    }
+    return reason;
+  }
+
+  /** Open the details of the only attempt that fits the filter. Says why there is none. */
+  async function showAttempt(target: RunEntry, filter: { [key: string]: string }, row: ListItem): Promise<string | undefined> {
     const { runId, connection } = target;
     const client = services.current(target.rootKey);
     if (!client || client.connection !== connection || !runId) {
       return t('The connection was lost. Reopen the results to read them again.');
     }
     const page = await client.request<ListResult>('results.list',
-      { runId, view: 'regression', filter: attemptFilter(row, match.part), limit: 2 });
+      { runId, view: 'regression', filter, limit: 2 });
     if (registry.get(target.key) !== target || target.runId !== runId || target.connection !== connection || target.state !== 'open') {
       return t('This run was closed or opened again. Open the item again from the view.');
     }
@@ -693,9 +702,6 @@ export function activate(context: vscode.ExtensionContext): Api {
       return t('{0} is not among the attempts loaded from {1}.', attemptLabel(row, t), runLabel(target));
     }
     await showItem({ type: 'item', view: regression.viewId, entry: target, kind: 'regression', item: page.items[0], runId, connection });
-    if (!match.confirmed) {
-      void inform(t('This older file has no hash of the results. The regression was found by its plan or start time alone.'));
-    }
     return undefined;
   }
 
@@ -788,6 +794,31 @@ export function activate(context: vscode.ExtensionContext): Api {
       await showItem(node, ['output.log', ...(chosen ? [chosen] : [])]);
     }
   });
+
+  /** Repeat the failed attempts of the test and lead to what the new regression holds for the same seed. */
+  async function rerunAttempt(node: Node | undefined, runner: Jobs = jobs): Promise<void> {
+    if (node?.type !== 'item' || node.kind !== 'regression' || !node.item.repeatable || !trusted()) {
+      return;
+    }
+    const { entry, item } = node;
+    const folder = folderOf(entry);
+    const source = entry.opened && partOf(entry.opened, item);
+    if (!folder || !source || registry.get(entry.key) !== entry || entry.runId !== node.runId
+      || entry.connection !== node.connection || entry.state !== 'open') {
+      void warn(t('This run was closed or opened again. Open the item again from the view.'));
+      return;
+    }
+    const repeated = await runner.rerun(folder, { regression: String(source.directory),
+      resultsSha256: String(source.resultsSha256), test: String(item.test) }, source.root);
+    // A failure that comes back is attempt 1, and the waveforms belong to attempt 2.
+    for (const attempt of repeated ? ['2', '1'] : []) {
+      const row = { ...item, attempt };
+      if (await showAttempt(repeated as RunEntry, attemptFilter(row), row) === undefined) {
+        return;
+      }
+    }
+  }
+  register('kirimasim.rerunAttempt', (node?: Node) => rerunAttempt(node));
 
   register('kirimasim.openAttemptResult', async (node?: Node) => {
     if (node?.type !== 'item' || node.kind !== 'regression' || typeof node.item.logPath !== 'string') {
@@ -1025,7 +1056,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, compareKeys };
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, compareKeys, rerunAttempt };
 }
 
 export function deactivate(): void {

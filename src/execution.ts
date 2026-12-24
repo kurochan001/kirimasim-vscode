@@ -5,13 +5,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ServiceClient } from './client';
 import { CLIENT_CODES, ServiceError } from './protocol';
 
-export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal';
+export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
   | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean;
       waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean; schematic?: boolean }
   | { kind: 'scan'; plan: string }
-  | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number };
+  | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number }
+  /** Paths are relative to the workspace folder. `root` is where the plan of the regression finds its files. */
+  | { kind: 'rerun'; regression: string; resultsSha256: string; root: string; test: string };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
 export interface Snapshot {
@@ -27,6 +29,8 @@ export interface Snapshot {
   result?: string;
   resultSha256?: string;
   waveformSha256?: string | null;
+  /** results.jsonl of a new regression. */
+  attemptsSha256?: string;
   designChanged?: boolean;
   outputConflict?: boolean;
   inputsChanged?: boolean;
@@ -41,7 +45,15 @@ export interface Snapshot {
 
 export interface Preview extends Snapshot {
   kind: Kind;
-  top: string;
+  /** Missing for a rerun, which names a test instead. */
+  top?: string;
+  test?: string;
+  /** Every failed seed of the test, null for an unseeded attempt. */
+  seeds?: Array<string | null>;
+  regression?: string;
+  root?: string;
+  /** What the saved plan starts for the test. */
+  runner?: { script?: string; build?: string; simulator?: string };
   executable: string;
   backend?: Backend;
   depth?: number;
@@ -51,17 +63,27 @@ export interface Preview extends Snapshot {
   simulationRecords?: Record<string, string>;
   simulationSourcesVerified?: boolean;
   cwd: string;
-  sources: Record<string, string>;
-  inputs?: Record<'plan' | 'result' | 'coverage', { path: string; sha256: string }>;
+  sources?: Record<string, string>;
+  inputs?: Record<string, { path: string; sha256: string }>;
   args: string[];
   output: string;
   result: string;
   timeoutSeconds: number;
 }
 
+/** The top or the test, as a short name of the run. */
+export function subject(plan: Preview): string {
+  return plan.top ?? plan.test ?? plan.kind;
+}
+
+/** A stopped kirimasim-regress still records the attempts that ended. No other tool leaves a result then. */
+export function endedWithResult(plan: Preview, snapshot: Snapshot): boolean {
+  return snapshot.state === 'finished' || (plan.kind === 'rerun' && snapshot.state === 'cancelled');
+}
+
 /** Include indirect scan inputs in the same trust and editor checks as selected sources. */
 export function inputPaths(plan: Preview): string[] {
-  return [...Object.keys(plan.sources), ...Object.values(plan.inputs ?? {}).map((file) => file.path),
+  return [...Object.keys(plan.sources ?? {}), ...Object.values(plan.inputs ?? {}).map((file) => file.path),
     ...Object.keys(plan.simulationRecords ?? {})];
 }
 
@@ -171,10 +193,13 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
     return false;
   }
   if (result !== undefined || resultSha256 !== undefined) {
-    if (state !== 'finished' || snapshot.inputMismatch || result !== plan.result
+    if (!endedWithResult(plan, snapshot) || snapshot.inputMismatch || result !== plan.result
         || typeof resultSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(resultSha256)) {
       return false;
     }
+  }
+  if (snapshot.attemptsSha256 !== undefined && (plan.kind !== 'rerun' || !result || !/^[0-9a-f]{64}$/.test(snapshot.attemptsSha256))) {
+    return false;
   }
   if ((snapshot.inputsChanged !== undefined && typeof snapshot.inputsChanged !== 'boolean')
     || (snapshot.inputsChanged && (state !== 'failedToStart' || snapshot.outputConflict))) {

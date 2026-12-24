@@ -2,7 +2,7 @@
 
 [English](glossary.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [FAQ](faq.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月24日更新
+仕様案 0.2 · 2026年12月25日更新
 
 この拡張機能の資料に出てくる言葉を短く説明します。厳密な定義は[要求・動作仕様書](spec.ja.md)と[入出力仕様](interfaces.ja.md)にあり、この用語集と食い違うときは仕様が正です。例は同梱の[フォーマル例](example/report.json)、[シミュレーション結果](example/runs/example/idle-result.json)、[UNR の scan](example/scan/report.json) から取っています。
 
@@ -144,7 +144,7 @@
 
 | 用語 | 意味 |
 |---|---|
-| kirimasim-regress | 検証計画に沿ってテストを再実行する回帰ツールです。拡張機能は V1 からその結果を読みます |
+| kirimasim-regress | 検証計画に沿ってテストを再実行する回帰ツールです。拡張機能は V1 からその結果を読みます。起動するのは、[失敗した試行を再実行する](../README.ja.md#失敗した試行を再実行する)ときだけです |
 | `regression.json` と `results.jsonl` | 回帰の実行記録と、テストごとの結果（1行1件）です。2つを組にして読みます |
 | 試行（`attempt`） | 同じテストを何回目に実行したかです。結果は `kind, item, test, seed, attempt` の組で識別します |
 | 試行の測定値・フォーマル検査 | ランナーが記録し、kirimasim-regress が計画の規則で判定した値です。試行の[詳細](../README.ja.md#保存した回帰結果を表示するv1)に並びます |

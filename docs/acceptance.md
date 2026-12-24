@@ -2,7 +2,7 @@
 
 [日本語](acceptance.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-24
+Draft specification 0.2 · Updated 2026-12-25
 
 For each run record the host, tool versions, commit, input hashes, expected and observed results, and reasons for skipping any steps. The test IDs in section 2 identify requirements. One requirement can have several automated checks.
 
@@ -238,7 +238,21 @@ For the files of an attempt, open [the example with a waveform](example/attempt/
 | **Open Attempt Result** | **Runs** shows `finish 420 ns` with **judged fail in the regression** and a warning icon, also after **Reopen Results** |
 | **Open Waveform in Surfer…** | The waveform of attempt 2. The dialog names 405 ns, attempt 2 and the text of a UVM message as the source. **Open in Surfer** puts the cursor at tick 405000 |
 
-The attempt with seed 1 passed and offers only its log and result. The [reader tests](../tests/test_reader_attempt_files.py) cover the known forms of positions and times, time units of VCD and FST files, reruns that passed, links, files outside the root and `` `line `` directives.
+The attempt with seed 1 passed and offers only its log and result. No attempt of this example offers **Rerun Failed Attempt…**, because the example has no `plan.json`. The [reader tests](../tests/test_reader_attempt_files.py) cover the known forms of positions and times, time units of VCD and FST files, reruns that passed, links, files outside the root and `` `line `` directives.
+
+**Running a failed attempt again (RUN-01–RUN-03, IO-06).** Copy [test/fixtures/rerun](../test/fixtures/rerun) to a disposable workspace folder. It needs kirimasim-regress and no simulator. Make the regression in a terminal there with `kirimasim-regress run plan.toml --out nightly`, which exits with 1, set `kirimasim.regressPath` and open `nightly`.
+
+| Step | Expected |
+|---|---|
+| Point at the attempts | Only `order` with seed 7 offers **Rerun Failed Attempt…** |
+| Choose it and dismiss the dialog | It names `nightly`, `order`, seed 7, `tb/run.py` and the whole command. No `runs/` appears |
+| Edit `tb/run.py` without saving and choose it again | The dialog names the file and offers to save it |
+| Revert the edit, then **Run** | A second regression with attempts 1 and 2 of seed 7, both `fail`. The details of attempt 2 with `waves.vcd` open. `nightly` is unchanged and still shows its failure |
+| Compare with `kirimasim-regress run --rerun nightly --root . --test order --wave-rerun --out byhand` | The same verdicts, reasons and first errors, and exit code 1 |
+| Create the file `fixed` and run it again | Attempt 1 passes. There is no second attempt and no waveform |
+| Create the file `slow`, run it again and choose **Cancel** | **Unfinished** and **Interrupted**, and the attempt is `not run`. The process whose number is in the file `pid` has ended |
+
+The [desktop test](../test/vscode/suite.ts) does the same with [a synthetic tool](../test/fixtures/fake_regress.py), or with the real one if `KIRIMASIM_TEST_REGRESS` names it. The [service tests](../tests/test_rerun.py) add a changed regression, a plan of another run, links, a tool that ignores the stop, a full disk and saved records.
 
 Set `finished=false` and `cleanup_error=true` in a copy of `regression.json`. Expect **Unfinished** and **Cleanup failed**. Set `finished=true` with the same cleanup error. Expect **Conflicting completion flags (finished=true)** and the cleanup failure. The attempt counts stay unchanged.
 

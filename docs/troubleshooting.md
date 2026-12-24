@@ -2,7 +2,7 @@
 
 [日本語](troubleshooting.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Glossary](glossary.md)
 
-Draft specification 0.2 · Updated 2026-12-24
+Draft specification 0.2 · Updated 2026-12-25
 
 Find the text you see on the screen, then follow the last column. Nothing here requires you to edit a result file. Editing one removes the evidence that the extension checks.
 
@@ -149,7 +149,14 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | A log in the preview changed or was edited | Choose **Preview Attempt Log** again |
 | An attempt has no **Go to Source** | Its first error names no file and line in a known form | Read the [log or the result](../README.md#viewing-a-saved-regression-v1) of the attempt |
 | **Several files fit the name in the first error. Which one was used?** | The name fits the original and, for example, a modified copy beside the attempt | Choose the file that the simulation used. The path nearest to the attempt comes first |
-| **No waveform was found for this attempt or its diagnostic rerun.** | The rerun left no VCD, FST or GHW file below its directory, or it was deleted | Check the directory in the details, or run the test again with waveforms |
+| **No waveform was found for this attempt or its diagnostic rerun.** | The rerun left no VCD, FST or GHW file below its directory, or it was deleted | Check the directory in the details, or [run the attempt again](../README.md#running-a-failed-attempt-again) with waveforms |
+| A failed attempt has no **Rerun Failed Attempt…** | The regression has no `plan.json`, or the attempt belongs to the part `evidence` of the UVM template | Start `kirimasim-regress` or `dv.py` yourself |
+| **Where Are the Files That the Plan Names?** | The regression records no root in this folder. It comes from another host, or from kirimasim-regress before `84029e6`, which kirimasim-uvm-template pinned on 2026-12-25 | Choose the folder in which `kirimasim-regress` or `dv.py` was started, usually the one with `plan.toml` or `project.toml` |
+| The rerun fails at once, and its first error says that kirimasim was not found | The runner looks for the simulator on `PATH` or in a variable such as `KIRIMASIM`. `kirimasim.executablePath` does not reach it | Set the variable where VS Code starts, or put kirimasim on `PATH`, and restart VS Code |
+| The rerun fails at once, and its first error says that a file cannot be opened | The root of the plan is not the folder that contains the scripts and sources of the plan | Open the regression at its original place, or choose the other folder when the extension asks |
+| The rerun passes, but nothing was fixed | The RTL, the scripts or the tools on disk differ from those of the first run | Compare the commit and the tools in the details of both attempts |
+| **Cancel** takes long | `kirimasim-regress` ends its jobs one after the other, each with its grace period | Wait. Ending it by hand can leave simulations running |
+| The run is **End unconfirmed** after **Cancel** | `kirimasim-regress` did not finish in time and was ended. Its simulations may still run | Look for them on the host of the files, and end them yourself |
 
 ## UVM projects
 

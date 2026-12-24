@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { ServiceClient } from '../src/client';
-import { Edit, inputPaths, Job, Preview, review, Snapshot } from '../src/execution';
+import { Edit, endedWithResult, inputPaths, Job, Preview, review, Snapshot, subject } from '../src/execution';
 import { OpenResult, ServiceError } from '../src/protocol';
 
 const plan: Preview = {
@@ -134,8 +134,12 @@ test('T37 two unsaved buffers for one input may only run from disk', async () =>
 });
 
 function simulate(...responses: Array<Partial<Snapshot> | Error | null>) {
+  return simulateFor(plan, ...responses);
+}
+
+function simulateFor(preview: Preview, ...responses: Array<Partial<Snapshot> | Error | null>) {
   const calls: string[] = [];
-  const job = new Job(plan, {
+  const job = new Job(preview, {
     async request<T>(method: string, params: unknown) {
       calls.push(method);
       assert.deepEqual(params, { runId: plan.runId });
@@ -314,6 +318,26 @@ test('T12 and T37 only a consistent completion can supply the previewed result',
   const unconfirmed = await simulate({ state: 'endUnconfirmed', exitCode: 0 }).job.run(() => undefined);
   assert.equal(unconfirmed.state, 'endUnconfirmed');
   assert.equal(unconfirmed.exitCode, 0);
+});
+
+test('RUN-03 only a stopped rerun keeps a result, and only a rerun names a file of attempts', async () => {
+  const rerun: Preview = { ...plan, kind: 'rerun', top: undefined, sources: undefined, test: 'order', seeds: ['7'],
+    result: 'runs/job1/regression/regression.json', inputs: { regression: { path: 'n/regression.json', sha256: 'a' },
+      results: { path: 'n/results.jsonl', sha256: 'b' }, plan: { path: 'n/plan.json', sha256: 'c' } } };
+  assert.equal(subject(rerun), 'order');
+  assert.deepEqual(inputPaths(rerun), ['n/regression.json', 'n/results.jsonl', 'n/plan.json']);
+  const file = { result: rerun.result, resultSha256: '1'.repeat(64) };
+  const stopped = { ...file, state: 'cancelled', stopReason: 'requested', exitCode: 130, attemptsSha256: '2'.repeat(64) } as const;
+  const complete = { ...file, state: 'finished', exitCode: 1 } as const;
+  for (const [preview, end, state] of [[rerun, stopped, 'cancelled'], [rerun, complete, 'finished'],
+    [rerun, { ...stopped, attemptsSha256: 'x' }, 'endUnconfirmed'], [rerun, { ...stopped, inputMismatch: true }, 'endUnconfirmed'],
+    [rerun, { ...complete, state: 'endUnconfirmed' }, 'endUnconfirmed'],
+    [{ ...rerun, kind: 'simulation' }, stopped, 'endUnconfirmed'],
+    [{ ...rerun, kind: 'scan' }, { ...complete, attemptsSha256: '2'.repeat(64) }, 'endUnconfirmed']] as const) {
+    const final = await simulateFor(preview, { state: 'running' }, end).job.run(() => undefined);
+    assert.equal(final.state, state, JSON.stringify(end));
+    assert.equal(endedWithResult(preview, final), state !== 'endUnconfirmed');
+  }
 });
 
 test('T37 a late status cannot put a stopped job back into an earlier phase', async () => {

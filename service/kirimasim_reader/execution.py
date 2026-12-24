@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, design, formal, scan, strictjson, unr
+from . import check, design, formal, regression, rerun, scan, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
 from .records import LOG_LIMIT, SCHEMATIC, TERMINAL, formal_arguments, planned_waveform, simulator_args
@@ -95,9 +95,10 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         "simulation": {"sources", "top", "instrument", "waveFormat", "extendedCoverage"},
         "scan": {"plan"},
         "formal": {"sources", "top", "depth", "backend"},
+        "rerun": {"regression", "resultsSha256", "root", "test"},
     }
     if kind not in allowed:
-        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal or scan", field="kind")
+        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal, scan or rerun", field="kind")
     if params.keys() - allowed[kind] - {"kind", "timeoutSeconds"}:
         raise ReaderError(INVALID_INPUT, "unexpected run settings")
     timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
@@ -107,6 +108,9 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
     if kind == "scan":
         command = scan.prepare(inputs.root, check.text(params, "plan"), output, read=inputs.read)
         name = "kirimasim-unr"
+    elif kind == "rerun":
+        command = rerun.prepare(inputs.root, params, output, read=inputs.read)
+        name = "kirimasim-regress"
     elif kind == "formal":
         command = _formal(inputs, params, output)
         name = "kirimasim-formal-native" if command["backend"] == "native" else "kirimasim-formal"
@@ -266,8 +270,18 @@ class _Capture:
         return {name: digest.hexdigest() for name, digest in self.hashes.items() if name != "design.json"}
 
 
+def _end_jobs(process: subprocess.Popen, seconds: float) -> None:
+    """Without a reader or the time to end its jobs, kirimasim-regress would leave them running."""
+    try:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.communicate(timeout=seconds)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+
+
 def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
-             inspect: bool, file_limit: int, capture: _Capture) -> Record:
+             inspect: bool, file_limit: int, capture: _Capture, stop_seconds: float | None = None) -> Record:
     stdout = "design.json" if inspect else "stdout.log"
     assert process.stdout is not None and process.stderr is not None
     with process.stdout, process.stderr, _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
@@ -288,14 +302,27 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
                 if written != len(captured):
                     raise OSError("partial run output write")
 
-        return monitor_process(process, stop_reason, timeout, record)
+        if stop_seconds is None:
+            return monitor_process(process, stop_reason, timeout, record)
+        try:
+            return monitor_process(process, stop_reason, timeout, record, grace=stop_seconds, ends_jobs=True)
+        except (OSError, ValueError):
+            _end_jobs(process, stop_seconds)
+            raise
 
 
 def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str | None], timeout: int,
-                    receive: Callable[[bool, bytes], None], *, grace: float = STOP_GRACE) -> Record:
-    """Drain both pipes. The sole owner of poll/wait/signal never signals a reaped leader."""
+                    receive: Callable[[bool, bytes], None], *, grace: float = STOP_GRACE,
+                    ends_jobs: bool = False) -> Record:
+    """Drain both pipes. The sole owner of poll/wait/signal never signals a reaped leader.
+
+    With ``ends_jobs`` the process ends jobs in sessions of their own after the first signal. The grace
+    period is then long, and its end is noticed at once. Killing the process would leave such jobs behind,
+    so the end stays unconfirmed after that.
+    """
     deadline = time.monotonic() + timeout
     kill_at = end_by = None
+    killed = False
     reason = None
     assert process.stdout is not None and process.stderr is not None
     with selectors.DefaultSelector() as io:
@@ -303,10 +330,14 @@ def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str
         io.register(process.stderr, selectors.EVENT_READ, True)
         while True:
             now = time.monotonic()
-            if kill_at is not None:
+            if kill_at is not None and ends_jobs and not io.get_map() and process.poll() is not None:
+                # Nothing is left to read. The next round checks that the whole group is gone.
+                kill_at = None
+            elif kill_at is not None:
                 # Leave an exited leader unreaped during the grace interval. Its PID
                 # cannot be reused while a surviving child still needs escalation.
                 if now >= kill_at:
+                    killed = True
                     try:
                         os.killpg(process.pid, signal.SIGKILL)
                     except (ProcessLookupError, PermissionError):
@@ -317,7 +348,7 @@ def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str
                     end_by = now + END_WAIT
             elif process.poll() is not None:
                 if not io.get_map() and _group_gone(process.pid):
-                    state = "cancelled" if reason else "finished"
+                    state = "endUnconfirmed" if killed and ends_jobs else "cancelled" if reason else "finished"
                     break
                 if end_by is None:
                     end_by = now + END_WAIT
@@ -461,8 +492,10 @@ class Execution:
                 self._update(state="running")
             inspection = plan["kind"] == "inspect"
             result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"],
-                              inspection, self.root.max_file_bytes, capture)
-            if result["state"] == "finished" and "design.json" not in capture.truncated:
+                              inspection, self.root.max_file_bytes, capture, plan.get("stopSeconds"))
+            # A stopped kirimasim-regress still records the attempts that ended.
+            ended = result["state"] == "finished" or (plan["kind"] == "rerun" and result["state"] == "cancelled")
+            if ended and "design.json" not in capture.truncated:
                 if not _owns_output(self.root, folder, plan["output"], written):
                     result["recordError"] = True
                     return
@@ -531,7 +564,7 @@ class Execution:
         except ReaderError:
             return
         expected = {"inspect": design.SCHEMA, "simulation": "kirimasim.result/1",
-                    "scan": unr.MANIFEST, "formal": formal.SCHEMA}[plan["kind"]]
+                    "scan": unr.MANIFEST, "formal": formal.SCHEMA, "rerun": regression.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
             if ((plan["kind"] == "inspect" and not design.matches_request(plan, doc))
                     or (plan["kind"] == "simulation" and doc.get("args") != plan["args"])):
@@ -548,7 +581,8 @@ class Execution:
                         for name, digest in plan["sources"].items())
                 except ReaderError:
                     result["sourcesVerified"] = False
-            if plan["kind"] == "scan" and not scan.matches(plan, doc):
+            if ((plan["kind"] == "scan" and not scan.matches(plan, doc))
+                    or (plan["kind"] == "rerun" and not rerun.matches(plan, doc))):
                 result["inputMismatch"] = True
                 return
             if plan["kind"] in ("simulation", "scan") and strictjson.is_int(doc.get("exit_code")):
@@ -574,5 +608,13 @@ class Execution:
                         result["exitMismatch"] = True
             result.update(result=file.rel, resultSha256=file.sha256)
             tool = doc.get("tool")
-            if isinstance(tool, dict) and isinstance(tool.get("version"), str):
-                result["version"] = tool["version"][:128]
+            version = tool.get("version") if isinstance(tool, dict) else tool if plan["kind"] == "rerun" else None
+            if isinstance(version, str):
+                result["version"] = version[:128]
+            if plan["kind"] == "rerun":
+                # The summary names no hash of the attempts beside it. A stop can come before the first one.
+                try:
+                    lines = os.path.join(self.root.real, os.path.dirname(plan["result"]), regression.LINES)
+                    result["attemptsSha256"] = self.root.read(lines, missing=INCOMPLETE).sha256
+                except ReaderError:
+                    pass

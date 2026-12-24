@@ -53,6 +53,21 @@ test('item actions appear only in the views of this extension', () => {
     'item.regressionLog.source', 'item.regressionLog.source.waveform'].map((value) => attempt.test(value)), [false, false, false, true, true, true]);
 });
 
+test('IO-06 only a failed attempt offers the rerun, in every form of its row', () => {
+  const entry = contributes.menus['view/item/context'].find((m: { command: string }) => m.command === 'kirimasim.rerunAttempt');
+  assert.match(entry.when, /^isWorkspaceTrusted && view == kirimasim\.regression && /);
+  const offered = new RegExp(/viewItem =~ \/(.+)\/$/.exec(entry.when)![1]);
+  const waveform = contributes.menus['view/item/context'].find((m: { command: string }) => m.command === 'kirimasim.openWaveform').when;
+  const viewable = new RegExp(/kirimasim\.regression && viewItem =~ \/(.+?)\/\)/.exec(waveform)![1]);
+  for (const value of ['item.regression.repeatable', 'item.regressionLog.repeatable', 'item.regressionLog.source.repeatable']) {
+    assert.ok(offered.test(value) && offered.test(value + '.waveform'), value);
+  }
+  assert.ok(viewable.test('item.regressionLog.source.repeatable.waveform'));
+  for (const value of ['item.regression', 'item.regressionLog.source.waveform', 'item.triage', 'run.open']) {
+    assert.ok(!offered.test(value), value);
+  }
+});
+
 test('Runs uses the same trusted simulation command for its play button and the palette', () => {
   const id = 'kirimasim.runSimulation';
   const command = contributes.commands.find((c: { command: string }) => c.command === id);

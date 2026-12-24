@@ -6,6 +6,7 @@ import io
 import os
 import unicodedata
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,7 @@ SCHEMA = "kirimasim-regress.regression/1"
 RESULT = "kirimasim-regress.results/1"
 META = "regression.json"
 LINES = "results.jsonl"
+PLAN = "plan.json"
 MAX_WARNINGS = 50
 Record = dict[str, Any]
 Identity = tuple[str, str, str, str | None, str]
@@ -32,9 +34,11 @@ class Attempt(Item):
     directories: tuple[str, ...] = ()
     # The directory of this regression, relative to the root. The recorded names are relative to it.
     base: str = ""
+    # The root of the plan, relative to the root, if the regression records one in this folder.
+    plan_root: str | None = None
 
 
-def _metadata(doc: Record) -> tuple[Record, set[ReplayKey]]:
+def summarize(doc: Record) -> tuple[Record, set[ReplayKey]]:
     if c.text(doc, "schema") != SCHEMA:
         raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {SCHEMA}", field="schema")
     plan = c.obj(c.member(doc, "plan"), "plan")
@@ -113,6 +117,14 @@ def _attempt(row: Record, key: Identity, number: int) -> Attempt:
             {"code": "FIELD_OMITTED", "line": number, "field": field,
              "message": f"{LINES}:{number} — malformed or too large {field}"} for field in omitted]
     return Attempt(fields, detail, evidence=("directory", "measurements", "formal", "waveform", "waveforms"))
+
+
+def replayable(items: Iterable[Item]) -> list[Item]:
+    """The original failures that ``kirimasim-regress run --rerun`` selects, in the order of the file."""
+    return [item for item in items
+            if item.row["kind"] == "test" and item.row["attempt"] == "1" and not item.row["wave"]
+            and (item.row["class"] in ("fail", "error", "timeout")
+                 or (item.row["class"] == "not run" and item.detail["reason"].startswith("interrupted")))]
 
 
 def shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set[str]:
@@ -203,20 +215,27 @@ def _attempts(raw: bytes, depth: int, opened: Opened, root: Root, selected: set[
                 opened.warnings.append({"code": exc.code, "line": number, "field": field,
                                         "message": f"{LINES}:{number} — invalid {field}"})
     items = [item for item in unique.values() if isinstance(item, Attempt)]
+    # Without the saved plan nothing says how to run a test again.
+    if root.is_file(os.path.join(root.real, opened.summary["directory"], PLAN)):
+        failed = {(item.row["item"], item.row["test"], item.row["seed"]) for item in replayable(items)}
+        for key, item in unique.items():
+            if isinstance(item, Attempt) and key[0] == "test" and key[1:4] in failed:
+                item.row["repeatable"] = True
     if missing := _mark_reruns(unique):
         opened.summary["rerunsWithoutOriginal"] = missing
     if selected:
         matched = {key[1:4] for key, item in unique.items() if key[0] == "test" and isinstance(item, Attempt)}
         opened.summary["replay"]["matched"] = len(matched)
-    _log_paths(root, opened.summary["directory"], items, directories)
+    _log_paths(root, opened.summary, items, directories)
     opened.views["regression"] = items
     rejected = number - len(items)
     opened.summary.update(rejected=rejected, partial=bool(rejected),
                           counts=dict(Counter(item.row["status"] for item in items)))
 
 
-def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter[str]) -> None:
+def _log_paths(root: Root, summary: Record, items: list[Attempt], directories: Counter[str]) -> None:
     """Check paths of surviving attempts against all recorded directories, including rejected rows."""
+    base = summary["directory"]
     active = {item.detail["directory"] for item in items}
     groups: dict[str, list[str]] = {}
     children = [name for name in directories if is_child_path(name)]
@@ -234,6 +253,7 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
 
     for item in items:
         item.base = base
+        item.plan_root = summary.get("root")
         directory = item.detail["directory"]
         if not directory:
             continue
@@ -251,6 +271,18 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
                 item.detail["waveforms"] = found
 
 
+def _recorded_root(doc: Record, root: Root) -> str | None:
+    """Where the plan of this regression was run, if that directory lies in this folder. Only a rerun asks for it."""
+    places = doc.get("places")
+    place = places.get("root") if isinstance(places, dict) else None
+    if not isinstance(place, str) or not os.path.isabs(place) or "\0" in place:
+        return None
+    place = os.path.normpath(place)
+    if os.path.commonpath((place, root.real)) != root.real or root.directory_identity(place) is None:
+        return None
+    return root.rel(place)
+
+
 def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, Record] | None = None) -> Opened:
     # The directory is already resolved. Open each fixed name without following
     # links so another run cannot supply either the plan or the attempt rows.
@@ -261,11 +293,14 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
             doc = c.obj(strictjson.loads(meta.data, max_depth=depth), "")
         else:
             meta, doc = metadata
-        summary, selected = _metadata(doc)
+        summary, selected = summarize(doc)
     except ReaderError as exc:
         raise exc.at(root.rel(paths[META]))
     sources = [Source.from_file(meta)]
-    summary.update(files=[root.rel(p) for p in paths.values()], directory=root.rel(directory))
+    summary.update(files=[root.rel(p) for p in paths.values()], directory=root.rel(directory),
+                   result={"path": meta.rel, "sha256": meta.sha256})
+    if place := _recorded_root(doc, root):
+        summary["root"] = place
     opened = Opened("regression", summary, {}, sources=sources)
     try:
         results = root.read(paths[LINES], field=LINES, missing=INCOMPLETE)

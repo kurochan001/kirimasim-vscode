@@ -2,7 +2,7 @@
 
 [日本語](spec.ja.md) · [README](../README.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md) · [Development handoff](../HANDOFF.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-24
+Draft specification 0.2 · Updated 2026-12-25
 
 ## 1. Purpose and design decisions
 
@@ -78,7 +78,7 @@ The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-
 | `kirimasim.openWaveform` | V2 | Opens a local waveform, a verified VCD or the waveform of a confirmed UNR replay in a new Surfer window. The user can send signal paths and a waveform tick through WCP, later also to the same window. A replay suggests both, and a failed regression attempt suggests the tick of its first error. Inline traces stay in the details table |
 | `kirimasim.openSchematic` | V3 | Shows the [schematic of one instance](../README.md#drawing-a-schematic-v3). Asks before it draws more than 500 nodes or 1,200 edges. Starting from a signal, with a depth and a direction, belongs to P14 M2 |
 
-V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog` and `kirimasim.openAttemptResult`, which preview the logs of a regression attempt and open the result that its simulator wrote.
+V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog` and `kirimasim.openAttemptResult`, which preview the logs of a regression attempt and open the result that its simulator wrote. `kirimasim.rerunAttempt` came after V2. It repeats the failed seeds of one test through `kirimasim-regress`.
 
 ### UVM projects
 
@@ -102,9 +102,9 @@ The choice applies to the same open documents at their reviewed versions. Rechec
 
 For a dirty document under a different hard link to an input, show both names and allow only the disk version or cancellation. On the workspace host, compare the device and inode of regular files with multiple links inside the project. Repeat this check after confirmation. An edit through such a link also invalidates the affected evidence under RUN-05.
 
-**RUN-02**　Each run gets a unique `runId` and a new output location. Where the checker's contract is that it creates the directory itself, only the parent is created. Argument arrays are used, and command strings left in reports are never executed again. The working directory at start, the version run, the time, input fingerprints and references to the results are recorded.
+**RUN-02**　Each run gets a unique `runId` and a new output location. Where the checker's contract is that it creates the directory itself, only the parent is created. Argument arrays are used, and command strings left in reports are never executed again. For a failed regression attempt the arguments come from its identity, and kirimasim-regress follows the plan that was saved with the regression. The working directory at start, the version run, the time, input fingerprints and references to the results are recorded.
 
-**RUN-03**　Waiting, running, stop requested, finished, cancelled and failed to start are distinguished. The process state and the verification result are independent. Even with exit code 0, check for cut-offs, diagnostics and verdicts. On an interruption, confirm that the child processes have also ended, and keep the partial logs. A notification that arrives late never updates the view of a different run.
+**RUN-03**　Waiting, running, stop requested, finished, cancelled and failed to start are distinguished. The process state and the verification result are independent. Even with exit code 0, check for cut-offs, diagnostics and verdicts. On an interruption, confirm that the child processes have also ended, and keep the partial logs. kirimasim-regress runs its jobs in sessions of their own, so give it the time to end them after the signal. A notification that arrives late never updates the view of a different run.
 
 If the runner accepts a stop or detects a disconnect while saving the request, it must skip tool launch. The saved cancellation identifies that no process started. Once a process has started, a cancellation requires confirmation that its group has ended.
 
@@ -136,7 +136,7 @@ In V0, while an input has unsaved edits, the evidence is withheld and the compar
 | ENV-08 | No folder open, a virtual file system, a deleted folder | If no root can be handled as real files on the same host, offer text viewing only. Release the pending requests, watchers, decorations and reader service of a deleted root |
 | ENV-09 | Arguments, environment variables, logs, result strings | Never copy the whole environment or raw arguments into diagnostic logs. Mask secret values by default. Treat labels and links in logs as strings; clicking them never runs a command |
 
-The extension's `package.json` sets `extensionKind` to `["workspace"]`, `capabilities.untrustedWorkspaces.supported` to `"limited"` and `capabilities.virtualWorkspaces.supported` to `false`. The settings that name an executable or a template, `kirimasim.pythonPath`, `executablePath`, `unrPath`, `formalNativePath`, `formalPath`, `surferPath` and `uvmTemplate.path`, go in `restrictedConfigurations`. Hiding menus still leaves direct invocation open, so the entry point of each handler also checks `workspace.isTrusted` and the target root. Granting trust alone does not start an operation that was held back.
+The extension's `package.json` sets `extensionKind` to `["workspace"]`, `capabilities.untrustedWorkspaces.supported` to `"limited"` and `capabilities.virtualWorkspaces.supported` to `false`. The settings that name an executable or a template, `kirimasim.pythonPath`, `executablePath`, `unrPath`, `formalNativePath`, `formalPath`, `regressPath`, `surferPath` and `uvmTemplate.path`, go in `restrictedConfigurations`. Hiding menus still leaves direct invocation open, so the entry point of each handler also checks `workspace.isTrusted` and the target root. Granting trust alone does not start an operation that was held back.
 
 | Feature | Untrusted folder (Restricted Mode) | Trusted root |
 |---|---|---|

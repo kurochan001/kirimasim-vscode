@@ -1137,3 +1137,29 @@ Two of the skipped steps belong to the regression views. They open the trace of 
 ### README screenshots of the schematic view
 
 On 2026-12-25 [the start of the README](../README.md#quick-start) gained the schematic of `accumulator` and a table row that leads to it. [Drawing a schematic](../README.md#drawing-a-schematic-v3) now shows the search for `half` instead, with one selected node and three other matches. Both new screenshots, in English and Japanese, come from macOS with VS Code 1.151.1, built from `9bb85a0`, and use the bundled [schematic.json](example/schematic.json). `./check.sh` passed with 400 Python and 129 TypeScript tests.
+
+### Running a failed attempt again (RUN-01–RUN-03, IO-06)
+
+On 2026-12-25 [issue 6](https://github.com/kurochan001/kirimasim-vscode/issues/6) added **Rerun Failed Attempt…** to the [Regression view](../README.md#running-a-failed-attempt-again). It starts `kirimasim-regress run --rerun` with [arguments built from the attempt](interfaces.md#io-06-regression-tests). These points shaped it.
+
+| Observation | Consequence |
+|---|---|
+| `kirimasim-regress` runs each job in a session of its own and ends them one after the other after a signal | A stop waits for the tool itself, up to 10 seconds plus the grace period and 6 seconds for each running job. If the tool had to be killed, the end stays unconfirmed |
+| It prints its progress while it ends the jobs | The runner keeps both pipes open, also after an error in writing the logs. Closing them first would have left jobs behind |
+| A stopped rerun still records the attempts that ended | Unlike other runs, a cancelled one opens its result, marked **Interrupted** |
+| `regression.json` names no hash of `results.jsonl` | The completion record adds `attemptsSha256` |
+| The SHA-256 of `plan.json` is the digest of the plan | A plan of another run is refused before the dialog |
+| The scripts of a plan start in its root, and the rerun can lie outside it | **Go to Source** also looks there |
+| Every rerun writes a directory named `regression` | The view adds the first 12 characters of the run and **repeats …** |
+
+**With the real tools on macOS.** All runs used kirimasim-regress and kirimasim 0.7.1 and left the first regression unchanged.
+
+| Regression | Result |
+|---|---|
+| [A plan without a simulator](../test/fixtures/rerun), kirimasim-regress `33024fa` | The failure of seed 7 came back in attempts 1 and 2, the second with a waveform. A stop ended in about 0.4 seconds with exit code 130 and left no process |
+| The FIFO of [the example](example/attempt) with a failing setting, two seeds, simulated by kirimasim | Verdicts, reasons, first errors and waveform names equal those of the command in a terminal |
+| The smoke tests of kirimasim-uvm-template `30ee8b0` with a planted fault in the address check, kirimasim-regress `ee3f6af` for the regression and `33024fa` for the rerun | Both seeds of `t_bad_cmd` failed again in 81 seconds, including one build. A stop after 6 seconds ended within a second. There is no waveform before [the change in the template](https://github.com/kurochan001/kirimasim-uvm-template/issues/1). This regression records no root, so the extension asks for it |
+
+In a first test a child process outlived the stop. `kirimasim-regress` finds the processes of a job by a variable in their environment, and macOS does not show the environment of its own programs such as `sleep`. A child in another session that runs such a program therefore survives a stop on macOS. That is a limit of the tool. The test now uses a Python process.
+
+`./check.sh` passed with 414 Python tests, 132 TypeScript tests, 704 messages and 55 package keys. The desktop suite passed 87 trusted checks, the generated UVM project and Restricted Mode with VS Code 1.151.1 and 1.90.0, kirimasim 0.7.1 and the UVM template, once more with the real kirimasim-regress. WSL2 and Remote SSH were not tested.

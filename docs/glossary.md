@@ -2,7 +2,7 @@
 
 [日本語](glossary.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-24
+Draft specification 0.2 · Updated 2026-12-25
 
 Short explanations of the terms used in the documents of this extension. The exact definitions are in the [specification](spec.md) and the [interfaces](interfaces.md); where this glossary disagrees with them, the specification holds. Examples are taken from the bundled [formal example](example/report.json), [simulation result](example/runs/example/idle-result.json) and [UNR scan](example/scan/report.json).
 
@@ -144,7 +144,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 
 | Term | Meaning |
 |---|---|
-| kirimasim-regress | The regression tool that reruns tests along a verification plan. The extension reads its results from V1 |
+| kirimasim-regress | The regression tool that reruns tests along a verification plan. The extension reads its results from V1, and starts it only to [run a failed attempt again](../README.md#running-a-failed-attempt-again) |
 | `regression.json` and `results.jsonl` | The record of a regression run, and the per-test results, one per line. The two are read as a pair |
 | Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
 | Measurement, formal check of an attempt | Values that a runner recorded and kirimasim-regress judged by the rules of the plan. [The details](../README.md#viewing-a-saved-regression-v1) of an attempt list them |

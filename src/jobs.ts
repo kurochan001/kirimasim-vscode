@@ -4,10 +4,11 @@ import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { Backend, canSaveEdits, Choice, Edit, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot } from './execution';
+import { Backend, canSaveEdits, Choice, Edit, endedWithResult, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot, subject } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
-import { coverageAssociation, designChangedWarning, exitWarning, inputsChangedWarning, outputConflictWarning } from './format';
+import type { RunEntry } from './runs';
+import { coverageAssociation, designChangedWarning, exitWarning, inputsChangedWarning, outputConflictWarning, seedList } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks, quote } from './text';
 
@@ -21,6 +22,19 @@ interface RunDialogs {
   showWarningMessage(message: string, options: vscode.MessageOptions, ...items: string[]): Thenable<string | undefined>;
 }
 
+/** What a rerun repeats. The saved plan names the script or build, so this is known before the tool starts. */
+function rerunDetail(plan: Preview): string[] {
+  const { script, build, simulator } = plan.runner ?? {};
+  return [
+    t('Regression  {0}', quote(plan.regression ?? '')),
+    t('Test  {0}', quote(plan.test ?? '')),
+    t('Failed seeds, all of which run again  {0}', seedList(plan.seeds, t)),
+    script !== undefined ? t('Script of the saved plan  {0}', quote(script))
+      : t('Build of the saved plan  {0} ({1})', quote(build ?? ''), simulator ?? '-'),
+    t('Root of the plan  {0}', quote(plan.root ?? '')),
+  ];
+}
+
 async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promise<Choice> {
   const run = dirty.length ? t('Run from Disk') : t('Run');
   const save = t('Save and Review Again');
@@ -28,8 +42,10 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     t('Workspace folder and working directory  {0}', quote(plan.cwd)),
     t('Host  {0} ({1})', quote(hostname()), vscode.env.remoteName || t('local')),
     t('Executable  {0}', quote(plan.executable)),
-    t('Top  {0}', plan.top),
-    t('Sources in order  {0}', Object.keys(plan.sources).map(quote).join(', ')),
+    ...(plan.kind === 'rerun' ? rerunDetail(plan) : [
+      t('Top  {0}', subject(plan)),
+      t('Sources in order  {0}', Object.keys(plan.sources ?? {}).map(quote).join(', ')),
+    ]),
     t('Arguments  {0}', plan.args.map(quote).join(', ')),
     t('New output directory  {0}', plan.output),
     t('Time limit  {0} s', plan.timeoutSeconds),
@@ -40,7 +56,10 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
       detail.push(t('Companion executable  {0}', quote(plan.companion)));
     }
   }
-  if (plan.inputs) {
+  if (plan.kind === 'rerun') {
+    detail.push(t('The plan decides what is started, with your permissions. A second attempt with waveforms follows each new failure.'));
+  }
+  if (plan.kind === 'scan' && plan.inputs) {
     detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
       t('Simulation result  {0}', quote(plan.inputs.result.path)),
       t('Coverage file  {0}', quote(plan.inputs.coverage.path)),
@@ -66,6 +85,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
   const choice = await dialogs.showWarningMessage(
     plan.kind === 'formal' ? t('Run bounded formal verification?')
       : plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
+      : plan.kind === 'rerun' ? t('Run the failed attempts of this test again?')
       : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
     { modal: true, detail: noLinks(detail.join('\n')) }, ...(canSaveEdits(dirty) ? [save, run] : [run]));
   return choice === save ? 'save' : choice === run ? 'disk' : undefined;
@@ -99,10 +119,35 @@ export class Jobs implements vscode.Disposable {
   private readonly sessions = new Map<ServiceClient, Session>();
 
   constructor(private readonly services: Services,
-    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null, owner: vscode.WorkspaceFolder) => Promise<void>,
+    private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null, owner: vscode.WorkspaceFolder) => Promise<RunEntry | undefined | void>,
     private readonly dialogs: RunDialogs = vscode.window) {}
 
-  async launch(kind: Kind): Promise<void> {
+  /** Repeat the failed attempts of one test. Returns the new regression when it was opened. */
+  async rerun(folder: vscode.WorkspaceFolder, attempts: { regression: string; resultsSha256: string; test: string },
+    recordedRoot: unknown): Promise<RunEntry | undefined> {
+    const root = typeof recordedRoot === 'string' ? recordedRoot : await this.planRoot(folder);
+    return root === undefined ? undefined : this.execute(folder, { kind: 'rerun', root, ...attempts },
+      [path.posix.join(attempts.regression, 'regression.json')]);
+  }
+
+  /** An older regression, or one from another host, names no root in this folder. */
+  private async planRoot(folder: vscode.WorkspaceFolder): Promise<string | undefined> {
+    const own = { label: t('The workspace folder'), description: folder.name };
+    const other = { label: t('Choose Another Folder…') };
+    const choice = await this.dialogs.showQuickPick([own, other], { title: t('Where Are the Files That the Plan Names?') });
+    if (choice !== other) {
+      return choice && '.';
+    }
+    const [picked] = await this.dialogs.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+      defaultUri: folder.uri, openLabel: t('Use as Root of the Plan') }) ?? [];
+    if (picked && vscode.workspace.getWorkspaceFolder(picked)?.uri.toString() !== rootKey(folder)) {
+      warn(t('The root of the plan must be inside the same workspace folder.'));
+      return undefined;
+    }
+    return picked && (path.relative(folder.uri.fsPath, picked.fsPath).split(path.sep).join('/') || '.');
+  }
+
+  async launch(kind: Exclude<Kind, 'rerun'>): Promise<void> {
     const files = await this.dialogs.showOpenDialog({
       canSelectFiles: true, canSelectFolders: false, canSelectMany: kind === 'simulation' || kind === 'inspect',
       filters: kind === 'scan' ? { JSON: ['json'] } : { SystemVerilog: ['sv', 'v'] },
@@ -119,7 +164,8 @@ export class Jobs implements vscode.Disposable {
     }
     const paths = files.map((uri) => path.relative(root, uri.fsPath).split(path.sep).join('/'));
     if (kind === 'scan') {
-      return this.execute(folder, { kind, plan: paths[0] }, paths);
+      await this.execute(folder, { kind, plan: paths[0] }, paths);
+      return;
     }
     const sources = await ordered(this.dialogs, paths);
     if (!sources) {
@@ -148,7 +194,8 @@ export class Jobs implements vscode.Disposable {
       if (!method) {
         return;
       }
-      return this.execute(folder, { kind, top, sources, depth: Number(depth), backend: method.backend }, sources);
+      await this.execute(folder, { kind, top, sources, depth: Number(depth), backend: method.backend }, sources);
+      return;
     }
     if (kind === 'inspect') {
       const choices: Array<vscode.QuickPickItem & { schematic: boolean }> = [
@@ -160,8 +207,9 @@ export class Jobs implements vscode.Disposable {
       if (!choice) {
         return;
       }
-      return this.execute(folder, { kind, top, sources, instrument: false,
+      await this.execute(folder, { kind, top, sources, instrument: false,
         ...(choice.schematic ? { schematic: true } : {}) }, sources);
+      return;
     }
     const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean }> = [
       { label: t('Four-state simulation and coverage') },
@@ -173,14 +221,20 @@ export class Jobs implements vscode.Disposable {
     const preset = await this.dialogs.showQuickPick(presets, { title: t('Select measurements') });
     if (preset) {
       const { waveFormat, extendedCoverage } = preset;
-      return this.execute(folder, { kind, top, sources, instrument: !!waveFormat || !!extendedCoverage,
+      await this.execute(folder, { kind, top, sources, instrument: !!waveFormat || !!extendedCoverage,
         waveFormat, extendedCoverage }, sources);
     }
   }
 
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,
-    paths: string[]): Promise<void> {
+    paths: string[]): Promise<RunEntry | undefined> {
+    const rerun = request.kind === 'rerun';
     const select = (names: string[], inputs?: Preview['inputs'], records?: Preview['simulationRecords']) => {
+      if (rerun) {
+        // The saved regression is evidence. One that a rerun made lies below runs/, which can be a nested folder.
+        return names.map((name) => ({ name, uri: vscode.Uri.joinPath(folder.uri, name), readOnly: true,
+          projectOutput: /^runs\/[0-9a-f]{32}\//.test(name) }));
+      }
       // Only the paired results and their fixed records can span a nested runs folder.
       const run = inputs && /^(runs\/[0-9a-f]{32})\/result\.json$/.exec(inputs.result.path)?.[1];
       const paired = !!run && inputs?.coverage.path === run + '/coverage.json';
@@ -192,7 +246,7 @@ export class Jobs implements vscode.Disposable {
       });
     };
     let selected = select(paths);
-    const edits = () => vscode.workspace.textDocuments.flatMap((doc) => {
+    const edits = () => vscode.workspace.textDocuments.flatMap((doc): Edit[] => {
       if (!doc.isDirty) {
         return [];
       }
@@ -205,7 +259,10 @@ export class Jobs implements vscode.Disposable {
         return via && (via === 'hardLink' || local || input.projectOutput) ? [{ ...input, via }] : [];
       });
       if (!inputs.length) {
-        return [];
+        // A plan names scripts, not the files that they read. Ask about every unsaved file of the folder.
+        return rerun && local && doc.uri.scheme === folder.uri.scheme ? [{
+          name: path.relative(folder.uri.fsPath, doc.uri.fsPath).split(path.sep).join('/'), document: doc, version: doc.version,
+          save: () => doc.save() }] : [];
       }
       // If any spelling names raw output, preserve its read-only status.
       const linked = inputs.find((input) => input.via === 'hardLink');
@@ -219,7 +276,7 @@ export class Jobs implements vscode.Disposable {
     const current = () => vscode.workspace.isTrusted && selected.every(({ uri, projectOutput }) =>
       vscode.workspace.getWorkspaceFolder(projectOutput ? folder.uri : uri)?.uri.toString() === rootKey(folder));
     if (!current()) {
-      return;
+      return undefined;
     }
     const client = this.services.runner(folder, request);
     const session: Session = { folder };
@@ -235,15 +292,15 @@ export class Jobs implements vscode.Disposable {
         return plan;
       }, edits, (plan, dirty) => confirm(this.dialogs, plan, dirty), () => !client.closed && current());
       if (!checked) {
-        return;
+        return undefined;
       }
       const { plan } = checked;
       const result = await vscode.window.withProgress({
-        location: vscode.ProgressLocation.Notification, title: noLinks(t('Kirimasim · {0} · {1}', plan.top, plan.output)), cancellable: true,
+        location: vscode.ProgressLocation.Notification, title: noLinks(t('Kirimasim · {0} · {1}', subject(plan), plan.output)), cancellable: true,
       }, async (progress, token) => {
         if (!checked.stillCurrent() || token.isCancellationRequested) {
           warn(t('Run skipped. Review the current inputs before starting again.'));
-          return;
+          return undefined;
         }
         const job = session.job = new Job(plan, client);
         const subscription = token.onCancellationRequested(() => job.cancel());
@@ -259,35 +316,45 @@ export class Jobs implements vscode.Disposable {
       });
       if (result) {
         this.notify(folder, plan, result);
-        if (result.state === 'finished' && result.result === plan.result && result.resultSha256
+        if (endedWithResult(plan, result) && result.result === plan.result && result.resultSha256
             && !result.recordError && current() && !client.closed) {
-          await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null, folder);
+          return await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null, folder) || undefined;
         }
       }
+      return undefined;
     } catch (error) {
-      if (error instanceof ServiceError && error.body.field === 'simulation.rtl') {
-        warn(t('The RTL changed since simulation or could not be verified at completion. Run the simulation again before scanning.'));
-        return;
-      }
-      if (error instanceof ServiceError && error.body.field === 'simulation.record') {
-        warn(t('The simulation record is incomplete or inconsistent. Restore the original run or simulate again.'));
-        return;
-      }
-      if (error instanceof ServiceError && error.body.field?.startsWith('files.coverage_sha256')) {
-        warn(t('U0 scan requires the original coverage file. Check files.coverage_sha256 in the simulation result.'));
-        return;
-      }
-      if (error instanceof ServiceError && Array.isArray(error.body.unsupportedOptions)) {
-        warn(t('U0 scan cannot use {0}. Select a separate simulation without these options.',
-          error.body.unsupportedOptions.join(', ')));
-        return;
-      }
-      const reason = error instanceof ServiceError ? error.code + ' · ' + error.message : String(error);
-      warn(t('Kirimasim could not complete the request. {0}', reason));
+      warn(this.failure(error, rerun));
+      return undefined;
     } finally {
       this.sessions.delete(client);
       client.dispose();
     }
+  }
+
+  private failure(error: unknown, rerun: boolean): string {
+    if (!(error instanceof ServiceError)) {
+      return t('Kirimasim could not complete the request. {0}', String(error));
+    }
+    const { code, field, unsupportedOptions } = error.body;
+    if (rerun && code === 'INCOMPLETE' && field === 'plan.json') {
+      return t('This regression keeps no plan.json, so its attempts cannot run again.');
+    }
+    if (rerun && code === 'STALE_REFERENCE') {
+      return t('The regression changed after it was opened. Reopen it before running an attempt again.');
+    }
+    if (field === 'simulation.rtl') {
+      return t('The RTL changed since simulation or could not be verified at completion. Run the simulation again before scanning.');
+    }
+    if (field === 'simulation.record') {
+      return t('The simulation record is incomplete or inconsistent. Restore the original run or simulate again.');
+    }
+    if (field?.startsWith('files.coverage_sha256')) {
+      return t('U0 scan requires the original coverage file. Check files.coverage_sha256 in the simulation result.');
+    }
+    if (Array.isArray(unsupportedOptions)) {
+      return t('U0 scan cannot use {0}. Select a separate simulation without these options.', unsupportedOptions.join(', '));
+    }
+    return t('Kirimasim could not complete the request. {0}', error.code + ' · ' + error.message);
   }
 
   private notify(folder: vscode.WorkspaceFolder, plan: Preview, result: Snapshot): void {
@@ -296,7 +363,7 @@ export class Jobs implements vscode.Disposable {
       void vscode.window.showInformationMessage(state);
       return;
     }
-    const parts = [plan.top, state, plan.output];
+    const parts = [subject(plan), state, plan.output];
     if (typeof result.exitCode === 'number') {
       parts.push(t('exit code {0}', result.exitCode));
     }
@@ -329,8 +396,15 @@ export class Jobs implements vscode.Disposable {
         formal: t('The report does not match the confirmed checker, top or depth. The result was left unopened.'),
         simulation: t('The simulation arguments differ from the preview. The result was left unopened.'),
         scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
+        rerun: t('The new regression does not hold the confirmed attempts. It was left unopened.'),
       };
       parts.push(mismatch[plan.kind]);
+    } else if (plan.kind === 'rerun' && result.result) {
+      parts.push(result.state === 'cancelled' ? t('The new regression holds the attempts that ended before the stop.')
+        : result.exitCode === 0 ? t('Every attempt passed. Waveforms are written only after a failure.')
+        : t('At least one attempt did not pass. Its second attempt was started with waveforms.'));
+    } else if (plan.kind === 'rerun' && result.state === 'finished' && result.exitCode === 2) {
+      parts.push(t('kirimasim-regress refused the request. Check stderr.log.'));
     } else if (result.schematicRefused) {
       parts.push(t('This kirimasim has no schematics. Use a version newer than 0.7.3, or inspect the hierarchy only.'));
     } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {
@@ -344,7 +418,8 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     const review = t('View Run Record');
-    const ok = result.state === 'finished' && result.exitCode === 0 && result.result
+    // An attempt that fails again is what a rerun is for.
+    const ok = result.state === 'finished' && (result.exitCode === 0 || (plan.kind === 'rerun' && result.exitCode === 1)) && result.result
       && result.sourcesVerified !== false && !result.exitMismatch && !result.truncated?.length;
     const response = ok ? vscode.window.showInformationMessage(message, review)
       : vscode.window.showWarningMessage(message, review);
@@ -358,7 +433,7 @@ export class Jobs implements vscode.Disposable {
 
   async cancel(): Promise<void> {
     const running = [...this.sessions.values()].flatMap(({ job, folder }) => job ? [{
-      label: job.plan.top, description: folder.name, detail: job.plan.output, job,
+      label: subject(job.plan), description: folder.name, detail: job.plan.output, job,
     }] : []);
     if (!running.length) {
       void vscode.window.showInformationMessage(t('There is no active Kirimasim run to stop.'));

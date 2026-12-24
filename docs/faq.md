@@ -2,7 +2,7 @@
 
 [日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Troubleshooting](troubleshooting.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-24
+Draft specification 0.2 · Updated 2026-12-25
 
 Answers to common questions. The grounds are in the specification; where this FAQ disagrees with it, the specification holds. The [glossary](glossary.md) explains the terms.
 
@@ -85,7 +85,7 @@ After creation, [the first documents](uvm.md#getting-started) replace the welcom
 
 ### Does the Runs button start a UVM regression?
 
-The **▶** button runs a simulation from selected source files. Creating a project does not start any tests. Running UVM smoke tests and regressions from the GUI is planned for [U8](uvm.md#uvm-integration-plan).
+The **▶** button runs a simulation from selected source files. Creating a project does not start any tests. A failed attempt of a saved regression can [run again](../README.md#running-a-failed-attempt-again). Running UVM smoke tests and regressions from the GUI is planned for [U8](uvm.md#uvm-integration-plan).
 
 ## Reading the display and verdicts
 

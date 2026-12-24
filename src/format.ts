@@ -266,7 +266,7 @@ export function missingReplayResults(o: Fields): boolean {
 }
 
 /** The regression that an attempt belongs to. */
-function partOf(o: Fields, detail: Fields): Fields {
+export function partOf(o: Fields, detail: Fields): Fields {
   return regressionParts(o)?.find((part) => part.name === detail.part) ?? o;
 }
 
@@ -550,6 +550,18 @@ function measurementFields(files: unknown[], t: Translate): RunField[] {
   return rows;
 }
 
+/** The seeds of a rerun. A long list keeps its count. */
+export function seedList(seeds: unknown, t: Translate): string {
+  const all = Array.isArray(seeds) ? seeds : [];
+  const shown = all.slice(0, 20).map((seed) => seed === null ? t('unseeded') : str(seed)).join(', ');
+  return all.length > 20 ? t('{0} and {1} more', shown, all.length - 20) : shown;
+}
+
+function rerunFields(o: Fields, t: Translate): RunField[] {
+  return [[t('Test'), logText(str(o.test))], [t('Repeated seeds'), seedList(o.seeds, t)],
+    [t('Repeated regression'), logText(str(o.rerunOf))], [t('Root of the plan'), logText(str(o.rerunRoot))]];
+}
+
 /** Field rows of a run. Keep actions independent of the translated label. */
 export function runFields(run: RunView, t: Translate): RunField[] {
   const o = run.opened;
@@ -571,7 +583,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     rows.push(
       [t('Execution ID'), str(o.executionId)],
       [t('Operation'), [o.operation, o.backend].filter(Boolean).map(str).join(' · ')],
-      [t('Top'), str(o.top)],
+      ...(o.operation === 'rerun' ? rerunFields(o, t) : [[t('Top'), str(o.top)] as RunField]),
       [t('Process state'), processState(o.state, t, o.cancelledBeforeLaunch === true)],
       [t('Started'), str(o.started)],
       [o.state === 'endUnconfirmed' ? t('Last recorded') : t('Ended'), str(o.ended)],
