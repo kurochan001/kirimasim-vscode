@@ -33,7 +33,10 @@ export function waveformNames(entry: RunEntry): string[] {
 export function viewOf(kind: string): string | undefined {
   switch (kind) {
     case 'regression':
-      return 'regression';
+    case 'triage':
+    case 'diff':
+    case 'bisect':
+      return kind;
     case 'design':
       return 'design';
     case 'formal':

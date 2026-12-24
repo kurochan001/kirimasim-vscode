@@ -129,6 +129,9 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | **… has no summary.json yet. Open a part alone: …** | `dv.py regress` of the UVM template did not finish, or still runs | Open `sim`, `evidence` or `formal` alone, or wait for the end |
 | **Missing or unreadable part** | `summary.json` names a part that is absent or damaged | **Runs** names the part and the reason. Restore its directory and choose **Reopen Results** |
 | **Conflicting summary** | `summary.json` and the results of a part differ, for example because one of them comes from another run | **Runs** shows both values. The attempts come from the parts |
+| **Open the regression with these results first. …** | A failure group or comparison names a regression that is not open | Open the regression that the message names. If the directory has moved, open it at its new place. The hash decides |
+| **An open regression has the same plan but other results. …** | Another run of the plan is open, or `results.jsonl` changed after the file was made | Open the original run, or run `triage` or `diff` again |
+| **Several open regressions fit, and this older file has no hash of the results. …** | The file was written before kirimasim-regress `5133ed7` | Close the others, or make the file again with a newer version |
 | **invalid or shared log directory** | Two attempts name the same log, or the directory cannot be used | The verdicts stay. Restore separate logs to preview them |
 | **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | The log changed or was edited | Choose **Preview Attempt Log** again |
 

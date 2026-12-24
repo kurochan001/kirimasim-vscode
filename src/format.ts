@@ -1,6 +1,8 @@
 // Text shown to people: summaries of runs, the trace table and the details of an item.
 // Values from result files are always shown as plain text (ENV-07, ENV-09).
 
+import { ANALYSES, analysisDetail, analysisFields, analysisRow } from './analyses';
+import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { designLines } from './design';
 import { attemptEvidence } from './evidence';
 import { isObject } from './protocol';
@@ -262,11 +264,6 @@ export function missingReplayResults(o: Fields): boolean {
     && typeof o.replay.attempts === 'number' && o.replay.matched < o.replay.attempts;
 }
 
-/** The parts of a regression of kirimasim-uvm-template, or undefined for a single regression. */
-export function regressionParts(o: Fields | undefined): Fields[] | undefined {
-  return Array.isArray(o?.parts) ? o.parts.filter(isObject) : undefined;
-}
-
 /** The regression that an attempt belongs to. */
 function partOf(o: Fields, detail: Fields): Fields {
   return regressionParts(o)?.find((part) => part.name === detail.part) ?? o;
@@ -319,21 +316,6 @@ export function regressionState(o: Fields, t: Translate): string {
     states.push(o.rejected === 1 ? t('Partially loaded · 1 rejected line') : t('Partially loaded · {0} rejected lines', str(o.rejected)));
   }
   return states.join(' · ');
-}
-
-export function attemptLabel(row: Fields, t: Translate): string {
-  const name = row.kind === 'build' ? str(row.test) : `${str(row.item)} / ${str(row.test)}`;
-  const seed = row.seed === null ? t('unseeded') : t('seed {0}', str(row.seed));
-  return [name, seed, t('attempt {0}', str(row.attempt))].join(' · ');
-}
-
-export function attemptStatus(row: Fields, t: Translate): string {
-  const status = row.status === 'unknown' ? t('Unknown class {0}', str(row.class)) : str(row.status);
-  let description = row.wave ? t('{0} · diagnostic rerun', status) : status;
-  if (row.originalMissing) {
-    description += ' · ' + t('Original result not loaded');
-  }
-  return row.logUnavailable ? t('{0} · invalid or shared log directory', description) : description;
 }
 
 /** What summary.json of kirimasim-uvm-template says, then the state of each part (IO-06). Nothing is judged again. */
@@ -630,6 +612,8 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     }
   } else if (run.kind === 'regression') {
     rows.push(...regressionFields(o, t));
+  } else if (ANALYSES.includes(run.kind)) {
+    rows.push(...analysisFields(o, t));
   } else if (run.kind === 'formal') {
     const status = str(o.status);
     rows.push(
@@ -770,7 +754,9 @@ export function noteLines(opened: { [key: string]: unknown }, t: Translate): str
 export function detailDocument(run: RunView, detail: { [key: string]: unknown }, t: Translate, extra: string[] = []): string {
   const lines: string[] = [];
   const measurement = detail.category === 'code' || detail.category === 'bins';
-  const title = run.kind === 'regression' ? attemptLabel(detail, t)
+  // A failure of a group has no signature of its own.
+  const analysis = !ANALYSES.includes(run.kind) ? undefined : run.kind === 'triage' && detail.signature === undefined ? 'failures' : run.kind;
+  const title = run.kind === 'regression' ? attemptLabel(detail, t) : analysis ? analysisRow(analysis, detail, t).label
     : measurement ? measurementLabel(detail, t) : str(detail.id ?? detail.name);
   lines.push(title, '='.repeat(Math.max(3, [...title].length)), '');
   if (isObject(detail.changed)) {
@@ -782,7 +768,9 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   if (partial) {
     lines.push(partial, '');
   }
-  if (run.kind === 'regression') {
+  if (analysis) {
+    lines.push(...analysisDetail(run.kind, detail, t));
+  } else if (run.kind === 'regression') {
     const regression = partOf(run.opened, detail);
     lines.push(regressionState(regression, t), t('Origin: {0} in {1}', str(detail.origin), run.path),
       t('Kind: {0}', str(detail.kind)), t('Attempt result {0}', attemptStatus(detail, t)),

@@ -51,6 +51,8 @@ def _metadata(doc: Record) -> tuple[Record, set[ReplayKey]]:
     summary = {"planDigest": digest, "selection": selection, **flags, "observedExitCode": None}
     if "tool" in doc:
         summary["tool"] = c.text(doc, "tool")
+    if isinstance(doc.get("start"), str):
+        summary["start"] = doc["start"]
     if "master_seed" in doc and doc["master_seed"] is not None:
         summary["masterSeed"] = c.counter(doc, "master_seed")
     selected: set[ReplayKey] = set()
@@ -271,6 +273,8 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
     else:
         sources.append(Source.from_file(results))
         raw = results.data
+        # What names these results in the output of triage, diff and bisect.
+        summary["resultsSha256"] = results.sha256
     if not raw and summary["finished"] is True:
         raise ReaderError(INCOMPLETE, "finished regression has no result rows", path=root.rel(paths[LINES]))
     _attempts(raw, depth, opened, root, selected)

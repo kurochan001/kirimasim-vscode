@@ -149,6 +149,9 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
 | Measurement, formal check of an attempt | Values that a runner recorded and kirimasim-regress judged by the rules of the plan. [The details](../README.md#viewing-a-saved-regression-v1) of an attempt list them |
 | Part of a template regression | `sim`, `evidence` or `formal` in the output of `dv.py regress`. Each is a regression of its own, and `summary.json` adds them up |
+| Failure group | Failures whose first error is the same once numbers, times and paths are replaced. `kirimasim-regress triage` makes the groups. A group is a symptom, not a cause |
+| Newly failing, fixed | How the extension sorts the changed verdicts of `kirimasim-regress diff`. [The rule](interfaces.md#io-06-regression-tests) uses both recorded verdicts |
+| Bisection | The search of `kirimasim-regress bisect` for the first commit at which one attempt fails |
 | Known failure, skip | A fail with `known=true`, and a result with `class="not run"` whose reason starts with `skipped:` |
 
 ## Waveforms and future integration

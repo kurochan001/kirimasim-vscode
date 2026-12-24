@@ -509,6 +509,18 @@ kirimasim-regress judged these values, and the extension shows its words. `obser
 
 **Runs** shows what `summary.json` says about the items, the commit, the master seed and the tools. The attempts come from the parts. When the two differ, both values are shown with **Conflicting summary**. A part that is missing or cannot be read is named, and the others stay usable. An interrupted regression has no `summary.json` yet. Open one of its parts alone.
 
+**Failure groups, comparisons and bisections.** `kirimasim-regress` can group the failures of a saved regression (`triage`), compare two regressions (`diff`) and search for the first failing commit (`bisect`). Save the output of the first two with `--json` in the workspace folder and open it with **Open Results…**. For a bisection, open its `bisect.json`. [The example](docs/example/analyses) has two regressions and all three files.
+
+![Regression lists the failure groups of triage.json, the larger one with five failures, and below them the newly failing tests of diff.json. A selected failure shows the attempt with its seed, first error and exit code.](docs/images/v1-regression-analyses.png)
+
+| File | What **Regression** shows |
+|---|---|
+| `triage.json` | The groups with their failures. Failures with the same first error stand together once numbers, times and paths are replaced. A group is a symptom, so it can have several causes |
+| `diff.json` | **Newly failing**, **Fixed** and **Other changes**. Each row has both verdicts and says whether the two experiments were the same |
+| `bisect.json` | The tried commits with their outcomes. **Runs** names the first failing commit, or the candidates when the search ended without one |
+
+Select a failure, or one side of a change, to open that attempt. Its regression must be open in the same workspace folder, and `results.jsonl` must have the hash that the file recorded. Otherwise a message says which regression to open, and a failure still shows what the file recorded. Files from before kirimasim-regress `5133ed7` have no hash. For them the start time or the plan has to fit exactly one open regression, and a message points this out.
+
 Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.
 
 **Preview Attempt Log** shows up to the first 96 KiB of the selected attempt's `output.log` in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The regression record has no log hash, so the extension cannot confirm that the file still contains the original output. The example omits logs.

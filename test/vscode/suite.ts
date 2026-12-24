@@ -1002,6 +1002,69 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('IO-06 failure groups, a comparison and a bisection lead to the attempts of an open regression', async () => {
+    const base = 'docs/example/analyses';
+    const active = () => vscode.window.activeTextEditor?.document.getText() ?? '';
+    const texts = async (parent?: Node) => (await children(api.regression, parent)).map((node) => api.regression.getTreeItem(node))
+      .map((item) => `${String(item.label)}${item.description ? ` | ${String(item.description)}` : ''}`);
+    const open = async (name: string) => {
+      const entry = await api.open(uri(`${base}/${name}`));
+      assert.ok(entry, name);
+      return (await children(api.regression)).find((node) => node.type === 'run' && node.entry === entry) as Node;
+    };
+
+    // Before the regression is open, the file says which one it speaks of and still shows its failures.
+    const triage = await open('triage.json');
+    assert.equal(api.regression.getTreeItem(triage).description, 'Failure groups: 2 · failures: 6');
+    const groups = await until('two groups', async () => {
+      const found = await children(api.regression, triage);
+      return found.length === 3 ? found : undefined;
+    });
+    assert.match(String(api.regression.getTreeItem(groups[0]).label), /^Open the regression with these results first\. It was later/);
+    assert.match(String(api.regression.getTreeItem(groups[1]).label), /^5 × ERROR scoreboard/);
+    assert.match((await showDetails(groups[1])).getText(), /A group is a symptom, not a cause/);
+    const failures = await until('five failures', async () => {
+      const found = await children(api.regression, groups[1]);
+      return found.length === 5 ? found : undefined;
+    });
+    await vscode.commands.executeCommand('kirimasim.showDetails', failures[1]);
+    await until('the recorded failure', () => /^log = runs\/t_burst\/3\/attempt-1\/output\.log$/m.test(active()));
+
+    // The other regression has the same plan. Its attempts must not be offered as these.
+    const earlier = await open('earlier');
+    assert.match((await texts(triage))[0], /^An open regression has the same plan but other results/);
+    const later = await open('later');
+    assert.equal((await texts(triage)).length, 2);
+    await vscode.commands.executeCommand('kirimasim.showDetails', failures[1]);
+    await until('the attempt itself', () => /^BR-01 \/ t_burst · seed 3 · attempt 1$/m.test(active()) && /^Origin: results\.jsonl:/m.test(active()));
+
+    const diff = await open('diff.json');
+    assert.deepEqual(await texts(diff), ['Newly failing', 'Fixed']);
+    const [newly, fixed] = await children(api.regression, diff);
+    assert.equal((await until('six new failures', async () => {
+      const found = await children(api.regression, newly);
+      return found.length === 6 ? found : undefined;
+    })).length, 6);
+    const [reset] = await children(api.regression, fixed);
+    const sides = await children(api.regression, reset);
+    assert.deepEqual(sides.map((node) => api.regression.getTreeItem(node).label), ['Earlier: fail', 'Later: pass']);
+    for (const [side, status] of [[sides[0], 'fail'], [sides[1], 'pass']] as Array<[Node, string]>) {
+      await vscode.commands.executeCommand('kirimasim.showDetails', side);
+      await until(`the ${status} attempt`, () => /^BR-02 \/ t_reset · seed 1 · attempt 1$/m.test(active())
+        && new RegExp(`^class = ${status} `, 'm').test(active()));
+    }
+
+    const bisect = await open('');
+    assert.match(String(api.regression.getTreeItem(bisect).description), /^Bisection · First failing commit [0-9a-f]{12}$/);
+    assert.deepEqual((await until('four trials', async () => {
+      const found = await texts(bisect);
+      return found.length === 4 ? found : undefined;
+    })).map((text) => text.split(' | ')[1].split(' ')[0]), ['pass', 'fail', 'fail', 'pass']);
+    for (const node of [triage, earlier, later, diff, bisect]) {
+      await vscode.commands.executeCommand('kirimasim.closeResults', node);
+    }
+  });
+
   await step('IO-06 a regression of the UVM template opens with its parts, summary and conflicts', async () => {
     const folder = uri('uvm-regression-copy');
     await vscode.workspace.fs.copy(uri('docs/example/uvm-regression'), folder);

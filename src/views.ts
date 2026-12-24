@@ -3,10 +3,12 @@
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, changeLabel, findRegression } from './analyses';
+import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { Comparison, Edge, Member } from './compare';
 import {
-  attemptLabel, attemptStatus, coverageFile, exitDisagrees, issueLines, measurementLabel, measurementStatus,
-  noteLines, partialMeasurements, regressionAlert, regressionParts, regressionState, runFields, simulationAlerts,
+  coverageFile, exitDisagrees, issueLines, measurementLabel, measurementStatus,
+  noteLines, partialMeasurements, regressionAlert, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
@@ -24,6 +26,8 @@ export type Node =
   | { type: 'group'; view: string; entry: RunEntry; group: string }
   | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem; runId: string; connection: number }
   | { type: 'more'; view: string; entry: RunEntry; group: string; generation: number }
+  /** One side of a changed verdict. It opens the attempt in the open regression with those results. */
+  | { type: 'attempt'; view: string; entry: RunEntry; runId: string; connection: number; side: 'earlier' | 'later'; row: ListItem }
   | { type: 'message'; label: string; icon: string }
   | { type: 'section'; section: 'rows' | 'unverified' | 'mismatches' | 'stale' }
   | { type: 'row'; row: Comparison['rows'][number] }
@@ -33,6 +37,9 @@ export type Node =
 
 /** A group that holds one part of a regression of kirimasim-uvm-template. */
 const PART = 'part:';
+/** A group that holds the changes of one sort, and one that holds the failures of a triage group. */
+const CHANGE = 'change:';
+const FAILURES = 'failures:';
 
 function base(p: string): string {
   return path.posix.basename(p) || p;
@@ -86,6 +93,15 @@ function coverageDescription(item: ListItem, opened: Record<string, unknown> | u
 }
 
 export function describeItem(kind: string, item: ListItem, opened?: Record<string, unknown>): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
+  if (ANALYSES.includes(kind) || kind === 'failures') {
+    const { label, description } = analysisRow(kind, item, t);
+    const icon = kind === 'triage' ? item.class === 'known failure' ? themed('warning', WARN) : themed('error', FAIL)
+      : kind === 'failures' ? themed('go-to-file')
+        : (kind === 'diff' ? item.change === 'newly failing' : item.outcome === 'fail') ? themed('error', FAIL)
+          : (kind === 'diff' ? item.change === 'fixed' : item.outcome === 'pass') ? themed('pass', PASS)
+            : themed('circle-slash', QUIET);
+    return { label, description, icon, text: `${label}: ${description}` };
+  }
   if (kind === 'regression') {
     const label = attemptLabel(item, t);
     const description = attemptStatus(item, t);
@@ -284,6 +300,9 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         }
         return nodes;
       }
+      if (entry.opened && ANALYSES.includes(entry.opened.kind)) {
+        return this.analysisNodes(entry, entry.opened);
+      }
       const withheld = coverageWarning(entry);
       const groups = coverageGroups(entry);
       let children: Node[] = [];
@@ -307,7 +326,33 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     if (node.type === 'group') {
       return this.pageNodes(node.entry, node.group);
     }
+    if (node.type === 'item' && node.entry.runId === node.runId && node.entry.connection === node.connection) {
+      const { entry, runId, connection, item } = node;
+      if (node.kind === 'triage') {
+        return this.pageNodes(entry, FAILURES + str(item.group));
+      }
+      if (node.kind === 'diff') {
+        return (['earlier', 'later'] as const).map((side) => ({ type: 'attempt', view: this.viewId, entry, runId, connection, side, row: item }));
+      }
+    }
     return [];
+  }
+
+  /** What kirimasim-regress made of a regression, with a note when that regression is not open. */
+  private async analysisNodes(entry: RunEntry, opened: NonNullable<RunEntry['opened']>): Promise<Node[]> {
+    const nodes: Node[] = [];
+    const match = opened.kind === 'bisect' ? undefined
+      : findRegression(this.registry.open(entry.rootKey), opened.kind === 'diff' ? opened.later : opened.regression, t);
+    if (match && 'reason' in match) {
+      nodes.push({ type: 'message', icon: 'info', label: match.reason });
+    }
+    if (opened.kind !== 'diff') {
+      return [...nodes, ...await this.pageNodes(entry, 'all')];
+    }
+    const counts = isObject(opened.counts) ? opened.counts : {};
+    const changes = ['newly failing', 'fixed', 'other'].filter((change) => counts[change]);
+    return changes.length ? [...nodes, ...changes.map((change): Node => ({ type: 'group', view: this.viewId, entry, group: CHANGE + change }))]
+      : [...nodes, { type: 'message', icon: 'info', label: t('No verdict changed') }];
   }
 
   private async pageNodes(entry: RunEntry, group: string): Promise<Node[]> {
@@ -323,7 +368,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         return [];
       }
     }
-    const kind = group === 'code' || group === 'bins' ? group : viewOf(entry.opened?.kind ?? '') ?? 'coverage';
+    const kind = group === 'code' || group === 'bins' ? group : group.startsWith(FAILURES) ? 'failures'
+      : viewOf(entry.opened?.kind ?? '') ?? 'coverage';
     if (this.pages.get(this.pageKey(entry, group)) !== state) {
       return [];
     }
@@ -348,6 +394,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     const filter: Record<string, string> = entry.opened?.kind === 'design'
       ? { parent: group === 'all' ? '' : group }
       : { ...this.filter, ...(group.startsWith(PART) ? { part: group.slice(PART.length) }
+        : group.startsWith(CHANGE) ? { change: group.slice(CHANGE.length) }
+        : group.startsWith(FAILURES) ? { group: group.slice(FAILURES.length) }
         : ['assert', 'cover', 'build', 'test'].includes(group) ? { kind: group } : {}) };
     let state: PageState;
     try {
@@ -356,7 +404,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         throw ServiceError.of('DISCONNECTED', t('The connection was lost. Reopen the results to read them again.'));
       }
       const params: { [key: string]: string | number | { [key: string]: string } } = {
-        runId: entry.runId, view: group === 'code' || group === 'bins' ? group : viewOf(entry.opened.kind) as string,
+        runId: entry.runId, view: group === 'code' || group === 'bins' ? group : group.startsWith(FAILURES) ? 'failures'
+          : viewOf(entry.opened.kind) as string,
         filter, limit: this.pageSize(),
       };
       if (cursor) {
@@ -569,6 +618,9 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
     }
   } else if (o.kind === 'regression') {
     parts.push(t('Regression'), regressionState(o, t));
+  } else if (ANALYSES.includes(o.kind)) {
+    // The counts of a triage already say what they count.
+    parts.push(...(o.kind === 'triage' ? [] : [analysisKind(o.kind, t)]), analysisState(o, t));
   } else if (o.kind === 'design') {
     parts.push(t('Static design'), t('{0} instances', o.total));
   } else if (o.kind === 'simulation') {
@@ -628,7 +680,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
         : entry.state === 'changed' || alerts.length || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
-          || (entry.opened?.kind === 'regression' && regressionAlert(entry.opened))
+          || (entry.opened?.kind === 'regression' && regressionAlert(entry.opened)) || (entry.opened && analysisAlert(entry.opened))
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
@@ -663,7 +715,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
         bins: t('Functional bins'), code: t('Code coverage'), coverage: t('Cover statements'),
         assert: t('Asserts'), cover: t('Covers'), build: t('Builds'), test: t('Tests'),
       };
-      const label = node.group.startsWith(PART) ? node.group.slice(PART.length) : labels[node.group];
+      const label = node.group.startsWith(PART) ? node.group.slice(PART.length)
+        : node.group.startsWith(CHANGE) ? changeLabel(node.group.slice(CHANGE.length), t) : labels[node.group];
       const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.group}`;
       const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
@@ -677,8 +730,9 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     }
     case 'item': {
       const d = describeItem(node.kind, node.item, node.entry.opened);
-      const expandable = node.kind === 'design' && node.item.children;
-      if (expandable && pages && pageKey && node.runId === node.entry.runId && node.connection === node.entry.connection) {
+      const design = node.kind === 'design' && node.item.children;
+      const expandable = design || node.kind === 'triage' || node.kind === 'diff';
+      if (design && pages && pageKey && node.runId === node.entry.runId && node.connection === node.entry.connection) {
         const children = pages.get(pageKey(node.entry, node.item.itemId));
         const counts = t('Direct children loaded {0} / {1}', children?.items.length ?? 0, str(node.item.children));
         d.description = counts + ' · ' + d.description;
@@ -697,6 +751,18 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       }
       item.accessibilityInformation = { label: d.text };
       item.command = { command: 'kirimasim.showDetails', title: t('Show Details'), arguments: [node] };
+      return item;
+    }
+    case 'attempt': {
+      const verdict = node.row[node.side];
+      const label = `${node.side === 'earlier' ? t('Earlier') : t('Later')}: ${verdict === null ? t('missing') : str(verdict)}`;
+      const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.None);
+      item.id = `${viewId}/${node.entry.key}/${node.connection}/${node.runId}/${node.row.itemId}/${node.side}`;
+      if (verdict !== null) {
+        item.iconPath = themed('go-to-file');
+        item.command = { command: 'kirimasim.showDetails', title: t('Show Details'), arguments: [node] };
+      }
+      item.accessibilityInformation = { label };
       return item;
     }
     case 'more': {

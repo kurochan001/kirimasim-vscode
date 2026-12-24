@@ -18,7 +18,7 @@ from .model import Item, Opened
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
-FILTER_KEYS = ("kind", "status", "instance", "part")
+FILTER_KEYS = ("kind", "status", "instance", "part", "item", "test", "seed", "attempt", "group", "change")
 Filter = tuple[tuple[str, str], ...]
 
 
@@ -48,6 +48,8 @@ def _matches(row: dict[str, Any], filt: Filter) -> bool:
                 actual = actual.rstrip()
         else:
             actual = row.get(key)
+            if key == "seed" and actual is None and "seed" in row:
+                actual = ""  # An unseeded attempt. The name of a seed is never empty.
         if actual != value:
             return False
     return True

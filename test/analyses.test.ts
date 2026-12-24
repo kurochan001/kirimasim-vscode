@@ -1,0 +1,79 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { analysisAlert, analysisRow, analysisState, attemptFilter, findRegression } from '../src/analyses';
+import { detailDocument, runFields } from '../src/format';
+import type { RunEntry } from '../src/runs';
+import { plain } from '../src/text';
+
+const HASH = 'a'.repeat(64);
+const PLAN = 'b'.repeat(64);
+const START = '2026-12-24T06:19:42Z';
+const place = { directory: 'nightly', commit: null, start: START, planDigest: PLAN, resultsSha256: HASH };
+const entry = (key: string, opened: object, state = 'open') =>
+  ({ key, rootKey: 'root', path: key, state, opened: { kind: 'regression', ...opened } }) as unknown as RunEntry;
+const reason = (found: ReturnType<typeof findRegression>) => 'reason' in found ? found.reason : `matched ${found.entry.key}`;
+
+test('IO-06: an attempt is looked up only in the regression with the same results', () => {
+  const same = entry('same', { resultsSha256: HASH, planDigest: PLAN });
+  const night = entry('night', { resultsSha256: 'c'.repeat(64), planDigest: PLAN, start: START });
+  assert.deepEqual(findRegression([night, same], place, plain), { entry: same, part: undefined, confirmed: true });
+  // The same plan, start and directory name are not enough when the file has the hash of its results.
+  assert.match(reason(findRegression([night], place, plain)), /^An open regression has the same plan but other results\. .*nightly/);
+  assert.match(reason(findRegression([entry('x', { resultsSha256: 'c'.repeat(64) })], place, plain)), /^Open the regression with these results first/);
+  for (const state of ['stale', 'closed']) {
+    assert.match(reason(findRegression([entry('same', { resultsSha256: HASH }, state)], place, plain)), /^Open the regression/, state);
+  }
+});
+
+test('IO-06: a part of a template regression can hold the results', () => {
+  const parts = entry('uvm', { parts: [{ name: 'sim', resultsSha256: 'c'.repeat(64) }, { name: 'formal', resultsSha256: HASH }] });
+  const found = findRegression([parts], place, plain);
+  assert.deepEqual(found, { entry: parts, part: 'formal', confirmed: true });
+  assert.deepEqual(attemptFilter({ kind: 'test', item: 'A', test: 't', seed: null, attempt: '1' }, 'formal'),
+    { kind: 'test', item: 'A', test: 't', seed: '', attempt: '1', part: 'formal' });
+});
+
+test('IO-06: a file without a hash needs one single fit and is marked as unconfirmed', () => {
+  const old = { directory: 'nightly', commit: null, start: START };
+  const one = entry('one', { start: START, resultsSha256: HASH });
+  assert.deepEqual(findRegression([one, entry('two', { start: 'later' })], old, plain), { entry: one, part: undefined, confirmed: false });
+  assert.match(reason(findRegression([one, entry('copy', { start: START })], old, plain)), /^Several open regressions fit/);
+  // A place that names nothing to compare never fits by chance.
+  assert.match(reason(findRegression([entry('blank', {})], { directory: 'nightly', commit: null }, plain)), /^Open the regression/);
+});
+
+test('IO-06: rows say the verdicts, the experiment and the symptom', () => {
+  const row = { kind: 'test', item: 'BR-01', test: 't_burst', seed: '3', attempt: '1', earlier: null, later: 'fail', change: 'newly failing',
+    experiment: 'unverified', reasons: ['simulator'], same_seed_discrepancy: true };
+  assert.deepEqual(analysisRow('diff', row, plain), { label: 'BR-01 / t_burst · seed 3 · attempt 1',
+    description: 'missing → fail · same-seed discrepancy · experiment unverified (simulator)' });
+  assert.equal(analysisRow('triage', { count: 5, signature: 'ERROR <number>', class: 'known failure', known_issue: 'BUG-1', kind: 'build' }, plain).description,
+    'known failure · build · BUG-1');
+  assert.equal(analysisRow('bisect', { commit: 'd'.repeat(40), outcome: 'skip', reason: 'no build', cleanupFailed: true }, plain).description,
+    'skip · Cleanup failed · no build');
+});
+
+test('IO-06: a search without one commit and an unfinished side stand out', () => {
+  assert.equal(analysisState({ kind: 'bisect', state: 'ambiguous', firstFailing: null }, plain), 'ambiguous');
+  assert.equal(analysisAlert({ kind: 'bisect', state: 'ambiguous', firstFailing: null }), true);
+  assert.equal(analysisAlert({ kind: 'bisect', firstFailing: 'd'.repeat(40) }), false);
+  const side = { directory: 'x', finished: true, interrupted: false, partial: false };
+  assert.equal(analysisAlert({ kind: 'diff', earlier: side, later: side }), false);
+  assert.equal(analysisAlert({ kind: 'diff', earlier: { ...side, finished: false }, later: side }), true);
+  assert.equal(analysisState({ kind: 'diff', counts: {} }, plain), 'No verdict changed');
+});
+
+test('IO-06: the details call a group a symptom, and Runs names what it was made from', () => {
+  const run = { kind: 'triage', rootName: 'root', path: 'triage.json',
+    opened: { kind: 'triage', counts: { groups: 1, failures: 2 }, regression: place, earlier: [{ directory: 'before', commit: null }] } };
+  const identity = { kind: 'test', item: 'BR-01', test: 't_burst', seed: '3', attempt: '1' };
+  const group = detailDocument(run, { group: '1', class: 'fail', count: 2, signature: 'ERROR <number>', origin: 'triage.json:groups[0]',
+    representative: identity, first_seen: { ...identity, directory: 'before', time: START }, positions: [{ position: 'a.sv:3', count: 2 }] }, plain);
+  assert.match(group, /A group is a symptom, not a cause/);
+  assert.match(group, /^Representative: BR-01 \/ t_burst · seed 3 · attempt 1$/m);
+  assert.match(group, /^- a\.sv:3 \(2\)$/m);
+  const fields = Object.fromEntries(runFields(run, plain));
+  assert.equal(fields.Result, 'Failure groups: 1 · failures: 2');
+  assert.equal(fields['Regression · results.jsonl SHA-256'], HASH);
+  assert.equal(fields['Earlier regression'], 'before');
+});

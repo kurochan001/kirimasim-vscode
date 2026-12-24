@@ -149,6 +149,9 @@
 | 試行（`attempt`） | 同じテストを何回目に実行したかです。結果は `kind, item, test, seed, attempt` の組で識別します |
 | 試行の測定値・フォーマル検査 | ランナーが記録し、kirimasim-regress が計画の規則で判定した値です。試行の[詳細](../README.ja.md#保存した回帰結果を表示するv1)に並びます |
 | テンプレートの回帰テストの部分 | `dv.py regress` の出力にある `sim`、`evidence`、`formal` です。それぞれが1つの回帰テストで、`summary.json` がまとめて集計します |
+| 失敗のグループ | 数値、時刻、パスを置き換えた後の最初のエラーが同じ失敗の集まりです。`kirimasim-regress triage` が作ります。症状を表すもので、原因ではありません |
+| 新しい失敗・修正済み | `kirimasim-regress diff` の「判定の変化」を、拡張機能が分けたものです。[規則](interfaces.ja.md#io-06-回帰テスト)では、記録された両方の判定を使います |
+| 二分探索 | `kirimasim-regress bisect` で、1つの試行が最初に失敗するコミットを探すことです |
 | 既知の失敗・スキップ | `known=true` の fail と、`class="not run"` で理由が `skipped:` で始まる結果です |
 
 ## 波形と将来の連携

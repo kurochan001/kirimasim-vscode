@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { attemptLabel, attemptStatus, detailDocument, noteLines, regressionAlert, regressionState, runFields } from '../src/format';
+import { attemptLabel, attemptStatus } from '../src/attempts';
+import { detailDocument, noteLines, regressionAlert, regressionState, runFields } from '../src/format';
 import { plain } from '../src/text';
 
 const opened = {

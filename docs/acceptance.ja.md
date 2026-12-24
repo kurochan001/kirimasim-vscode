@@ -203,6 +203,8 @@ kirimasim 0.7.1 以降で、2つのソースをシミュレーションします
 
 kirimasim-uvm-template の回帰テストについては、[その例](example/uvm-regression)をディレクトリと `summary.json` の両方から開きます。どちらでも `sim`、`evidence`、`formal` に試行が4件、1件、1件並びます。**Runs** では「項目 · fail」に `FIFO-01` があり、コミットに「未コミットの変更あり」と付きます。コピーで `evidence` を削除して開き直すと、残りの2つの部分は表示され、**Runs** に欠けた部分の名前が出ます。コピーの `summary.json` で `jobs` を変えると、「集計と結果が不一致」と両方の数が表示されます。[リーダーの試験](../tests/test_reader_uvm_regression.py)では、比べる項目を部分ごとに変えて確認します。
 
+`triage`、`diff`、`bisect` の出力については、[3つのファイル](example/analyses)を回帰テストより先に開きます。`triage.json` には失敗が5件と1件のグループがあり、回帰テスト `later` を開くよう求めます。`earlier` を開くと、同じ計画の別の実行なので表示が変わります。seed 3 の失敗を選ぶと、記録されたメッセージとログの場所が表示されます。`later` を開くと案内が消え、同じ失敗から `results.jsonl` の3行目の試行が開きます。`diff.json` には「新しい失敗」が6件、「修正済み」が1件あり、修正済みの行からは両方の試行を開けます。ディレクトリは、`1d8acec9a776` で終わった二分探索として開きます。[リーダーの試験](../tests/test_reader_analyses.py)では、ファイルにある矛盾をそれぞれ拒否することを確認します。
+
 `regression.json` のコピーに `finished=false` と `cleanup_error=true` を設定し、「未完了」と「後処理に失敗」を確認します。後処理失敗を残して `finished=true` に変えると「完了情報に矛盾あり（finished=true）」と後処理失敗が表示されます。試行数は変わりません。
 
 再実行の[デスクトップ試験](../test/vscode/suite.ts)では `counter/wrap` の seed 23、42 と seed なしの `counter/stall` を選びます。**再実行の結果あり** に「3 件中 2 件」と表示されます。seed 23 の試行が2件、ビルドとスキップしたテストを含めて計4行になります。2行目（seed 17）は `REPLAY_MISMATCH` で除外されます。**再実行の結果に不足あり** と **一部のみ読取** の両方を確認します。[読取試験](../tests/test_reader_regression.py)では未完了の再実行、重複、ビルドだけが記録された完了済みの再実行も確認します。

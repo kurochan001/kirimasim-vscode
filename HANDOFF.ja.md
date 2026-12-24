@@ -41,7 +41,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 1. **V3・V4 は本体待ち**　V3 の前提となる P14 は、[計画](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.ja.md)が 2026年12月23日に承認されました。最初の [M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md) では、このリポジトリのブランチ `p14-m0` に置く試作で回路図を計測します。このブランチはマージしません。M1 には別の承認が必要です。[各段階の前提](docs/spec.ja.md#7-実装順と完了条件)を参照してください。
 2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
-4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06) と [issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9) は実装済みです。[issue 4 と 5](https://github.com/kurochan001/kirimasim-vscode/issues) は kirimasim-regress の出力をさらに読むもので、何も起動しません。issue 6 は再実行を起動するため、別にレビューが必要です。
+4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06) は実装済みです。[issue 4](https://github.com/kurochan001/kirimasim-vscode/issues/4) は試行のファイルをさらに開けるようにするもので、何も起動しません。issue 6 は再実行を起動するため、別にレビューが必要です。
 
 **保存の処理は WSL2 でも試験してください。** [拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 でもデスクトップ試験を実行します。ハードリンク経由の保存を無視してしまう欠陥は、[macOS の試験では見つかりません](docs/history.ja.md#v2-の機能の-wsl2-での試験)。
 

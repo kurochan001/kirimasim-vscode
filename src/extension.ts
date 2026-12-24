@@ -2,10 +2,12 @@
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { ANALYSES, attemptFilter, findRegression } from './analyses';
+import { attemptLabel } from './attempts';
 import { compare, Member } from './compare';
 import { coveragePosition, measurementLabel, sourceIssue } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
-import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListResult, logCode, OpenResult, ServiceError } from './protocol';
+import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListItem, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { CheckResult, FileReports } from './reports';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
@@ -107,7 +109,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   const formal = new ItemsProvider('kirimasim.formal', ['formal'], registry, services, pageSize);
   const coverage = new ItemsProvider('kirimasim.coverage', ['coverage', 'unr'], registry, services, pageSize);
   const design = new ItemsProvider('kirimasim.design', ['design'], registry, services, pageSize);
-  const regression = new ItemsProvider('kirimasim.regression', ['regression'], registry, services, pageSize);
+  const regression = new ItemsProvider('kirimasim.regression', ['regression', ...ANALYSES], registry, services, pageSize);
   const providers = [formal, coverage, design, regression];
   const details = new DetailsProvider(registry, services, invalidate);
 
@@ -341,7 +343,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     watch(entry, folder);
     log.info(`opened ${opened.kind} run ${opened.runId} (${opened.total} items)`);
     const view = opened.kind === 'execution' || (opened.kind === 'simulation' && opened.firstError) ? 'kirimasim.runs'
-      : opened.kind === 'regression' ? regression.viewId : opened.kind === 'design' ? design.viewId
+      : opened.kind === 'regression' || ANALYSES.includes(opened.kind) ? regression.viewId : opened.kind === 'design' ? design.viewId
       : opened.kind === 'formal' ? formal.viewId : coverage.viewId;
     void vscode.commands.executeCommand(`${view}.focus`);
     if (!cwd && opened.warnings.some((w) => w.code === 'BASE_UNKNOWN')) {
@@ -666,7 +668,55 @@ export function activate(context: vscode.ExtensionContext): Api {
     await vscode.window.showTextDocument(doc, { preview: true });
   }
 
-  register('kirimasim.showDetails', (node?: Node) => showItem(node, false));
+  /** The attempt that an analysis names, in the open regression with the same results. Says why there is none. */
+  async function openAttempt(entry: RunEntry, place: unknown, row: ListItem): Promise<string | undefined> {
+    const match = findRegression(registry.open(entry.rootKey), place, t);
+    if ('reason' in match) {
+      return match.reason;
+    }
+    const target = match.entry;
+    const { runId, connection } = target;
+    const client = services.current(target.rootKey);
+    if (!client || client.connection !== connection || !runId) {
+      return t('The connection was lost. Reopen the results to read them again.');
+    }
+    const page = await client.request<ListResult>('results.list',
+      { runId, view: 'regression', filter: attemptFilter(row, match.part), limit: 2 });
+    if (registry.get(target.key) !== target || target.runId !== runId || target.connection !== connection || target.state !== 'open') {
+      return t('This run was closed or opened again. Open the item again from the view.');
+    }
+    if (page.items.length !== 1) {
+      return t('{0} is not among the attempts loaded from {1}.', attemptLabel(row, t), runLabel(target));
+    }
+    await showItem({ type: 'item', view: regression.viewId, entry: target, kind: 'regression', item: page.items[0], runId, connection }, false);
+    if (!match.confirmed) {
+      void inform(t('This older file has no hash of the results. The regression was found by its plan or start time alone.'));
+    }
+    return undefined;
+  }
+
+  async function openNamedAttempt(node: Extract<Node, { type: 'attempt' | 'item' }>): Promise<void> {
+    const { entry } = node;
+    if (!trusted()) {
+      return;
+    }
+    const current = registry.get(entry.key) === entry && entry.runId === node.runId && entry.connection === node.connection;
+    const reason = !current || entry.state !== 'open' ? t('This analysis changed or was closed. Reopen it before opening its attempts.')
+      : node.type === 'attempt' ? await openAttempt(entry, entry.opened?.[node.side], node.row)
+      : await openAttempt(entry, entry.opened?.regression, node.item);
+    if (reason !== undefined) {
+      if (node.type === 'item' && current) {
+        // The file itself still says what the failure was.
+        await showItem(node, false);
+      }
+      void warn(reason);
+    }
+  }
+
+  register('kirimasim.showDetails', async (node?: Node) => {
+    const named = node?.type === 'attempt' || (node?.type === 'item' && node.kind === 'failures');
+    await (named ? openNamedAttempt(node) : showItem(node, false));
+  });
   function validOutput(node: Extract<Node, { type: 'output' }>): boolean {
     const { entry } = node;
     return registry.get(entry.key) === entry && entry.state === 'open' && entry.opened?.kind === 'execution'

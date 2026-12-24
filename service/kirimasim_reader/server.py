@@ -12,7 +12,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression
+from . import PROTOCOL, VERSION, analyses, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -34,6 +34,9 @@ KNOWN_FAMILIES = {
     "kirimasim-formal": formal.SCHEMA,
     "kirimasim.introspect": design.SCHEMA,
     "kirimasim-regress.regression": regression.SCHEMA,
+    "kirimasim-regress.triage": analyses.TRIAGE,
+    "kirimasim-regress.diff": analyses.DIFF,
+    "kirimasim-regress.bisect": analyses.BISECT,
     "kirimasim.result": simulation.SCHEMA,
     "kirimasim.coverage": simulation.COVERAGE_SCHEMA,
     "kirimasim-unr.manifest": unr.MANIFEST,
@@ -134,6 +137,8 @@ class Service:
                 opened = unr.read(real, self.root, self.max_json_depth)
             elif os.path.lexists(os.path.join(real, uvm_regression.SUMMARY)):
                 opened = uvm_regression.read(real, self.root, self.max_json_depth)
+            elif os.path.lexists(os.path.join(real, analyses.BISECT_FILE)):
+                opened = self._open_file(os.path.join(real, analyses.BISECT_FILE), cwd)
             else:
                 raise self._unknown_directory(real)
         elif os.path.basename(real) == regression.LINES:
@@ -184,7 +189,8 @@ class Service:
             return ReaderError(INCOMPLETE, f"{rel} has no {uvm_regression.SUMMARY} yet. Open a part alone: {', '.join(parts)}",
                                path=rel, field=uvm_regression.SUMMARY, retryable=True)
         return ReaderError(INCOMPLETE, f"{rel} is no known result directory. Expected {regression.META} (kirimasim-regress), "
-                           f"{uvm_regression.SUMMARY} (kirimasim-uvm-template), manifest.json (kirimasim-unr) or a run record",
+                           f"{uvm_regression.SUMMARY} (kirimasim-uvm-template), {analyses.BISECT_FILE} (kirimasim-regress bisect), "
+                           "manifest.json (kirimasim-unr) or a run record",
                            path=rel, field="path")
 
     def _open_file(self, real: str, cwd: str | None, expected: str | None = None,
@@ -224,6 +230,8 @@ class Service:
                 return simulation.read(doc, file, self.root, cwd, self.max_json_depth)
             if schema == simulation.COVERAGE_SCHEMA:
                 return simulation.read_coverage_only(doc, file)
+            if schema in analyses.SCHEMAS:
+                return analyses.read(doc, file)
         except ReaderError as exc:
             raise exc.at(file.rel)
         if schema == regression.SCHEMA:

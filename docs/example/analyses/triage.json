@@ -1,0 +1,173 @@
+{
+  "schema": "kirimasim-regress.triage/1",
+  "regression": {
+    "directory": "later",
+    "start": "2026-12-24T06:19:42Z",
+    "commit": null,
+    "ci_run": null,
+    "plan_digest": "517ec8dc240122b175d894d025c583f7942b48134bdb6e4b7bb06577931a737c",
+    "results_sha256": "bf84286facb6aadb66320abdf9d2cdb0fbd6cddb8ae29852cdce52f38f2554f9"
+  },
+  "earlier": [
+    {
+      "directory": "earlier",
+      "start": "2026-12-24T06:19:41Z",
+      "commit": null,
+      "ci_run": null,
+      "plan_digest": "517ec8dc240122b175d894d025c583f7942b48134bdb6e4b7bb06577931a737c",
+      "results_sha256": "59963a1938289712bf41c11cb2a8a056ac0ad1a5bcd13d7f18d6d2222cefeeca"
+    }
+  ],
+  "groups": [
+    {
+      "id": "94023e1513025f3142330f0ffe6ad9c838e8d93d8f770dfdd65f50523dd010a5",
+      "kind": "test",
+      "class": "fail",
+      "known_issue": null,
+      "signature": "ERROR scoreboard.sv(<number>) @ <time>: beat <number> is <number>, expected <number>",
+      "members": [
+        {
+          "kind": "test",
+          "item": "BR-01",
+          "test": "t_burst",
+          "seed": 2,
+          "attempt": 1,
+          "time": "2026-12-24T06:19:42Z",
+          "message": "ERROR scoreboard.sv(88) @ 2070 ns: beat 4 is 32'h00002002, expected 32'h00002102",
+          "log": "runs/t_burst/2/attempt-1/output.log",
+          "simulator_error": null,
+          "position": null
+        },
+        {
+          "kind": "test",
+          "item": "BR-01",
+          "test": "t_burst",
+          "seed": 3,
+          "attempt": 1,
+          "time": "2026-12-24T06:19:42Z",
+          "message": "ERROR scoreboard.sv(88) @ 3105 ns: beat 5 is 32'h00003003, expected 32'h00003103",
+          "log": "runs/t_burst/3/attempt-1/output.log",
+          "simulator_error": null,
+          "position": null
+        },
+        {
+          "kind": "test",
+          "item": "BR-01",
+          "test": "t_burst",
+          "seed": 4,
+          "attempt": 1,
+          "time": "2026-12-24T06:19:42Z",
+          "message": "ERROR scoreboard.sv(88) @ 4140 ns: beat 6 is 32'h00004004, expected 32'h00004104",
+          "log": "runs/t_burst/4/attempt-1/output.log",
+          "simulator_error": null,
+          "position": null
+        },
+        {
+          "kind": "test",
+          "item": "BR-01",
+          "test": "t_burst",
+          "seed": 5,
+          "attempt": 1,
+          "time": "2026-12-24T06:19:42Z",
+          "message": "ERROR scoreboard.sv(88) @ 5175 ns: beat 7 is 32'h00005005, expected 32'h00005105",
+          "log": "runs/t_burst/5/attempt-1/output.log",
+          "simulator_error": null,
+          "position": null
+        },
+        {
+          "kind": "test",
+          "item": "BR-01",
+          "test": "t_wrap",
+          "seed": 2,
+          "attempt": 1,
+          "time": "2026-12-24T06:19:42Z",
+          "message": "ERROR scoreboard.sv(88) @ 2070 ns: beat 4 is 32'h00002002, expected 32'h00002102",
+          "log": "runs/t_wrap/2/attempt-1/output.log",
+          "simulator_error": null,
+          "position": null
+        }
+      ],
+      "count": 5,
+      "positions": [],
+      "representative": {
+        "kind": "test",
+        "item": "BR-01",
+        "test": "t_burst",
+        "seed": 2,
+        "attempt": 1,
+        "time": "2026-12-24T06:19:42Z",
+        "message": "ERROR scoreboard.sv(88) @ 2070 ns: beat 4 is 32'h00002002, expected 32'h00002102",
+        "log": "runs/t_burst/2/attempt-1/output.log",
+        "simulator_error": null,
+        "position": null
+      },
+      "first_seen": {
+        "directory": "later",
+        "start": "2026-12-24T06:19:42Z",
+        "commit": null,
+        "ci_run": null,
+        "kind": "test",
+        "item": "BR-01",
+        "test": "t_burst",
+        "seed": 2,
+        "attempt": 1,
+        "time": "2026-12-24T06:19:42Z",
+        "message": "ERROR scoreboard.sv(88) @ 2070 ns: beat 4 is 32'h00002002, expected 32'h00002102",
+        "log": "runs/t_burst/2/attempt-1/output.log",
+        "simulator_error": null,
+        "position": null
+      }
+    },
+    {
+      "id": "3f799f130164809aa51e5b4d7ec1796a8730263cc473e69431c7640d7069a74b",
+      "kind": "test",
+      "class": "fail",
+      "known_issue": null,
+      "signature": "ERROR wrap_seq.sv(<number>) @ <time>: no response to request <number>",
+      "members": [
+        {
+          "kind": "test",
+          "item": "BR-01",
+          "test": "t_wrap",
+          "seed": 3,
+          "attempt": 1,
+          "time": "2026-12-24T06:19:42Z",
+          "message": "ERROR wrap_seq.sv(52) @ 90000 ns: no response to request 7",
+          "log": "runs/t_wrap/3/attempt-1/output.log",
+          "simulator_error": null,
+          "position": null
+        }
+      ],
+      "count": 1,
+      "positions": [],
+      "representative": {
+        "kind": "test",
+        "item": "BR-01",
+        "test": "t_wrap",
+        "seed": 3,
+        "attempt": 1,
+        "time": "2026-12-24T06:19:42Z",
+        "message": "ERROR wrap_seq.sv(52) @ 90000 ns: no response to request 7",
+        "log": "runs/t_wrap/3/attempt-1/output.log",
+        "simulator_error": null,
+        "position": null
+      },
+      "first_seen": {
+        "directory": "later",
+        "start": "2026-12-24T06:19:42Z",
+        "commit": null,
+        "ci_run": null,
+        "kind": "test",
+        "item": "BR-01",
+        "test": "t_wrap",
+        "seed": 3,
+        "attempt": 1,
+        "time": "2026-12-24T06:19:42Z",
+        "message": "ERROR wrap_seq.sv(52) @ 90000 ns: no response to request 7",
+        "log": "runs/t_wrap/3/attempt-1/output.log",
+        "simulator_error": null,
+        "position": null
+      }
+    }
+  ]
+}

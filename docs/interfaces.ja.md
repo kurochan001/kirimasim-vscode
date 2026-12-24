@@ -17,7 +17,7 @@
 | kirimasim-formal-tests | [両検証器の共通仕様](https://github.com/kurochan001/kirimasim-formal-tests/blob/bd45d8b208ee0324d142b922406e3f6812475fd2/docs/spec.ja.md) |
 | kirimasim-unr | [仕様 0.2](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/docs/spec.ja.md)、[点ごとの出力](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/scan.py)、[完了記録の公開](https://github.com/kurochan001/kirimasim-unr/blob/ac8f5778eed5cabc7def1dc2d8830afb3d315c60/kirimasim_unr/report.py)、[ソース名の読取](https://github.com/kurochan001/kirimasim-unr/blob/a34e720897bd37dc67fb26634644b2dc38128abc/kirimasim_unr/coverage.py) |
 | kirimasim-uvm-template | [create/1 とプレビューの承認](#uvm-create1)、[試験に使用したテンプレート](https://github.com/kurochan001/kirimasim-uvm-template/commit/78a6571addd3654e99273e132e74ce52552499f8)、[回帰テストの集計（英語）](https://github.com/kurochan001/kirimasim-uvm-template/blob/1c39c8a3f1a06a0536f8687148ea11093521e854/docs/manual/REFERENCE.md#summary-of-a-regression)、[集計の出力処理](https://github.com/kurochan001/kirimasim-uvm-template/blob/1c39c8a3f1a06a0536f8687148ea11093521e854/scripts/regression.py) |
-| kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/report.py) |
+| kirimasim-regress | [回帰テストの出力](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/README.ja.md)、[記録](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/run/regression.py)、[読取と試行の識別](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/report.py)、[失敗のグループ](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/failure_signatures.py)、[比較](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/history.py)、[二分探索](https://github.com/kurochan001/kirimasim-regress/blob/b5c0c29892ec4a790e5c259677bd9227fb30e53c/src/kirimasim_regress/bisecting.py) |
 | 本体の将来計画 | [P13 波形連携](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 統合デバッグ](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.ja.md) は、どちらも計画承認済み |
 
 ## 2. レポートの読取規則
@@ -265,6 +265,18 @@ Unicode のケースフォールディングと NFD 正規化で一致するデ�
 
 拡張機能は表示前に実行 ID、項目 ID、応答のパスを照合します。プレビューには JSONL の行番号を表示し、出力元がログのダイジェストを記録していないため来歴未確認と明記します。ログのプレビューは明示的に選んで開いたときだけ有効です。ファイルの変更や未保存の編集があると、そのログのプレビューが失効します。回帰テストの入力2ファイルのどちらかが変わると、その回帰テストのプレビューはすべて失効します。
 
+**`triage`、`diff`、`bisect` の出力。** [リーダー](../service/kirimasim_reader/analyses.py)は `kirimasim-regress.triage/1`、`kirimasim-regress.diff/1`、`kirimasim-regress.bisect/1` を、それぞれ独立した結果として開きます。`bisect.json` のあるディレクトリも開けます。リーダーはファイルの形式を検査し、書かれた内容をそのまま渡します。グループ分けや比較は行いません。
+
+| `kind` | view | 行 | `INTEGRITY_ERROR` で拒否するもの |
+| --- | --- | --- | --- |
+| `triage` | `triage`、`failures` | グループ。1から始まる番号が `group`。失敗には、試行を識別する5項目と、属するグループの `group` がある | 失敗の数と違う `count`、重複したグループや失敗、グループに含まれない代表 |
+| `diff` | `diff` | 変化した判定。`earlier` と `later` があり、試行がなければ null。`change` はリーダーが加える | 重複した試行、両方で同じ判定 |
+| `bisect` | `bisect` | 試したコミット。`outcome` と `reason` がある | 重複または短縮したコミット、唯一の候補ではない「最初に失敗したコミット」、ディレクトリの外を指す試行 |
+
+`change` は、今回の判定が fail、error、timeout で、以前が pass、skipped、not run、試行なしのどれかなら `newly failing` です。今回が pass で、以前が fail、error、timeout、既知の失敗のどれかなら `fixed` です。それ以外の組は `other` とします。`diff` は各テストの最初の実行だけを比べるので、リーダーは `attempt` を1とします。`diagnostics` と `coverage` は行数だけを概要に入れ、行そのものは表示しません。
+
+**失敗から試行へ。** 概要は、`directory`、`commit`、`start`、`planDigest`、`resultsSha256` のうちファイルにあるもので回帰テストを示します。ファイルにあるパスは名前として扱い、開くことはありません。拡張機能は、同じルートで開いている回帰テストかその部分から、`resultsSha256` が等しいものを探します。見つかれば、`kind`、`item`、`test`、`seed`、`attempt` を `filter` に指定して試行を選びます。計画のダイジェストが同じでも、結果が違えば使いません。ハッシュのないファイルでは、開始時刻か計画のダイジェストが同じ回帰テストが1つだけ開いている場合に限り、そのことを知らせて試行を開きます。
+
 ## 3. CLI 起動の仕様案
 
 下記は V1 で組み立てる引数の例です。`run-01`、`run-02` はそれぞれ新規の出力先です。記録済みの `args` は参照用です。再実行は対応する設定項目を検査して引数を組み立て直し、利用者の確認を経て新しい出力先を使います。別々のコマンドの例であり、一括実行スクリプトではありません。
@@ -451,7 +463,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 
 ![拡張機能の要求と読取サービスの応答の順序。hello は results.open、results.list、results.detail、results.close、results.waveform、results.check の機能を返す。results.open に docs/example/report.json を渡すと、サービスはファイルを読んで schema を検査し、runId r1、種類 formal、総数2、状態 INCONCLUSIVE、observedExitCode null を返す。limit 1 の results.list は p1（cp_10、サンプル2で COVERED）とカーソル c1 を返す。p1 の results.detail は出典 properties\[0\] と3行の trace を返す。カーソル c1 の results.list は p2（cp_11、NOT_REACHED）と next null を返す。r1 の results.close は closed true を返す。解放や再接続の後の c1 は STALE_REFERENCE になり、古い選択の世代への応答は破棄する。](diagrams/ipc-sequence.ja.svg)
 
-- `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance`、`part` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
+- `total` は対象ビューの総数、`matched` は絞り込み後の件数、`items` は今回のページです。既定は元ファイルの順、`limit` は1〜500、既定100です。`filter={}` は全件、`kind`、`status`、`instance`、`part`、`item`、`test`、`seed`、`attempt`、`group`、`change` の指定は完全一致の AND 条件です。`itemId` は実行内で一意とし、ラベルや表示行番号を流用しません。
 - `cursor` は接続、ルート、読込時点の `runId`、ビュー、フィルター、順序に結び付けます。条件違い、解放済み、再接続前の参照は `STALE_REFERENCE` とし、別データの先頭ページを返しません。 同じ実行内で条件と次の開始位置が同じなら、読取サービスはカーソルを再利用します。ページサイズだけは変更できます。実行の表示を閉じるとその実行のカーソルをまとめて解放します。
 - 拡張機能は要求ごとに接続、ビューと選択の世代を記録します。実行、項目、フィルターを切り替えるたびに世代を進めます。「続きを読む」は `cursor` を受け取ったページに結び付け、次のページを要求する直前に世代を進めます。同じ操作を繰り返しても要求は1回だけ送ります。A → B → A と戻った場合も古い A の操作と応答は破棄します。完了済みの `id` への重複応答や未知の `id` で画面を更新しません。
 
@@ -463,7 +475,7 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 |---|---|---|
 | `runId` | 要求 | `results.open` が返した実行 |
 | `view` | 要求 | 対象のビュー。例：`formal` |
-| `filter` | 要求 | `{}` は全件。`kind`、`status`、`instance` は完全一致の AND 条件 |
+| `filter` | 要求 | `{}` は全件。上の名前は完全一致の AND 条件。`seed` を空にすると、seed のない試行を選ぶ |
 | `limit` | 要求 | 1〜500。既定は100 |
 | `cursor` | 要求 | 任意。前のページの `next` |
 | `total` | 応答 | 対象ビューの総数 |

@@ -1038,3 +1038,23 @@ On 2026-12-24, in the working tree based on `d5d4dcc`, the directory that `dv.py
 | Regressions of the template saved on this Mac | Three with one or three parts opened without a difference. They hold 252, 252 and 11 attempts and 117 items. One that was interrupted before its summary named its three parts |
 
 A real `dv.py regress` was not started for this change, and the WSL2 side has not run it. The coverage totals, the counts of simulations and the list of failures in `summary.json` are not shown yet.
+
+### Failure groups, comparisons and bisections (IO-06)
+
+On 2026-12-24, in the working tree based on `6a5b3f1`, the output of `kirimasim-regress triage`, `diff` and `bisect` opened in **Regression** for the first time ([issue 5](https://github.com/kurochan001/kirimasim-vscode/issues/5)). The formats are those of kirimasim-regress `b5c0c29`.
+
+| Part | Change |
+|---|---|
+| [Reader](../service/kirimasim_reader/analyses.py) | Checks the form of the three files and refuses contradictions. It groups and compares nothing, and it opens no path that a file names |
+| [Matching](../src/analyses.ts) | A failure or a changed verdict opens its attempt only in an open regression whose `results.jsonl` has the recorded hash. Older files without a hash need one single fit and give a notice |
+| [Views](../src/views.ts) | Groups with their failures, changes sorted into newly failing, fixed and other, and the tried commits. A message names the regression that is still to be opened |
+| [Example](example/analyses) | Two regressions of one synthetic plan and the three files, all written by the real tool. The recorded commands were replaced before the analyses ran. Afterwards `regression.json` was shortened, and the repository path in `bisect.json` was replaced |
+
+| Check on macOS | Result |
+|---|---|
+| `./check.sh` | 372 Python tests, 120 TypeScript tests and the translation check passed |
+| Desktop suite with VS Code 1.151.1 | 83 trusted checks passed. One of them opens the files before, beside and after the wrong and the right regression |
+| Regressions of kirimasim-uvm-template saved on this Mac | `triage` ran on all 39. Each file named the hash that the reader computes, and each of the 21 failures selected exactly one attempt. 32 comparisons of runs with the same plan opened, with 1,463 changed verdicts |
+| The first version of `triage` and `diff` (`6793974`) | Its files open. They have neither a hash nor positions |
+
+The WSL2 side has not run this change. The rows of `diagnostics` and `coverage` in a comparison are counted and not shown. The regression of a single trial of a bisection opens only by hand.
