@@ -309,7 +309,7 @@ Use a trusted local workspace on macOS or Linux. Install Surfer separately. In *
 
 *In [timing.sv](test/fixtures/timing.sv), `top.data` rises just 1 ns before `top.clk`. The required setup time is 3 ns, so this is the first timing violation.*
 
-You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time. A [confirmed UNR replay](#reviewing-a-saved-unr-analysis-v2) does, and its waveform opens from **Coverage / UNR**. An attempt in **Regression** offers [its recorded waveform and the traces of its formal checks](#viewing-a-saved-regression-v1).
+You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time. A [confirmed UNR replay](#reviewing-a-saved-unr-analysis-v2) does, and its waveform opens from **Coverage / UNR**. An attempt in **Regression** offers [its waveforms, those of its diagnostic rerun and the traces of its formal checks](#viewing-a-saved-regression-v1).
 
 **File checks.** Save any edits first. The file must be a nonempty regular file in the same workspace folder, without links, within `kirimasim.maxFileMegabytes` (64 MiB by default). A private temporary copy keeps the approved bytes stable until Surfer exits.
 
@@ -319,7 +319,7 @@ You can also use the action on a verified InFormal VCD in **Formal**, right-clic
 
 Results without either hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The [reference](docs/reference.md#checks-around-a-run) explains each line that the dialog can show.
 
-**Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The optional Waveform Control Protocol (WCP) exchange uses a loopback connection between the new window and this extension only. It never attaches to a window that someone else opened. If your Surfer settings start a shared WCP port with `autostart`, the windows opened here leave that port free for other tools. Your settings file is not changed. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
+**Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The Waveform Control Protocol (WCP) exchange uses a loopback connection between the new window and this extension only. It takes place when you select signals, and when the waveform of a failed attempt opens at its first error. It never attaches to a window that someone else opened. If your Surfer settings start a shared WCP port with `autostart`, the windows opened here leave that port free for other tools. Your settings file is not changed. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
 
 ### Using the same window again
 
@@ -523,11 +523,26 @@ Select a failure, or one side of a change, to open that attempt. Its regression 
 
 Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.
 
-**Preview Attempt Log** shows up to the first 96 KiB of the selected attempt's `output.log` in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The regression record has no log hash, so the extension cannot confirm that the file still contains the original output. The example omits logs.
+**From a failed attempt to its cause.** Point to an attempt in **Regression**. [This example](docs/example/attempt/nightly) has a test that fails with seed 2 and a diagnostic rerun that wrote a waveform.
+
+| Action | What opens |
+|---|---|
+| **Preview Attempt Log** | `output.log`, which holds the words of the runner, and below it the log of the simulation, such as `out/run.log`. If there are several, choose one |
+| **Go to Source** | The line that the first error names. The action appears when the error has the form `UVM_ERROR file(line) @ time:` or `file:line:`, or when the regression recorded a file and line from the simulator |
+| **Open Attempt Result** | The `result.json` that kirimasim wrote for the attempt. **Runs** shows the verdict of the regression with it, because a simulator does not count the errors that a testbench only prints |
+| **Open Waveform in Surfer…** | A waveform of the attempt or of its diagnostic rerun, with the cursor at the first error if its time is known |
+
+![Regression lists three attempts of t_fifo, and seed 2 failed twice. Runs shows the result.json of the first failure with the words judged fail in the regression. In the log preview, output.log says FAIL and quotes the first UVM_ERROR message. Below it, run.log shows the messages of the simulation, with the error at line 19 of tb/fifo_tb.sv and time 405000.](docs/images/v1-attempt-files.png)
+
+The regression records no hash of these files, so they show the current state. A source opens in a read-only tab marked `provenance unverified`, and its line may have moved since the attempt. If several files fit the name, such as the original and a modified copy, choose the one that was used. A file outside the workspace folder is not opened.
+
+For a waveform, the dialog shows the time of the first error, the attempt that reported it, and whether it comes from the simulator or from the text of a UVM message. **Open in Surfer** moves the cursor there, and **Select Signals…** suggests the same tick. If the time or the time unit is unknown, only the file opens.
+
+A log preview shows up to the first 96 KiB of each file in a read-only tab. The reader requires a unique directory inside the regression and a regular file within the size limit. It refuses symbolic links. Check the line number in `results.jsonl` above the preview. The extension cannot confirm that a log still contains the original output. The first example omits logs.
 
 Two attempts can share a directory even when their paths differ in case or Unicode spelling. If the host resolves both names to one directory, **Regression** keeps both verdicts and withholds the ambiguous log.
 
-If **Preview Attempt Log** reports a shared file, check whether `output.log` is a hard link to another attempt’s log, `regression.json` or `results.jsonl`. The verdicts stay visible. Restore each attempt’s original log as a separate file and preview it again.
+If **Preview Attempt Log** reports a shared file, check whether the named log is a hard link to another attempt’s log, `regression.json` or `results.jsonl`. The verdicts stay visible. Restore each attempt’s original log as a separate file and preview it again.
 
 Editing or replacing a log expires its previews. If the reader detects a change during a read, it also withholds the new preview. Other attempts stay available. Once the file is stable and you have saved or reverted any edits, choose **Preview Attempt Log** again. If either regression input changes, reopen the regression. Common credential assignments and passwords in URLs are masked for display. Other private information may remain. Recorded commands are for display only.
 

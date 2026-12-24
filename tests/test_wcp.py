@@ -117,6 +117,11 @@ class WcpTests(unittest.TestCase):
             sent = [m.get("command") for m in window.received]
             self.assertEqual(set(sent), {None, "reload", "add_variables", "set_cursor", "get_item_list"})
 
+    def test_a_cursor_alone_adds_nothing(self):
+        with self.window() as (window, channel):
+            self.assertEqual(channel.focus([], 405000), SHOWN)
+            self.assertEqual((list(window.items.values()), window.cursor), (["top.clk"], 405000))
+
     def test_t17_a_missing_signal_can_be_corrected_in_the_same_window(self):
         with self.window() as (window, channel):
             result = channel.focus(["top.clk", "top.dat", "top.data"], 7)
@@ -192,7 +197,10 @@ class WcpTests(unittest.TestCase):
         for tick in [2, 2.5, "2 ns", "1e3", "-1", str(2**64), "１"]:
             with self.assertRaises(ReaderError):
                 wcp.selection(selection | {"tick": tick})
-        for signals in [[], ["a", "a"], ["a b"], ["x\0y"], ["a,b"], [None], ["a" * 257]]:
+        self.assertEqual(wcp.selection({"signals": [], "tick": "7"}), ([], 7))
+        with self.assertRaises(ReaderError):
+            wcp.selection({"signals": [], "tick": None})
+        for signals in [["a", "a"], ["a b"], ["x\0y"], ["a,b"], [None], ["a" * 257]]:
             with self.assertRaises(ReaderError):
                 wcp.selection(selection | {"signals": signals})
         with self.assertRaises(ReaderError):

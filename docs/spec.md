@@ -75,10 +75,10 @@ The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-
 | `kirimasim.runFormal` | V1 | Takes the top, depth, DUT and checker. When both methods are compared, the runs and their evidence are stored separately |
 | `kirimasim.scanUnr` | V1 | Runs `scan` with the given plan. Starting `analyze` remains a separate, future operation. Its saved output opens with `kirimasim.openResults` |
 | `kirimasim.cancelRun` | V1 | Stops only the selected run, and only if this extension started it |
-| `kirimasim.openWaveform` | V2 | Opens a local waveform, a verified VCD or the waveform of a confirmed UNR replay in a new Surfer window. The user can send signal paths and a waveform tick through WCP, later also to the same window. A replay suggests both. Inline traces stay in the details table |
+| `kirimasim.openWaveform` | V2 | Opens a local waveform, a verified VCD or the waveform of a confirmed UNR replay in a new Surfer window. The user can send signal paths and a waveform tick through WCP, later also to the same window. A replay suggests both, and a failed regression attempt suggests the tick of its first error. Inline traces stay in the details table |
 | `kirimasim.showSchematic` | V3 | Shows the schematic starting from a module or a signal. The depth, the direction and the node limit can be chosen |
 
-V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog`, which previews the log of a regression attempt.
+V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `kirimasim.showDetails`, `kirimasim.reopenResults`, `kirimasim.filterFormal`, `kirimasim.filterCoverage`, `kirimasim.openAsText` and `kirimasim.showLog`. Those that act on an item of a view appear only in its menus. The [README](../README.md#using-v0) lists what each does. V1 adds `kirimasim.openRunOutput`, which opens a log or the run directory listed under a run in Runs, and `kirimasim.openRegressionLog` and `kirimasim.openAttemptResult`, which preview the logs of a regression attempt and open the result that its simulator wrote.
 
 ### UVM projects
 

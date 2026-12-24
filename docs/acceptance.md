@@ -205,6 +205,17 @@ For a regression of kirimasim-uvm-template, open [its example](example/uvm-regre
 
 For the output of `triage`, `diff` and `bisect`, open [the three files](example/analyses) before their regressions. `triage.json` has groups with 5 and 1 failures and asks for the regression `later`. Open `earlier`. The message changes, because that is another run of the same plan. Select the failure with seed 3 and see its recorded message and log. Open `later`. The message disappears, and the same failure now opens its attempt, line 3 of `results.jsonl`. `diff.json` has six **Newly failing** tests and one **Fixed**, whose two sides open one attempt each. The directory opens as a bisection that ended at `1d8acec9a776`. The [reader tests](../tests/test_reader_analyses.py) refuse each contradiction in these files.
 
+For the files of an attempt, open [the example with a waveform](example/attempt/nightly). It comes from kirimasim 0.7.1 and kirimasim-regress `b5c0c29`, and its FIFO loses an entry with seed 2. Only the recorded commands were replaced, and `regression.json` was shortened.
+
+| Action on `t_fifo`, seed 2, attempt 1 | Expected |
+|---|---|
+| **Preview Attempt Log** | `output.log` with `FAIL`, then `out/run.log` with `UVM_ERROR tb/fifo_tb.sv(19) @ 405000`. Editing either file expires the preview |
+| **Go to Source** | Line 19 of `fifo_tb (provenance unverified).sv`. In a copy, put another `tb/fifo_tb.sv` into `nightly`. The extension then asks which one was used |
+| **Open Attempt Result** | **Runs** shows `finish 420 ns` with **judged fail in the regression** and a warning icon, also after **Reopen Results** |
+| **Open Waveform in Surfer…** | The waveform of attempt 2. The dialog names 405 ns, attempt 2 and the text of a UVM message as the source. **Open in Surfer** puts the cursor at tick 405000 |
+
+The attempt with seed 1 passed and offers only its log and result. The [reader tests](../tests/test_reader_attempt_files.py) cover the known forms of positions and times, time units of VCD and FST files, reruns that passed, links, files outside the root and `` `line `` directives.
+
 Set `finished=false` and `cleanup_error=true` in a copy of `regression.json`. Expect **Unfinished** and **Cleanup failed**. Set `finished=true` with the same cleanup error. Expect **Conflicting completion flags (finished=true)** and the cleanup failure. The attempt counts stay unchanged.
 
 For a replay, the [desktop test](../test/vscode/suite.ts) selects `counter/wrap` with seeds 23 and 42 and `counter/stall` without a seed. Expect **Replay selections with results** to show 2 of 3. Both attempts with seed 23 appear. The build and the skipped test bring the total to four rows. Line 2 (seed 17) is excluded with `REPLAY_MISMATCH`. Check for both **Missing replay results** and **Partially loaded**. The [reader tests](../tests/test_reader_regression.py) also cover an unfinished replay, a duplicate and a completed replay with only a build.
@@ -399,7 +410,7 @@ Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check
 
 ### Local waveforms in Surfer (T16, T17, T39)
 
-Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts seven temporary Surfer windows, two of them for the replays of T16. It checks the WCP responses and that the first process stays alive. It sends a second selection to a linked window, loads another file there, closes another window and starts one with a shared port in disposable settings. It then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
+Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts eight temporary Surfer windows, two of them for the replays of T16 and one with only a cursor at the first error of an attempt. It checks the WCP responses and that the first process stays alive. It sends a second selection to a linked window, loads another file there, closes another window and starts one with a shared port in disposable settings. It then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
 
 In a disposable workspace, replace each waveform before opening its result. **Open Waveform in Surfer…** must warn without launching. Restore the original bytes and retry. A null or malformed digest in the completion record blocks the action. Older runs with no digest field still offer an unverified preview.
 

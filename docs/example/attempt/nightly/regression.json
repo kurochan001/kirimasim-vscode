@@ -1,0 +1,23 @@
+{
+  "schema": "kirimasim-regress.regression/1",
+  "tool": "0.1.0.dev0",
+  "plan": {
+    "sha256": "b03d9f9c8bd919d28cfe4ac0123e81b0877d1c681ad0879d2d66b34e9286485b",
+    "digest": "468c4ade4cf00a9efad07c12fd57f12ee814178722eb5ea3064f216470eb2e25",
+    "file": "plan.toml"
+  },
+  "selection": {
+    "items": [],
+    "tests": [],
+    "tags": [],
+    "priority": null,
+    "not_selected": 0,
+    "random_seeds": false
+  },
+  "master_seed": null,
+  "start": "2026-12-24T06:37:54Z",
+  "end": "2026-12-24T06:37:55Z",
+  "finished": true,
+  "interrupted": false,
+  "cleanup_error": false
+}

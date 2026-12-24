@@ -4,7 +4,7 @@
 import { ANALYSES, analysisDetail, analysisFields, analysisRow } from './analyses';
 import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { designLines } from './design';
-import { attemptEvidence } from './evidence';
+import { attemptEvidence, simulatorError } from './evidence';
 import { isObject } from './protocol';
 import { shellWords, Translate } from './text';
 import { logText, processState } from './records';
@@ -185,6 +185,7 @@ export interface RunView {
   path: string;
   rootName: string;
   opened: { [key: string]: unknown };
+  attempt?: { label: string; status: string; reason: string; origin: string };
 }
 
 /** IO-01: a result, a saved completion and a live observation are distinct sources. */
@@ -558,6 +559,12 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     [t('Input'), run.path],
     [t('Run ID'), str(o.runId)],
   ];
+  if (run.attempt) {
+    // A simulator does not count the errors of a testbench, so its result alone can look like a pass.
+    const { label, status, reason, origin } = run.attempt;
+    rows.push([t('Regression attempt'), `${label} · ${status}${reason ? ` (${logText(reason)})` : ''}`],
+      [t('Origin of the attempt'), `${origin} · ${t('The regression records no hash of this result.')}`]);
+  }
   const observed = o.observedExitCode === null || o.observedExitCode === undefined
     ? t('not obtained') : str(o.observedExitCode);
   if (run.kind === 'execution') {
@@ -779,6 +786,9 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     for (const key of ['reason', 'first_error', 'known_issue', 'directory']) {
       if (detail[key]) {
         lines.push(`${key} = ${logText(str(detail[key]))}`);
+      }
+      if (key === 'first_error' && isObject(detail.simulator_error)) {
+        lines.push(`simulator_error = ${simulatorError(detail.simulator_error)}`);
       }
     }
     lines.push(...attemptEvidence(detail, t));

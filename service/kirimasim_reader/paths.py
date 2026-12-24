@@ -93,6 +93,27 @@ class Root:
             aliases[self.rel(joined)] = self.rel(real)
         return real
 
+    def is_file(self, real: str) -> bool:
+        return os.path.isfile(real)
+
+    def names(self, real: str, *, limit: int) -> tuple[list[str], bool]:
+        """Regular files below a directory, by name and without following a link, and whether any were left out."""
+        out: list[str] = []
+        seen = 0
+        fd = self._open(real, directory_only=True)
+        try:
+            for place, directories, files, at in os.fwalk(".", dir_fd=fd, follow_symlinks=False):
+                directories.sort()
+                for name in files:
+                    seen += 1
+                    if seen > limit:
+                        return sorted(out), True
+                    if stat.S_ISREG(os.stat(name, dir_fd=at, follow_symlinks=False).st_mode):
+                        out.append(os.path.normpath(os.path.join(place, name)))
+        finally:
+            os.close(fd)
+        return sorted(out), False
+
     def is_dir(self, real: str) -> bool:
         return os.path.isdir(real)
 

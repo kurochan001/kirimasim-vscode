@@ -41,7 +41,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 1. **V3・V4 は本体待ち**　V3 の前提となる P14 は、[計画](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-integrated-debug-plan.ja.md)が 2026年12月23日に承認されました。最初の [M0](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md) では、このリポジトリのブランチ `p14-m0` に置く試作で回路図を計測します。このブランチはマージしません。M1 には別の承認が必要です。[各段階の前提](docs/spec.ja.md#7-実装順と完了条件)を参照してください。
 2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
-4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06) は実装済みです。[issue 4](https://github.com/kurochan001/kirimasim-vscode/issues/4) は試行のファイルをさらに開けるようにするもので、何も起動しません。issue 6 は再実行を起動するため、別にレビューが必要です。
+4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。WSL2 ではまだ試験していません。issue 6 は再実行を起動するため、別にレビューが必要です。
 
 **保存の処理は WSL2 でも試験してください。** [拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 でもデスクトップ試験を実行します。ハードリンク経由の保存を無視してしまう欠陥は、[macOS の試験では見つかりません](docs/history.ja.md#v2-の機能の-wsl2-での試験)。
 
@@ -87,7 +87,7 @@ npm run test:vscode
 | 設計階層と計測（T13・T14・T40） | [design.sv](test/fixtures/design.sv) をトップ `demo` で解析すると4インスタンスです。[coverage.json](docs/example/coverage.json) を開くと、[coverage.sv の24行目](test/fixtures/coverage.sv#L24-L25)の分岐は true が1回、false が0回です。 | [設計](service/kirimasim_reader/design.py)・[計測](service/kirimasim_reader/measurements.py) |
 | フォーマル検証と U0（T38） | [gate.sv](test/fixtures/unr/gate.sv) では深さ3で両方の cover に到達します。[U0 スキャン](README.ja.md#unr-計画をスキャンするv1)には波形・コード計測なしの別実行を使います。HIT と MISS が各1件、到達性はどちらも NOT_RUN です。kirimasim 0.7.1 には kirimasim-unr `c78d672` 以降を使います。 | [フォーマル](service/kirimasim_reader/formal.py)・[スキャン](service/kirimasim_reader/scan.py) |
 | フォーマルのサンプルと再生（T16） | [保存済みの解析](docs/example/analyze/manifest.json)を開きます。`state_10` には再生のサンプル2が 25 ns と表示され、`state_11` は INCONCLUSIVE のままです。別のフォーマル結果の `cp_10` はサンプル2とだけ表示します。[手順](docs/acceptance.ja.md#フォーマルのサンプルと再生t16)を参照してください。 | [再生の検査](service/kirimasim_reader/replay.py)・[UNR](service/kirimasim_reader/unr.py)・[ビューア](src/waveform.ts) |
-| 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。拡張機能は回帰テストを起動しません。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
+| 回帰結果（T15・T36） | [保存済みの例](docs/example/regression)を開くと、`wrap` の seed 23 は初回が既知の失敗、診断再実行が成功です。[波形のある例](docs/example/attempt/nightly)では、失敗した試行の **ソースへ移動** で `fifo_tb.sv` の19行目が開きます。拡張機能は回帰テストを起動しません。 | [読取](service/kirimasim_reader/regression.py)・[表示](src/views.ts) |
 
 ### CI と結合試験
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import codecs
 import io
 import os
 import unicodedata
@@ -11,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import check as c, evidence, strictjson
-from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, UNSUPPORTED_SCHEMA, ReaderError
+from .errors import INCOMPLETE, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root, is_child_path
 
@@ -20,7 +19,6 @@ RESULT = "kirimasim-regress.results/1"
 META = "regression.json"
 LINES = "results.jsonl"
 MAX_WARNINGS = 50
-LOG_PREVIEW_BYTES = 96 * 1024
 Record = dict[str, Any]
 Identity = tuple[str, str, str, str | None, str]
 ReplayKey = tuple[str, str, str | None]
@@ -107,6 +105,9 @@ def _attempt(row: Record, key: Identity, number: int) -> Attempt:
         detail["known_issue"] = c.text(row, "known_issue", empty=True)
     found, omitted = evidence.fields(row)
     detail.update(found)
+    # Only the form is checked here. The file is looked up when the source is asked for.
+    if evidence.position(detail):
+        fields["position"] = True
     if omitted:
         fields["issues"] = detail["issues"] = [
             {"code": "FIELD_OMITTED", "line": number, "field": field,
@@ -114,7 +115,7 @@ def _attempt(row: Record, key: Identity, number: int) -> Attempt:
     return Attempt(fields, detail, evidence=("directory", "measurements", "formal", "waveform", "waveforms"))
 
 
-def _shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set[str]:
+def shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set[str]:
     """Only the host file system can tell whether two spellings name one attempt directory."""
     seen: dict[tuple[int, int], str] = {}
     shared: set[str] = set()
@@ -150,6 +151,11 @@ def _mark_reruns(attempts: dict[Identity, Attempt | int]) -> int:
         if first is None or first >= int(item.row["attempt"]):
             item.row["originalMissing"] = item.detail["originalMissing"] = True
             missing += 1
+    # Only a diagnostic rerun is known to have asked for waveforms. A runner rarely names the file.
+    chosen = {selection for selection, _ in reruns}
+    for key, item in attempts.items():
+        if isinstance(item, Attempt) and key[0] == "test" and key[1:4] in chosen:
+            item.row["rerun"] = True
     return missing
 
 
@@ -224,7 +230,7 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
             names = tuple(group)
             for name in names:
                 variants[name] = names
-            shared.update(_shared_directories(root, base, names))
+            shared.update(shared_directories(root, base, names))
 
     for item in items:
         item.base = base
@@ -282,41 +288,3 @@ def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, R
     if results is None:
         root.check_version(paths[LINES], None, field=LINES)
     return opened
-
-
-def preview_log(root: Root, item: Item, inputs: dict[str, os.stat_result]) -> Record:
-    """An explicit request can read only this attempt's output.log inside this run."""
-    if not isinstance(item, Attempt) or not item.detail.get("directory"):
-        raise ReaderError(INVALID_INPUT, "no output directory recorded for this attempt", field="directory")
-    relative = item.row.get("logPath")
-    if not relative or item.detail["directory"] in _shared_directories(root, item.base, item.variants):
-        raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
-
-    def check_links(info: os.stat_result) -> None:
-        if any(os.path.samestat(info, source) for source in inputs.values()):
-            raise ReaderError(REFUSED, "the attempt log is a regression input", field="output.log",
-                              path=relative, logConflict="input")
-        for other in item.directories:
-            if other != os.path.dirname(relative) and root.matches_file(os.path.join(root.real, other, "output.log"), info):
-                raise ReaderError(REFUSED, "multiple attempts refer to the same log file",
-                                  field="output.log", path=relative, logConflict="attempt")
-
-    # Open the original path component by component. Resolving a link first
-    # could silently substitute the log of a different attempt in this run.
-    data, truncated = root.read_prefix(os.path.join(root.real, relative), length=LOG_PREVIEW_BYTES,
-                                       field="output.log", check_links=check_links)
-    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-    preview = {"path": relative, "text": decoder.decode(data, final=not truncated), "truncated": truncated}
-    if item.row.get("originalMissing"):
-        preview["originalMissing"] = True
-    return preview
-
-
-def waveform(root: Root, item: Item, index: int) -> str:
-    """A recorded waveform of this attempt alone. The publisher gives no digest, so its content is unverified."""
-    found = item.detail.get("waveforms", [])
-    if not isinstance(item, Attempt) or not 0 <= index < len(found):
-        raise ReaderError(INVALID_INPUT, "unknown waveform index", field="index")
-    if item.detail["directory"] in _shared_directories(root, item.base, item.variants):
-        raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
-    return os.path.normpath(os.path.join(item.base, found[index]["path"]))

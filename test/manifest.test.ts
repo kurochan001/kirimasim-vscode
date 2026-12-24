@@ -42,9 +42,15 @@ test('item actions appear only in the views of this extension', () => {
     }
   }
   const views = contributes.views.kirimasim.map((v: { id: string }) => v.id);
-  const when = contributes.menus['view/item/context'].find((m: { command: string }) => m.command === 'kirimasim.goToSource').when;
+  const entries = (contributes.menus['view/item/context'] as Array<{ command: string; when: string }>)
+    .filter((m) => m.command === 'kirimasim.goToSource').map((m) => m.when);
+  const when = entries.find((entry) => entry.includes('view =~ /'))!;
   const pattern = new RegExp(/view =~ \/(.+?)\/ /.exec(when)![1]);
   assert.deepEqual(views.filter((id: string) => pattern.test(id)), ['kirimasim.formal', 'kirimasim.coverage', 'kirimasim.design']);
+  // An attempt offers the jump only when its first error names a file and a line in a known form.
+  const attempt = new RegExp(/viewItem =~ \/(.+)\/$/.exec(entries.find((entry) => entry.includes('kirimasim.regression'))!)![1]);
+  assert.deepEqual(['item.regression', 'item.regressionLog', 'item.regressionLog.waveform', 'item.regression.source',
+    'item.regressionLog.source', 'item.regressionLog.source.waveform'].map((value) => attempt.test(value)), [false, false, false, true, true, true]);
 });
 
 test('Runs uses the same trusted simulation command for its play button and the palette', () => {

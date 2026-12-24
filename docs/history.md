@@ -1058,3 +1058,23 @@ On 2026-12-24, in the working tree based on `6a5b3f1`, the output of `kirimasim-
 | The first version of `triage` and `diff` (`6793974`) | Its files open. They have neither a hash nor positions |
 
 The WSL2 side has not run this change. The rows of `diagnostics` and `coverage` in a comparison are counted and not shown. The regression of a single trial of a bisection opens only by hand.
+
+### Logs, results, waveforms and sources of an attempt (IO-06)
+
+On 2026-12-24, in the working tree based on `5bc3247`, an attempt of a regression began to open the files that it left ([issue 4](https://github.com/kurochan001/kirimasim-vscode/issues/4)). Before, only `output.log` and recorded waveforms could be opened. The change starts no tool except Surfer, and Surfer only after its dialog.
+
+| Part | Change |
+|---|---|
+| [Reader](../service/kirimasim_reader/attempt_files.py) | Lists the files below the directory of the attempt on request, finds the source and the time of the first error, and says which of the two it cannot tell. A waveform of an attempt is now chosen by `path` instead of `index` |
+| [Views](../src/views.ts) and [details](../src/details.ts) | One preview shows `output.log` and a log of the simulation. **Go to Source** opens the current file, marked `provenance unverified`. **Open Attempt Result** keeps the verdict of the regression with the result, also when it is reopened |
+| [Waveforms](../src/waveform.ts) | A failed attempt offers the waveform of its diagnostic rerun. **Open in Surfer** also sends the tick of the first error, for which the [WCP client](../service/kirimasim_reader/wcp.py) accepts a cursor without signals |
+| [Example](example/attempt/nightly) | A FIFO with a planted bug, run by kirimasim 0.7.1 under kirimasim-regress `b5c0c29` with `--wave-rerun`. The recorded commands were replaced, and `regression.json` was shortened |
+
+| Check on macOS | Result |
+|---|---|
+| `./check.sh` | 392 Python tests, 122 TypeScript tests and the translation check passed |
+| Desktop suite with VS Code 1.151.1 | 85 trusted checks passed. The step for T09 now waits for the first page of a design, which it had missed once on a busy machine |
+| Regressions of kirimasim-uvm-template saved on this Mac | All 21 failed attempts in 39 regressions listed `output.log`, `out/run.log` and `out/result.json`. 9 name a file and a line, and each offered the modified copy first and the original second. The other 12 have no position in a known form and offer no jump. None has a waveform |
+| Surfer 0.7.0 | One window acknowledged tick 405000 of the example without a signal. The other steps of the opt-in check were not repeated |
+
+The WSL2 side has not run this change. A testbench that prints times in a unit of its own without a suffix gives a wrong cursor position, which the dialog can only hint at by naming the source of the time.

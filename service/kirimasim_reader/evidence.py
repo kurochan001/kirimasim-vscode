@@ -7,6 +7,7 @@ a row does not depend on these fields, so one that cannot be read is left out wi
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Callable
 
 from . import check as c, strictjson
@@ -20,6 +21,9 @@ MAX_BYTES = 256 * 1024
 MAX_FIELD_BYTES = 64 * 1024
 LIMITS = ("min", "max", "target", "tolerance")
 WAVEFORMS = (".vcd", ".fst", ".ghw")
+# The known forms of a position in the text of a first error. Any other text gives none.
+UVM_POSITION = re.compile(r"\bUVM_(?:ERROR|FATAL) (\S+)\(([1-9][0-9]{0,8})\) @ ")
+LINE_POSITION = re.compile(r"\s*([^\s:]*[A-Za-z][^\s:]*):([1-9][0-9]{0,8})(?::[0-9]+)?: ")
 
 
 def _size(value: Any) -> int:
@@ -133,10 +137,34 @@ def _formal(row: Record, field: str) -> Record:
     return {**_manifest(data, field), "tools": _small(tools, field), **_fit(entries, "verdict")}
 
 
+def _simulator_error(row: Record, field: str) -> Record:
+    """The first error of the simulator, which a runner's own message can hide."""
+    data = c.obj(row[field], field)
+    out: Record = {"message": c.text(data, "message", field)}
+    out |= {key: c.text(data, key, field) for key in ("kind", "scope", "file") if key in data}
+    if "line" in data:
+        out["line"] = c.counter(data, "line", field)
+    if "time" in data:
+        time = c.obj(data["time"], field + ".time")
+        out["time"] = {key: c.text(time, key, field + ".time") for key in ("steps", "precision", "text")}
+    return _small(out, field)
+
+
+def position(detail: Record) -> tuple[str, str] | None:
+    """The file and line of the first error, by the order of kirimasim-regress triage."""
+    message, error = detail["first_error"], detail.get("simulator_error")
+    if found := LINE_POSITION.match(message):
+        return found[1], found[2]
+    if error:
+        return (error["file"], error["line"]) if "file" in error and error.get("line", "0") != "0" else None
+    found = UVM_POSITION.search(message)
+    return (found[1], found[2]) if found else None
+
+
 FIELDS: dict[str, Callable[[Record, str], Any]] = {
     "start": _text, "end": _text, "simulator": _text, "simulator_version": _text, "design_fingerprint": _digest,
     "experiment_error": _text, "params": _params, "inputs": _inputs, "waveform": _text,
-    "measurements": _measurements, "formal": _formal,
+    "measurements": _measurements, "formal": _formal, "simulator_error": _simulator_error,
 }
 
 

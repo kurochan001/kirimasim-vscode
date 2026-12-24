@@ -12,7 +12,7 @@ import { ServiceError } from '../../src/protocol';
 import type { RunEntry } from '../../src/runs';
 import { matchEditor } from '../../src/services';
 import type { Node } from '../../src/views';
-import { openWaveform, suggested } from '../../src/waveform';
+import { momentText, openWaveform, suggested } from '../../src/waveform';
 import { changeFolders } from './t21';
 import { checkProjectRoots, checkProjects } from './projects';
 
@@ -376,7 +376,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const before = existsSync(output) ? readFileSync(output, 'utf8') : '';
     const reviewed: unknown[] = [];
     let done = false;
-    const opening = openWaveform(api.services, api.registry, reached, async (_, preview, origin, observation) => {
+    const opening = openWaveform(api.services, api.registry, reached, async (_, preview, origin, focus) => {
+      const observation = focus && 'sample' in focus ? focus : undefined;
       reviewed.push(preview.path.split('/').slice(-4).join('/'), origin, observation?.sample, observation?.tick,
         observation?.time, observation?.before, suggested(observation).join());
       return false;
@@ -949,7 +950,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const item = api.regression.getTreeItem(failure);
     assert.equal(item.label, 'counter / wrap · seed 23 · attempt 1');
     assert.equal(item.contextValue, 'item.regression');
-    assert.equal(api.regression.getTreeItem(retry).contextValue, 'item.regressionLog');
+    assert.equal(api.regression.getTreeItem(retry).contextValue, 'item.regressionLog.waveform');
     await vscode.commands.executeCommand('kirimasim.openRegressionLog', retry);
     assert.match(vscode.window.activeTextEditor?.document.getText() ?? '', /rerun only/);
     await replace(original);
@@ -957,7 +958,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.notEqual(icon(), 'warning');
     const restored = await tests(4);
     assert.equal(api.regression.getTreeItem(restored[0]).label, 'counter / wrap · seed 17 · attempt 1');
-    assert.equal(api.regression.getTreeItem(restored[1]).contextValue, 'item.regressionLog');
+    assert.equal(api.regression.getTreeItem(restored[1]).contextValue, 'item.regressionLog.waveform');
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
@@ -999,6 +1000,95 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     });
     await opening;
     assert.deepEqual(previews, ['docs/example/regression-evidence/runs/formal_arbiter/1/attempt-1/out/traces/both.vcd:attempt']);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await step('IO-06 the log, the result and the line of a first error open from their attempt', async () => {
+    const base = 'docs/example/attempt';
+    const editor = () => vscode.window.activeTextEditor;
+    const active = () => editor()?.document.getText() ?? '';
+    const regression = await api.open(uri(`${base}/nightly`));
+    const run = (await children(api.regression)).find((node) => node.type === 'run' && node.entry === regression);
+    assert.ok(run);
+    const rows = await until('three attempts', async () => {
+      const found = await children(api.regression, (await children(api.regression, run)).at(-1));
+      return found.length === 3 ? found : undefined;
+    });
+    assert.deepEqual(rows.map((row) => api.regression.getTreeItem(row).contextValue),
+      ['item.regressionLog', 'item.regressionLog.source.waveform', 'item.regressionLog.source.waveform']);
+    const failed = rows[1];
+
+    // One action shows what the runner said and what the simulator said.
+    await vscode.commands.executeCommand('kirimasim.openRegressionLog', failed);
+    await until('both logs', () => /1 UVM_ERROR message\(s\)[^]*out\/run\.log\n=+[^]*^UVM_ERROR tb\/fifo_tb\.sv\(19\) @ 405000/m.test(active()));
+    assert.match(active(), /Log provenance unverified/);
+    const log = editor()?.document as vscode.TextDocument;
+
+    // Another opens the line that the message names, from the current file.
+    await vscode.commands.executeCommand('kirimasim.goToSource', failed);
+    await until('the source', () => /fifo_tb \(provenance unverified\)\.sv$/.test(editor()?.document.uri.path ?? ''));
+    assert.equal(active(), readFileSync(uri(`${base}/tb/fifo_tb.sv`).fsPath, 'utf8'));
+    assert.equal(editor()?.selection.start.line, 18);
+    assert.equal(editor()?.document.uri.scheme, 'kirimasim-detail');
+
+    // The simulator ended normally, so its result must say that the regression judged the run as failed.
+    await vscode.commands.executeCommand('kirimasim.openAttemptResult', failed);
+    const result = await until('the result', () => api.registry.all().find((entry) => entry.path.endsWith('attempt-1/out/result.json')));
+    const shown = (await children(api.runs)).find((node) => node.type === 'run' && node.entry === result) as Node;
+    const item = api.runs.getTreeItem(shown);
+    assert.match(String(item.description), /judged fail in the regression/);
+    assert.equal((item.iconPath as vscode.ThemeIcon).id, 'warning');
+    const fields = (await children(api.runs, shown)).map((node) => api.runs.getTreeItem(node)).map((field) => `${String(field.label)}: ${String(field.description)}`);
+    assert.ok(fields.some((field) => /^Regression attempt: FIFO-01 \/ t_fifo · seed 2 · attempt 1 · fail \(exit code 1\)$/.test(field)), fields.join('\n'));
+    assert.ok(fields.some((field) => /^Origin of the attempt: results\.jsonl:2 in docs\/example\/attempt\/nightly · The regression records no hash/.test(field)));
+    await vscode.commands.executeCommand('kirimasim.reopenResults', shown);
+    assert.match(String(api.runs.getTreeItem(shown).description), /judged fail in the regression/);
+    await vscode.commands.executeCommand('kirimasim.closeResults', shown);
+
+    // The verdict also stays with a result that could not be read at first.
+    const broken = uri(`${base}/nightly/runs/t_fifo/2/attempt-1/out/result.json`);
+    const bytes = await vscode.workspace.fs.readFile(broken);
+    try {
+      await vscode.workspace.fs.writeFile(broken, Buffer.from('{'));
+      await vscode.commands.executeCommand('kirimasim.openAttemptResult', failed);
+      const rejected = await until('the rejected result', () => api.registry.all()
+        .find((entry) => entry.state === 'quarantined' && entry.path.endsWith('attempt-1/out/result.json')));
+      await vscode.workspace.fs.writeFile(broken, bytes);
+      const node = (await children(api.runs)).find((n) => n.type === 'run' && n.entry === rejected) as Node;
+      await vscode.commands.executeCommand('kirimasim.reopenResults', node);
+      await until('the restored result', () => rejected.state === 'open');
+      assert.match(String(api.runs.getTreeItem(node).description), /judged fail in the regression/);
+      await vscode.commands.executeCommand('kirimasim.closeResults', node);
+    } finally {
+      await vscode.workspace.fs.writeFile(broken, bytes);
+    }
+
+    // A new simulator log expires the preview. The verdict of the attempt stays.
+    const file = uri(`${base}/nightly/runs/t_fifo/2/attempt-1/out/run.log`);
+    const original = await vscode.workspace.fs.readFile(file);
+    try {
+      await vscode.workspace.fs.writeFile(file, Buffer.from('another run\n'));
+      await until('the expired preview', () => /Attempt log preview expired/.test(log.getText()));
+      assert.equal(regression?.state, 'open');
+    } finally {
+      await vscode.workspace.fs.writeFile(file, original);
+    }
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await viewerStep('IO-06 a failed attempt offers the waveform of its rerun at the first error', async () => {
+    await api.open(uri('docs/example/attempt/nightly'));
+    const run = (await children(api.regression)).find((node) => node.type === 'run' && node.entry.path.endsWith('attempt/nightly'));
+    const attempt = await until('the failed attempt', async () => (await children(api.regression, (await children(api.regression, run)).at(-1)))[1]);
+    const reviewed: unknown[] = [];
+    await openWaveform(api.services, api.registry, attempt, async (_, preview, origin, focus) => {
+      reviewed.push(preview.path, origin, focus);
+      return false;
+    });
+    const moment = { time: '405 ns', by: 'uvm', tick: '405000', attempt: '2' } as const;
+    assert.deepEqual(reviewed, ['docs/example/attempt/nightly/runs/t_fifo/2/attempt-2/out/waves.vcd', 'attempt', moment]);
+    assert.match(momentText(moment).join('\n'), /attempt 2 at 405 ns, read from the text of a UVM message[^]*cursor at tick 405000/);
+    assert.match(momentText({ ...moment, by: 'simulator', tick: undefined }).join('\n'), /from the result of the simulator[^]*The cursor stays/);
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
@@ -1118,7 +1208,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     });
     const failed = api.regression.getTreeItem(rows[1]);
     assert.equal(failed.label, 'counter / wrap · seed 23 · attempt 1');
-    assert.equal(failed.contextValue, 'item.regressionLog');
+    assert.equal(failed.contextValue, 'item.regressionLog.waveform');
     assert.equal(failed.description, 'known failure');
     assert.equal(api.regression.getTreeItem(rows[2]).description, 'pass · diagnostic rerun');
     assert.equal(api.regression.getTreeItem(rows[3]).description, 'skipped');
@@ -1238,7 +1328,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const group = (await children(api.regression, run))[1];
     const variants = await children(api.regression, group);
     for (const index of [1, 2]) {
-      assert.equal(api.regression.getTreeItem(variants[index]).contextValue, shared ? 'item.regression' : 'item.regressionLog');
+      assert.equal(api.regression.getTreeItem(variants[index]).contextValue, shared ? 'item.regression' : 'item.regressionLog.waveform');
     }
     assert.match(String(api.regression.getTreeItem(variants[1]).description), /known failure/);
     assert.match(String(api.regression.getTreeItem(variants[2]).description), /pass · diagnostic rerun/);
@@ -3437,8 +3527,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         const view = kind === 'simulation' ? api.runs : api.design;
         const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
         assert.ok(run, `${kind}: ${entry.state} ${entry.note ?? ''}`);
-        const node = (await children(view, run)).find((n) => n.type === (kind === 'simulation' ? 'firstError' : 'item'));
-        assert.ok(node, `${kind}: ${entry.state} ${entry.note ?? ''}`);
+        // The design loads its first page after the run appears.
+        const node = await until(`${kind}: the first error or instance`, async () => (await children(view, run))
+          .find((n) => n.type === (kind === 'simulation' ? 'firstError' : 'item')));
         const before = vscode.window.activeTextEditor?.document;
         const go = async () => {
           await vscode.commands.executeCommand('kirimasim.goToSource', node);

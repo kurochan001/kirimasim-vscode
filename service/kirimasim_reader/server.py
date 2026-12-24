@@ -12,7 +12,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, analyses, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression
+from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -272,7 +272,11 @@ class Service:
         first_error = opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True
         item = None if first_error else self.store.item(run, item_id)
         coverage = item is not None and bool(opened.source_tables) and params.get("source") is True
-        preview = first_error or coverage or params.get("definition") is True or params.get("log") is True
+        # A regression opens the source of a first error, and lists the files of an attempt.
+        regression_file = opened.kind == "regression" and next(
+            (key for key in ("files", "sources", "source") if params.get(key) is True), None)
+        preview = (first_error or coverage or params.get("definition") is True or params.get("log") is True
+                   or bool(regression_file))
         versions: dict[str, os.stat_result] = {}
         changed = self._changed(opened, versions=versions)
         # A later hash read can race with replacement of an earlier input.
@@ -291,6 +295,11 @@ class Service:
         elif coverage:
             field = "coverageSource"
             data = records.source_block(self.root, opened, opened.locate(item).get(field), params)
+        elif regression_file:
+            field = "attemptSource" if regression_file == "source" else regression_file
+            data = (attempt_files.listing(self.root, opened, item) if regression_file == "files"
+                    else attempt_files.sources(self.root, item) if regression_file == "sources"
+                    else attempt_files.source_block(self.root, item, params))
         elif params.get("definition") is True:
             field = "definitionSource"
             target = item.row.get(field) if opened.kind == "design" else None
@@ -298,7 +307,8 @@ class Service:
         elif params.get("log") is True:
             field = "log"
             data = (records.block(self.root, item, params) if opened.kind == "execution"
-                    else regression.preview_log(self.root, item, versions))
+                    else attempt_files.preview_log(self.root, item, versions,
+                                                   check.text(params, "name") if "name" in params else attempt_files.LOG))
         else:
             return {**out, **item.detail, **opened.locate(item)}
         # The preview itself can be unchanged while its request, result or completion is replaced.
@@ -414,8 +424,8 @@ class Service:
             rel = replay["waveform"]
             digest = next(s.sha256 for s in opened.sources if s.rel == rel)
             focus = {**{k: replay[k] for k in ("sample", "tick", "time", "before")}, "signals": [replay["clock"], *replay["signals"]]}
-        elif opened.kind == "regression" and params.keys() == {"runId", "itemId", "index"}:
-            rel = regression.waveform(self.root, self.store.item(run, params["itemId"]), check.integer(params, "index"))
+        elif opened.kind == "regression" and params.keys() == {"runId", "itemId", "path"}:
+            rel, focus = attempt_files.waveform(self.root, opened, self.store.item(run, params["itemId"]), check.text(params, "path"))
         else:
             raise ReaderError(INVALID_INPUT,
                               "expected a simulation waveform, a formal property, a replayed point or an attempt")

@@ -11,20 +11,22 @@ import { DetailResult, isObject, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
 import { logText, streams, streamText, utf16Column, verifiedBytes } from './records';
 import type { Node } from './views';
+import type { ServiceClient } from './client';
 import { folderPath, matchEditor, Services } from './services';
 
 export const DETAIL_SCHEME = 'kirimasim-detail';
 const t = vscode.l10n.t;
 
-export function detailUri(entry: RunEntry, itemId: string, label: string, logPreview = false): vscode.Uri {
+/** `log` is true for a stream of a run, or names the log of an attempt. */
+export function detailUri(entry: RunEntry, itemId: string, label: string, log: boolean | string = false): vscode.Uri {
   // The connection is part of the address: a new service numbers its runs from r1 again.
   const query = new URLSearchParams({ run: entry.key, conn: String(entry.connection ?? ''), runId: entry.runId ?? '', item: itemId });
-  if (logPreview) {
+  if (log) {
     // A new request must await the reader even if an earlier preview is still open.
     query.set('log', '1');
     query.set('preview', randomUUID());
-    if (entry.opened?.kind !== 'execution') {
-      label += ' output.log';
+    if (typeof log === 'string') {
+      label += ` ${log}`;
     }
   }
   return vscode.Uri.from({ scheme: DETAIL_SCHEME, path: `/${label.replace(/[\\/]/g, '_')}.txt`, query: query.toString() });
@@ -38,7 +40,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   private readonly pendingSources = new Map<string, string>();
   // Attempt logs, and RTL opened from coverage. Their files are not inputs of the result.
   private readonly previews = new Map<string, {
-    uri: vscode.Uri; target: vscode.Uri; path: string; folder: vscode.WorkspaceFolder; watcher?: vscode.Disposable;
+    uri: vscode.Uri; files: Array<{ name: string; path: string; target: vscode.Uri }>; folder: vscode.WorkspaceFolder;
+    watcher?: vscode.Disposable;
   }>();
   private logWatcher?: vscode.FileSystemWatcher;
   private readonly problems = vscode.languages.createDiagnosticCollection('kirimasim');
@@ -76,24 +79,29 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   /** A changed log or RTL file expires only its previews, leaving the rest of the result usable. */
   expirePreviews(file: vscode.Uri, except?: string): void {
     for (const [key, attempt] of this.previews) {
-      if (key !== except && matchEditor(file, attempt.folder)(attempt.target)) {
+      const match = matchEditor(file, attempt.folder);
+      if (key !== except && attempt.files.some(({ target }) => match(target))) {
         this.closePreview(attempt.uri);
         this.refresh(attempt.uri);
       }
     }
   }
 
-  async showAttemptLog(entry: RunEntry, uri: vscode.Uri, relative: string): Promise<void> {
+  /** `directory` is that of the attempt, and `names` are its logs in the order to show. */
+  async showAttemptLog(entry: RunEntry, uri: vscode.Uri, directory: string, names: string[]): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
     if (!folder) {
       return;
     }
-    const target = vscode.Uri.joinPath(folder.uri, relative);
+    const files = names.map((name) => {
+      const relative = path.posix.join(directory, name);
+      return { name, path: relative, target: vscode.Uri.joinPath(folder.uri, relative) };
+    });
     const opened = entry.opened;
     const current = () => vscode.workspace.isTrusted && entry.state === 'open'
       && this.registry.get(entry.key) === entry && entry.opened === opened
-      && vscode.workspace.getWorkspaceFolder(target)?.uri.toString() === entry.rootKey
-      && !vscode.workspace.textDocuments.some((d) => d.isDirty && matchEditor(d.uri, folder)(target));
+      && files.every(({ target }) => vscode.workspace.getWorkspaceFolder(target)?.uri.toString() === entry.rootKey
+        && !vscode.workspace.textDocuments.some((d) => d.isDirty && matchEditor(d.uri, folder)(target)));
     if (!current() || this.dirtySources(entry).length) {
       void vscode.window.showWarningMessage(t('Check the regression and log for changes or unsaved edits before previewing.'));
       return;
@@ -101,12 +109,12 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const key = uri.toString();
     // One workspace watcher while previews exist, independent of the number of attempts.
     if (!this.logWatcher) {
-      this.logWatcher = vscode.workspace.createFileSystemWatcher('**/output.log');
+      this.logWatcher = vscode.workspace.createFileSystemWatcher('**/*.log');
       this.logWatcher.onDidChange(this.expirePreviews, this);
       this.logWatcher.onDidDelete(this.expirePreviews, this);
       this.logWatcher.onDidCreate(this.expirePreviews, this);
     }
-    this.previews.set(key, { uri, target, path: relative, folder });
+    this.previews.set(key, { uri, files, folder });
     try {
       const doc = await vscode.workspace.openTextDocument(uri);
       if (current() && !this.dirtySources(entry).length && this.previews.has(key)) {
@@ -173,21 +181,59 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     return watcher;
   }
 
+  /**
+   * The line that the first error of an attempt names. A regression has no hash of its sources, so the reader
+   * offers every file that the name can mean, and the tab says that the file is only the current one.
+   */
+  async showAttemptSource(node: Extract<Node, { type: 'item' }>): Promise<string | undefined> {
+    const { entry, runId, connection } = node;
+    const client = this.services.current(entry.rootKey);
+    if (!client || client.connection !== connection || entry.runId !== runId || entry.state !== 'open') {
+      return t('This run was closed or opened again. Open the item again from the view.');
+    }
+    let found: Array<{ [key: string]: unknown }>;
+    try {
+      const { itemId } = node.item;
+      const detail = await client.request<DetailResult>('results.detail', { runId, itemId, sources: true });
+      if (detail.changed) {
+        this.invalidate(entry, detail.changed.reason);
+        return t('The regression changed or has unsaved edits. Reopen it before opening its files.');
+      }
+      found = Array.isArray(detail.sources) ? detail.sources.filter(isObject) : [];
+    } catch (error) {
+      if (!(error instanceof ServiceError)) {
+        throw error;
+      }
+      const { body } = error;
+      return body.lineDirective && body.path
+        ? t('{0} contains a `line directive, so the result can give a position the name of another file. No RTL is opened (MAP-01).', body.path)
+        : error.code === 'REFUSED' ? t('The first error names a file outside the workspace folder. It is not opened.')
+          : error.code === 'UNRESOLVED_SOURCE' ? t('The file of the first error was not found in the directories between the attempt and the workspace folder.')
+            : t('The file of the first error cannot be read: {0}', body.message);
+    }
+    const choice = found.length < 2 ? found[0] : (await vscode.window.showQuickPick(
+      found.map((source) => ({ label: String(source.path), source })),
+      { title: t('Several files fit the name in the first error. Which one was used?') }))?.source;
+    return choice && this.showSource(node, choice);
+  }
+
   /** Open the exact input bytes in a read-only editor without following a path from JSON. */
-  async showSource(node: Extract<Node, { type: 'item' | 'firstError' }>): Promise<string | undefined> {
+  async showSource(node: Extract<Node, { type: 'item' | 'firstError' }>, chosen?: { [key: string]: unknown }): Promise<string | undefined> {
     const { entry, runId, connection } = node;
     const client = this.services.current(entry.rootKey);
     const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
     const firstError = node.type === 'firstError';
-    const coverage = node.type === 'item' && node.kind !== 'design';
+    // Neither a covered file nor the source of an attempt is an input of the open result.
+    const separate = node.type === 'item' && node.kind !== 'design';
     const itemId = firstError ? 'firstError' : node.item.itemId;
-    const field = firstError ? 'firstErrorSource' as const : coverage ? 'coverageSource' as const : 'definitionSource' as const;
-    const target = firstError ? entry.opened?.firstErrorSource : node.item[field];
+    const field = firstError ? 'firstErrorSource' as const : chosen ? 'attemptSource' as const
+      : separate ? 'coverageSource' as const : 'definitionSource' as const;
+    const target = firstError ? entry.opened?.firstErrorSource : chosen ?? node.item[field];
     const blocked = t('The run or its inputs changed or have unsaved edits. Check the files and reopen the result.');
     const unavailable = t('The recorded source or line could not be verified. Check the reported location.');
     if (!folder || !client || !isObject(target) || typeof target.path !== 'string' || typeof target.line !== 'string'
         || (target.column !== undefined && typeof target.column !== 'string')
-        || typeof target.sha256 !== 'string' || (!coverage && !sourcesOf(entry).includes(target.path))) {
+        || typeof target.sha256 !== 'string' || (!separate && !sourcesOf(entry).includes(target.path))) {
       return unavailable;
     }
     const source = { itemId, field, path: target.path, line: target.line, column: target.column, sha256: target.sha256 };
@@ -198,14 +244,14 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const inRoot = (rel: string) =>
       vscode.workspace.getWorkspaceFolder(vscode.Uri.joinPath(folder.uri, rel))?.uri.toString() === entry.rootKey;
     const file = vscode.Uri.joinPath(folder.uri, source.path);
-    const edited = () => coverage
+    const edited = () => separate
       && vscode.workspace.textDocuments.some((d) => d.isDirty && matchEditor(d.uri, folder)(file));
     const current = () => vscode.workspace.isTrusted && this.registry.get(entry.key) === entry && entry.state === 'open'
-      && entry.opened?.kind === (field === 'definitionSource' ? 'design' : 'simulation') && entry.runId === runId && entry.connection === connection
+      && entry.opened?.kind === (field === 'definitionSource' ? 'design' : chosen ? 'regression' : 'simulation') && entry.runId === runId && entry.connection === connection
       && client.connection === connection && this.services.current(entry.rootKey) === client
       && inRoot(source.path) && !this.dirtySources(entry).length && !edited();
     if (edited()) {
-      return t('{0} has unsaved edits. Revert them, or save the file and run the simulation again.', source.path);
+      return chosen ? t('{0} has unsaved edits. Save or revert them first.', source.path) : t('{0} has unsaved edits. Revert them, or save the file and run the simulation again.', source.path);
     }
     if (!current()) {
       return blocked;
@@ -213,7 +259,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     try {
       const action = field === 'definitionSource' ? 'definition' : 'source';
       const bytes = await verifiedBytes(source, runId, async (offset) => {
-        const response = await client.request<DetailResult>('results.detail', { runId, itemId, [action]: true, offset });
+        const response = await client.request<DetailResult>('results.detail', { runId, itemId, [action]: true, offset, ...(chosen ? { path: source.path } : {}) });
         if (current() && response.changed) {
           this.invalidate(entry, response.changed.reason);
         }
@@ -227,11 +273,13 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         return unavailable;
       }
       const base = detailUri(entry, itemId, source.path);
-      const uri = base.with({ path: '/' + source.path, query: base.query + '&source=' + randomUUID() });
+      const { dir, name, ext } = path.posix.parse(source.path);
+      const title = chosen ? path.posix.join(dir, `${name} (${t('provenance unverified')})${ext}`) : source.path;
+      const uri = base.with({ path: '/' + title, query: base.query + '&source=' + randomUUID() });
       let shown = false;
       this.pendingSources.set(uri.toString(), text);
-      if (coverage) {
-        this.previews.set(uri.toString(), { uri, target: file, path: source.path, folder, watcher: this.watchSource(file) });
+      if (separate) {
+        this.previews.set(uri.toString(), { uri, files: [{ name: source.path, path: source.path, target: file }], folder, watcher: this.watchSource(file) });
       }
       try {
         const doc = await vscode.workspace.openTextDocument(uri);
@@ -259,7 +307,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         return undefined;
       } finally {
         this.pendingSources.delete(uri.toString());
-        if (coverage && !shown) {
+        if (separate && !shown) {
           this.closePreview(uri);
         }
       }
@@ -272,7 +320,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         if (rejected && !sourcesOf(entry).includes(rejected)) {
           // Only an RTL file outside the evidence failed its check. The result itself stays valid.
           this.expirePreviews(vscode.Uri.joinPath(folder.uri, rejected));
-          return error.code === 'LIMIT_EXCEEDED'
+          return chosen ? blocked : error.code === 'LIMIT_EXCEEDED'
             ? t('{0} exceeds the size limit. Check kirimasim.maxFileMegabytes and reopen the result.', rejected)
             : t('{0} differs from the file used for this run. Run it again to use Go to Source.', rejected);
         }
@@ -288,6 +336,74 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       }
       return unavailable;
     }
+  }
+
+  /** The logs of one attempt in one document. A log that cannot be read leaves the others. */
+  private async attemptLogs(uri: vscode.Uri, itemId: string, entry: RunEntry, client: ServiceClient, stale: () => string | undefined,
+    blocked: () => string): Promise<string> {
+    const key = uri.toString();
+    const attempt = this.previews.get(key);
+    const expired = () => t('Attempt log preview expired. Check the file and choose Preview Attempt Log again.');
+    if (!attempt || entry.opened?.kind !== 'regression') {
+      return expired();
+    }
+    const notes = new Set<string>();
+    const sections: Array<{ path: string; lines: string[] }> = [];
+    for (const { name, path: relative, target } of attempt.files) {
+      let detail: DetailResult;
+      try {
+        detail = await client.request<DetailResult>('results.detail', { runId: entry.runId as string, itemId, log: true, name });
+      } catch (error) {
+        const gone = stale();
+        if (gone) {
+          return gone;
+        }
+        let reason = t('The details could not be read: {0}', error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error));
+        if (entry.state === 'open' && error instanceof ServiceError && ['STALE_REFERENCE', 'INCOMPLETE', 'REFUSED', 'LIMIT_EXCEEDED'].includes(error.code)
+            && (error.body.path === relative || error.body.field === 'directory')) {
+          // A failed file check can precede its watcher event. Retire existing previews too.
+          // Keep this request's error visible and leave other attempts alone.
+          this.expirePreviews(target, key);
+          if (error.body.logConflict === 'attempt') {
+            reason = t('Another attempt shares this {0}. Restore separate logs before previewing.', name);
+          } else if (error.body.logConflict === 'input') {
+            reason = t('This {0} is a hard link to a regression input. Restore the original log before previewing.', name);
+          }
+        }
+        sections.push({ path: relative, lines: [reason] });
+        continue;
+      }
+      const gone = stale();
+      if (gone) {
+        return gone;
+      }
+      if (detail.changed && entry.state === 'open') {
+        this.invalidate(entry, detail.changed.reason);
+      }
+      if (this.dirtySources(entry).length || detail.changed || entry.state !== 'open') {
+        return blocked();
+      }
+      const log = detail.log;
+      if (this.previews.get(key) !== attempt || detail.itemId !== itemId || detail.runId !== entry.runId || !isObject(log)
+          || log.path !== relative || typeof log.text !== 'string') {
+        return expired();
+      }
+      notes.add(t('Origin: {0}', detail.origin));
+      if (log.originalMissing) {
+        notes.add(t('This log belongs to a diagnostic rerun. The original result was not loaded.'));
+      }
+      sections.push({ path: relative, lines: [...(log.truncated ? [t('Only the first 96 KiB are shown.')] : []), '', logText(log.text)] });
+    }
+    if (!notes.size) {
+      return sections.map(({ lines }) => lines.join('\n')).join('\n\n') + '\n';
+    }
+    const head = [...notes, t('Log provenance unverified. This preview shows the current file on disk.'),
+      t('Common credential values are masked. Treat this output as private.')];
+    if (sections.length === 1) {
+      return [logText(sections[0].path), ...head, ...sections[0].lines].join('\n');
+    }
+    return [...head, ...sections.flatMap(({ path: relative, lines }) =>
+      ['', logText(relative), '='.repeat(Math.min(100, relative.length)), ...lines.filter((line, index) => line || index).map((line) => line.trimEnd())])].join('\n') + '\n';
   }
 
   async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
@@ -316,16 +432,14 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       return this.services.current(entry.rootKey) !== client ? disconnected() : undefined;
     };
     const logPreview = q.get('log') === '1';
-    const attempt = this.previews.get(uri.toString());
-    const expired = () => t('Attempt log preview expired. Check the file and choose Preview Attempt Log again.');
     const logBlocked = () => opened.kind === 'execution'
       ? t('The run record or log changed. Reopen the run before reading its output.')
       : t('The regression changed or has unsaved edits. Reopen it before reading the log.');
     if (logPreview && (entry.state !== 'open' || this.dirtySources(entry).length)) {
       return logBlocked();
     }
-    if (logPreview && opened.kind !== 'execution' && (!attempt || opened.kind !== 'regression')) {
-      return expired();
+    if (logPreview && opened.kind !== 'execution') {
+      return this.attemptLogs(uri, itemId, entry, client, stale, logBlocked);
     }
     let detail: DetailResult | undefined;
     try {
@@ -350,7 +464,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
             ...(offset === undefined ? {} : { designBlock: true, offset }) }),
           () => !stale() && entry.state === 'open');
       } else {
-        detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId, ...(logPreview ? { log: true } : {}) });
+        detail = await client.request<DetailResult>('results.detail', { runId: entry.runId, itemId });
       }
     } catch (error) {
       if (logPreview && !stale() && entry.state === 'open' && error instanceof ServiceError
@@ -359,16 +473,6 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         if (opened.kind === 'execution' && error.body.path && sourcesOf(entry).includes(error.body.path)) {
           this.invalidate(entry, t('The saved log could not be verified. Reopen the run to check again.'));
           return logBlocked();
-        }
-        if (attempt && (error.body.path === attempt.path || error.body.field === 'directory')) {
-          // Keep this request's error visible and leave other attempts alone.
-          this.expirePreviews(attempt.target, uri.toString());
-          if (error.body.logConflict === 'attempt') {
-            return t('Another attempt shares this output.log. Restore separate logs before previewing.');
-          }
-          if (error.body.logConflict === 'input') {
-            return t('This output.log is a hard link to a regression input. Restore the original log before previewing.');
-          }
         }
       }
       const e = error instanceof ServiceError ? `${error.code}: ${error.message}` : String(error);
@@ -386,21 +490,6 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
     const extra: string[] = [];
     const dirty = this.dirtySources(entry);
-    if (logPreview) {
-      if (dirty.length || detail.changed || entry.state !== 'open') {
-        return logBlocked();
-      }
-      const log = detail.log;
-      if (!attempt || this.previews.get(uri.toString()) !== attempt || detail.itemId !== itemId
-          || detail.runId !== entry.runId || !isObject(log) || log.path !== attempt.path || typeof log.text !== 'string') {
-        return expired();
-      }
-      return [logText(attempt.path), t('Origin: {0}', detail.origin),
-        ...(log.originalMissing ? [t('This log belongs to a diagnostic rerun. The original result was not loaded.')] : []),
-        t('Log provenance unverified. This preview shows the current file on disk.'),
-        t('Common credential values are masked. Treat this output as private.'),
-        ...(log.truncated ? [t('Only the first 96 KiB are shown.')] : []), '', logText(log.text)].join('\n');
-    }
     let shown: { [key: string]: unknown } = detail;
     if (dirty.length) {
       extra.push(t('UNSAVED EDITS: {0}. The evidence is withheld until the file is saved and the results are reopened.', dirty.join(', ')), '');

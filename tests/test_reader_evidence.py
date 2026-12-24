@@ -126,16 +126,17 @@ class EvidenceTests(ReaderCase):
     def test_waveforms_of_an_attempt_open_without_a_claim_about_their_contents(self):
         run, items, details = self.attempts()
         ask = {"runId": run["runId"], "itemId": items[2]["itemId"]}
-        for index, entry in enumerate(details[2]["waveforms"]):
-            found = self.ok("results.waveform", **ask, index=index)
+        for entry in details[2]["waveforms"]:
+            found = self.ok("results.waveform", **ask, path=entry["path"])
             self.assertEqual(found, {"path": f"{self.path}/{entry['path']}", "sha256": None})
             self.assertTrue((self.root / found["path"]).is_file())
-        for index in (-1, 2, "0", None, True):
-            self.fails("INVALID_INPUT", "results.waveform", **ask, index=index)
-        self.fails("INVALID_INPUT", "results.waveform", **ask | {"itemId": items[0]["itemId"]}, index=0)
+        first = details[2]["waveforms"][0]["path"]
+        for path in ("", first + "x", f"{self.path}/{first}", 0, None, True):
+            self.fails("INVALID_INPUT", "results.waveform", **ask, path=path)
+        self.fails("INVALID_INPUT", "results.waveform", **ask | {"itemId": items[0]["itemId"]}, path=first)
         self.fails("INVALID_INPUT", "results.waveform", **ask)
         self.lines.write_bytes(self.lines.read_bytes() + b"\n")
-        self.fails("STALE_REFERENCE", "results.waveform", **ask, index=0)
+        self.fails("STALE_REFERENCE", "results.waveform", **ask, path=first)
 
     def test_only_recorded_names_inside_the_attempt_are_offered(self):
         own = self.rows[2]["directory"]
@@ -159,9 +160,10 @@ class EvidenceTests(ReaderCase):
         for item in items:
             self.assertTrue(item["logUnavailable"])
             self.assertNotIn("waveforms", item)
-        run, items, _ = self.attempts(self.rows[2])
-        with patch("kirimasim_reader.regression._shared_directories", return_value={self.rows[2]["directory"]}):
-            self.fails("REFUSED", "results.waveform", runId=run["runId"], itemId=items[0]["itemId"], index=0)
+        run, items, details = self.attempts(self.rows[2])
+        with patch("kirimasim_reader.attempt_files.shared_directories", return_value={self.rows[2]["directory"]}):
+            self.fails("REFUSED", "results.waveform", runId=run["runId"], itemId=items[0]["itemId"],
+                       path=details[0]["waveforms"][0]["path"])
 
     def test_evidence_is_withheld_when_an_input_changes(self):
         run, items, _ = self.attempts()

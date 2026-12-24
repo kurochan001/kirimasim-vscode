@@ -20,7 +20,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Inspect Design…](../README.md#viewing-a-saved-design-v1) | Yes | — | `kirimasim inspect` |
 | [Run Formal Verification…](../README.md#running-formal-verification-v1) | Yes | — | `kirimasim-formal-native`, or `kirimasim-formal` with its sibling `informal` |
 | [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
-| [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a recorded waveform or trace in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
+| [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a waveform, a trace or a diagnostic rerun in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 
 **Commands that open or compare results.** They read files and start no simulator, checker or viewer.
@@ -31,10 +31,11 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Open Formal Report with Plan…](../README.md#using-v0) | Yes | A `.json` file in Explorer | Shows which targets and assumptions of the plan are missing or extra |
 | [Compare Results…](../README.md#using-v0) | Yes | Title of **Runs** and **Comparison** | Lays the same point of several results side by side |
 | Show Details | — | Any item | Opens its details as read-only text |
-| [Go to Source](#when-the-rtl-does-not-open) | — | Items in **Formal**, **Coverage / UNR** and **Design**, and **First error** in **Runs** | Opens checked RTL, or says why not |
+| [Go to Source](#when-the-rtl-does-not-open) | — | Items in **Formal**, **Coverage / UNR** and **Design**, **First error** in **Runs**, and an attempt in **Regression** whose first error names a file and line | Opens checked RTL, or says why not. For an attempt it opens the current file, marked `provenance unverified` |
 | Open as Text | — | A result in **Runs** | Opens the original file, or reveals the directory |
 | Open Run Output | — | Results and logs listed under a run record | Opens the recorded output after checking its hash |
-| [Preview Attempt Log](../README.md#viewing-a-saved-regression-v1) | — | An attempt in **Regression** | Shows up to the first 96 KiB of `output.log` |
+| [Preview Attempt Log](../README.md#viewing-a-saved-regression-v1) | — | An attempt in **Regression** | Shows up to the first 96 KiB of `output.log` and of one log of the simulation |
+| [Open Attempt Result](../README.md#viewing-a-saved-regression-v1) | — | An attempt in **Regression** | Opens a `result.json` below the attempt's directory in **Runs**, with the verdict of the regression |
 | [Open UVM Project](uvm.md#open-an-existing-project) | Yes | Title of **Project** | Checks `project.toml` and opens a new window |
 | [Open UVM Project Document](uvm.md#getting-started) | — | The links in **Project** | Opens the document. A local Word file opens in the system application |
 
@@ -142,10 +143,19 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 | The waveform matches the bytes the extension read when the simulation ended. | `completion.json` | A run started from the extension |
 | The VCD matches the copy read with the formal report. | The file as read with the report | An InFormal report |
 | The VCD matches the SHA-256 in the UNR manifest. | `manifest.json` | A replay of `kirimasim-unr analyze` |
-| The regression records no hash of this waveform. The file may have changed since the attempt. | Nothing | A waveform or a formal trace of an attempt in **Regression** |
+| The regression records no hash of this waveform. The file may have changed since the attempt. | Nothing | A waveform or a formal trace of an attempt or its diagnostic rerun in **Regression** |
 | The hash identifies the current file. Its contents at simulation time are unverified. | Nothing | A file from Explorer or an older result |
 
 If the file differs from its record, Surfer does not start. Restore the original file or run the simulation again.
+
+**The time of a first error.** For an attempt, two more lines can follow. They say when it failed, where that time comes from and what the cursor does.
+
+| Line in the dialog | Meaning |
+| --- | --- |
+| First error of attempt … at …, from the result of the simulator. | kirimasim recorded the time, for example of a failed assertion or `$error` |
+| First error of attempt … at …, read from the text of a UVM message. | The number after `@` in the message. Without a unit it is read in the simulator's precision |
+| Surfer puts the cursor at tick …. WCP over local loopback reaches this window only. | **Open in Surfer** also moves the cursor |
+| This waveform has no tick for that time, or its time unit is unknown. The cursor stays. | Only the file opens. Enter a tick yourself with **Select Signals…** |
 
 ## Messages
 
@@ -165,6 +175,9 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | … contains a `` `line `` directive… | Positions can carry the name of another file | Open the file yourself |
 | Source preview expired… | An unsaved edit or a change on disk | Undo the edit and choose **Go to Source** again |
 | The report gives no file or position for … | Formal reports hold only the labels of properties | Search for the label in the RTL |
+| The first error of this attempt names no file and line… | The runner wrote the error in another form | Choose **Preview Attempt Log**, or **Open Attempt Result** and its **First error** |
+| The first error names a file outside the workspace folder… | The simulation used a file that this folder does not contain | Open a folder that contains it |
+| The file of the first error was not found… | The file was moved, or the name starts at a directory that is not above the attempt | Open the file yourself |
 
 ### Error codes
 

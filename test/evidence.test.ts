@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { attemptEvidence } from '../src/evidence';
-import { detailDocument, issueLines } from '../src/format';
+import { attemptEvidence, simulatorError } from '../src/evidence';
+import { detailDocument, issueLines, runFields } from '../src/format';
 import { plain } from '../src/text';
 
 const opened = { finished: true, interrupted: false, cleanup_error: false, total: 1, planDigest: '0'.repeat(64) };
@@ -84,4 +84,23 @@ test('IO-06: a manifest error, an omitted field and the rest of a long list are 
 
 test('IO-06: an attempt without these fields has the same details as before', () => {
   assert.deepEqual(attemptEvidence(row, plain), []);
+});
+
+test('IO-06: the error of the simulator reads as one line, however little it holds', () => {
+  const error = { kind: 'error', message: 'Assertion\nfailed', file: 'rtl/fifo.sv', line: '5', scope: 'tb.dut', time: { text: '395 ns' } };
+  assert.equal(simulatorError(error), 'tb.dut: Assertion failed (rtl/fifo.sv:5, 395 ns)');
+  assert.equal(simulatorError({ message: 'x', file: 'a.sv' }), 'x (a.sv)');
+  assert.equal(simulatorError({ message: 'x' }), 'x');
+  const text = detailDocument(run, { ...row, first_error: 'FAIL', simulator_error: error }, plain);
+  assert.match(text, /^first_error = FAIL\nsimulator_error = tb\.dut: Assertion failed \(rtl\/fifo\.sv:5, 395 ns\)$/m);
+});
+
+test('IO-06: a result opened from an attempt carries the verdict of its regression', () => {
+  const attempt = { label: 't_fifo · seed 2 · attempt 1', status: 'fail', reason: 'exit code 1', origin: 'results.jsonl:2 in nightly' };
+  const result = { kind: 'simulation', rootName: 'root', path: 'result.json', opened: { warnings: [] } };
+  const fields = runFields({ ...result, attempt }, plain);
+  const value = (name: string) => fields.find(([label]) => label === name)?.[1];
+  assert.equal(value('Regression attempt'), 't_fifo · seed 2 · attempt 1 · fail (exit code 1)');
+  assert.equal(value('Origin of the attempt'), 'results.jsonl:2 in nightly · The regression records no hash of this result.');
+  assert.ok(!runFields(result, plain).some(([label]) => label === 'Regression attempt'));
 });

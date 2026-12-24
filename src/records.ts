@@ -74,7 +74,7 @@ export function logText(text: string): string {
 interface SourceTarget {
   itemId: string;
   /** The field of the response that holds the block. */
-  field: 'firstErrorSource' | 'definitionSource' | 'coverageSource';
+  field: 'firstErrorSource' | 'definitionSource' | 'coverageSource' | 'attemptSource';
   path: string;
   line: string;
   column?: string;

@@ -32,3 +32,5 @@ CLAUDE.local.md
 !/docs/example/regression-evidence/**
 # The log of the failed attempt in the example of kirimasim-uvm-template.
 !/docs/example/uvm-regression/**
+# The logs and the waveform of the failed attempt that opens at its first error.
+!/docs/example/attempt/**

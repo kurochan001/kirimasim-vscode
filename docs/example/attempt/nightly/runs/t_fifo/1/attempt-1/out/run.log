@@ -1,0 +1,5 @@
+UVM_INFO @ 0: reporter [RNTST] Running test t_fifo...
+UVM_INFO @ 420000: reporter [REPORT] UVM_ERROR : 0
+kirimasim: info: kirimasim 0.7.1 (commit e7a1e0c8ec14) seed=1 args: --top=fifo_tb --seed=1 --result=nightly/runs/t_fifo/1/attempt-1/out/result.json rtl/fifo.sv tb/fifo_tb.sv --run-args +bias=0
+tb/fifo_tb.sv:37: $finish at 420 ns
+kirimasim: info: finish at 420 ns

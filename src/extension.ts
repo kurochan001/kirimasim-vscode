@@ -40,6 +40,7 @@ interface OpenOptions {
   replace?: RunEntry;
   from?: Extract<Node, { type: 'output' }>;
   completion?: { sha256: string; exitCode: number | null };
+  attempt?: RunEntry['attempt'];
 }
 
 /** What the commands need; exported for the integration tests. */
@@ -225,7 +226,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   async function openRun(folder: vscode.WorkspaceFolder, rel: string, options: OpenOptions): Promise<RunEntry | undefined> {
-    const { cwd, uri, replace, plan = replace?.plan, from, completion } = options;
+    const { cwd, uri, replace, plan = replace?.plan, from, completion, attempt } = options;
     const key = rootKey(folder);
     const previous = replace?.opened;
     const origin = completion ?? replace?.origin;
@@ -298,7 +299,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       } else if (!serviceFailure) {
         // Only a file found faulty is quarantined; a lost or slow service says nothing about it.
         registry.add({ key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan,
-          state: 'quarantined', origin, error: body });
+          state: 'quarantined', origin, error: body, attempt });
       }
       reportError(rel, uri, error);
       return undefined;
@@ -337,7 +338,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     } else {
       entry = registry.add({
         key: registry.newKey(), rootKey: key, rootName: folder.name, path: rel, cwd, plan, state: 'open',
-        connection: client.connection, runId: opened.runId, opened, origin: expected,
+        connection: client.connection, runId: opened.runId, opened, origin: expected, attempt,
       });
     }
     watch(entry, folder);
@@ -644,7 +645,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   });
 
-  async function showItem(node: Node | undefined, logPreview: boolean): Promise<void> {
+  async function showItem(node: Node | undefined, logs?: string[]): Promise<void> {
     if (node?.type !== 'item' || !trusted()) {
       return;
     }
@@ -654,10 +655,10 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     const d = describeItem(node.kind, node.item, node.entry.opened);
-    const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`, logPreview);
-    if (logPreview) {
+    const uri = detailUri(node.entry, node.item.itemId, `${runLabel(node.entry)} ${d.label}`, logs?.at(-1));
+    if (logs) {
       if (node.entry.opened?.kind === 'regression' && typeof node.item.logPath === 'string') {
-        await details.showAttemptLog(node.entry, uri, node.item.logPath);
+        await details.showAttemptLog(node.entry, uri, path.posix.dirname(node.item.logPath), logs);
       }
       return;
     }
@@ -688,7 +689,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (page.items.length !== 1) {
       return t('{0} is not among the attempts loaded from {1}.', attemptLabel(row, t), runLabel(target));
     }
-    await showItem({ type: 'item', view: regression.viewId, entry: target, kind: 'regression', item: page.items[0], runId, connection }, false);
+    await showItem({ type: 'item', view: regression.viewId, entry: target, kind: 'regression', item: page.items[0], runId, connection });
     if (!match.confirmed) {
       void inform(t('This older file has no hash of the results. The regression was found by its plan or start time alone.'));
     }
@@ -707,7 +708,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (reason !== undefined) {
       if (node.type === 'item' && current) {
         // The file itself still says what the failure was.
-        await showItem(node, false);
+        await showItem(node);
       }
       void warn(reason);
     }
@@ -715,7 +716,7 @@ export function activate(context: vscode.ExtensionContext): Api {
 
   register('kirimasim.showDetails', async (node?: Node) => {
     const named = node?.type === 'attempt' || (node?.type === 'item' && node.kind === 'failures');
-    await (named ? openNamedAttempt(node) : showItem(node, false));
+    await (named ? openNamedAttempt(node) : showItem(node));
   });
   function validOutput(node: Extract<Node, { type: 'output' }>): boolean {
     const { entry } = node;
@@ -750,10 +751,69 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   });
 
-  register('kirimasim.openRegressionLog', async (node?: Node) => {
-    if (node?.type === 'item' && node.kind === 'regression' && node.item.hasLog) {
-      await showItem(node, true);
+  /** What lies below the directory of one attempt now. A regression names few of these files and hashes none. */
+  async function attemptFiles(node: Extract<Node, { type: 'item' }>): Promise<{ [key: string]: unknown } | undefined> {
+    const { entry, runId, connection } = node;
+    const client = services.current(entry.rootKey);
+    if (!trusted() || client?.connection !== connection || entry.runId !== runId || entry.state !== 'open') {
+      return undefined;
     }
+    try {
+      const detail = await client.request<DetailResult>('results.detail', { runId, itemId: node.item.itemId, files: true });
+      return registry.get(entry.key) === entry && entry.runId === runId && isObject(detail.files) ? detail.files : undefined;
+    } catch (error) {
+      log.info(`the files of an attempt could not be listed: ${logCode(errorBody(error).code)}`);
+      return undefined;
+    }
+  }
+
+  /** The only name, or the one that the user picks. */
+  async function pickName(names: unknown, title: string): Promise<string | undefined> {
+    const found = Array.isArray(names) ? names.map(String) : [];
+    return found.length < 2 ? found[0] : vscode.window.showQuickPick(found, { title });
+  }
+
+  register('kirimasim.openRegressionLog', async (node?: Node) => {
+    if (node?.type !== 'item' || node.kind !== 'regression' || !node.item.hasLog) {
+      return;
+    }
+    // A runner script leaves the log of the simulation below out/, and output.log holds its own words.
+    const files = await attemptFiles(node);
+    const own = (Array.isArray(files?.logs) ? files.logs : []).filter((name) => name !== 'output.log');
+    const chosen = await pickName(own, t('Preview Which Log with output.log?'));
+    if (chosen || !own.length) {
+      await showItem(node, ['output.log', ...(chosen ? [chosen] : [])]);
+    }
+  });
+
+  register('kirimasim.openAttemptResult', async (node?: Node) => {
+    if (node?.type !== 'item' || node.kind !== 'regression' || typeof node.item.logPath !== 'string') {
+      return;
+    }
+    const { entry, item, runId } = node;
+    const folder = folderOf(entry);
+    const client = services.current(entry.rootKey);
+    const files = await attemptFiles(node);
+    const directory = path.posix.dirname(item.logPath as string);
+    if (!folder || !client || !files) {
+      void warn(t('The files of this attempt cannot be listed. Check {0} and reopen the regression.', directory));
+      return;
+    }
+    const name = await pickName(files.results, t('Open Which Result?'));
+    if (!name) {
+      if (Array.isArray(files.results) && !files.results.length) {
+        void inform(t('There is no result.json of kirimasim below {0}.', directory));
+      }
+      return;
+    }
+    const detail = await client.request<DetailResult>('results.detail', { runId, itemId: item.itemId });
+    if (registry.get(entry.key) !== entry || entry.runId !== runId) {
+      return;
+    }
+    await openRun(folder, path.posix.join(directory, name), { attempt: {
+      label: attemptLabel(detail, t), status: String(detail.status), reason: String(detail.reason ?? ''),
+      origin: t('{0} in {1}', detail.origin, entry.path),
+    } });
   });
 
   register('kirimasim.loadMore', async (node?: Node) => {
@@ -776,6 +836,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     if (node?.type !== 'item') {
+      return;
+    }
+    if (node.kind === 'regression') {
+      const reason = node.item.position ? await details.showAttemptSource(node)
+        : t('The first error of this attempt names no file and line in a known form.');
+      if (reason) {
+        void warn(reason);
+      }
       return;
     }
     const item = node.item;

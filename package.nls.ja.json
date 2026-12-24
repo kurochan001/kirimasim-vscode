@@ -13,6 +13,7 @@
   "view.regression": "回帰テスト",
   "command.openRunOutput": "実行の出力を開く",
   "command.openRegressionLog": "試行ログをプレビュー",
+  "command.openAttemptResult": "試行の結果ファイルを開く",
   "view.comparison": "比較",
   "welcome.runs": "保存済みの結果を開きます。フォーマルの report.json、kirimasim --result の実行結果、UNR の scan の実行ディレクトリ、保存した inspect の JSON、回帰テストの実行ディレクトリ、runs/ 配下の実行記録が対象です。何も実行せず、ファイルを読むだけです。\n[結果を開く](command:kirimasim.openResults)",
   "welcome.untrusted": "Kirimasim は信頼されたワークスペースでだけ結果を読みます。制限モードではサービスもツールも起動せず、ファイルはテキストとして見られます。\n[ワークスペースの信頼を管理](command:workbench.trust.manage)",

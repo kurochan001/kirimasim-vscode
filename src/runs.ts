@@ -19,6 +19,8 @@ export interface RunEntry {
   runId?: string;
   opened?: OpenResult;
   error?: ErrorBody;
+  /** The attempt whose directory this result was opened from, as its regression recorded it. */
+  attempt?: { label: string; status: string; reason: string; origin: string };
   /** Why the run is changed or disconnected. */
   note?: string;
 }

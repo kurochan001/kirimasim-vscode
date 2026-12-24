@@ -488,7 +488,7 @@ export class RunsProvider implements vscode.TreeDataProvider<Node> {
       return out;
     }
     if (entry.opened) {
-      const view = { kind: entry.opened.kind, path: entry.path, rootName: entry.rootName, opened: entry.opened };
+      const view = { kind: entry.opened.kind, path: entry.path, rootName: entry.rootName, opened: entry.opened, attempt: entry.attempt };
       const o = entry.opened;
       if (o.kind === 'execution' && entry.state === 'open' && entry.runId && entry.connection !== undefined) {
         const ref = { entry, runId: entry.runId, connection: entry.connection };
@@ -626,6 +626,9 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
   } else if (o.kind === 'simulation') {
     const end = o.end as { reason?: string; time?: { text?: string } } | null;
     parts.push(t('simulation'), end ? `${str(end.reason)} ${str(end.time?.text)}` : str(o.stage));
+    if (entry.attempt) {
+      parts.push(t('judged {0} in the regression', entry.attempt.status));
+    }
     parts.push(...alerts);
   } else if (o.kind === 'unr') {
     parts.push(o.mode === 'analyze' ? t('UNR analysis') : t('UNR scan'), t('exit code {0}', str(o.exitCode)));
@@ -678,7 +681,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
         item.contextValue = 'run.waveform';
       }
       item.iconPath = entry.state === 'quarantined' ? themed('error', FAIL)
-        : entry.state === 'changed' || alerts.length || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
+        : entry.state === 'changed' || alerts.length || (entry.attempt && entry.attempt.status !== 'pass') || coverageWarning(entry) || entry.opened?.inputMismatch || entry.opened?.outputConflict
           || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
           || (entry.opened?.kind === 'regression' && regressionAlert(entry.opened)) || (entry.opened && analysisAlert(entry.opened))
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
@@ -743,8 +746,13 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.description = d.description;
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
-      item.contextValue = node.kind === 'regression' && node.item.hasLog
-        ? node.item.waveforms && node.entry.state === 'open' ? 'item.regressionLog.waveform' : 'item.regressionLog' : `item.${node.kind}`;
+      item.contextValue = `item.${node.kind}`;
+      if (node.kind === 'regression') {
+        const { hasLog, position, waveforms, rerun } = node.item;
+        const open = node.entry.state === 'open';
+        item.contextValue = ['item', hasLog ? 'regressionLog' : 'regression', ...(open && position ? ['source'] : []),
+          ...(open && hasLog && (waveforms || rerun) ? ['waveform'] : [])].join('.');
+      }
       if (node.entry.state === 'open' && ((node.kind === 'formal' && typeof node.item.vcd === 'string')
           || (node.kind === 'unr' && Array.isArray(node.item.replays)))) {
         item.contextValue = 'item.waveform';

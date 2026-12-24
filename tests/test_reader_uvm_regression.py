@@ -98,7 +98,7 @@ class UvmRegressionTests(ReaderCase):
         run = self.open()["runId"]
         [item] = [item for item in self.all_items(run, "regression") if item["part"] == "formal"]
         self.assertEqual(item["waveforms"], 1)
-        found = self.ok("results.waveform", runId=run, itemId=item["itemId"], index=0)
+        found = self.ok("results.waveform", runId=run, itemId=item["itemId"], path=f"{row['directory']}/out/full.vcd")
         self.assertEqual(found, {"path": f"{self.path}/formal/{row['directory']}/out/full.vcd", "sha256": None})
 
     def test_a_missing_or_unreadable_part_is_reported_and_the_others_open(self):

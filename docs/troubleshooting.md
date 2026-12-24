@@ -133,7 +133,10 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | **An open regression has the same plan but other results. …** | Another run of the plan is open, or `results.jsonl` changed after the file was made | Open the original run, or run `triage` or `diff` again |
 | **Several open regressions fit, and this older file has no hash of the results. …** | The file was written before kirimasim-regress `5133ed7` | Close the others, or make the file again with a newer version |
 | **invalid or shared log directory** | Two attempts name the same log, or the directory cannot be used | The verdicts stay. Restore separate logs to preview them |
-| **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | The log changed or was edited | Choose **Preview Attempt Log** again |
+| **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | A log in the preview changed or was edited | Choose **Preview Attempt Log** again |
+| An attempt has no **Go to Source** | Its first error names no file and line in a known form | Read the [log or the result](../README.md#viewing-a-saved-regression-v1) of the attempt |
+| **Several files fit the name in the first error. Which one was used?** | The name fits the original and, for example, a modified copy beside the attempt | Choose the file that the simulation used. The path nearest to the attempt comes first |
+| **No waveform was found for this attempt or its diagnostic rerun.** | The rerun left no VCD, FST or GHW file below its directory, or it was deleted | Check the directory in the details, or run the test again with waveforms |
 
 ## UVM projects
 

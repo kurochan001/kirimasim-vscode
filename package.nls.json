@@ -13,6 +13,7 @@
   "view.regression": "Regression",
   "command.openRunOutput": "Open Run Output",
   "command.openRegressionLog": "Preview Attempt Log",
+  "command.openAttemptResult": "Open Attempt Result",
   "view.comparison": "Comparison",
   "welcome.runs": "Open a saved result: a formal report.json, a simulation result of kirimasim --result, a UNR scan directory, saved inspect JSON, a regression directory, or an execution record under runs/. Opening a file starts no checker.\n[Open Results](command:kirimasim.openResults)",
   "welcome.untrusted": "Kirimasim reads results only in a trusted workspace. In Restricted Mode no service or tool is started, and files can be viewed as text.\n[Manage Workspace Trust](command:workbench.trust.manage)",

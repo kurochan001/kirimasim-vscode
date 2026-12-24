@@ -86,6 +86,13 @@ function taken(start: unknown, end: unknown, t: Translate): string {
   return span >= 0 ? `    (${t('{0} s', span / 1000)})` : '';
 }
 
+/** One line, as kirimasim-regress writes it: scope, message, position and time. */
+export function simulatorError(error: Fields): string {
+  const place = error.file ? [error.file, error.line].filter((part) => part !== undefined).map(str).join(':') : '';
+  const where = [place, isObject(error.time) ? str(error.time.text) : ''].filter(Boolean).join(', ');
+  return plainText(`${error.scope ? `${str(error.scope)}: ` : ''}${str(error.message)}${where ? ` (${where})` : ''}`.replace(/\s+/g, ' '));
+}
+
 export function attemptEvidence(detail: Fields, t: Translate): string[] {
   const lines: string[] = [];
   if (detail.start || detail.end) {

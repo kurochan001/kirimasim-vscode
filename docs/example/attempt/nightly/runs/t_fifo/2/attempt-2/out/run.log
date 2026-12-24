@@ -1,0 +1,6 @@
+UVM_INFO @ 0: reporter [RNTST] Running test t_fifo...
+UVM_ERROR tb/fifo_tb.sv(19) @ 405000: fifo_tb.scoreboard [SCB_ENTRY] entry 21 is e0, expected cf
+UVM_INFO @ 420000: reporter [REPORT] UVM_ERROR : 1
+kirimasim: info: kirimasim 0.7.1 (commit e7a1e0c8ec14) seed=2 args: --top=fifo_tb --seed=2 --result=nightly/runs/t_fifo/2/attempt-2/out/result.json --wave=nightly/runs/t_fifo/2/attempt-2/out/waves.vcd rtl/fifo.sv tb/fifo_tb.sv --run-args +bias=3
+tb/fifo_tb.sv:37: $finish at 420 ns
+kirimasim: info: finish at 420 ns

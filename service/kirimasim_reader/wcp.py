@@ -23,7 +23,8 @@ def selection(value: Any) -> tuple[list[str], int | None]:
     if not isinstance(value, dict) or value.keys() != {"signals", "tick"}:
         raise ReaderError(INVALID_INPUT, "expected signals and an optional waveform tick")
     signals, tick = value["signals"], value["tick"]
-    if (not isinstance(signals, list) or not 1 <= len(signals) <= 32
+    # A cursor alone is a selection too. Without either there is nothing to send.
+    if (not isinstance(signals, list) or not (tick is None) <= len(signals) <= 32
             or not all(isinstance(s, str) and re.fullmatch(r"[^\s,\x00-\x1f]{1,256}", s) for s in signals)
             or len(set(signals)) != len(signals) or sum(len(s.encode()) for s in signals) > 4096):
         raise ReaderError(INVALID_INPUT, "expected distinct waveform signal paths")

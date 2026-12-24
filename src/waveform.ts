@@ -21,12 +21,21 @@ interface Observation {
   signals: string[];
 }
 
+/** The time of the first error of an attempt. Neither the regression nor a hash confirms it. */
+export interface Moment {
+  time: string;
+  by: 'simulator' | 'uvm';
+  attempt: string;
+  /** Absent when the time unit of the waveform is unknown or cannot express the time. */
+  tick?: string;
+}
+
 interface Evidence {
   path: string;
   sha256: string | null;
   /** The simulator hashed its own output. Otherwise the origin of the selection applies. */
   recordedBy?: 'simulator';
-  focus?: Observation;
+  focus?: Observation | Moment;
 }
 
 interface Selection {
@@ -88,18 +97,23 @@ async function select(services: Services, registry: RunRegistry, target?: Node |
     params.itemId = target.item.itemId;
     params.index = index;
     origin = 'replay';
-  } else if (target.type === 'item' && target.kind === 'regression' && target.item?.waveforms) {
+  } else if (target.type === 'item' && target.kind === 'regression' && (target.item?.waveforms || target.item?.rerun)) {
     const { itemId } = target.item;
-    const { waveforms } = await reader.request<DetailResult>('results.detail', { runId, itemId });
-    if (!current() || !Array.isArray(waveforms) || !waveforms.length) {
+    const { files } = await reader.request<DetailResult>('results.detail', { runId, itemId, files: true });
+    if (!current()) {
       return warn(stale());
     }
-    const index = await pick(waveforms.filter(isObject).map((w) => [w.check, quote(String(w.path))].filter(Boolean).join(' · ')));
+    const waveforms = isObject(files) && Array.isArray(files.waveforms) ? files.waveforms.filter(isObject) : [];
+    if (!waveforms.length) {
+      return warn(t('No waveform was found for this attempt or its diagnostic rerun.'));
+    }
+    const index = await pick(waveforms.map((w) => [w.check, w.attempt && t('diagnostic rerun, attempt {0}', String(w.attempt)),
+      quote(String(w.path))].filter(Boolean).join(' · ')));
     if (index === undefined) {
       return;
     }
     params.itemId = itemId;
-    params.index = index;
+    params.path = String(waveforms[index].path);
     origin = 'attempt';
   } else if (target.type === 'run' && waveformNames(entry).length) {
     const index = await pick(waveformNames(entry).map(quote));
@@ -151,8 +165,20 @@ export function suggested(observation?: { signals: string[] }): string[] {
   return out;
 }
 
+/** Where the time of a first error comes from, and whether the cursor can go there. */
+export function momentText({ time, by, attempt, tick }: Moment): string[] {
+  return [
+    by === 'simulator' ? t('First error of attempt {0} at {1}, from the result of the simulator.', attempt, time)
+      : t('First error of attempt {0} at {1}, read from the text of a UVM message.', attempt, time),
+    tick === undefined ? t('This waveform has no tick for that time, or its time unit is unknown. The cursor stays.')
+      : t('Surfer puts the cursor at tick {0}. WCP over local loopback reaches this window only.', tick),
+  ];
+}
+
 async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Selection['origin'],
-  observation?: Observation, linked = false): Promise<boolean | Focus> {
+  focus?: Observation | Moment, linked = false): Promise<boolean | Focus> {
+  const observation = focus && 'sample' in focus ? focus : undefined;
+  const moment = focus && !('sample' in focus) ? focus : undefined;
   const open = t('Open in Surfer');
   const select = t('Select Signals…');
   const detail = [
@@ -169,13 +195,14 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Se
       : t('The hash identifies the current file. Its contents at simulation time are unverified.'),
     ...(observation ? [t('Formal sample {0} is the rising edge at {1} in this replay (tick {2}).',
       observation.sample, observation.time, observation.tick)] : []),
+    ...(moment ? momentText(moment) : []),
     t('Surfer will open a temporary local copy. Close the viewer to remove it.'),
   ].join('\n');
   const message = t('Open this waveform in Surfer?');
   const hint = linked ? '\n\n' + t('A linked Surfer window already shows this waveform. To use it, choose {0}', select) : '';
   const choice = await vscode.window.showWarningMessage(message, { modal: true, detail: noLinks(detail + hint) }, open, select);
   if (choice !== select) {
-    return choice === open;
+    return choice === open && (moment?.tick === undefined || { signals: [], tick: moment.tick });
   }
   const paths = (value: string) => value.split(',').map((name) => name.trim());
   const names = await vscode.window.showInputBox({
@@ -188,9 +215,10 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Se
     return false;
   }
   const tick = await vscode.window.showInputBox({
-    title: t('Cursor position in waveform ticks (optional)'), value: observation?.before,
+    title: t('Cursor position in waveform ticks (optional)'), value: observation?.before ?? moment?.tick,
     prompt: observation ? t('Sample {0} is the edge at tick {1}. Tick {2} still shows its values, because the waveform changes at the edge.',
       observation.sample, observation.tick, observation.before)
+      : moment?.tick !== undefined ? t('The first error is at {0}, tick {1} of this waveform.', moment.time, moment.tick)
       : t('Use the time unit of the file. Formal sample numbers cannot specify a time.'),
     validateInput: (value) => !value || (/^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) < 1n << 64n)
       ? undefined : t('Enter a nonnegative 64-bit integer or leave the field empty.'),
@@ -269,7 +297,8 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
         return warn(stale());
       }
       const checked = await selection.resolve();
-      if (!current() || checked.path !== source || checked.sha256 !== evidence.sha256) {
+      if (!current() || checked.path !== source || checked.sha256 !== evidence.sha256
+          || JSON.stringify(checked.focus) !== JSON.stringify(evidence.focus)) {
         return warn(stale());
       }
       if (choice === true) {

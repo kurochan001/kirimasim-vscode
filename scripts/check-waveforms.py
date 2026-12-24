@@ -114,6 +114,19 @@ def replays(reader: Service, directory: Path) -> list[dict]:
     return found
 
 
+def failure(reader: Service, directory: Path) -> tuple[dict, dict]:
+    """IO-06: the waveform of the diagnostic rerun of a failed attempt, with a cursor and no signals."""
+    shutil.copytree(ROOT / "docs/example/attempt", directory / "attempt")
+    run = reader.open({"path": "attempt/nightly"})["runId"]
+    item = reader.list({"runId": run, "view": "regression"})["items"][1]["itemId"]
+    [entry] = reader.detail({"runId": run, "itemId": item, "files": True})["files"]["waveforms"]
+    wave = reader.waveform({"runId": run, "itemId": item, "path": entry["path"]})
+    require(wave["focus"] == {"time": "405 ns", "by": "uvm", "tick": "405000", "attempt": "2"}, "wrong time of the first error")
+    # A regression records no hash of its waveforms.
+    wave["sha256"] = hashlib.sha256((directory / wave["path"]).read_bytes()).hexdigest()
+    return wave, {"signals": [], "tick": wave["focus"]["tick"]}
+
+
 def linked(viewer: Viewer, focus: dict, other: Path) -> None:
     """T17: one window for several selections, until it shows another file."""
     child = viewer.child
@@ -186,6 +199,9 @@ def check(directory: Path, binary: Path, surfer: Path) -> None:
             _, reply = stack.enter_context(window(reader.root, surfer, wave, focus))
             require(reply.get("focused") is True, "WCP did not confirm the replayed signals and the cursor")
             print(f"{'/'.join(wave['path'].split('/')[-4:])} acknowledged {len(focus['signals'])} signals and tick 24")
+        _, reply = stack.enter_context(window(reader.root, surfer, *failure(reader, directory)))
+        require(reply.get("focused") is True, "WCP did not confirm the cursor without signals")
+        print("The first error of a saved attempt acknowledged as tick 405000 without signals")
         print("File-only viewer still running")
 
 

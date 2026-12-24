@@ -1,0 +1,2 @@
+FAIL  t_fifo  seed 2
+  1 UVM_ERROR message(s), the first: UVM_ERROR tb/fifo_tb.sv(19) @ 405000: fifo_tb.scoreboard [SCB_ENTRY] entry 21 is e0, expected cf
