@@ -999,3 +999,23 @@ On 2026-12-23, in the working tree based on `7767ecd`, we added a page that star
 | [Where each part runs](diagrams/hosts.svg), and the results at `e305ac5` in the table of environments | [FAQ](faq.md#where-can-i-use-it) |
 
 A script compared every quoted label with the translations in both languages. Another found no broken link or anchor in the documents. The figures were rendered with `rsvg-convert` in both languages and checked by eye. `./check.sh` passed on WSL2 with 334 Python tests, 106 TypeScript tests and the translation check. The desktop suite was not repeated.
+
+### Measurements and formal checks of an attempt (IO-06)
+
+On 2026-12-24, in the working tree based on `cbd4c20`, the details of a regression attempt gained what its row records beside the verdict ([issue 7](https://github.com/kurochan001/kirimasim-vscode/issues/7)). The reader used to drop these fields without a note. The pin of kirimasim-regress moved from `d0baa33` to `b5c0c29`, which adds `formal`, `simulator_error` and `first_error_case` to the rows. The last two are not shown yet.
+
+| Part | Change |
+|---|---|
+| [Reader](../service/kirimasim_reader/evidence.py) | Checks measurements, formal checks, identity, settings and times. A field that it cannot read is left out with `FIELD_OMITTED`, and the attempt keeps its verdict |
+| [Details](../src/evidence.ts) | Two tables in the words of kirimasim-regress, with `!` before each failed row |
+| [Waveforms](../src/waveform.ts) | An attempt offers its recorded waveform and the traces of its formal checks. The dialog says that no hash was recorded |
+| [Example](example/regression-evidence) | Made with kirimasim-regress `b5c0c29` and a runner that writes fixed values |
+
+| Check on macOS | Result |
+|---|---|
+| `./check.sh` | 345 Python tests, 111 TypeScript tests and the translation check passed. 26 malformed forms of the fields leave the verdict and the other fields as they were |
+| Desktop suite with VS Code 1.151.1 | 81 trusted checks passed. The trace of a formal check reached the review with a test viewer |
+| The first example | Same rows and details as before |
+| Saved regressions of kirimasim-uvm-template `1c39c8a` | 39 regressions with 1,060 attempts opened, and no field was left out. 24 attempts have measurements, 3 of them outside a limit, and 32 have formal checks |
+
+A real Surfer was not started for this change, and the WSL2 side has not run it.

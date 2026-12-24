@@ -386,8 +386,12 @@ class Service:
             rel = replay["waveform"]
             digest = next(s.sha256 for s in opened.sources if s.rel == rel)
             focus = {**{k: replay[k] for k in ("sample", "tick", "time", "before")}, "signals": [replay["clock"], *replay["signals"]]}
+        elif opened.kind == "regression" and params.keys() == {"runId", "itemId", "index"}:
+            rel = regression.waveform(self.root, opened, self.store.item(run, params["itemId"]),
+                                      check.integer(params, "index"))
         else:
-            raise ReaderError(INVALID_INPUT, "expected a simulation waveform, a formal property or a replayed point")
+            raise ReaderError(INVALID_INPUT,
+                              "expected a simulation waveform, a formal property, a replayed point or an attempt")
         versions: dict[str, os.stat_result] = {}
         if self._changed(opened, versions=versions) or self._changed_paths(opened, versions):
             raise ReaderError(STALE_REFERENCE, "reopen the result before using its waveform")

@@ -20,7 +20,7 @@
 | [設計を解析…](../README.ja.md#保存した設計階層を表示するv1) | あり | — | `kirimasim inspect` |
 | [フォーマル検証を実行…](../README.ja.md#フォーマル検証を実行するv1) | あり | — | `kirimasim-formal-native`、または `kirimasim-formal` と同じ場所の `informal` |
 | [UNR 計画をスキャン（U0）…](../README.ja.md#unr-計画をスキャンするv1) | あり | — | `kirimasim-unr scan` |
-| [波形を Surfer で開く…](../README.ja.md#surfer-で波形を開くv2) | あり | **Runs** の波形付きシミュレーション、**Formal** と **Coverage / UNR** の VCD がある項目、エクスプローラーの `.vcd`・`.fst`・`.ghw` | Surfer |
+| [波形を Surfer で開く…](../README.ja.md#surfer-で波形を開くv2) | あり | **Runs** の波形付きシミュレーション、**Formal** と **Coverage / UNR** の VCD がある項目、**回帰テスト**の波形かトレースの記録がある試行、エクスプローラーの `.vcd`・`.fst`・`.ghw` | Surfer |
 | [UVM プロジェクトを新規作成](uvm.ja.md#作成と開き方) | あり | **プロジェクト**のタイトル | 選んだテンプレートの `dv.py create` |
 
 **結果を開く・比べるコマンド。** ファイルを読むだけで、シミュレーター、検証器、ビューアーは起動しません。
@@ -142,6 +142,7 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 | 波形はシミュレーション終了時に拡張機能が読み取った内容と一致します。 | `completion.json` | 拡張機能から始めた実行 |
 | VCD はフォーマルレポートと一緒に読み込んだ内容と一致します。 | レポートと一緒に読んだ内容 | InFormal のレポート |
 | VCD は UNR の manifest の SHA-256 と一致しています。 | `manifest.json` | `kirimasim-unr analyze` の再生 |
+| 回帰テストの記録には、この波形のハッシュがありません。試行の後に変わった可能性があります。 | なし | **回帰テスト**の試行の波形、フォーマル検査のトレース |
 | ハッシュは現在のファイルのものです。シミュレーション時の内容との一致は未確認です。 | なし | エクスプローラーから選んだファイル、古い結果 |
 
 ファイルが記録と異なるときは、Surfer を起動しません。元のファイルに戻すか、シミュレーションをやり直してください。
@@ -215,6 +216,7 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 | UNR | `AMBIGUOUS_INPUT` | manifest に結果やカバレッジが複数あり、測定点の来歴を確認できない |
 | 回帰テスト | `DUPLICATE_ATTEMPT` | 2つの行が同じ試行を指す。両方を除外する |
 | 回帰テスト | `REPLAY_MISMATCH` | 再実行の対象に含まれない行があり、除外した |
+| 回帰テスト | `FIELD_OMITTED` | 判定と一緒に記録された項目の形式が不正か、大きすぎる。その項目を省き、試行は残す |
 | 実行記録 | `LOG_CHANGED`、`LOG_UNAVAILABLE` | ログが記録したハッシュと異なる、または読めない |
 | 実行記録 | `LOG_SHARED` | ログがほかの出力と同じファイルなので、表示しない |
 | 実行記録 | `LOG_CAPTURE_FAILED` | ログのファイルを作れなかった。次の実行の前にディレクトリを確かめる |

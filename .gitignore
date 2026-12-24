@@ -28,3 +28,5 @@ CLAUDE.local.md
 *.vpd
 # The bundled replay evidence. Its manifest lists every file.
 !/docs/example/analyze/**
+# The traces of two formal checks in the regression example.
+!/docs/example/regression-evidence/**

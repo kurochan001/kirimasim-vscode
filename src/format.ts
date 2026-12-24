@@ -2,54 +2,16 @@
 // Values from result files are always shown as plain text (ENV-07, ENV-09).
 
 import { designLines } from './design';
+import { attemptEvidence } from './evidence';
 import { isObject } from './protocol';
-import { Translate } from './text';
+import { shellWords, Translate } from './text';
 import { logText, processState } from './records';
+import { str, table } from './tables';
 
 /** Exit codes the specification gives for each overall formal verdict (IO-03). */
 export const FORMAL_EXIT: { [status: string]: number } = {
   BOUNDED_SAFE: 0, COVERED: 0, FAILED: 1, INCONSISTENT: 2, INCONCLUSIVE: 4,
 };
-
-const SECRET = /pass(word)?|secret|token|key|credential|auth/i;
-
-/** Hide the values of options that look secret (ENV-09). */
-export function maskArg(arg: string): string {
-  const match = /^([+-]{1,2}[^=]+)=/.exec(arg);
-  if (match && SECRET.test(match[1])) {
-    return `${match[1]}=***`;
-  }
-  return arg;
-}
-
-export function shellWords(args: string[]): string {
-  const masked = args.map((arg, i) => {
-    const prev = args[i - 1];
-    return prev && /^[+-]{1,2}[^=]+$/.test(prev) && SECRET.test(prev) ? '***' : maskArg(arg);
-  });
-  return masked.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
-}
-
-function str(value: unknown): string {
-  if (value === null || value === undefined) {
-    return '-';
-  }
-  if (typeof value === 'string') {
-    return value;
-  }
-  return JSON.stringify(value);
-}
-
-function pad(text: string, width: number, right = false): string {
-  const fill = ' '.repeat(Math.max(0, width - [...text].length));
-  return right ? fill + text : text + fill;
-}
-
-function table(header: string[], body: string[][]): string[] {
-  const widths = header.map((h, i) => Math.max([...h].length, ...body.map((r) => [...r[i]].length)));
-  const line = (cells: string[]) => cells.map((c, i) => pad(c, widths[i], true)).join(' | ');
-  return [line(header), widths.map((w) => '-'.repeat(w)).join('-+-'), ...body.map(line)];
-}
 
 /**
  * The native checker's trace as a table of samples. Rows are samples, never times (MAP-03).
@@ -158,6 +120,9 @@ function regressionWarning(issue: Fields, t: Translate): string {
   }
   if (issue.code === 'DUPLICATE_ATTEMPT' && typeof issue.firstLine === 'number') {
     return t('Lines {0} and {1} of results.jsonl identify the same attempt. Both were excluded.', str(issue.firstLine), str(issue.line));
+  }
+  if (issue.code === 'FIELD_OMITTED') {
+    return t('Cannot show {0} from line {1} of results.jsonl. It is malformed or too large.', str(issue.field), str(issue.line));
   }
   if (issue.code === 'UNSUPPORTED_SCHEMA') {
     return t('Unsupported schema on line {0} of results.jsonl.', str(issue.line));
@@ -732,6 +697,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
         lines.push(`${key} = ${logText(str(detail[key]))}`);
       }
     }
+    lines.push(...attemptEvidence(detail, t));
     if (Array.isArray(detail.command) && detail.command.length) {
       lines.push('', t('Recorded arguments (display only)'), shellWords(detail.command.map(logText)));
     }
@@ -789,7 +755,7 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     }
     lines.push(...sourceLines(detail, t), t('Origin: {0}', str(detail.origin)));
   }
-  const issues = issueLines(detail.issues, t);
+  const issues = issueLines(detail.issues, t, run.kind);
   if (issues.length) {
     lines.push('', t('Issues:'), ...issues);
   }

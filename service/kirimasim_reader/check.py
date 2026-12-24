@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .errors import INTEGRITY_ERROR, INVALID_INPUT, ReaderError
@@ -98,6 +99,13 @@ def boolean(o: dict[str, Any], key: str, prefix: str = "") -> bool:
 
 def inconsistent(field: str, message: str) -> ReaderError:
     return ReaderError(INTEGRITY_ERROR, message, field=field)
+
+
+def digest(o: dict[str, Any], key: str, prefix: str = "") -> str:
+    value = text(o, key, prefix)
+    if not re.fullmatch("[0-9a-f]{64}", value):
+        raise inconsistent(join(prefix, key), "expected a lowercase SHA-256 digest")
+    return value
 
 
 def coordinate(value: Any, field: str) -> int | str:

@@ -309,7 +309,7 @@ Use a trusted local workspace on macOS or Linux. Install Surfer separately. In *
 
 *In [timing.sv](test/fixtures/timing.sv), `top.data` rises just 1 ns before `top.clk`. The required setup time is 3 ns, so this is the first timing violation.*
 
-You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time. A [confirmed UNR replay](#reviewing-a-saved-unr-analysis-v2) does, and its waveform opens from **Coverage / UNR**.
+You can also use the action on a verified InFormal VCD in **Formal**, right-click a local VCD, FST or GHW in Explorer, or run **Kirimasim: Open Waveform in Surfer…** from the Command Palette. Native traces remain in the details table. A formal sample number alone gives no waveform time. A [confirmed UNR replay](#reviewing-a-saved-unr-analysis-v2) does, and its waveform opens from **Coverage / UNR**. An attempt in **Regression** offers [its recorded waveform and the traces of its formal checks](#viewing-a-saved-regression-v1).
 
 **File checks.** Save any edits first. The file must be a nonempty regular file in the same workspace folder, without links, within `kirimasim.maxFileMegabytes` (64 MiB by default). A private temporary copy keeps the approved bytes stable until Surfer exits.
 
@@ -496,6 +496,12 @@ If **Runs** reports **Diagnostic reruns without original results**, check `resul
 For a saved replay, **Runs** shows how many selected combinations of item, test and seed have results. A diagnostic rerun counts as another attempt for the same selection. Builds do not advance this count. If you see **Missing replay results** after completion, check that both files came from the same run. **Runs** lists the lines excluded because they fell outside the selection.
 
 If you see **Partially loaded**, expand **Runs** to find the affected lines in `results.jsonl`. If two lines identify the same attempt, both are excluded from the counts even when one has an invalid result field. A rejected line can also name another attempt's log directory. In that case you can still see the other attempt's verdict, but its log preview is unavailable.
+
+**Measurements and formal checks.** When the runner of a test records them, the details of the attempt list every value with its unit, limits and status, and every check with its verdict, depth and rule. A `!` marks what failed. Open [the second example](docs/example/regression-evidence) and choose the attempt of `perf_copy` with seed 2, which misses two limits. The details also give the simulator, the design fingerprint, parameters, settings files and times, where the regression recorded them.
+
+![The details of an attempt that failed. A table lists five measurements with status, value, unit and limits. A mark stands before latency, 131 cycles with a maximum of 100, and stalls, 6 cycles with a maximum of 4.](docs/images/v1-regression-evidence.png)
+
+kirimasim-regress judged these values, and the extension shows its words. `observed` means that the plan has no rule for the value. A check that is `bounded` holds up to its depth and is no proof. If a check left a trace, or the attempt a recorded waveform, choose **Open Waveform in Surfer…** on the attempt. The regression records no hash of these files, and the dialog says so.
 
 Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.
 

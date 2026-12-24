@@ -125,6 +125,7 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 |---|---|---|
 | **Missing replay results** | Some selected tests of a replay have no result | Check that `regression.json` and `results.jsonl` come from the same run |
 | **Diagnostic reruns without original results** | The first attempt of a rerun test is missing | Restore the original `results.jsonl`. A passing rerun does not replace the first attempt |
+| **Cannot show … from line … of results.jsonl. It is malformed or too large.** | A measurement, formal check or other recorded field cannot be read | The verdict stays. Read that line in `results.jsonl` |
 | **invalid or shared log directory** | Two attempts name the same log, or the directory cannot be used | The verdicts stay. Restore separate logs to preview them |
 | **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | The log changed or was edited | Choose **Preview Attempt Log** again |
 

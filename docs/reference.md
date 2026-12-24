@@ -20,7 +20,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Inspect Design…](../README.md#viewing-a-saved-design-v1) | Yes | — | `kirimasim inspect` |
 | [Run Formal Verification…](../README.md#running-formal-verification-v1) | Yes | — | `kirimasim-formal-native`, or `kirimasim-formal` with its sibling `informal` |
 | [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
-| [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
+| [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a recorded waveform or trace in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 
 **Commands that open or compare results.** They read files and start no simulator, checker or viewer.
@@ -142,6 +142,7 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 | The waveform matches the bytes the extension read when the simulation ended. | `completion.json` | A run started from the extension |
 | The VCD matches the copy read with the formal report. | The file as read with the report | An InFormal report |
 | The VCD matches the SHA-256 in the UNR manifest. | `manifest.json` | A replay of `kirimasim-unr analyze` |
+| The regression records no hash of this waveform. The file may have changed since the attempt. | Nothing | A waveform or a formal trace of an attempt in **Regression** |
 | The hash identifies the current file. Its contents at simulation time are unverified. | Nothing | A file from Explorer or an older result |
 
 If the file differs from its record, Surfer does not start. Restore the original file or run the simulation again.
@@ -215,6 +216,7 @@ They appear under the result in **Runs**. The result stays readable.
 | UNR | `AMBIGUOUS_INPUT` | The manifest lists several results or coverage files, so the provenance of the points is unconfirmed |
 | Regression | `DUPLICATE_ATTEMPT` | Two lines name the same attempt. Both are excluded |
 | Regression | `REPLAY_MISMATCH` | A line lies outside the selection of the replay and is excluded |
+| Regression | `FIELD_OMITTED` | A recorded value beside the verdict is malformed or too large. The attempt stays without it |
 | Run record | `LOG_CHANGED`, `LOG_UNAVAILABLE` | The log differs from its recorded hash, or cannot be read |
 | Run record | `LOG_SHARED` | The log is the same file as another output, so it is hidden |
 | Run record | `LOG_CAPTURE_FAILED` | The log files could not be created. Check the directory before the next run |

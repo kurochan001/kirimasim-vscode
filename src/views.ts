@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Comparison, Edge, Member } from './compare';
 import {
-  attemptLabel, attemptStatus, coverageFile, exitDisagrees, measurementLabel, measurementStatus,
+  attemptLabel, attemptStatus, coverageFile, exitDisagrees, issueLines, measurementLabel, measurementStatus,
   missingReplayResults, noteLines, partialMeasurements, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
@@ -62,7 +62,7 @@ function str(value: unknown): string {
 }
 
 function issuesText(item: ListItem): string[] {
-  return (item.issues ?? []).map((i) => `${i.code}: ${i.message}`);
+  return (item.issues ?? []).map((i) => i.code === 'FIELD_OMITTED' ? issueLines([i], t, 'regression')[0].slice(2) : `${i.code}: ${i.message}`);
 }
 
 /** Keep the reference index visible even when the path is clipped in the sidebar. */
@@ -680,7 +680,8 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.description = d.description;
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
-      item.contextValue = node.kind === 'regression' && node.item.hasLog ? 'item.regressionLog' : `item.${node.kind}`;
+      item.contextValue = node.kind === 'regression' && node.item.hasLog
+        ? node.item.waveforms && node.entry.state === 'open' ? 'item.regressionLog.waveform' : 'item.regressionLog' : `item.${node.kind}`;
       if (node.entry.state === 'open' && ((node.kind === 'formal' && typeof node.item.vcd === 'string')
           || (node.kind === 'unr' && Array.isArray(node.item.replays)))) {
         item.contextValue = 'item.waveform';

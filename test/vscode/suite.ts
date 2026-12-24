@@ -961,6 +961,47 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('IO-06 measurements and formal checks of an attempt stand in its details', async () => {
+    const entry = await api.open(uri('docs/example/regression-evidence'));
+    assert.equal(entry?.opened?.partial, false);
+    const [run] = await children(api.regression);
+    const [, tests] = await children(api.regression, run);
+    const rows = await until('attempts with evidence', async () => {
+      const found = await children(api.regression, tests);
+      return found.length === 3 ? found : undefined;
+    });
+    assert.deepEqual(rows.map((row) => api.regression.getTreeItem(row).contextValue),
+      ['item.regressionLog', 'item.regressionLog', 'item.regressionLog.waveform']);
+    const measured = (await showDetails(rows[1])).getText();
+    assert.match(measured, /^! fail +\| latency +\| +131 \| cycles +\| max 100$/m);
+    assert.match(measured, /^ {2}pass +\| throughput /m);
+    assert.match(measured, /^simulator = kirimasim 0\.7\.1$/m);
+    const formal = (await showDetails(rows[2])).getText();
+    assert.match(formal, /^ {2}pass +\| grant\/onehot .*\| bounded +\| +24 \|/m);
+    assert.match(formal, /^! fail +\| grant\/fair /m);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await viewerStep('IO-06 the trace of a formal check opens as unverified evidence of its attempt', async () => {
+    await api.open(uri('docs/example/regression-evidence'));
+    const [run] = await children(api.regression);
+    const [, tests] = await children(api.regression, run);
+    const attempt = await until('the formal attempt', async () => (await children(api.regression, tests))[2]);
+    const previews: string[] = [];
+    const opening = openWaveform(api.services, api.registry, attempt, async (_, preview, origin) => {
+      previews.push(preview.path + ':' + origin);
+      return false;
+    });
+    // Two checks left a trace, so the list asks which one.
+    await until('the chosen trace', async () => {
+      await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+      return previews.length ? true : undefined;
+    });
+    await opening;
+    assert.deepEqual(previews, ['docs/example/regression-evidence/runs/formal_arbiter/1/attempt-1/out/traces/both.vcd:attempt']);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T15 and T36 regression attempts, selected scope and bounded log access', async () => {
     const file = uri('docs/example/regression/results.jsonl');
     const entry = await api.open(file);

@@ -1,7 +1,7 @@
 // V2 file handoff. Neither a report nor an external command argument can approve a launch.
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { Json, ServiceError } from './protocol';
+import { DetailResult, isObject, Json, ServiceError } from './protocol';
 import { RunRegistry, waveformNames } from './runs';
 import { matchEditor, rootKey, Services, surferPath } from './services';
 import { noLinks, quote } from './text';
@@ -31,7 +31,7 @@ interface Evidence {
 
 interface Selection {
   folder: vscode.WorkspaceFolder;
-  origin?: 'formal' | 'completion' | 'replay' | 'simulator';
+  origin?: 'formal' | 'completion' | 'replay' | 'simulator' | 'attempt';
   resolve(): Promise<Evidence>;
   current(): boolean;
 }
@@ -88,6 +88,19 @@ async function select(services: Services, registry: RunRegistry, target?: Node |
     params.itemId = target.item.itemId;
     params.index = index;
     origin = 'replay';
+  } else if (target.type === 'item' && target.kind === 'regression' && target.item?.waveforms) {
+    const { itemId } = target.item;
+    const { waveforms } = await reader.request<DetailResult>('results.detail', { runId, itemId });
+    if (!current() || !Array.isArray(waveforms) || !waveforms.length) {
+      return warn(stale());
+    }
+    const index = await pick(waveforms.filter(isObject).map((w) => [w.check, quote(String(w.path))].filter(Boolean).join(' · ')));
+    if (index === undefined) {
+      return;
+    }
+    params.itemId = itemId;
+    params.index = index;
+    origin = 'attempt';
   } else if (target.type === 'run' && waveformNames(entry).length) {
     const index = await pick(waveformNames(entry).map(quote));
     if (index === undefined) {
@@ -152,6 +165,7 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Preview, origin: Se
       : origin === 'replay' ? t('The VCD matches the SHA-256 in the UNR manifest.')
       : origin === 'simulator' ? t('The waveform matches the SHA-256 that the simulator recorded in the result.')
       : origin === 'completion' ? t('The waveform matches the bytes the extension read when the simulation ended.')
+      : origin === 'attempt' ? t('The regression records no hash of this waveform. The file may have changed since the attempt.')
       : t('The hash identifies the current file. Its contents at simulation time are unverified.'),
     ...(observation ? [t('Formal sample {0} is the rising edge at {1} in this replay (tick {2}).',
       observation.sample, observation.time, observation.tick)] : []),
@@ -221,7 +235,8 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
     const { folder } = selection;
     const evidence = await selection.resolve();
     source = evidence.path;
-    const origin = evidence.sha256 === null ? undefined : evidence.recordedBy ?? selection.origin;
+    // Without a recorded hash, only an attempt still says where its waveform comes from.
+    const origin = evidence.sha256 === null && selection.origin !== 'attempt' ? undefined : evidence.recordedBy ?? selection.origin;
     const uri = vscode.Uri.joinPath(folder.uri, source);
     const binary = surferPath();
     const current = () => vscode.workspace.isTrusted && selection.current() && surferPath() === binary

@@ -191,6 +191,16 @@ Open [the synthetic regression](example/regression). Expect one build and four t
 
 In a fresh copy, keep only lines 2 and 4 of `results.jsonl`. Both rows passed. **Runs** must show **Finished** and **Diagnostic reruns without original results (1)**. Only seed 23 has a warning. Check its accessible label, details and log preview. For the preview, the [desktop test](../test/vscode/suite.ts) supplies a synthetic `tests/wrap-23-wave/output.log`. Restore all five rows and reopen. The warning clears. Duplicating line 3 instead excludes both copies of that line and restores the warning on the diagnostic pass.
 
+For the evidence of an attempt, open [the second synthetic regression](example/regression-evidence). Its rows come from kirimasim-regress `b5c0c29` and a runner that writes fixed values. Only the recorded commands were replaced.
+
+| Attempt | Expected in the details |
+|---|---|
+| `perf_copy`, seed 1 | Four measurements that pass, and one without a rule that is only observed |
+| `perf_copy`, seed 2 | `!` before `latency` (131 of at most 100 cycles) and `stalls` (6 of at most 4), and none before the other three |
+| `formal_arbiter`, seed 1 | `grant/onehot` is `bounded` at depth 24 with its least depth of 20, and a note that this is no proof. `!` before `grant/fair`, which should be proven but is violated |
+
+Choose **Open Waveform in Surfer…** on `formal_arbiter`. It offers the traces of `grant/both` and `grant/fair`, and the dialog states that no hash was recorded. The [reader tests](../tests/test_reader_evidence.py) replace each field with malformed values. The verdict must stay, with `FIELD_OMITTED` for that field alone. They also check that the first example gives the same details as before, that failed values survive the limit on their number, and that traces outside the attempt's directory are never offered.
+
 Set `finished=false` and `cleanup_error=true` in a copy of `regression.json`. Expect **Unfinished** and **Cleanup failed**. Set `finished=true` with the same cleanup error. Expect **Conflicting completion flags (finished=true)** and the cleanup failure. The attempt counts stay unchanged.
 
 For a replay, the [desktop test](../test/vscode/suite.ts) selects `counter/wrap` with seeds 23 and 42 and `counter/stall` without a seed. Expect **Replay selections with results** to show 2 of 3. Both attempts with seed 23 appear. The build and the skipped test bring the total to four rows. Line 2 (seed 17) is excluded with `REPLAY_MISMATCH`. Check for both **Missing replay results** and **Partially loaded**. The [reader tests](../tests/test_reader_regression.py) also cover an unfinished replay, a duplicate and a completed replay with only a build.

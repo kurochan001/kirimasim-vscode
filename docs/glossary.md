@@ -147,6 +147,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | kirimasim-regress | The regression tool that reruns tests along a verification plan. The extension reads its results from V1 |
 | `regression.json` and `results.jsonl` | The record of a regression run, and the per-test results, one per line. The two are read as a pair |
 | Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
+| Measurement, formal check of an attempt | Values that a runner recorded and kirimasim-regress judged by the rules of the plan. [The details](../README.md#viewing-a-saved-regression-v1) of an attempt list them |
 | Known failure, skip | A fail with `known=true`, and a result with `class="not run"` whose reason starts with `skipped:` |
 
 ## Waveforms and future integration

@@ -3,10 +3,10 @@ import { after, before, test } from 'node:test';
 import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
 import { compare, Member } from '../src/compare';
-import { detailDocument, issueLines, maskArg, runFields, shellWords, traceTable } from '../src/format';
+import { detailDocument, issueLines, runFields, traceTable } from '../src/format';
 import { leaf, splitHierarchy } from '../src/names';
 import { DetailResult, ListResult, OpenResult } from '../src/protocol';
-import { noLinks, plain } from '../src/text';
+import { maskArg, noLinks, plain, shellWords } from '../src/text';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 let client: ServiceClient;

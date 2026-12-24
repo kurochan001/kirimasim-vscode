@@ -5,13 +5,12 @@ from __future__ import annotations
 import codecs
 import io
 import os
-import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
-from . import check as c, strictjson
+from . import check as c, evidence, strictjson
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root, is_child_path
@@ -35,18 +34,11 @@ class Attempt(Item):
     directories: tuple[str, ...] = ()
 
 
-def _digest(data: Record, key: str, field: str) -> str:
-    value = c.text(data, key, field)
-    if not re.fullmatch("[0-9a-f]{64}", value):
-        raise c.inconsistent(c.join(field, key), "expected a lowercase SHA-256 digest")
-    return value
-
-
 def _metadata(doc: Record) -> tuple[Record, set[ReplayKey]]:
     if c.text(doc, "schema") != SCHEMA:
         raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {SCHEMA}", field="schema")
     plan = c.obj(c.member(doc, "plan"), "plan")
-    digest = _digest(plan, "digest", "plan")
+    digest = c.digest(plan, "digest", "plan")
     chosen = c.obj(c.member(doc, "selection"), "selection")
     selection = {key: c.strings(chosen, key, "selection") for key in ("items", "tests", "tags")}
     selection["priority"] = c.integer(chosen, "priority", "selection", nullable=True)
@@ -62,7 +54,7 @@ def _metadata(doc: Record) -> tuple[Record, set[ReplayKey]]:
     selected: set[ReplayKey] = set()
     if "replay" in doc:
         replay = c.obj(doc["replay"], "replay")
-        if _digest(replay, "plan_digest", "replay") != digest:
+        if c.digest(replay, "plan_digest", "replay") != digest:
             raise c.inconsistent("replay.plan_digest", "replay and plan digests differ")
         attempts = c.array(replay, "attempts", "replay")
         if not attempts:
@@ -109,7 +101,13 @@ def _attempt(row: Record, key: Identity, number: int) -> Attempt:
               "directory": directory, "exit_code": c.integer(row, "exit_code", nullable=True, optional=True)}
     if row.get("known_issue") is not None:
         detail["known_issue"] = c.text(row, "known_issue", empty=True)
-    return Attempt(fields, detail, evidence=("directory",))
+    found, omitted = evidence.fields(row)
+    detail.update(found)
+    if omitted:
+        fields["issues"] = detail["issues"] = [
+            {"code": "FIELD_OMITTED", "line": number, "field": field,
+             "message": f"{LINES}:{number} — malformed or too large {field}"} for field in omitted]
+    return Attempt(fields, detail, evidence=("directory", "measurements", "formal", "waveform", "waveforms"))
 
 
 def _shared_directories(root: Root, base: str, variants: tuple[str, ...]) -> set[str]:
@@ -236,6 +234,9 @@ def _log_paths(root: Root, base: str, items: list[Attempt], directories: Counter
             item.variants = variants.get(directory, ())
             item.directories = candidates
             item.row["logPath"] = os.path.normpath(os.path.join(base, directory, "output.log"))
+            if found := evidence.waveforms(directory, item.detail):
+                item.row["waveforms"] = len(found)
+                item.detail["waveforms"] = found
 
 
 def read(directory: str, root: Root, depth: int, *, metadata: tuple[FileBytes, Record] | None = None) -> Opened:
@@ -303,3 +304,14 @@ def preview_log(root: Root, opened: Opened, item: Item, inputs: dict[str, os.sta
     if item.row.get("originalMissing"):
         preview["originalMissing"] = True
     return preview
+
+
+def waveform(root: Root, opened: Opened, item: Item, index: int) -> str:
+    """A recorded waveform of this attempt alone. The publisher gives no digest, so its content is unverified."""
+    found = item.detail.get("waveforms", [])
+    if not isinstance(item, Attempt) or not 0 <= index < len(found):
+        raise ReaderError(INVALID_INPUT, "unknown waveform index", field="index")
+    base = opened.summary["directory"]
+    if item.detail["directory"] in _shared_directories(root, base, item.variants):
+        raise ReaderError(REFUSED, "expected a unique attempt directory inside this regression", field="directory")
+    return os.path.normpath(os.path.join(base, found[index]["path"]))
