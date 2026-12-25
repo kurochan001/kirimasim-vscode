@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "service"))
 
 from kirimasim_reader import strictjson
+from kirimasim_reader.errors import ReaderError
 from kirimasim_reader.execution import Execution, TERMINAL
 from kirimasim_reader.paths import Root
 from kirimasim_reader.server import Service
@@ -411,6 +412,12 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
         '\t/*日本😀*/ `FAIL; $display("again");\n    $finish;\n  end\nendmodule\n', encoding="utf-8")
     (root / "bad.sv").write_bytes('module top;\r\n  initial begin\r\n\t/*日本😀*/ @@@;\r\n  end\r\nendmodule\r\n'.encode())
 
+    # T09: the included file claims line 4 of the file that includes it, where another statement stands.
+    (root / "inc").mkdir()
+    (root / "inc/body.svh").write_text('`line 4 "alias.sv" 0\n  initial $error("in the included file");\n', encoding="ascii")
+    (root / "alias.sv").write_text('module top;\n  `include "inc/body.svh"\n  initial begin\n    #1 $finish;\n  end\nendmodule\n',
+                                   encoding="ascii")
+
     # Only the selected top should appear. Dots in the escaped array name are literal.
     (root / "roots.sv").write_text(
         "module branch; endmodule\nmodule other; endmodule\nmodule top$1;\n"
@@ -440,6 +447,7 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
         ("inspect", "demo", "wide.sv", 0, False), ("inspect", "ports_demo", "ports.sv", 0, False),
         ("simulation", "demo", SOURCE, 0, True),
         ("simulation", "top", "pos.sv", 0, True), ("simulation", "top", "bad.sv", 2, False),
+        ("simulation", "top", "alias.sv", 0, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, False),
         ("simulation", "coverage_demo", "coverage.sv", 0, True),
     ]
@@ -555,6 +563,16 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
                             and any(note["code"] == "TIMING_VIOLATIONS" for note in result["notes"]),
                             "expected two timing violations separate from $warning and $error at exit 0")
                 print("T26 retained two timing violations at exit 0 on direct and linked opens")
+            elif filename == "alias.sv":
+                first = reopened["firstErrorSource"]
+                require((first["path"], first["line"]) == (filename, "4"), "the directive did not name the other file")
+                try:
+                    reader.detail({"runId": reopened["runId"], "itemId": "firstError", "source": True})
+                except ReaderError as exc:
+                    require(exc.path == "inc/body.svh", "a wrong reason withheld the RTL")
+                else:
+                    raise RuntimeError("opened an unrelated line")
+                print("T09 withheld the RTL because of a `line directive in an included file")
             elif filename != SOURCE:
                 line = 4 if filename == "pos.sv" else 3
                 first = reopened["firstError"]

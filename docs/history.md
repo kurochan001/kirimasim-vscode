@@ -1197,3 +1197,20 @@ kirimasim [0.7.2](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.2) 
 | [U0](../scripts/check-unr.py) with kirimasim 0.7.2 and kirimasim-unr `d7987d8` | One HIT, one MISS and two NOT_RUN verdicts |
 
 `./check.sh` passed with 422 Python tests, 132 TypeScript tests, 708 messages and 56 package keys. The desktop suite passed its 89 steps with VS Code 1.151.1 and kirimasim 0.7.2, and with VS Code 1.90.0 and kirimasim 0.7.1. A first run with 1.151.1 passed every check, but its window [stayed open](../HANDOFF.md#known-limitations). WSL2 and Remote SSH were not tested.
+
+### Line directives in included files (T09)
+
+Until 2026-12-25 the reader searched only the selected sources for `` `line ``. With kirimasim 0.7.1 and 0.7.2, a file starting with `` `line 4 "alias.sv" 0 `` and included by `alias.sv` gave its `$error` the position `alias.sv` line 4. **First error** then opened an unrelated `$finish`. [The search](interfaces.md#5-mapping-sources-signals-and-time) now follows the include files of every selected source, and also those of a file named by the first error of a regression.
+
+| Observed with kirimasim 0.7.2 | Rule of the reader |
+|---|---|
+| A quoted name is searched only beside the file that contains the `` `include ``, not in the working directory | The same |
+| If that file is a symbolic link, the directory of the real file counts | The same |
+| An absolute name works | Followed inside the workspace folder |
+| A macro can supply the name | Not followed, and [documented](../README.md#opening-rtl-from-coverage) |
+
+The run record does not list the included files, so they are searched as they are when you open the first source.
+
+[The V1 check](../scripts/check-v1.py) runs the example above and expects the refusal. It passed with 0.7.1 and 0.7.2, and failed with the earlier reader. The new cases of the [reader tests](../tests/test_source_table.py) cover nested includes, a cycle, a missing file, a directory, a name that is not UTF-8, a file outside the folder and a macro name. The [desktop suite](../test/vscode/suite.ts) repeats the refusal for a first error and a definition.
+
+`./check.sh` passed with 424 Python tests and 132 TypeScript tests. The desktop suite passed its 89 steps with VS Code 1.151.1 and kirimasim 0.7.2, and with VS Code 1.90.0 and kirimasim 0.7.1. All of this ran on macOS only.

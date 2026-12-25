@@ -70,6 +70,9 @@ class Opened:
     without_line_directive: set[str] = field(default_factory=set)
     """Checked inputs already searched for a `line directive, at the recorded SHA-256."""
 
+    searched_includes: set[str] = field(default_factory=set)
+    """Files included by them, searched without a recorded SHA-256."""
+
     @property
     def total(self) -> int:
         return sum(len(items) for items in self.views.values())

@@ -160,7 +160,7 @@ The file number in `source=[file,line,column]` indexes the producer’s table. I
 
 For a simulation with kirimasim 0.7.1 or later, expand **Coverage / UNR** under the simulation result. Opening `coverage.json` alone cannot establish which RTL was used. Keep `request.json`, `completion.json`, `result.json` and `coverage.json` together. The extension checks the recorded arguments, hashes and source name. Save or revert changes and rerun if the input has changed. A missing table, empty name, unselected include or zero line leaves only the reported coordinates. See [the example](../README.md#expression-and-fsm-coverage).
 
-Before the first preview, all selected sources must match their recorded hashes. A `` `line `` directive can change the reported file name, so even a comment containing it blocks navigation. See [Opening RTL from coverage](../README.md#opening-rtl-from-coverage).
+Before the first preview, all selected sources must match their recorded hashes. A `` `line `` directive can change the reported file name, so even a comment containing it blocks navigation. The same applies to included files. See [Opening RTL from coverage](../README.md#opening-rtl-from-coverage).
 
 In **Design**, use **Go to Source** on the result of [Inspect Design](../README.md#viewing-a-saved-design-v1). Keep `request.json`, `completion.json` and `design.json` together in their original run directory. The preview requires the selected source at its original path with the same bytes. A matching basename in another directory is insufficient. If a preview expires, revert unsaved changes and try the command again. If the files on disk changed, reopen the restored design or run a new inspection.
 

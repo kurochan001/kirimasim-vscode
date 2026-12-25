@@ -156,6 +156,15 @@ class AttemptFileTests(ReaderCase):
         source.write_text(source.read_text() + '`line 1 "other.sv" 0\n')
         self.assertTrue(self.fails("UNRESOLVED_SOURCE", "results.detail", **self.open(), sources=True)["lineDirective"])
 
+    def test_a_line_directive_of_an_included_file_blocks_the_jump(self):
+        source = self.root / PROJECT / "tb/fifo_tb.sv"
+        source.write_text(source.read_text() + '`include "part.svh"\n')
+        attempt = self.open()
+        self.assertEqual(len(self.ask(attempt, sources=True)["sources"]), 1)
+        (source.parent / "part.svh").write_text('`line 19 "tb/fifo_tb.sv" 0\n')
+        error = self.fails("UNRESOLVED_SOURCE", "results.detail", **attempt, sources=True)
+        self.assertTrue(error["lineDirective"] and error["path"].endswith("tb/part.svh"))
+
     def waveform(self, attempt, path=RERUN + "/out/waves.vcd"):
         found = self.ok("results.waveform", **attempt, path=path)
         self.assertEqual((found["path"], found["sha256"]), (f"{self.path}/{path}", None))

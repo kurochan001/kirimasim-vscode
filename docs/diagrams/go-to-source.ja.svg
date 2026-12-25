@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="732" viewBox="0 0 960 732">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">「ソースへ移動」で RTL が開く条件</title>
-  <desc id="desc">「ソースへ移動」の対象は、設計ビューの定義、Runs の最初のエラー、シミュレーションのカバレッジの行。6つの条件を順に調べ、1つでも満たさなければファイルを開かない。1、拡張機能から始めた実行で、結果の隣に request.json と completion.json が残っているか。なければ、報告された位置だけを表示する。フォーマルの項目、UNR の行、単独で開いた coverage.json は常にこれに当たる。2、実行が終わるまでソースが変わらず、引数と終了コードも一致するか。違えば、再実行が必要。3、結果がファイル名と行を一意に示しているか。kirimasim 0.7.0 以前のカバレッジにはソース表がない。示していなければ理由を表示する。4、そのファイルは実行時に選んだソースか。インクルードされたファイルは対象外。5、選んだソースのどれにも `line 指示子がないか。6、ファイルの SHA-256 が記録と一致し、未保存の編集もないか。すべて満たせば、報告された行と列を読み取り専用タブで開く。</desc>
+  <desc id="desc">「ソースへ移動」の対象は、設計ビューの定義、Runs の最初のエラー、シミュレーションのカバレッジの行。6つの条件を順に調べ、1つでも満たさなければファイルを開かない。1、拡張機能から始めた実行で、結果の隣に request.json と completion.json が残っているか。なければ、報告された位置だけを表示する。フォーマルの項目、UNR の行、単独で開いた coverage.json は常にこれに当たる。2、実行が終わるまでソースが変わらず、引数と終了コードも一致するか。違えば、再実行が必要。3、結果がファイル名と行を一意に示しているか。kirimasim 0.7.0 以前のカバレッジにはソース表がない。示していなければ理由を表示する。4、そのファイルは実行時に選んだソースか。インクルードされたファイルは対象外。5、選んだソースと、そこからインクルードしたファイルに `line 指示子がないか。6、ファイルの SHA-256 が記録と一致し、未保存の編集もないか。すべて満たせば、報告された行と列を読み取り専用タブで開く。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -104,10 +104,10 @@
   <rect x="32" y="458" width="540" height="66" rx="10" class="box"/>
   <circle cx="56" cy="481" r="12" class="badge"/>
   <text x="56" y="485.5" class="num">5</text>
-  <text x="78" y="486" class="step">どのソースにも `line がないか</text>
+  <text x="78" y="486" class="step">ソースとインクルード先に `line がないか</text>
   <text x="78" y="508" class="detail">この指示子があると、別のファイル名が付くことがある</text>
   <rect x="642" y="458" width="286" height="66" rx="10" class="stop"/>
-  <text x="658" y="486" class="step">該当するソースを表示</text>
+  <text x="658" y="486" class="step">該当するファイルを表示</text>
   <text x="658" y="508" class="detail">コメントの中も対象</text>
   <path d="M574 491 H640" class="arrow"/>
   <text x="606" y="484" class="small middle">いいえ</text>

@@ -267,7 +267,7 @@ When the simulator reports a first error, expand the result in **Runs**. Select 
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
 
-If any source selected for the run contains `` `line ``, **First error** and **Go to Source** open nothing, because the reported file name can be wrong. A message names the source with the directive. A directive inside an included file is not detected, so check the include files if the opened line looks unrelated. The first time you open a source from a result, every selected source must still match its recorded SHA-256.
+If any source selected for the run, or a file that it includes, contains `` `line ``, **First error** and **Go to Source** open nothing, because the reported file name can be wrong. A message names the file with the directive. [Some include files are not searched](#opening-rtl-from-coverage), so check them if the opened line looks unrelated. The first time you open a source from a result, every selected source must still match its recorded SHA-256.
 
 If **First error** or **Go to Source** reports that the source exceeds `kirimasim.maxFileMegabytes`, check the size and the selected file. Restore the original input if it changed. Once it fits the limit, navigate again. If **Runs** marks the result as changed, choose **Reopen Results** first. The saved coordinates remain available while the preview and its diagnostic are hidden.
 
@@ -510,16 +510,16 @@ The tab expires if you edit that source. The measurements stay valid, because th
 
 **Order of the checks.** The first condition that fails keeps the file closed. The [reference](docs/reference.md#when-the-rtl-does-not-open) gives the next step for each message.
 
-![Go to Source applies to a definition in Design, the first error in Runs and a coverage row of a simulation. Six questions follow in order, and one no is enough to keep the file closed. 1, was the run started from the extension, with request.json and completion.json still beside the result? If not, only the reported coordinates are shown; this always applies to formal items, UNR rows and a coverage.json opened on its own. 2, did the sources stay the same until the end of the run, and do the arguments and exit code agree? If not, run it again. 3, does the result name the file and line without ambiguity? kirimasim 0.7.0 and earlier have no source table for coverage. If not, the reason is shown. 4, is the file one of the sources selected for the run? An included file is not. 5, is every selected source free of `line directives? 6, does the file still have its recorded SHA-256, without unsaved edits? Then a read-only tab opens at the reported line and column.](docs/diagrams/go-to-source.svg)
+![Go to Source applies to a definition in Design, the first error in Runs and a coverage row of a simulation. Six questions follow in order, and one no is enough to keep the file closed. 1, was the run started from the extension, with request.json and completion.json still beside the result? If not, only the reported coordinates are shown; this always applies to formal items, UNR rows and a coverage.json opened on its own. 2, did the sources stay the same until the end of the run, and do the arguments and exit code agree? If not, run it again. 3, does the result name the file and line without ambiguity? kirimasim 0.7.0 and earlier have no source table for coverage. If not, the reason is shown. 4, is the file one of the sources selected for the run? An included file is not. 5, are the selected sources and the files they include free of `line directives? 6, does the file still have its recorded SHA-256, without unsaved edits? Then a read-only tab opens at the reported line and column.](docs/diagrams/go-to-source.svg)
 
 In the following cases no file opens, and a message gives the reason.
 
 - The point is in an included file, in a file outside the workspace folder, or in a file you did not select for the run.
 - The result has no source table (kirimasim 0.7.0 or earlier), or its records are missing or do not match.
 - The source table names the file more than once.
-- A selected source contains `` `line ``, even in a comment. That directive can give a point the name and line of another file.
+- A selected source or a file that it includes contains `` `line ``, even in a comment. That directive can give a point the name and line of another file.
 
-The extension cannot detect a `` `line `` directive inside an included file. If the opened line does not match the measurement, check the include files.
+The run record does not list included files, so the extension searches them as they are now. It does not search an include file whose name comes from a macro, that lies outside the workspace folder or that exceeds the size limit. If the opened line does not match the measurement, check these files.
 
 ## Viewing a saved regression (V1)
 

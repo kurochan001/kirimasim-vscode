@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 from unittest.mock import patch
 
 from support import ReaderCase, sha, write_json
@@ -154,6 +155,43 @@ class SourceTableTests(ReaderCase):
         (self.root / TB).write_bytes(original + b"`linear `line_1 `line$ line `__LINE__\n")
         run = self.open()
         self.assertIn("base64", self.ok("results.detail", **self.source(run, self.rows(run)["c1"]))["coverageSource"])
+
+    def test_t09_included_files_are_searched_where_kirimasim_finds_them(self):
+        tb = self.root / TB
+        original = tb.read_bytes()
+        inner, beside, outside = (tb.parent / "inc/inner.svh", tb.parent / "inner.svh", self.root.parent / "outside.svh")
+        inner.parent.mkdir()
+        directive = b'`line 7 "RTL/dut.sv" 0\n'
+
+        def blocked(first: bytes, second: bytes = b"") -> str | None:
+            """The file that withholds the position of a row, if any."""
+            tb.write_bytes(original + first + b"\n")
+            (tb.parent / "inc/outer.svh").write_bytes(second + b"\n")
+            run = self.open()
+            answer = self.call("results.detail", **self.source(run, self.rows(run)["c1"]))
+            if "result" in answer:
+                self.assertIn("base64", answer["result"]["coverageSource"])
+                return None
+            self.assertTrue(answer["error"]["lineDirective"])
+            return answer["error"]["path"]
+
+        inner.write_bytes(directive)
+        beside.write_bytes(b"// clean\n")
+        outside.write_bytes(directive)
+        name = inner.relative_to(self.root).as_posix()
+        outer = b'`include "inc/outer.svh"'
+        for first, second, expected in (
+            (outer, b'`include "inner.svh"', name),  # Beside the file that names it, not beside the selected one.
+            (outer, b'`include\t"../inc/./inner.svh"', name),
+            (b'`include "%s"' % os.fsencode(inner), b"", name),
+            (outer, b'`include "outer.svh"\n`include "../%s"' % TB.rsplit("/", 1)[1].encode(), None),
+            (b'`include "inner.svh"', b"", None),
+            (b'`include "missing.svh"\n`include "inc"\n`include "\xff"\n`include "a\0b"', b"", None),
+            (b'`include "%s"' % os.fsencode(outside), b"", None),
+            (b'`define F "inc/inner.svh"\n`include `F\n`included "inc/inner.svh"', b"", None),
+        ):
+            with self.subTest(first=first, second=second):
+                self.assertEqual(blocked(first, second), expected)
 
     def test_t32_an_rtl_edit_blocks_navigation_and_leaves_the_counts(self):
         run = self.open()

@@ -548,6 +548,17 @@ class RecordTests(ReaderCase):
                     error = self.fails("UNRESOLVED_SOURCE", "results.detail", **reopen())
                     self.assertEqual((error["path"], error["lineDirective"]), (path, True))
                     source.write_bytes(original)
+                # An included file is searched too. The search is repeated until it finds no directive.
+                part = self.root / "part.svh"
+                other.write_bytes(b'module other; endmodule\n`include "part.svh"\n')
+                part.write_bytes(b'`line 2 "x.sv" 0\n')
+                ref = reopen()
+                for _ in range(2):
+                    error = self.fails("UNRESOLVED_SOURCE", "results.detail", **ref)
+                    self.assertEqual((error["path"], error["lineDirective"]), ("part.svh", True))
+                part.write_bytes(b"")
+                self.assertIn(field, self.ok("results.detail", **ref))
+                other.write_bytes(b"module other; endmodule\n")
                 # The other input can hide a directive only until it has been searched once.
                 ref = reopen()
                 other.write_bytes(b"// edited\n")

@@ -22,6 +22,7 @@ RECORD_LIMIT = 2 * 1024 * 1024
 BLOCK = 512 * 1024  # Leave room for base64 and metadata in a 1 MiB frame.
 LOCATION = re.compile(r"(runs/[0-9a-f]{32})(?:/(?:request|completion)\.json)?")
 LINE_DIRECTIVE = re.compile(rb"`line(?![0-9A-Za-z_$])")
+INCLUDE = re.compile(rb'`include[ \t]*"([^"\r\n]+)"')
 RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report|regression/regression)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
@@ -481,22 +482,50 @@ def block_offset(params: Record, size: int) -> int:
     return offset
 
 
-def _refuse_line_directives(root: Root, opened: Opened) -> None:
+def refuse_line_directive(root: Root, path: str, data: bytes, searched: set[str]) -> None:
     """MAP-01: a `line directive gives the following text the name and lines of another file.
 
-    A coverage point, a first error or a definition can then name a checked input that does not
-    contain it. Search every input at its recorded SHA-256, comments included. An included file
-    is not in the record.
+    A coverage point, a first error or a definition can then name a file that does not contain it.
+    Search the file and all that it includes, comments too. No record lists the included files, so
+    they are read as they are now. kirimasim looks for them only beside the real file that names
+    them. One that is missing, outside the root or named by a macro is not searched.
     """
+    found = {path}
+    names = [path]
+    for name in names:  # The list grows by the files that each one includes.
+        real = os.path.realpath(os.path.join(root.real, name))
+        if name != path:
+            try:
+                data = root.read(real, preview=True).data
+            except ReaderError:
+                continue
+        if LINE_DIRECTIVE.search(data):
+            raise ReaderError(UNRESOLVED_SOURCE, "a `line directive can give a position the name of another file",
+                              path=name, lineDirective=True)
+        directory = os.path.dirname(real)
+        for raw in dict.fromkeys(INCLUDE.findall(data)):
+            try:
+                reference = raw.decode()
+                if os.path.isabs(reference):
+                    reference = os.path.relpath(os.path.realpath(reference), directory)
+                included = root.rel(root.resolve(reference, base=directory))
+            except (ReaderError, ValueError):  # Outside the root, or not a name of a file.
+                continue
+            if included not in found and included not in searched:
+                found.add(included)
+                names.append(included)
+    searched |= found
+
+
+def _refuse_line_directives(root: Root, opened: Opened) -> None:
+    """Search every input at its recorded SHA-256."""
     for path, digest in opened.checked_inputs.items():
         if path in opened.without_line_directive:
             continue
         source = root.read(os.path.join(root.real, path), preview=True)
         if source.sha256 != digest:
             raise ReaderError(STALE_REFERENCE, "the source differs from the recorded input", path=path)
-        if LINE_DIRECTIVE.search(source.data):
-            raise ReaderError(UNRESOLVED_SOURCE, "a `line directive can give a position the name of another file",
-                              path=path, lineDirective=True)
+        refuse_line_directive(root, path, source.data, opened.searched_includes)
         opened.without_line_directive.add(path)
 
 

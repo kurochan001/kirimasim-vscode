@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="732" viewBox="0 0 960 732">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">When Go to Source opens the RTL</title>
-  <desc id="desc">Go to Source applies to a definition in Design, the first error in Runs and a coverage row of a simulation. Six questions follow in order, and one no is enough to keep the file closed. 1, was the run started from the extension, with request.json and completion.json still beside the result? If not, only the reported coordinates are shown; this always applies to formal items, UNR rows and a coverage.json opened on its own. 2, did the sources stay the same until the end of the run, and do the arguments and exit code agree? If not, run it again. 3, does the result name the file and line without ambiguity? kirimasim 0.7.0 and earlier have no source table for coverage. If not, the reason is shown. 4, is the file one of the sources selected for the run? An included file is not. 5, is every selected source free of `line directives? 6, does the file still have its recorded SHA-256, without unsaved edits? Then a read-only tab opens at the reported line and column.</desc>
+  <desc id="desc">Go to Source applies to a definition in Design, the first error in Runs and a coverage row of a simulation. Six questions follow in order, and one no is enough to keep the file closed. 1, was the run started from the extension, with request.json and completion.json still beside the result? If not, only the reported coordinates are shown; this always applies to formal items, UNR rows and a coverage.json opened on its own. 2, did the sources stay the same until the end of the run, and do the arguments and exit code agree? If not, run it again. 3, does the result name the file and line without ambiguity? kirimasim 0.7.0 and earlier have no source table for coverage. If not, the reason is shown. 4, is the file one of the sources selected for the run? An included file is not. 5, are the selected sources and the files they include free of `line directives? 6, does the file still have its recorded SHA-256, without unsaved edits? Then a read-only tab opens at the reported line and column.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -104,10 +104,10 @@
   <rect x="32" y="458" width="540" height="66" rx="10" class="box"/>
   <circle cx="56" cy="481" r="12" class="badge"/>
   <text x="56" y="485.5" class="num">5</text>
-  <text x="78" y="486" class="step">No `line in any selected source?</text>
+  <text x="78" y="486" class="step">No `line in the sources and their includes?</text>
   <text x="78" y="508" class="detail">The directive can give a position the name of another file</text>
   <rect x="642" y="458" width="286" height="66" rx="10" class="stop"/>
-  <text x="658" y="486" class="step">The source is named</text>
+  <text x="658" y="486" class="step">The file is named</text>
   <text x="658" y="508" class="detail">Comments count too</text>
   <path d="M574 491 H640" class="arrow"/>
   <text x="606" y="484" class="small middle">no</text>

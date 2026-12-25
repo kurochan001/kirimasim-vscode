@@ -3782,6 +3782,14 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(await aliased.go(), false);
       assert.equal(aliased.entry.state, 'open');
       await vscode.commands.executeCommand('kirimasim.closeResults', aliased.run);
+      // The same directive in a file that the other input includes.
+      const part = uri('部品 [3].svh');
+      await vscode.workspace.fs.writeFile(part, Buffer.from('`line 3 "位置 [0].sv" 0\n'));
+      const included = await launch(plain + '`include "部品 [3].svh"\n');
+      assert.equal(await included.go(), false);
+      await vscode.workspace.fs.writeFile(part, Buffer.from('// no directive\n'));
+      assert.equal(await included.go(), true, `${kind}: ${included.entry.state} ${included.entry.note ?? ''}`);
+      await vscode.commands.executeCommand('kirimasim.closeResults', included.run);
       // An edited input can no longer be searched. The result itself is still valid.
       const checked = await launch(plain);
       await vscode.workspace.fs.writeFile(other, Buffer.from('// edited\n' + plain));

@@ -158,9 +158,7 @@ def _source_paths(root: Root, item: Item) -> tuple[list[str], str]:
 
 def _source(root: Root, path: str) -> FileBytes:
     source = root.read(os.path.join(root.real, path), preview=True)
-    if records.LINE_DIRECTIVE.search(source.data):
-        raise ReaderError(UNRESOLVED_SOURCE, "a `line directive can give a position the name of another file",
-                          path=path, lineDirective=True)
+    records.refuse_line_directive(root, path, source.data, set())
     return source
 
 
