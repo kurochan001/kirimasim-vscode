@@ -33,9 +33,14 @@ async function main() {
     const sheet = read(next.sheet);
     if (next.warm) { last = undefined; for (let i = 0; i < 5; i++) { await place(sheet); } continue; }
     const results = [];
-    for (let i = 0, spent = 0; i < next.runs && (i < 3 || spent < 30000); i++) {
-      results.push(await place(sheet));
-      spent += results.at(-1).ms[0];
+    try {
+      for (let i = 0, spent = 0; i < next.runs && (i < 3 || spent < 30000); i++) {
+        results.push(await place(sheet));
+        spent += results.at(-1).ms[0];
+      }
+    } catch (error) {
+      last = { sheet: sheet.name, elements: sheet.elements.length, error: String(error?.message ?? error) };
+      continue;
     }
     last = { sheet: sheet.name, elements: sheet.elements.length, nodes: results[0].nodes, edges: results[0].edges, problems: results[0].problems, runs: results.map((r) => r.ms) };
   }

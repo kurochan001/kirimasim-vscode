@@ -25,10 +25,12 @@
   }
 
   const UNITS = [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p'], [1e-15, 'f']];
-  function label(value, unit) {
-    if (value === 0) { return '0'; }
+  /** A value with as many digits as neighbours one step apart need to differ. */
+  function label(value, unit, step = Math.abs(value) / 1000) {
+    if (!value || Math.abs(value) < step / 1e6) { return '0'; }
     const [scale, prefix] = UNITS.find(([s]) => Math.abs(value) >= s * 0.9999) ?? UNITS.at(-1);
-    return `${+(value / scale).toPrecision(4)} ${prefix}${unit}`;
+    const digits = Math.ceil(Math.log10(Math.abs(value) / step) + 1.01);
+    return `${+(value / scale).toPrecision(Math.min(17, Math.max(3, digits)))} ${prefix}${unit}`;
   }
 
   function draw(canvas, answer, signals) {
@@ -54,10 +56,11 @@
       g.fillStyle = '#5b6f7c';
       g.lineWidth = 1;
       g.beginPath();
-      for (const v of ticks(bottom, top, 4)) {
+      const marks = ticks(bottom, top, 4);
+      for (const v of marks) {
         g.moveTo(LEFT, Math.round(y(v)) + 0.5);
         g.lineTo(width - 8, Math.round(y(v)) + 0.5);
-        g.fillText(label(v, name[0] === 'i' ? 'A' : 'V'), 4, y(v) + 4);
+        g.fillText(label(v, name[0] === 'i' ? 'A' : 'V', marks[1] - marks[0] || undefined), 4, y(v) + 4);
       }
       g.stroke();
       g.save();
@@ -74,17 +77,17 @@
         // A line through the same values took four times as long to paint without a graphics processor.
         g.fillStyle = COLORS[s % COLORS.length];
         for (let c = 0, before; c < time.length / 2; c++) {
-          const px = Math.floor(x(time[2 * c]));
+          const [from, to] = [Math.floor(x(time[2 * c])), Math.floor(x(time[2 * c + 1]))];
           let [top, bottom] = [y(values[4 * c + 2]), y(values[4 * c + 1])];
-          if (before && px <= before.px + 1) {
+          if (before && from <= before.px + 1) {
             [top, bottom] = [Math.min(top, before.y), Math.max(bottom, before.y)];
           } else if (before) {
             g.moveTo(before.px + 0.5, before.y);
-            g.lineTo(px + 0.5, y(values[4 * c]));
+            g.lineTo(from + 0.5, y(values[4 * c]));
           }
-          g.fillRect(px, top - 0.7, 1, bottom - top + 1.4);
-          before = { px: Math.floor(x(time[2 * c + 1])), y: y(values[4 * c + 3]) };
-          if (before.px > px + 1) { g.fillRect(px, top - 0.7, before.px - px, bottom - top + 1.4); }
+          // Columns follow the points, not the pixels, so that one can cover two pixels.
+          g.fillRect(from, top - 0.7, to - from + 1, bottom - top + 1.4);
+          before = { px: to, y: y(values[4 * c + 3]) };
         }
       }
       g.stroke();
@@ -94,7 +97,8 @@
       return [low, high];
     });
     g.fillStyle = '#5b6f7c';
-    for (const t of ticks(begin, end, 8)) { g.fillText(label(t, 's'), x(t) - 12, height - 5); }
+    const marks = ticks(begin, end, 8);
+    for (const t of marks) { g.fillText(label(t, 's', marks[1] - marks[0] || undefined), Math.min(x(t) - 12, width - 52), height - 5); }
     return extremes;
   }
 
