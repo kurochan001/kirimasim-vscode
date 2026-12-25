@@ -1246,4 +1246,19 @@ All of this ran on macOS on 2026-12-25 with a build of kirimasim-formal-native f
 - The checker's own tests wrote 852 reports. The reader opened all of them and showed all 7,750 witnesses.
 - [The check with real tools](../scripts/check-formal.py) has a new design with vectors, [budget.sv](../test/fixtures/formal/budget.sv). Both checkers reach the same samples in it. [formal-vectors.json](example/formal-vectors.json) is its native report.
 - `kirimasim-unr analyze` ran once on a small design with a vector as input and as state. Both checkers reached the point at sample 2, and the reader confirmed both replays at 25 ns with kirimasim 0.7.2.
-- `./check.sh` passed with 426 Python tests and 133 TypeScript tests. The desktop suite passed its 90 steps with VS Code 1.151.1 and kirimasim 0.7.2, and with VS Code 1.90.0 and kirimasim 0.7.1. The machine was very busy, and no window [closed by itself](../HANDOFF.md#known-limitations) after its checks had passed, so the runner stopped them and reported a failure.
+- `./check.sh` passed with 426 Python tests and 133 TypeScript tests. The desktop suite passed its 90 steps with VS Code 1.151.1 and kirimasim 0.7.2, and with VS Code 1.90.0 and kirimasim 0.7.1. The machine was very busy, and no window closed by itself after its checks had passed. The runner stopped them after three minutes, reported a failure and did not open the generated UVM project. [The next change](#names-of-properties-in-generate-blocks-ui-09) repeated both runs.
+
+### Names of properties in generate blocks (UI-09)
+
+The native checker names a property in a generate block or an instance by its path below the formal top, for example `slot[0].cp_goal`. The comparison looked only at the last part of the simulator's name, here `cp_goal`, and reported a mismatch between the two. The full name now has to [end with the label](interfaces.md#4-proposed-internal-protocol-between-the-extension-and-the-python-service), part by part. `slot[1].cp_goal` and `my_slot[0].cp_goal` still differ from `slot[0].cp_goal`, and such a pair stays "provenance unverified" as before.
+
+`kirimasim-unr analyze` ran on such a design with kirimasim 0.7.2. The reader confirmed the replays of the native checker for both properties. InFormal does not accept them, and `analyze` recorded that as an error of this checker.
+
+**The test runner.** On a busy Mac the main process of VS Code stayed for minutes after the extension host had ended with code 0. A sample of the process shows its main thread in the shutdown of Electron, waiting for an answer of the system. The [runner](../test/vscode/run.ts) waited three minutes, failed and skipped the window of the generated UVM project. It now stops such a process 20 seconds after the extension host has ended and takes the result from the report.
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| Restricted Mode six times | Passed. The process stayed each time, and a run took 23 seconds |
+| A suite that fails | The runner fails |
+| VS Code 1.151.1 with kirimasim 0.7.2, and 1.90.0 with 0.7.1 | 90 steps passed in each, and the generated project of UVM template `30ee8b0` opened in its own window |
+| `npm test` | 133 tests passed |

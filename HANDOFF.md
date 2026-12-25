@@ -161,7 +161,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 - The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
 - The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
-- On macOS a test window of VS Code occasionally stays open after its checks pass. The runner then stops it, names the window and fails. Rerun `npm run test:vscode`.
+- On macOS the main process of a test window can stay for minutes after its checks, mostly on a busy machine. The runner stops it 20 seconds after the extension host has ended, says so and takes the result from the report. A window whose extension host does not end still fails.
 - A log or coverage file that could not be read at opening has nothing to compare with. Any notification for it marks the result as changed, even if the file is the same. **Reopen Results** clears it.
 
 ## Boundaries and future work

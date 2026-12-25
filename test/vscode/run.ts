@@ -4,8 +4,9 @@
 // KIRIMASIM_TEST_REGRESS=<file> takes the real kirimasim-regress for the rerun of a failed attempt.
 // KIRIMASIM_TEST_SCHEMATICS=<directory> only draws the inspections in that directory and reports the times.
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { chmodSync, cpSync, existsSync, linkSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -28,20 +29,64 @@ function binary(): string {
   return found;
 }
 
-function openGenerated(tmp: string, user: string): boolean {
+/** Whether the extension host, which leaves its process number beside the report, has ended. */
+function hostEnded(report: string): boolean {
+  try {
+    process.kill(Number(readFileSync(report + '.host', 'utf8')), 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ESRCH';
+  }
+}
+
+/**
+ * Starts VS Code, waits until it exits and returns the reason if it failed. On macOS its main process
+ * can stay in the shutdown of Electron after the extension host has ended. By then the report is
+ * complete, so 20 seconds later that process is stopped, and the report decides. It belongs to the
+ * disposable profile. A window whose extension host still runs at the limit is always a failure.
+ */
+async function launch(args: string[], report: string, env: NodeJS.ProcessEnv, limit: number): Promise<string | undefined> {
+  const child = spawn(binary(), args, { stdio: 'inherit',
+    env: { ...process.env, ...env, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined } });
+  const started = Date.now();
+  let ended: number | undefined;
+  let stopped: string | undefined;
+  // An Electron that hangs in its shutdown can ignore SIGTERM.
+  const timer = setInterval(() => {
+    ended ??= hostEnded(report) ? Date.now() : undefined;
+    if (ended !== undefined && Date.now() - ended > 20_000) {
+      stopped ??= '';
+      child.kill('SIGKILL');
+    } else if (Date.now() - started > limit) {
+      stopped ??= `no exit within ${limit / 1000} seconds`;
+      child.kill('SIGKILL');
+    }
+  }, 500);
+  try {
+    const [code, signal] = await once(child, 'exit');
+    if (stopped === '') {
+      console.log('VS Code stayed open after its extension host had ended, so it was stopped. The report below is complete.');
+    }
+    return stopped ?? signal ?? (code === 0 ? undefined : `exit ${code}`);
+  } catch (error) {
+    return (error as Error).message;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+async function openGenerated(tmp: string, user: string): Promise<boolean> {
   const project = path.join(tmp, 'b', "検証 ' space", 'real_dma');
   const report = path.join(tmp, 'opened.txt');
-  const result = spawnSync(binary(), [
+  const reason = await launch([
     project, '--new-window', '--disable-extensions', '--skip-welcome', '--skip-release-notes', '--disable-telemetry',
     '--user-data-dir=' + user, '--extensions-dir=' + path.join(tmp, 'extensions'),
     '--extensionDevelopmentPath=' + ROOT, '--extensionTestsPath=' + path.join(__dirname, 'openProject.js'),
-  ], { env: { ...process.env, KIRIMASIM_TEST_PROJECT: project, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
-    stdio: 'inherit', timeout: 60_000, killSignal: 'SIGKILL' });
+  ], report, { KIRIMASIM_TEST_PROJECT: project }, 60_000);
   const text = existsSync(report) ? readFileSync(report, 'utf8') : '';
   process.stdout.write(text);
-  if (result.error || result.status !== 0 || !text) {
-    const reason = result.error?.message ?? result.signal ?? (result.status !== 0 ? `exit ${result.status}` : 'no report');
-    console.error(`VS Code (generated project) failed: ${reason}`);
+  if (reason || !text) {
+    console.error(`VS Code (generated project) failed: ${reason || 'no report'}`);
     return false;
   }
   return true;
@@ -77,7 +122,7 @@ function prepareRerun(root: string): void {
     places: { root: realpathSync(root), out: '/elsewhere', home: null }, finished: true, interrupted: false, cleanup_error: false }));
 }
 
-function runMode(mode: 'trusted' | 'untrusted'): boolean {
+async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
   const tmp = mkdtempSync(path.join(tmpdir(), `kirimasim-vscode-${mode}-`));
   try {
     // Two roots holding the same files (T21), opened as one multi-root workspace.
@@ -202,7 +247,7 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',
     }));
     const report = path.join(tmp, 'report.txt');
-    const result = spawnSync(binary(), [
+    const reason = await launch([
       workspace,
       `--user-data-dir=${user}`,
       `--extensions-dir=${path.join(tmp, 'extensions')}`,
@@ -210,26 +255,25 @@ function runMode(mode: 'trusted' | 'untrusted'): boolean {
       `--extensionTestsPath=${path.join(ROOT, 'out', 'test', 'vscode', 'suite.js')}`,
       '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--locale=en',
       ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
-    ], {
-      env: { ...process.env, KIRIMASIM_TEST_MODE: mode, KIRIMASIM_TEST_REPORT: report, ELECTRON_RUN_AS_NODE: undefined },
-      // A stalled Electron shutdown can ignore SIGTERM and keep spawnSync blocked after its timeout.
-      // This process belongs to the disposable profile. A timeout always fails the suite.
-      stdio: 'inherit', timeout: process.env.KIRIMASIM_TEST_SCHEMATICS ? 600_000 : 180_000, killSignal: 'SIGKILL',
-    });
+    ], report, { KIRIMASIM_TEST_MODE: mode }, process.env.KIRIMASIM_TEST_SCHEMATICS ? 600_000 : 180_000);
     const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
     process.stdout.write(`--- ${mode} ---\n${text}\n`);
-    if (result.error || result.status !== 0) {
-      const reason = result.error?.message ?? result.signal ?? `exit ${result.status}`;
+    if (reason) {
       console.error(`VS Code (${mode}) failed to exit cleanly: ${reason}`);
       return false;
     }
     return text.includes('ALL PASSED') &&
-      (mode !== 'trusted' || !process.env.KIRIMASIM_UVM_TEMPLATE || openGenerated(tmp, user));
+      (mode !== 'trusted' || !process.env.KIRIMASIM_UVM_TEMPLATE || await openGenerated(tmp, user));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
 
 const modes = (process.argv[2] ? [process.argv[2]] : ['trusted', 'untrusted']) as Array<'trusted' | 'untrusted'>;
-const ok = modes.map(runMode).every(Boolean);
-process.exit(ok ? 0 : 1);
+(async () => {
+  let ok = true;
+  for (const mode of modes) {
+    ok = await runMode(mode) && ok;
+  }
+  process.exit(ok ? 0 : 1);
+})();

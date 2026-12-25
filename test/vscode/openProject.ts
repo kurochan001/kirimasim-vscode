@@ -7,6 +7,7 @@ import type { Api } from '../../src/extension';
 import { Projects } from '../../src/projects';
 
 export async function run(): Promise<void> {
+  writeFileSync(process.env.KIRIMASIM_TEST_REPORT! + '.host', String(process.pid));
   const [folder] = vscode.workspace.workspaceFolders!;
   assert.equal(realpathSync(folder.uri.fsPath), realpathSync(process.env.KIRIMASIM_TEST_PROJECT!));
   const extension = vscode.extensions.getExtension<Api>('kirimasim.kirimasim-vscode')!;

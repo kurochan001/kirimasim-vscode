@@ -4252,6 +4252,10 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
 
 export async function run(): Promise<void> {
   writeFileSync(report, `VS Code ${vscode.version}, mode ${process.env.KIRIMASIM_TEST_MODE}\n`);
+  // The runner uses it to see that this process ended even if the window stays open.
+  if (process.env.KIRIMASIM_TEST_REPORT) {
+    writeFileSync(report + '.host', String(process.pid));
+  }
   const ext = vscode.extensions.getExtension('kirimasim.kirimasim-vscode');
   assert.ok(ext, 'the extension is loaded');
   const api = (await ext.activate()) as Api;
