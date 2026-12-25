@@ -707,5 +707,14 @@
   "{0}, of which {1} disagree with the first run": "{0} 件。うち {1} 件は最初の実行と判定が異なる",
   "{0}, line {1} is not one of the checked inputs of this inspection. No RTL is opened by guessing (MAP-01).": "{0} の {1} 行目は、この解析で確認済みの入力ではありません。推測で RTL を開くことはしません（MAP-01）。",
   "{0}/{1}/{2} attempts/successes/vacuous": "試行/成功/空虚 {0}/{1}/{2}",
-  "{0}; nothing is concluded from 0": "{0}（0 から何も結論しない）"
+  "{0}; nothing is concluded from 0": "{0}（0 から何も結論しない）",
+  "{0} changes for a moment before sample {1}.": "{0} はサンプル {1} の前に一瞬だけ変化します。",
+  "{0} changes for a moment before sample {1} (moment {2}).": "{0} はサンプル {1} の前に一瞬だけ変化します（時点 {2}）。",
+  "Sample {0} reads {1} outside its range. The checker chose the value.": "サンプル {0} で {1} を範囲外の添字で読みます。値は検証器が選びました。",
+  "Sample {0} needs a value for the X bits at {1}. The checker chose it.": "サンプル {0} で {1} の X のビットに値が必要です。値は検証器が選びました。",
+  "Samples at": "サンプルの時点",
+  "Search stopped early": "探索の打ち切り",
+  "Search: {0} samples checked, reason {1}": "探索：{0} サンプルを検査、理由 {1}",
+  "Antecedent: {0}": "前件：{0}",
+  "Antecedent: {0} at sample {1}": "前件：{0}（サンプル {1}）"
 }

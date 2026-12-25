@@ -368,6 +368,22 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.doesNotMatch(text, /\d+ ns/);
   });
 
+  await step('T27 the trace of a design with vectors', async () => {
+    const entry = await api.open(uri('docs/example/formal-vectors.json'));
+    assert.equal(entry?.opened?.status, 'FAILED');
+    const run = (await children(api.formal)).find((node) => node.type === 'run' && node.entry === entry);
+    const [asserts] = await children(api.formal, run);
+    const failed = await until('the assertions', async () => (await children(api.formal, asserts)).find((node) => node.type === 'item'));
+    assert.match(String(api.formal.getTreeItem(failed).description), /^FAILED · sample 3$/);
+    await vscode.commands.executeCommand('kirimasim.showDetails', failed);
+    const text = await until('the vectors', () => {
+      const shown = vscode.window.activeTextEditor?.document.getText();
+      return shown?.includes('total[9:0]') ? shown : undefined;
+    });
+    assert.match(text, /^     3 \|  0 \|     1 \|     'h000 \|    1 \|      'h261$/m);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T24 counts and states read as text, also after filtering', async () => {
     assert.equal(vscode.window.activeColorTheme.kind, vscode.ColorThemeKind.HighContrast);
     const [run] = await children(api.formal);

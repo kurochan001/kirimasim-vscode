@@ -257,6 +257,8 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 | 場所 | コード | 意味 |
 | --- | --- | --- |
 | Formal | `EVIDENCE_UNVERIFIED` | 判定は残るが、trace や VCD は使えない |
+| Formal | `TRACE_OMITTED` | トレースが大きく、詳細に表示できない。レポートをテキストとして開いて読む |
+| Formal | `ANTECEDENT_NOT_REACHED` | 深さの範囲で前件が成立して最後まで進む経路がない。`BOUNDED_SAFE` でも何も検査していない可能性がある |
 | Formal | `PLAN_MISMATCH` | レポートと計画で、対象や仮定の名前が異なる |
 | UNR | `REPLAY_UNVERIFIED` | 再生と波形が合わないため、サンプルに[時刻を付けない](faq.ja.md#再生は未確認とは何ですか) |
 | UNR | `SOURCE_CHANGE_NOT_DETECTABLE` | シミュレーション後に RTL が変わったかを、U0 では判別できない |

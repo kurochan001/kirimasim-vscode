@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import check
+from . import check, strictjson
 from .errors import INTEGRITY_ERROR, INVALID_INPUT, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, Root
@@ -28,6 +28,7 @@ STATUSES = {
     ("cover", "native"): ("COVERED", "INCONCLUSIVE", "NOT_REACHED"),
 }
 WITNESS = ("FAILED", "COVERED")
+TRACE_LIMIT = 512 * 1024  # Leave room for the other fields in a frame of 1 MiB.
 EXPECTED_EXIT = {"BOUNDED_SAFE": 0, "COVERED": 0, "FAILED": 1, "INCONSISTENT": 2, "INCONCLUSIVE": 4}
 
 
@@ -41,13 +42,37 @@ def _issue(code: str, message: str, **extra: Any) -> dict[str, Any]:
     return {"code": code, "message": message, **extra}
 
 
-def _check_trace(trace: Any, sample: int, field: str) -> str | None:
+def _signal_table(report: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    """The native checker's table of signals, written for vectors, and the reason it is unusable."""
+    if "signals" not in report:
+        return None, None
+    if not isinstance(report["signals"], dict) or not report["signals"]:
+        return None, "signals must be an object of signals"
+    table = {}
+    for name, raw in report["signals"].items():
+        where = f"signals.{name}"
+        if not isinstance(raw, dict):
+            return None, f"{where} must be an object"
+        width, left, right = (raw.get(key) for key in ("width", "left", "right"))
+        if not (is_int(width) and is_int(left) and is_int(right) and max(abs(left), abs(right)) < 2**31
+                and width == abs(left - right) + 1 and isinstance(raw.get("signed"), bool)):
+            return None, f"{where} has no valid width, range and sign"
+        table[name] = {"width": width, "left": left, "right": right, "signed": raw["signed"]}
+        for key in ("kind", "storage"):
+            if key in raw:
+                if not isinstance(raw[key], str):
+                    return None, f"{where}.{key} must be a string"
+                table[name][key] = raw[key]
+    return table, None
+
+
+def _check_trace(trace: Any, sample: int, field: str, signals: dict[str, Any] | None) -> str | None:
     """The reason the native checker's trace is unusable, or None (IO-03)."""
     if not isinstance(trace, list):
         return f"{field} must be an array of rows"
     if len(trace) != sample + 1:
         return f"{field} has {len(trace)} rows; sample {sample} needs {sample + 1}"
-    names = None
+    names = None if signals is None else set(signals)
     for index, row in enumerate(trace):
         where = f"{field}[{index}]"
         if not isinstance(row, dict) or not row:
@@ -64,10 +89,65 @@ def _check_trace(trace: Any, sample: int, field: str) -> str | None:
                 parts.append("adds " + ", ".join(added))
             return f"{where} {' and '.join(parts)}; every row needs the same signals"
         for name, value in row.items():
-            if not is_int(value) or value not in (0, 1):
+            width = signals[name]["width"] if signals else 1
+            if width > 1:
+                if not isinstance(value, str) or len(value) != width or value.strip("01"):
+                    return f"{where}.{name} must be a string of {width} binary digits"
+            elif not is_int(value) or value not in (0, 1):
                 kind = "Boolean" if isinstance(value, bool) else repr(value)
-                return f"{where}.{name} is {kind}; the version referred to writes the integer 0 or 1"
+                return f"{where}.{name} is {kind}; a signal of one bit has the integer 0 or 1"
     return None
+
+
+def _moments(prop: dict[str, Any], sample: int, prefix: str) -> tuple[dict[str, Any], str | None]:
+    """What the evidence needs besides the values at the samples, and the reason it is unusable."""
+    out: dict[str, Any] = {}
+    for key, result, at, names in (("reset_pulses", "resetPulses", "before_sample", ("input",)),
+                                   ("unknown_reads", "unknownReads", "sample", ("memory", "literal"))):
+        if key not in prop:
+            continue
+        rows = []
+        for index, raw in enumerate(prop[key] if isinstance(prop[key], list) else [None]):
+            named = [name for name in names if isinstance(raw, dict) and isinstance(raw.get(name), str)]
+            if len(named) != 1 or not is_int(raw.get(at)) or not 0 <= raw[at] <= sample:
+                return {}, f"{prefix}.{key}[{index}] needs a name and a sample up to {sample}"
+            row = {named[0]: raw[named[0]], "sample": raw[at]}
+            if "moment" in raw:
+                if not is_int(raw["moment"]) or raw["moment"] < 0:
+                    return {}, f"{prefix}.{key}[{index}].moment must be a number from 0"
+                row["moment"] = raw["moment"]
+            rows.append(row)
+        out[result] = rows
+    return out, None
+
+
+def _trace_size(trace: list[dict[str, Any]], signals: dict[str, Any] | None) -> int:
+    """The bytes of a checked trace and of its table of signals in a response. All rows have the same size."""
+    return len(trace) * (len(strictjson.dumps(trace[0]).encode()) + 1) + len(strictjson.dumps(signals).encode())
+
+
+def _search(prop: dict[str, Any], detail: dict[str, Any], issues: list[dict[str, Any]]) -> None:
+    """Entries that the native checker writes on request. One with an unexpected form adds nothing."""
+    if isinstance(prop.get("reason"), str):
+        detail["reason"] = prop["reason"]
+    if is_int(prop.get("checked_samples")):
+        detail["checkedSamples"] = prop["checked_samples"]
+    antecedent = prop.get("antecedent")
+    if isinstance(antecedent, dict) and isinstance(antecedent.get("status"), str):
+        detail["antecedent"] = {"status": antecedent["status"],
+                                **({"sample": antecedent["sample"]} if is_int(antecedent.get("sample")) else {})}
+        # An assertion can also fail before its last sample, so only a bounded pass is in doubt.
+        if antecedent["status"] == "NOT_REACHED" and prop.get("status") == "BOUNDED_SAFE":
+            issues.append(_issue("ANTECEDENT_NOT_REACHED",
+                                 "within the depth no legal path triggers this assertion and completes it, "
+                                 "so the verdict may have tested nothing"))
+
+
+def _clocks(report: dict[str, Any]) -> list[str]:
+    """The clocks as the checker names them. Without an entry the clock is the rising edge of clk."""
+    listed = report.get("clocks", [report["clock"]] if "clock" in report else [])
+    return [f"{c['edge']} {c['name']}" for c in listed if isinstance(c, dict) and isinstance(c.get("name"), str)
+            and c.get("edge") in ("posedge", "negedge")] if isinstance(listed, list) else []
 
 
 def _check_vcd(root: Root, base: str, vcd: Any, top: str, label: str, field: str,
@@ -123,6 +203,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
     aliases: dict[str, str] = {}
     seen_status: list[str] = []
     kinds: list[str] = []
+    signals, unusable = _signal_table(report) if backend == "native" else (None, None)
     for index, raw in enumerate(properties):
         prefix = f"properties[{index}]"
         prop = check.obj(raw, prefix)
@@ -156,13 +237,16 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
             row["sample"] = sample
             detail["sample"] = sample
             reason = None
+            moments: dict[str, Any] = {}
             if backend == "native":
                 if "vcd" in prop:
                     reason = f"{prefix}.vcd: the native checker's evidence is an inline trace"
                 elif "trace" not in prop:
                     reason = f"{prefix}.trace is missing"
                 else:
-                    reason = _check_trace(prop["trace"], sample, f"{prefix}.trace")
+                    reason = unusable or _check_trace(prop["trace"], sample, f"{prefix}.trace", signals)
+                    if reason is None:
+                        moments, reason = _moments(prop, sample, prefix)
             else:
                 if "trace" in prop:
                     reason = f"{prefix}.trace: the fork's evidence is a VCD file"
@@ -172,8 +256,16 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
                     reason = _check_vcd(root, base, prop["vcd"], top, label, f"{prefix}.vcd", vcds, aliases)
             if reason is None:
                 if backend == "native":
-                    detail["trace"] = prop["trace"]
-                    evidence_keys.append("trace")
+                    if _trace_size(prop["trace"], signals) > TRACE_LIMIT:
+                        issues.append(_issue("TRACE_OMITTED", f"the trace is larger than {TRACE_LIMIT >> 10} KiB. "
+                                             "Open the report as text to read it"))
+                    else:
+                        detail["trace"] = prop["trace"]
+                        evidence_keys.append("trace")
+                        if signals is not None:
+                            detail["signals"] = signals
+                    detail.update(moments)
+                    evidence_keys += moments
                 else:
                     row["vcd"] = prop["vcd"]
                     detail["vcd"] = prop["vcd"]
@@ -186,6 +278,8 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
             for key in ("sample", "trace", "vcd"):
                 if key in prop:
                     raise check.inconsistent(f"{prefix}.{key}", f"{label}: {state} has no witness, but {key} is given")
+        if backend == "native":
+            _search(prop, detail, issues)
         if issues:
             row["issues"] = issues
             detail["issues"] = issues
@@ -207,6 +301,11 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
         if status != "INCONSISTENT" or not 0 <= first < depth:
             raise check.inconsistent("first_illegal", f"first_illegal {first} does not fit status {status} and depth {depth}")
         summary["firstIllegal"] = first
+    if backend == "native":
+        if clocks := _clocks(report):
+            summary["clocks"] = clocks
+        if isinstance(report.get("stop_reason"), str):
+            summary["stopReason"] = report["stop_reason"]
     if backend == "informal" and "assumption_depth_raw" in report:
         raw = check.integer(report, "assumption_depth_raw")
         if not 0 <= raw < depth:

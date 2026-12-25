@@ -1228,3 +1228,22 @@ On 2026-12-25 every third `.sv` file of kirimasim's own tests went through the [
 | 1,104 distinct schematics from every fifth file | 56 exceed the limit of the view. elkjs placed the other 1,048 without an overlap or a missing line |
 
 The slowest layout took 4.5 seconds on a busy machine, for 28 nodes with 672 edges. It runs beside the page and can be cancelled.
+
+### Vectors in the traces of the native checker (T27)
+
+The native checker now writes a signal wider than one bit as a string of binary digits and lists the ranges in `signals`. The reader accepted only the integers 0 and 1. For any design with a vector it therefore showed **evidence unverified** and no trace, even for its own runs. The verdicts were never affected.
+
+| Entry of the report | Now |
+|---|---|
+| `signals` with `trace` | [Checked against each other](interfaces.md#io-03-formal-verification). The table of samples shows the declared ranges, and values wider than eight bits in hexadecimal |
+| `reset_pulses`, `unknown_reads` | Named below the table. A faulty entry marks the evidence as unverified |
+| `antecedent` | Shown in the details. If it was not reached, a bounded pass gets the warning `ANTECEDENT_NOT_REACHED` |
+| `reason`, `checked_samples`, `clock`, `clocks`, `stop_reason` | Shown in the details or in **Runs** |
+| A trace above 512 KiB | Left out with `TRACE_OMITTED`. Before, the details of an item above 1 MiB did not open |
+
+All of this ran on macOS on 2026-12-25 with a build of kirimasim-formal-native from the same day (SHA-256 `136c8e3a…`).
+
+- The checker's own tests wrote 852 reports. The reader opened all of them and showed all 7,750 witnesses.
+- [The check with real tools](../scripts/check-formal.py) has a new design with vectors, [budget.sv](../test/fixtures/formal/budget.sv). Both checkers reach the same samples in it. [formal-vectors.json](example/formal-vectors.json) is its native report.
+- `kirimasim-unr analyze` ran once on a small design with a vector as input and as state. Both checkers reached the point at sample 2, and the reader confirmed both replays at 25 ns with kirimasim 0.7.2.
+- `./check.sh` passed with 426 Python tests and 133 TypeScript tests. The desktop suite passed its 90 steps with VS Code 1.151.1 and kirimasim 0.7.2, and with VS Code 1.90.0 and kirimasim 0.7.1. The machine was very busy, and no window [closed by itself](../HANDOFF.md#known-limitations) after its checks had passed, so the runner stopped them and reported a failure.

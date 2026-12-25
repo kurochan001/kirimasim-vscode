@@ -114,7 +114,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Depth and sample | A sample is an observation point at each clock, numbered from 0. Depth N examines samples 0 to N−1. A sample number is not a time in ns |
 | assert, assume, cover | An assert is a property that must hold, an assume is an assumption that narrows the search, and a cover is a situation you want to know can happen |
 | Counterexample, witness | A counterexample is an input sequence that breaks an assert; a witness is an input sequence that reaches a cover |
-| `trace` | The table of signal values that the native checker writes directly into the report. It has `sample + 1` rows, and every row has the same set of signals |
+| `trace` | The table of signal values that the native checker writes directly into the report. It has `sample + 1` rows, and every row has the same set of signals. A signal wider than one bit has its binary digits as a string, and the `signals` object of the report gives its range |
 | VCD | A waveform file format. The fork writes evidence to `work/<top>.<id>.vcd` |
 | Overall and individual verdicts | The report's overall `status` and each property's `properties[].status` are separate fields |
 | `BOUNDED_SAFE` | Asserts exist and no violation was found up to the given depth. It says nothing about safety beyond that depth |

@@ -125,6 +125,7 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 |---|---|---|
 | `INCONCLUSIVE` or `NOT_REACHED` | Nothing was found within the depth. This is no proof that the point is unreachable | Increase the depth, or use the other checker |
 | **evidence unverified** | The witness is missing or does not fit the report | Run the checker again. The verdict stays as recorded |
+| `TRACE_OMITTED` | The trace is larger than 512 KiB | Open the report as text, or check a smaller design or depth |
 | **replay unverified** | The samples of a replay do not match its waveform | Run `kirimasim-unr analyze` again into a new directory |
 | `NOT_RUN` after a U0 scan | A scan classifies counts and decides no reachability | Run formal verification for the point |
 | **Provenance unverified: counts are not merged** | Nothing proves that both results come from the same design | Read the missing grounds in the comparison. See [the FAQ](faq.md#it-says-provenance-unverified-what-is-missing) |

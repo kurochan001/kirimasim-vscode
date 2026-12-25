@@ -326,7 +326,7 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | T24 | V0 · UI-01–03 | Keyboard only, high contrast, details after filtering | States can be read as text, and the count shown matches the total of targets |
 | T25 | V3 · ENV-07 | Invalid Webview messages, signal names containing HTML, a huge graph | Invalid operations are refused. Signal names are shown as text, and drawing can be cancelled |
 | T26 | V0 · IO-02 | `assertion_failures=null` with 1 error; 1 failure with 1 error; a timing violation treated as a warning; a cut-off under `--max-time-ok` | Unknown and 0 are told apart. Failures are not counted twice. Warnings and cut-offs are shown even with exit code 0 |
-| T27 | V0 · IO-03 | Depths 1, 2, 256 and 257, `sample=true`, missing rows, a trace that loses a signal partway, a VCD for another label | Only depths 2 and 256 are valid. A Boolean is not taken as an integer. No navigation to broken evidence, and the other sound results are kept |
+| T27 | V0 · IO-03 | Depths 1, 2, 256 and 257, `sample=true`, missing rows, a trace that loses a signal partway, a vector without its `signals` entry or with a wrong number of digits, a VCD for another label | Only depths 2 and 256 are valid. A Boolean is not taken as an integer. No navigation to broken evidence, and the other sound results are kept |
 | T28 | V0 · IO-03 | `INCONSISTENT` with an early counterexample, the fork's `assumption_depth_raw=0`, overall `COVERED` with an individual `NOT_REACHED`, a target missing from the plan | The counterexample is kept. Legality at the start is not concluded. The contradiction and the missing target are not reported as all succeeded |
 | T29 | V0 · IO-04 | Complete outputs with `NO_ATTEMPT`, `UNSUPPORTED`, `MAPPING_ERROR`, a mix of the last two, and bad input with no output | Results are shown with exit codes 4, 4, 2 and 2 in that order. Missing counters are unknown. The last has exit code 2 but no result |
 | T30 | V0 · IO-04–05 | 4 attempts, 0 successes and 4 vacuous; an output with only the per-class counts swapped; different exit codes in manifest and report | The first is a `MISS` with a warning. The other 2 are inconsistent. Totals alone are not accepted |
@@ -421,7 +421,7 @@ For the [formal cases](#checking-v1-formal-runs) and [U0](#reproducing-t38), kee
 
 ### Checking V1 formal runs
 
-Run `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script runs each checker at depth 3 on four temporary copies of [gate.sv](../test/fixtures/unr/gate.sv). Reopen all eight reports through their records and check the Native traces and InFormal VCD references. This test does not replay traces.
+Run `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` with trusted tools. Keep `informal` beside the fork. The script runs each checker at depth 3 on four temporary copies of [gate.sv](../test/fixtures/unr/gate.sv). Reopen all eight reports through their records and check the Native traces and InFormal VCD references. A ninth and tenth report come from [budget.sv](../test/fixtures/formal/budget.sv) at depth 6. There the Native trace must contain the vector `total` with ten binary digits, above 600 for `ap_limit` and equal to 600 for `cp_exact`. This test does not replay traces.
 
 | Change to the DUT | Overall verdict | Exit | Expected properties and evidence |
 |---|---|---|---|

@@ -326,7 +326,7 @@ RUN-05・T32 では、内容が変わっていない通知で結果が変わら�
 | T24 | V0・UI-01〜03 | キーボードのみ、ハイコントラスト、絞り込み後の詳細表示 | 文字で状態が読め、表示件数と対象総数が一致する |
 | T25 | V3・ENV-07 | 不正な Webview メッセージ、HTML を含む信号名、巨大なグラフ | 不正操作を拒否。信号名を文字として表示し、描画の中止が可能 |
 | T26 | V0・IO-02 | `assertion_failures=null` と error 1件、失敗1件と error 1件、警告扱いのタイミング違反、`--max-time-ok` の打ち切り | 不明と0を区別。失敗を二重計上しない。終了値0でも警告や打ち切りを表示 |
-| T27 | V0・IO-03 | 深さ1・2・256・257、`sample=true`、行不足、途中で信号が欠けた trace、別ラベルの VCD | 深さは2と256のみ有効。真偽値を整数にしない。壊れた証拠に移動せず他の正常な結果を保持 |
+| T27 | V0・IO-03 | 深さ1・2・256・257、`sample=true`、行不足、途中で信号が欠けた trace、`signals` にないベクタや桁数の違うベクタ、別ラベルの VCD | 深さは2と256のみ有効。真偽値を整数にしない。壊れた証拠に移動せず他の正常な結果を保持 |
 | T28 | V0・IO-03 | `INCONSISTENT` と早い反例、フォークの `assumption_depth_raw=0`、全体 `COVERED` と個別 `NOT_REACHED`、計画からの対象欠落 | 反例を保持。初回の合法性を断定しない。矛盾と対象欠落は全件成功にしない |
 | T29 | V0・IO-04 | 完了した `NO_ATTEMPT`、`UNSUPPORTED`、`MAPPING_ERROR`、後二者の混在、入力不備で出力なし | 順に終了値4・4・2・2の結果を表示。欠落カウンターは不明。最後は終了値2でも結果なし |
 | T30 | V0・IO-04〜05 | 試行4・成功0・空虚4、分類別件数だけ入れ替えた出力、manifest と report の終了値違い | 最初は警告付き `MISS`。残る2件は不整合。総件数だけで受理しない |
@@ -421,7 +421,7 @@ T37 では専用の試験接続で停止用の例を起動し、実行サービ�
 
 ### V1 フォーマル実行の確認
 
-信頼できるツールで `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` を実行します。`informal` はフォークと同じディレクトリに置きます。[gate.sv](../test/fixtures/unr/gate.sv) の一時コピー4種類をそれぞれ両検証器で深さ3まで調べます。実行記録から8件のレポートを開き直し、Native のトレースと InFormal の VCD 参照を検査します。トレースの再生は行いません。
+信頼できるツールで `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` を実行します。`informal` はフォークと同じディレクトリに置きます。[gate.sv](../test/fixtures/unr/gate.sv) の一時コピー4種類をそれぞれ両検証器で深さ3まで調べます。実行記録から8件のレポートを開き直し、Native のトレースと InFormal の VCD 参照を検査します。9件目と10件目のレポートは、深さ6の [budget.sv](../test/fixtures/formal/budget.sv) から作ります。Native のトレースには10桁の2進数で `total` があり、`ap_limit` では 600 を超え、`cp_exact` では 600 に等しくなります。トレースの再生は行いません。
 
 | DUT の変更 | 全体判定 | 終了コード | プロパティと証拠の期待値 |
 |---|---|---|---|

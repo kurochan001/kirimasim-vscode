@@ -20,13 +20,37 @@ export const FORMAL_EXIT: { [status: string]: number } = {
  * Keep the heading as the field name. A translated one cannot line up with the rows, as the width
  * of a full-width character depends on the editor font.
  */
-export function traceTable(trace: unknown, t: Translate): string[] {
+export function traceTable(trace: unknown, t: Translate, signals?: unknown): string[] {
   if (!Array.isArray(trace) || !trace.length || !trace.every(isObject)) {
     return [t('(no trace)')];
   }
   const rows = trace as Array<{ [name: string]: unknown }>;
   const names = Object.keys(rows[0]);
-  return table(['sample', ...names], rows.map((row, index) => [String(index), ...names.map((n) => str(row[n]))]));
+  const range = (name: string) => {
+    const signal = isObject(signals) && isObject(signals[name]) ? signals[name] : undefined;
+    return signal && Number(signal.width) > 1 ? `[${str(signal.left)}:${str(signal.right)}]` : '';
+  };
+  return table(['sample', ...names.map((name) => name + range(name))],
+    rows.map((row, index) => [String(index), ...names.map((n) => bits(row[n]))]));
+}
+
+/** A vector of up to eight bits as its digits, and a wider one in hexadecimal. The heading has its range. */
+function bits(value: unknown): string {
+  return typeof value === 'string' && value.length > 8 && /^[01]+$/.test(value)
+    ? `'h${BigInt('0b' + value).toString(16).toUpperCase().padStart(Math.ceil(value.length / 4), '0')}` : str(value);
+}
+
+/** What the evidence of the native checker needs besides the values at its samples. */
+function momentLines(detail: Fields, t: Translate): string[] {
+  const list = (value: unknown) => Array.isArray(value) ? value.filter(isObject) : [];
+  return [
+    ...list(detail.resetPulses).map((p) => p.moment === undefined
+      ? t('{0} changes for a moment before sample {1}.', str(p.input), str(p.sample))
+      : t('{0} changes for a moment before sample {1} (moment {2}).', str(p.input), str(p.sample), str(p.moment))),
+    ...list(detail.unknownReads).map((r) => r.memory !== undefined
+      ? t('Sample {0} reads {1} outside its range. The checker chose the value.', str(r.sample), str(r.memory))
+      : t('Sample {0} needs a value for the X bits at {1}. The checker chose it.', str(r.sample), str(r.literal))),
+  ];
 }
 
 /** The replays the reader confirmed. Only these give a sample a time (MAP-03). */
@@ -41,7 +65,7 @@ function replayLines(replays: unknown, t: Translate): string[] {
       t('Each row holds the values just before its edge. These times belong only to this replay.'),
       t('Waveform  {0}', str(replay.waveform)), '',
       ...table(['sample', 'time', 'tick', ...names], samples.map((s, i) =>
-        [str(s.sample), str(s.time), str(s.tick), ...names.map((n) => str(values[i][n]))])));
+        [str(s.sample), str(s.time), str(s.tick), ...names.map((n) => bits(values[i][n]))])));
   }
   return lines;
 }
@@ -652,6 +676,12 @@ export function runFields(run: RunView, t: Translate): RunField[] {
       [t('Assumptions'), Array.isArray(o.assumptions) && o.assumptions.length ? o.assumptions.map(str).join(', ') : t('none')],
     );
     rows.push(...planFields(o, t));
+    if (Array.isArray(o.clocks)) {
+      rows.push([t('Samples at'), o.clocks.map(str).join(', ')]);
+    }
+    if (o.stopReason !== undefined) {
+      rows.push([t('Search stopped early'), str(o.stopReason)]);
+    }
     if (o.firstIllegal !== undefined) {
       rows.push([t('First sample without a legal path'), str(o.firstIllegal)]);
     }
@@ -843,6 +873,13 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     if (detail.vcd !== undefined) {
       lines.push(t('Evidence: VCD {0} (relative to the report)', str(detail.vcd)));
     }
+    if (detail.checkedSamples !== undefined || detail.reason !== undefined) {
+      lines.push(t('Search: {0} samples checked, reason {1}', str(detail.checkedSamples), str(detail.reason)));
+    }
+    if (isObject(detail.antecedent)) {
+      const { status, sample } = detail.antecedent;
+      lines.push(sample === undefined ? t('Antecedent: {0}', str(status)) : t('Antecedent: {0} at sample {1}', str(status), str(sample)));
+    }
   } else if (run.kind === 'unr') {
     const counters = isObject(detail.counters) ? detail.counters : undefined;
     const source = isObject(detail.source) ? detail.source : {};
@@ -873,7 +910,11 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     lines.push('', t('Issues:'), ...issues);
   }
   if (Array.isArray(detail.trace)) {
-    lines.push('', t('Trace: one row per formal sample. Samples are not times (MAP-03).'), '', ...traceTable(detail.trace, t));
+    lines.push('', t('Trace: one row per formal sample. Samples are not times (MAP-03).'), '', ...traceTable(detail.trace, t, detail.signals));
+  }
+  const moments = run.kind === 'formal' ? momentLines(detail, t) : [];
+  if (moments.length) {
+    lines.push('', ...moments);
   }
   lines.push(...replayLines(run.kind === 'unr' ? detail.replays : undefined, t));
   const p = isObject(detail.provenance) ? detail.provenance : undefined;

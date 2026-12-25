@@ -84,6 +84,41 @@ def check(directory: Path, native: Path, informal: Path) -> None:
                 job.close()
         require((directory / source).read_bytes() == content, "DUT changed")
     require(all((out / "completion.json").is_file() for out in outputs), "missing completion record")
+    vectors(reader, directory, native, informal)
+
+
+def vectors(reader: Service, directory: Path, native: Path, informal: Path) -> None:
+    """Both checkers reach the same sample, and the native one writes vectors as binary digits."""
+    source = "budget.sv"
+    (directory / source).write_bytes((ROOT / "test/fixtures/formal" / source).read_bytes())
+    for backend, tool in (("native", native), ("informal", informal)):
+        job = Execution(reader.root, str(tool))
+        try:
+            preview = job.preview({"kind": "formal", "backend": backend, "sources": [source],
+                                   "top": "budget", "depth": 6, "timeoutSeconds": 60})
+            ref = {"runId": preview["runId"]}
+            status = job.start(ref)
+            while status["state"] not in TERMINAL:
+                time.sleep(0.05)
+                status = job.status(ref)
+            require(status["state"] == "finished" and status["exitCode"] == 1, f"{backend} did not fail ap_limit")
+            opened = reader.open({"path": status["result"], "expectedSha256": status["resultSha256"], "cwd": "."})
+            rows = {row["id"]: row for row in
+                    reader.list({"runId": opened["runId"], "view": "formal", "limit": 10})["items"]}
+            require({name: row["status"] for name, row in rows.items()} == {
+                "ap_limit": "FAILED", "ap_hold": "BOUNDED_SAFE", "cp_exact": "COVERED"}, "wrong verdicts with vectors")
+            for name in ("ap_limit", "cp_exact"):
+                detail = reader.detail({"runId": opened["runId"], "itemId": rows[name]["itemId"]})
+                require(detail["sample"] == 3 and "issues" not in detail, f"no sound evidence for {name}")
+                if backend == "informal":
+                    require(bool(detail.get("vcd")), f"no VCD for {name}")
+                    continue
+                total = detail["trace"][3]["total"]
+                require(detail["signals"]["total"]["width"] == len(total) == 10, "wrong width of total")
+                require(int(total, 2) > 600 if name == "ap_limit" else int(total, 2) == 600, f"wrong total in {name}")
+            print(f"{backend} vectors: evidence for ap_limit and cp_exact at sample 3")
+        finally:
+            job.close()
 
 
 if __name__ == "__main__":

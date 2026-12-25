@@ -36,6 +36,8 @@ before(async () => {
   await member('sim', 'docs/example/runs/example/idle-result.json', 'tb.dut.cp_10');
   await member('sim', 'docs/example/runs/example/idle-result.json', 'tb.dut.cp_11');
   await member('drive', 'docs/example/runs/example/drive-result.json', 'tb.dut.cp_10');
+  await member('vectors', 'docs/example/formal-vectors.json', 'ap_limit');
+  await member('vectors', 'docs/example/formal-vectors.json', 'ap_hold');
   await member('unr', 'docs/example/scan', 'state_10');
   await member('unr', 'docs/example/scan', 'state_11');
   await member('drivescan', 'docs/example/scan-drive', 'state_10');
@@ -182,6 +184,32 @@ test('the trace table shows samples, not times', () => {
   assert.match(doc, /Sample: 2 \(a formal sample number, not a time\)/);
   assert.doesNotMatch(doc, /\bns\b/);
   assert.doesNotMatch(doc, /UNREACHABLE/);
+});
+
+test('T27 vectors show their range, and wide ones are hexadecimal', () => {
+  const run = { kind: 'formal', path: 'docs/example/formal-vectors.json', rootName: 'r', opened: runs.vectors as never };
+  const detail = members['vectors:ap_limit'].detail;
+  assert.deepEqual(traceTable(detail.trace, plain, detail.signals), [
+    'sample | en | rst_n | step[8:0] | seen | total[9:0]',
+    '-------+----+-------+-----------+------+-----------',
+    "     0 |  0 |     0 |     'h000 |    0 |      'h000",
+    "     1 |  1 |     1 |     'h161 |    1 |      'h000",
+    "     2 |  1 |     1 |     'h100 |    1 |      'h161",
+    "     3 |  0 |     1 |     'h000 |    1 |      'h261",
+  ]);
+  assert.match(detailDocument(run, detail, plain), /Search: 4 samples checked, reason witness/);
+  assert.match(detailDocument(run, members['vectors:ap_hold'].detail, plain), /Antecedent: REACHED at sample 1/);
+  // Up to eight bits stay binary. A name such as constructor is only a signal here.
+  assert.deepEqual(traceTable([{ constructor: 1, q: '1011' }], plain, { q: { width: 4, left: 0, right: 3 } }), [
+    'sample | constructor | q[0:3]', '-------+-------------+-------', '     0 |           1 |   1011']);
+  const doc = detailDocument(run, { ...detail, resetPulses: [{ input: 'rst_n', sample: 2 }],
+    unknownReads: [{ memory: 'mem', sample: 1 }, { literal: 'a.sv:3:7', sample: 0 }] }, plain);
+  assert.match(doc, /rst_n changes for a moment before sample 2\./);
+  assert.match(doc, /Sample 1 reads mem outside its range/);
+  assert.match(doc, /Sample 0 needs a value for the X bits at a\.sv:3:7/);
+  const fields = Object.fromEntries(runFields({ ...run, opened: { clocks: ['negedge ck'], stopReason: 'interrupted' } as never }, plain));
+  assert.equal(fields['Samples at'], 'negedge ck');
+  assert.equal(fields['Search stopped early'], 'interrupted');
 });
 
 test('T28 a plan mismatch stays visible beside a raw COVERED verdict', () => {

@@ -257,6 +257,8 @@ They appear under the result in **Runs**. The result stays readable.
 | Where | Code | Meaning |
 | --- | --- | --- |
 | Formal | `EVIDENCE_UNVERIFIED` | The verdict stays, but its trace or VCD cannot be used |
+| Formal | `TRACE_OMITTED` | The trace is too large for the details. Open the report as text to read it |
+| Formal | `ANTECEDENT_NOT_REACHED` | The assertion was never triggered and completed within the depth, so `BOUNDED_SAFE` may have tested nothing |
 | Formal | `PLAN_MISMATCH` | The report and the plan name different targets or assumptions |
 | UNR | `REPLAY_UNVERIFIED` | A replay does not match its waveform, so the sample gets [no time](faq.md#what-does-replay-unverified-mean) |
 | UNR | `SOURCE_CHANGE_NOT_DETECTABLE` | U0 cannot tell whether the RTL changed after the simulation |

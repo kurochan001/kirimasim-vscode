@@ -356,6 +356,19 @@ macOS または Linux の信頼済みローカルワークスペースで使え�
 
 **Formal** で `cp_enabled` を選ぶと、Native のトレースでサンプル 0 の `enable = 1` を確認できます。シミュレーション結果を使った [U0 スキャン](#unr-計画をスキャンするv1)では `tb.dut.cp_enabled` は MISS のままです。
 
+トレースには複数ビットの信号も入ります。[budget.sv](test/fixtures/formal/budget.sv) を検証した Native の保存済みレポート [formal-vectors.json](docs/example/formal-vectors.json) を開き、`ap_limit` を選んでください。見出しに宣言の範囲が付き、8ビットを超える値は16進数で表示します。サンプル 3 で `total` が 609 になり、上限の 600 を超えます。
+
+```text
+sample | en | rst_n | step[8:0] | seen | total[9:0]
+-------+----+-------+-----------+------+-----------
+     0 |  0 |     0 |     'h000 |    0 |      'h000
+     1 |  1 |     1 |     'h161 |    1 |      'h000
+     2 |  1 |     1 |     'h100 |    1 |      'h161
+     3 |  0 |     1 |     'h000 |    1 |      'h261
+```
+
+サンプルの間に一瞬だけ変わる入力（非同期リセットなど）と、不定のビットに検証器が選んだ値があれば、詳細の表の下に示します。InFormal の VCD は表にしません。
+
 ![Runs にはスキャンの manifest とトップ gate のフォーマル検証レポートが並ぶ。Formal では両方の cover がサンプル 0 で COVERED。cp_enabled のトレースでは enable が 1 で、Coverage / UNR ではスキャンの測定点 enabled が MISS、シミュレーションの試行4回のうち成功は0回。](docs/images/v1-formal.ja.png)
 
 検証器が反例や未決着の判定を返した場合も、入力条件と一致する `report.json` は開きます。プロセスの終了コード、全体の判定、各プロパティを別々に確認してください。レポートがなければ実行の `stderr.log` を確認してください。対象一覧は **計画と照合してフォーマル結果を開く…** で別途照合できます。

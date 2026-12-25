@@ -134,6 +134,103 @@ class FormalTests(ReaderCase):
                 self.assertNotIn("trace", detail)
                 self.assertEqual((second["status"], "evidence" in second), ("NOT_REACHED", False))
 
+    def test_t27_vectors_need_their_signal_table(self):
+        path = "docs/example/formal-vectors.json"
+        run = self.ok("results.open", path=path)
+        self.assertEqual((run["status"], run["warnings"]), ("FAILED", []))
+        failed = self.ok("results.detail", runId=run["runId"], itemId="p1")
+        self.assertEqual(failed["trace"][3]["total"], "1001100001")
+        self.assertEqual(failed["signals"]["total"], {"width": 10, "left": 9, "right": 0, "signed": False, "kind": "state"})
+        self.assertEqual((failed["reason"], failed["checkedSamples"]), ("witness", 4))
+        held = self.ok("results.detail", runId=run["runId"], itemId="p2")
+        self.assertEqual(held["antecedent"], {"status": "REACHED", "sample": 1})
+
+        original = json.loads((self.root / path).read_bytes())
+        table, rows = original["signals"], original["properties"][0]["trace"]
+        for name, change, reason in (
+            ("no table", lambda d: d.pop("signals"), "has the integer 0 or 1"),
+            ("empty table", lambda d: d.update(signals={}), "an object of signals"),
+            ("wrong width", lambda d: d["signals"]["total"].update(width=9), "signals.total"),
+            ("Boolean width", lambda d: d["signals"]["en"].update(width=True), "signals.en"),
+            ("huge range", lambda d: d["signals"]["en"].update(left=2**31, right=2**31), "signals.en"),
+            ("no sign", lambda d: d["signals"]["total"].pop("signed"), "signals.total"),
+            ("a list as kind", lambda d: d["signals"]["total"].update(kind=[]), "signals.total.kind"),
+            ("another signal", lambda d: d["signals"].update(other=table["en"]), "loses other"),
+            ("missing signal", lambda d: d["signals"].pop("en"), "adds en"),
+            ("short value", lambda d: d["properties"][0]["trace"][1].update(total="1"), "10 binary digits"),
+            ("unknown bit", lambda d: d["properties"][0]["trace"][1].update(total="x" * 10), "10 binary digits"),
+            ("a number", lambda d: d["properties"][0]["trace"][1].update(total=1), "10 binary digits"),
+            ("a digit", lambda d: d["properties"][0]["trace"][1].update(en="1"), "has the integer 0 or 1"),
+        ):
+            with self.subTest(name=name):
+                doc = json.loads(json.dumps(original))
+                change(doc)
+                run = self.ok("results.open", path=self.put("changed.json", doc))
+                detail = self.ok("results.detail", runId=run["runId"], itemId="p1")
+                self.assertEqual((detail["status"], detail["evidence"]), ("FAILED", "unverified"))
+                self.assertNotIn("trace", detail)
+                self.assertIn(reason, detail["issues"][0]["message"])
+
+        # The verdict of a trace that is too long for one answer stays, without calling it unverified.
+        wide = json.loads(json.dumps(original))
+        wide["signals"]["total"].update(width=2**17, left=2**17 - 1)
+        for prop in wide["properties"]:
+            for row in prop.get("trace", ()):
+                row["total"] = "0" * 2**17
+        run = self.ok("results.open", path=self.put("wide.json", wide))
+        detail = self.ok("results.detail", runId=run["runId"], itemId="p1")
+        self.assertEqual([i["code"] for i in detail["issues"]], ["TRACE_OMITTED"])
+        self.assertNotIn("trace", detail)
+        self.assertNotIn("evidence", detail)
+        wide["properties"][0].update(sample=2, trace=rows[:3])
+        for row in rows[:3]:
+            row["total"] = "0" * 2**17
+        run = self.ok("results.open", path=self.put("wide.json", wide))
+        self.assertIn("trace", self.ok("results.detail", runId=run["runId"], itemId="p1"))
+        # The same limit holds for a report of single bits only.
+        many = {"schema": "kirimasim-formal/1", "backend": "native", "top": "t", "depth": 256, "status": "COVERED",
+                "assumptions": [], "properties": [{"id": "c", "kind": "cover", "status": "COVERED", "sample": 255,
+                                                   "trace": [{f"signal_{n}": 0 for n in range(500)}] * 256}]}
+        run = self.ok("results.open", path=self.put("many.json", many))
+        self.assertEqual(self.ok("results.detail", runId=run["runId"], itemId="p1")["issues"][0]["code"], "TRACE_OMITTED")
+
+    def test_t27_evidence_between_samples_and_the_search_of_the_native_checker(self):
+        original = json.loads((self.root / "docs/example/formal-vectors.json").read_bytes())
+        prop = original["properties"][0]
+        original.update(stop_reason="interrupted", clocks=[{"name": "ck", "edge": "negedge"}, {"name": "b[1]", "edge": "posedge"}])
+        prop["reset_pulses"] = [{"input": "rst_n", "before_sample": 2}, {"input": "clear", "before_sample": 3, "moment": 1}]
+        prop["unknown_reads"] = [{"memory": "mem", "sample": 1}, {"literal": "a.sv:3:7", "sample": 0}]
+        original["properties"][1]["antecedent"] = {"status": "NOT_REACHED", "reason": "bound_exhausted"}
+        run = self.ok("results.open", path=self.put("more.json", original))
+        self.assertEqual((run["stopReason"], run["clocks"]), ("interrupted", ["negedge ck", "posedge b[1]"]))
+        detail = self.ok("results.detail", runId=run["runId"], itemId="p1")
+        self.assertEqual(detail["resetPulses"], [{"input": "rst_n", "sample": 2}, {"input": "clear", "sample": 3, "moment": 1}])
+        self.assertEqual(detail["unknownReads"], [{"memory": "mem", "sample": 1}, {"literal": "a.sv:3:7", "sample": 0}])
+        self.assertEqual([i["code"] for i in self.ok("results.detail", runId=run["runId"], itemId="p2")["issues"]],
+                         ["ANTECEDENT_NOT_REACHED"])
+        prop["antecedent"] = {"status": "NOT_REACHED"}
+        run = self.ok("results.open", path=self.put("more.json", original))
+        self.assertNotIn("issues", self.ok("results.detail", runId=run["runId"], itemId="p1"))
+        for key, value in (("reset_pulses", {}), ("reset_pulses", [{"input": "rst_n", "before_sample": 4}]),
+                           ("reset_pulses", [{"input": "rst_n", "before_sample": 1, "moment": -1}]),
+                           ("reset_pulses", [{"before_sample": 1}]), ("unknown_reads", [None]),
+                           ("unknown_reads", [{"memory": "m", "literal": "l", "sample": 0}])):
+            with self.subTest(key=key, value=value):
+                doc = json.loads(json.dumps(original))
+                doc["properties"][0][key] = value
+                run = self.ok("results.open", path=self.put("broken.json", doc))
+                detail = self.ok("results.detail", runId=run["runId"], itemId="p1")
+                self.assertEqual(detail["evidence"], "unverified")
+                self.assertFalse({"trace", "resetPulses", "unknownReads"} & detail.keys())
+        # Entries that only describe the search never harm the verdict or the evidence.
+        original.update(stop_reason=1, clocks="ck")
+        prop.update(reason=None, checked_samples="4", antecedent=[])
+        run = self.ok("results.open", path=self.put("odd.json", original))
+        self.assertFalse({"stopReason", "clocks"} & run.keys())
+        detail = self.ok("results.detail", runId=run["runId"], itemId="p1")
+        self.assertIn("trace", detail)
+        self.assertFalse({"reason", "checkedSamples", "antecedent"} & detail.keys())
+
     def fork(self, directory: str, *, vcd: str | None = "work/fsm.cp_10.vcd", body: bytes = b"$date\n$end\n") -> str:
         doc = {"schema": "kirimasim-formal/1", "backend": "informal", "top": "fsm", "depth": 3,
                "status": "INCONCLUSIVE", "assumptions": [], "assumption_depth_raw": 2,

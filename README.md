@@ -356,6 +356,19 @@ Try [gate.sv](test/fixtures/unr/gate.sv), top `gate`, depth 3. Both covers are r
 
 Select `cp_enabled` in **Formal**. The Native trace shows `enable = 1` at sample 0. The [U0 scan](#scanning-a-unr-plan-v1) of the simulation still shows a MISS for `tb.dut.cp_enabled`.
 
+A trace can contain vectors. Open the saved native report [formal-vectors.json](docs/example/formal-vectors.json) of [budget.sv](test/fixtures/formal/budget.sv) and select `ap_limit`. The headings give the declared ranges. Values wider than eight bits are hexadecimal. At sample 3 `total` is 609 and exceeds the limit of 600:
+
+```text
+sample | en | rst_n | step[8:0] | seen | total[9:0]
+-------+----+-------+-----------+------+-----------
+     0 |  0 |     0 |     'h000 |    0 |      'h000
+     1 |  1 |     1 |     'h161 |    1 |      'h000
+     2 |  1 |     1 |     'h100 |    1 |      'h161
+     3 |  0 |     1 |     'h000 |    1 |      'h261
+```
+
+Below the table the details name inputs that change for a moment between samples, such as an asynchronous reset, and values that the checker had to choose for unknown bits. A VCD of InFormal is not shown as a table.
+
 ![Runs lists the scan manifest and the formal report for top gate. Formal shows both covers as COVERED at sample 0. The trace for cp_enabled shows enable set to 1, while Coverage / UNR shows the scan point enabled as MISS with zero successes in four simulation attempts.](docs/images/v1-formal.png)
 
 A matched `report.json` opens even when the checker exits with a counterexample or an undecided verdict. Check the process exit code, overall verdict and each property separately. With no report, inspect the run's `stderr.log`. A target list can be compared separately with **Open Formal Report with Plan…**.
