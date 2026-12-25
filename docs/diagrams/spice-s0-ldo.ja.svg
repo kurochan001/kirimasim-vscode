@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="660" viewBox="0 0 960 660">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">ネットリストから描いたレギュレータ</title>
+  <desc id="desc">18素子の低ドロップアウトレギュレータのネットリストから、位置を手で指定せずに試作が描いた回路図。上の段には、電源 vin につながるバイアス電流源 IB、カレントミラーの M3 と M4、ソースフォロワの MSF、出力トランジスタの MP が並ぶ。その下の段には、入力差動対の M1 と M2 が同じ高さで並び、帰還抵抗 RF1 と容量がある。一番下の段には、テール電流源の MT、RF2、RESR がある。グラウンドと、電源 vin・vref は記号で描いている。配線の交差は3か所。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="658" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">ネットリストから描いたレギュレータ</text>
+  <text x="32" y="74" class="note">試作 S0 が18行の素子から描いた図。位置は手で指定していない。</text>
+<style>.sp{fill:none;stroke:#1b2f3c;stroke-width:1.5}.sw,.sp.sl{stroke:#2f66b0}.sp.sr{stroke:#b3402f}text.st{font-size:11px;fill:#1b2f3c}text.st.sr{fill:#b3402f}text.st.sl{fill:#2f66b0}text.st.sv{fill:#5b6f7c}.sc{fill:#2f66b0}</style>
+<g transform="translate(40 108)"><polyline class="sp sw" points="32,230 32,254"/>
+<polyline class="sp sw" points="32,254 32,266 82,266 82,288"/>
+<polyline class="sp sw" points="32,254 32,318 42,318"/>
+<polyline class="sp sw" points="32,254 32,266 21,266 21,462 177,462"/>
+<polyline class="sp sw" points="32,254 32,266 264,266 264,318 274,318"/>
+<polyline class="sp sw" points="217,408 217,432"/>
+<polyline class="sp sw" points="217,361 217,408"/>
+<polyline class="sp sw" points="414,361 414,386 217,386 217,408"/>
+<polyline class="sp sw" points="217,254 217,301"/>
+<polyline class="sp sw" points="267,230 267,242 217,242 217,254"/>
+<polyline class="sp sw" points="217,254 217,200 227,200"/>
+<polyline class="sp sw" points="217,254 217,242 317,242 317,200 374,200"/>
+<polyline class="sp sw" points="414,254 414,301"/>
+<polyline class="sp sw" points="414,230 414,254"/>
+<polyline class="sp sw" points="414,254 414,242 464,242 464,200 474,200"/>
+<polyline class="sp sw" points="364,408 364,331 374,331"/>
+<polyline class="sp sw" points="614,361 614,396 364,396 364,408"/>
+<polyline class="sp sw" points="364,408 364,432"/>
+<polyline class="sp sw" points="487,361 487,396 364,396 364,408"/>
+<polyline class="sp sw" points="514,230 514,254"/>
+<polyline class="sp sw" points="514,254 514,266 314,266 314,288"/>
+<polyline class="sp sw" points="514,254 514,242 564,242 564,200 574,200"/>
+<polyline class="sp sw" points="614,230 614,254"/>
+<polyline class="sp sw" points="614,254 614,301"/>
+<polyline class="sp sw" points="614,254 614,276 487,276 487,301"/>
+<polyline class="sp sw" points="614,254 614,276 697,276 697,301"/>
+<polyline class="sp sw" points="614,254 614,276 786,276 786,288"/>
+<polyline class="sp sw" points="697,361 697,432"/>
+<circle class="sc" cx="32" cy="254" r="2.6"/>
+<circle class="sc" cx="217" cy="408" r="2.6"/>
+<circle class="sc" cx="217" cy="254" r="2.6"/>
+<circle class="sc" cx="414" cy="254" r="2.6"/>
+<circle class="sc" cx="364" cy="408" r="2.6"/>
+<circle class="sc" cx="514" cy="254" r="2.6"/>
+<circle class="sc" cx="614" cy="254" r="2.6"/>
+<path class="sp" transform="translate(12 38)" d="M20 0V14M20 46V60M4 30A16 16 0 1 0 36 30A16 16 0 1 0 4 30M20 19V27M16 23H24M16 37H24"/>
+<text class="st" x="56" y="62">VIN</text>
+<text class="st sv" x="56" y="75">3.3</text>
+<path class="sp sr" d="M32 38v-8M23 30h18"/><text class="st sr" x="32" y="26" text-anchor="middle">vin</text>
+<path class="sp sf" d="M32 98h0v8M23 106h18M26 110h12M30 114h4"/>
+<path class="sp" transform="translate(102 38)" d="M20 0V14M20 46V60M4 30A16 16 0 1 0 36 30A16 16 0 1 0 4 30M20 19V27M16 23H24M16 37H24"/>
+<text class="st" x="146" y="62">VREF</text>
+<text class="st sv" x="146" y="75">1.2</text>
+<path class="sp sr" d="M122 38v-8M113 30h18"/><text class="st sr" x="122" y="26" text-anchor="middle">vref</text>
+<path class="sp sf" d="M122 98h0v8M113 106h18M116 110h12M120 114h4"/>
+<path class="sp" transform="translate(12 170)" d="M20 0V14M20 46V60M4 30A16 16 0 1 0 36 30A16 16 0 1 0 4 30M20 20V40M16 34L20 40L24 34"/>
+<text class="st" x="56" y="194">IB</text>
+<text class="st sv" x="56" y="207">5u</text>
+<path class="sp sr" d="M32 170v-8M23 162h18"/><text class="st sr" x="32" y="158" text-anchor="middle">vin</text>
+<path class="sp" transform="translate(42 288)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H16M30 38L36 42L30 46"/>
+<text class="st" x="96" y="312">MB</text>
+<text class="st sv" x="96" y="325">NCH</text>
+<path class="sp sf" d="M82 348h0v8M73 356h18M76 360h12M80 364h4"/>
+<path class="sp" transform="translate(177 432)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H16M30 38L36 42L30 46"/>
+<text class="st" x="231" y="456">MT</text>
+<text class="st sv" x="231" y="469">NCH</text>
+<path class="sp sf" d="M217 492h0v8M208 500h18M211 504h12M215 508h4"/>
+<path class="sp" transform="translate(177 301)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H16M30 38L36 42L30 46"/>
+<text class="st" x="231" y="325">M1</text>
+<text class="st sv" x="231" y="338">NCH</text>
+<path class="sp sr" d="M177 331h-6"/><text class="st sr" x="168" y="335" text-anchor="end">vref</text>
+<path class="sp" transform="translate(374 301)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H16M30 38L36 42L30 46"/>
+<text class="st" x="428" y="325">M2</text>
+<text class="st sv" x="428" y="338">NCH</text>
+<path class="sp" transform="translate(227 170)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H12M12 30A2 2 0 1 0 16 30A2 2 0 1 0 12 30M30 14L24 18L30 22"/>
+<text class="st" x="281" y="194">M3</text>
+<text class="st sv" x="281" y="207">PCH</text>
+<path class="sp sr" d="M267 170v-8M258 162h18"/><text class="st sr" x="267" y="158" text-anchor="middle">vin</text>
+<path class="sp" transform="translate(374 170)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H12M12 30A2 2 0 1 0 16 30A2 2 0 1 0 12 30M30 14L24 18L30 22"/>
+<text class="st" x="428" y="194">M4</text>
+<text class="st sv" x="428" y="207">PCH</text>
+<path class="sp sr" d="M414 170v-8M405 162h18"/><text class="st sr" x="414" y="158" text-anchor="middle">vin</text>
+<path class="sp" transform="translate(474 170)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H16M30 38L36 42L30 46"/>
+<text class="st" x="528" y="194">MSF</text>
+<text class="st sv" x="528" y="207">NCH</text>
+<path class="sp sr" d="M514 170v-8M505 162h18"/><text class="st sr" x="514" y="158" text-anchor="middle">vin</text>
+<path class="sp" transform="translate(274 288)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H16M30 38L36 42L30 46"/>
+<text class="st" x="328" y="312">MSB</text>
+<text class="st sv" x="328" y="325">NCH</text>
+<path class="sp sf" d="M314 348h0v8M305 356h18M308 360h12M312 364h4"/>
+<path class="sp" transform="translate(574 170)" d="M40 0V18H22M22 42H40V60M22 14V46M16 18V42M0 30H12M12 30A2 2 0 1 0 16 30A2 2 0 1 0 12 30M30 14L24 18L30 22"/>
+<text class="st" x="628" y="194">MP</text>
+<text class="st sv" x="628" y="207">PCH</text>
+<path class="sp sr" d="M614 170v-8M605 162h18"/><text class="st sr" x="614" y="158" text-anchor="middle">vin</text>
+<path class="sp" transform="translate(594 301)" d="M20 0V12L12 16L28 24L12 32L28 40L12 46L20 50V60"/>
+<text class="st" x="638" y="325">RF1</text>
+<text class="st sv" x="638" y="338">60k</text>
+<path class="sp" transform="translate(344 432)" d="M20 0V12L12 16L28 24L12 32L28 40L12 46L20 50V60"/>
+<text class="st" x="388" y="456">RF2</text>
+<text class="st sv" x="388" y="469">120k</text>
+<path class="sp sf" d="M364 492h0v8M355 500h18M358 504h12M362 508h4"/>
+<path class="sp" transform="translate(467 301)" d="M20 0V26M6 26H34M6 34H34M20 34V60"/>
+<text class="st" x="511" y="325">CF</text>
+<text class="st sv" x="511" y="338">2p</text>
+<path class="sp" transform="translate(677 301)" d="M20 0V26M6 26H34M6 34H34M20 34V60"/>
+<text class="st" x="721" y="325">COUT</text>
+<text class="st sv" x="721" y="338">1u</text>
+<path class="sp" transform="translate(677 432)" d="M20 0V12L12 16L28 24L12 32L28 40L12 46L20 50V60"/>
+<text class="st" x="721" y="456">RESR</text>
+<text class="st sv" x="721" y="469">20m</text>
+<path class="sp sf" d="M697 492h0v8M688 500h18M691 504h12M695 508h4"/>
+<path class="sp" transform="translate(766 288)" d="M20 0V14M20 46V60M4 30A16 16 0 1 0 36 30A16 16 0 1 0 4 30M20 20V40M16 34L20 40L24 34"/>
+<text class="st" x="810" y="312">ILOAD</text>
+<text class="st sv" x="810" y="325">PULSE(1m</text>
+<path class="sp sf" d="M786 348h0v8M777 356h18M780 360h12M784 364h4"/></g>
+</svg>

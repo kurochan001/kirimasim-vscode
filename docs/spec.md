@@ -92,7 +92,7 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 ### SPICE netlists
 
-Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) is proposed in the [SPICE support plan](spice.md), with the stages S0–S6. Of these, only the prototype S0 is approved. The exception in [section 1](#1-purpose-and-design-decisions) is approved too. Nothing else in this specification changes until the note of S0 has been decided.
+Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) is proposed in the [SPICE support plan](spice.md), with the stages S0–S6. Of these, only the prototype S0 is approved. The exception in [section 1](#1-purpose-and-design-decisions) is approved too. Nothing else in this specification changes until the [result of S0](spice-s0.md) has been decided.
 
 ## 5. Running and storing
 

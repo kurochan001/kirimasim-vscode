@@ -92,7 +92,7 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 
 ### SPICE ネットリスト
 
-[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)で段階 S0〜S6 として提案しています。承認済みは試作の S0 だけです。[第1節](#1-目的と設計判断)の例外も承認されています。S0 の記録を見て判断するまで、この仕様書のほかの内容は変わりません。
+[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)で段階 S0〜S6 として提案しています。承認済みは試作の S0 だけです。[第1節](#1-目的と設計判断)の例外も承認されています。[S0 の結果](spice-s0.ja.md)について判断が出るまで、この仕様書のほかの内容は変わりません。
 
 ## 5. 実行と保存
 

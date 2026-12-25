@@ -32,5 +32,6 @@ kirimasim-vscode の仕様を説明する図です。SVG ファイルそのも�
 | [SPICE 対応の構成](spice-structure.ja.svg) | 提案する画面、サービス、ファイルと、それぞれの段階 | [SPICE 対応計画](../spice.ja.md#設計判断) |
 | [配置の試作](spice-layout-trial.ja.svg) | 同じ増幅器を、elkjs だけの場合と、電流の経路から段を決めた場合で配置した結果 | [SPICE 対応計画](../spice.ja.md#設計判断) |
 | [SPICE の実行の状態](spice-run-states.ja.svg) | 提案する開始、一時停止、再開、停止の流れ | [SPICE 対応計画](../spice.ja.md#実行) |
+| [ネットリストから描いたレギュレータ](spice-s0-ldo.ja.svg) | 位置を手で指定せずに試作 S0 が描いた回路図 | [S0 の結果](../spice-s0.ja.md#回路図) |
 
 `.svg` と `.ja.svg` は同じコミットでそろえて直します。両方の言語でレイアウト、つながり、`viewBox` を同じに保ち、各ファイルの `<desc>` を資料の画像の代替テキストと同じ文にします。この2点は `tests/test_examples.py` が検査します。編集後は、日本語フォントの代替表示も含め、ブラウザーで文字と線の表示を確かめます。

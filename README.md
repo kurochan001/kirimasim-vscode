@@ -60,7 +60,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice is [proposed as S0–S6](docs/spice.md). Only the prototype S0 is approved.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice is [proposed as S0–S6](docs/spice.md). Only the prototype S0 is approved, and [its result](docs/spice-s0.md) awaits decisions.
 
 ## New UVM Project
 
@@ -670,6 +670,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Troubleshooting](docs/troubleshooting.md) | What the marks and messages on the screen mean, and what to do next |
 | [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
 | [SPICE support plan](docs/spice.md) | Proposal for analog schematics, cross-probing, waveforms and run control with kirimaspice, in the stages S0–S6 |
+| [Result of S0](docs/spice-s0.md) | What the SPICE prototype measured: drawings, live waveforms and pauses |
 | [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |
 | [Interfaces and integration specification](docs/interfaces.md) | Versions referred to, how to read the JSON, the protocol with the Python service, mapping of signals and time |
 | [Acceptance tests](docs/acceptance.md) | The FSM example, normal and abnormal cases, tests on WSL and SSH |

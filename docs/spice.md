@@ -2,7 +2,7 @@
 
 [日本語](spice.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [UVM plan](uvm.md#uvm-integration-plan) · [Glossary](glossary.md)
 
-Proposal of 2026-12-25 · **Only S0 is approved, and nothing here is implemented.** [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
+Proposal of 2026-12-25 · **Only S0 is approved, and nothing here is implemented.** The prototype S0 is done. Its [result](spice-s0.md) supports decisions 3, 5 and 6 and proposes four changes, which this text does not contain yet. [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
 
 The extension should also serve [kirimaspice](https://github.com/kurochan001/kirimaspice), the SPICE simulator of the series: draw the circuit of a netlist, link netlist, schematic and waveform, and start, pause, stop and reconfigure a running transient. The stages S0–S6 below are a track of their own. V0–V4, U0–U9 and the UNR stages do not change.
 
@@ -220,7 +220,7 @@ Between the extension and the service, the runner gains `runs.control` for these
 
 | Stage | Content | Complete when |
 | --- | --- | --- |
-| S0 | Prototype on a branch. Layout of all examples of kirimaspice and of larger subcircuits. Live drawing with the C interface as a stand-in for K3 | A note records layout time, crossings and overlaps, the delay from an accepted point to the screen, and the delay of a pause. It confirms or changes decisions 3, 5 and 6 and the limits |
+| S0, [done](spice-s0.md) | Prototype on a branch. Layout of all examples of kirimaspice and of larger subcircuits. Live drawing with the C interface as a stand-in for K3 | A note records layout time, crossings and overlaps, the delay from an accepted point to the screen, and the delay of a pause. It confirms or changes decisions 3, 5 and 6 and the limits |
 | S1 | Batch runs, run records, the waveform panel, the language `spice` | Every example of kirimaspice that writes a raw file or an AC table can be run and shown. Every value read equals the file. Works on macOS, Linux, WSL2 and over Remote SSH |
 | S2 | K1, the schematic, cross-probing | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits |
 | S3 | K2, K3, pause, resume, step, pace, live waveforms, stopping without loss | 100 pauses at random points leave the values identical, bit for bit, for fixed and adaptive steps. A stopped run can be opened |
@@ -252,9 +252,9 @@ The numbers continue those of the [acceptance tests](acceptance.md) and move the
 
 - **Large analog blocks may stay hard to read.** The Weave paper reports that deep cascades become long chains. The hierarchy of subcircuits limits the size of one drawing, and S6 allows moving symbols.
 - **A change of method can make a result worse.** Backward Euler raised the error about a hundredfold in the measurement above. This is why such runs are marked and can be repeated from the start.
-- **A long step delays a pause.** The time of one step in a large circuit was not measured. Whether to interrupt Newton iterations is a question for K3.
+- **A long step delays a pause.** In [S0](spice-s0.md#live-waveforms-and-pauses), a step took 67 ms in a mesh of 40,000 circuit nodes, and the longest pause 139 ms. Whether to interrupt Newton iterations is a question for K3.
 - **kirimaspice is at an early stage.** Its [known issues](https://github.com/kurochan001/kirimaspice/blob/main/KNOWN_ISSUES.md) apply to every result shown here.
-- **Not confirmed:** raw files of other simulators in the panel, elkjs on circuits of more than 15 elements with these symbols, and Windows without WSL2, which stays out of scope.
+- **Not confirmed:** raw files of other simulators in the panel, and Windows without WSL2, which stays out of scope.
 
 ## Out of scope
 
@@ -262,9 +262,9 @@ Drawing a circuit and generating a netlist from it, running other SPICE simulato
 
 ## Approvals
 
-The maintainer decided the first two on 2026-12-25. The others are open and are decided with the note of S0.
+The maintainer decided the first two on 2026-12-25. The others are open and are decided with the [result of S0](spice-s0.md#decisions-needed).
 
-1. This plan and the names S0–S6 and K1–K6. **Approved for S0 only.** S1 to S6 wait for the note of S0.
+1. This plan and the names S0–S6 and K1–K6. **Approved for S0 only.** S1 to S6 wait for the decisions on the result of S0.
 2. An exception for SPICE results to the exclusion of a waveform viewer in the specification. **Approved.** [Section 1](spec.md#1-purpose-and-design-decisions) names it.
 3. Control through standard input and output with the form of P9. **Recommended: yes.** Its proposal belongs in kirimaspice.
 4. `nlohmann/json`, which kirimaspice today uses in its tests only, or a small reader of its own for K1 and K3. **Recommended: `nlohmann/json`**, under kirimaspice's rules for dependencies.

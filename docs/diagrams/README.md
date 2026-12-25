@@ -32,5 +32,6 @@ These diagrams explain the specification of kirimasim-vscode. The SVG files are 
 | [SPICE structure](spice-structure.svg) | The proposed panels, services and files, with the stage of each | [SPICE support plan](../spice.md#decisions) |
 | [Trial layouts](spice-layout-trial.svg) | The same amplifier placed by elkjs alone and with rows from the current paths | [SPICE support plan](../spice.md#decisions) |
 | [States of a SPICE run](spice-run-states.svg) | Starting, pausing, resuming and stopping in the proposal | [SPICE support plan](../spice.md#running) |
+| [Regulator from its netlist](spice-s0-ldo.svg) | A schematic that the prototype S0 drew without positions given by hand | [Result of S0](../spice-s0.md#schematics) |
 
 Maintain the `.svg` and `.ja.svg` versions together, in the same commit. Keep the same layout, connections and `viewBox` in both languages, and keep the `<desc>` of each file identical to the alternative text of the image in the documents; `tests/test_examples.py` checks both. After editing, check the displayed text and edges in a browser, including the Japanese font fallback.
