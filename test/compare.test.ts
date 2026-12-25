@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
 import { compare, Member } from '../src/compare';
 import { detailDocument, issueLines, runFields, traceTable } from '../src/format';
-import { leaf, splitHierarchy } from '../src/names';
+import { endsWithLabel, splitHierarchy } from '../src/names';
 import { DetailResult, ListResult, OpenResult } from '../src/protocol';
 import { maskArg, noLinks, plain, shellWords } from '../src/text';
 
@@ -159,8 +159,14 @@ test('T31: the same coverage file requires the same file number, design and coun
 
 test('names keep escaped identifiers whole', () => {
   assert.deepEqual(splitHierarchy('tb.\\a.b[0] .cp'), ['tb', '\\a.b[0]', 'cp']);
-  assert.equal(leaf('tb.dut.cp_10'), 'cp_10');
-  assert.equal(leaf('tb.\\x.y '), '\\x.y');
+  assert.ok(endsWithLabel('tb.dut.cp_10', 'cp_10'));
+  assert.ok(endsWithLabel('tb.\\x.y ', '\\x.y '));
+  assert.ok(!endsWithLabel('tb.\\x.y ', 'y'));
+  // A property in a generate block or an instance has its path below the formal top.
+  assert.ok(endsWithLabel('tb.dut.slot[0].cp', 'slot[0].cp'));
+  assert.ok(!endsWithLabel('tb.dut.slot[1].cp', 'slot[0].cp'));
+  assert.ok(!endsWithLabel('tb.dut.my_slot[0].cp', 'slot[0].cp'));
+  assert.ok(!endsWithLabel('cp', 'slot[0].cp'));
 });
 
 test('UI-02: the trace table is the same in every language, so its columns line up', () => {

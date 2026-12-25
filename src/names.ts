@@ -25,7 +25,9 @@ export function splitHierarchy(name: string): string[] {
   return parts;
 }
 
-export function leaf(name: string): string {
-  const parts = splitHierarchy(name);
-  return parts[parts.length - 1];
+/** Whether a label, which has a path for a property in a generate block or an instance, ends the full name. */
+export function endsWithLabel(name: string, label: string): boolean {
+  const tail = splitHierarchy(label);
+  const parts = splitHierarchy(name).slice(-tail.length);
+  return parts.length === tail.length && parts.every((part, i) => part === tail[i]);
 }

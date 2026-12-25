@@ -2,7 +2,7 @@
 // A comparison creates no verification result; it only reads the details of each item.
 
 import { isObject } from './protocol';
-import { leaf } from './names';
+import { endsWithLabel } from './names';
 import { Translate } from './text';
 
 export interface Member {
@@ -191,7 +191,7 @@ function withFormal(formal: Member, other: Member, t: Translate): Edge {
     } else if (otherKind !== 'cover-property') {
       reasons.push(t('{0} is a cover property; {1} is a {2}.', label, name, otherKind ?? '-'));
     }
-    if (leaf(name) !== label) {
+    if (!endsWithLabel(name, label)) {
       reasons.push(t('The label {0} is not the last part of {1}.', label, name));
     }
   }
