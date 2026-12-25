@@ -133,6 +133,8 @@ Filter to `branch`. Expect 2 matches among 13 code rows, none among 4 functional
 
 For T33, switch back and invoke the first **Load more** action again. It must send no request. Invoking the current action twice in quick succession sends one request and loads the last row once. For the [control example](example/control-coverage.json), alternate `expression` and `fsm` ten times with the same instance and limit 3. Expect two distinct continuations. Check that a retry, including a different order of filter keys, reuses its own continuation. Another open of the same file must reject both cursors.
 
+Open **Instances** in **Coverage / UNR**. Its only row is `coverage_demo` with `line 9/10 · branch 1/2`, and its details add one unmeasured line. Below it, **Code coverage** repeats the 13 rows, and the run still counts 17 items.
+
 The [CLI check](../scripts/check-v1.py) filters by the inspected path of `demo.\child.0` with and without its final space. Both spellings select only the unmeasured continuous assignment in `leaf`.
 
 In **Runs**, expect one functional row in each category (threshold met, below threshold, default and unmeasured). Expect 9 executed line points, one with a zero count and one unmeasured. One branch arm ran and one had a zero count. Filter **Coverage / UNR** to branches and verify that the line totals stay visible. The CLI check below runs [coverage.sv](../test/fixtures/coverage.sv) twice with top `coverage_demo` and reopens each saved result. The functional counts must agree. Only the instrumented run has line and branch counts. In **Runs** the plain run should say **No code section in this file**.

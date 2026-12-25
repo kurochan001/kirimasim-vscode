@@ -473,7 +473,7 @@ class RecordTests(ReaderCase):
         run = self.ok("results.open", path=result)
         self.assertEqual([c["state"] for c in run["coverage"]], ["loaded", "unexpected"])
         self.assertTrue(run["coverage"][0]["verified"])
-        self.assertEqual(run["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+        self.assertEqual(run["viewCounts"], {"coverage": 0, "bins": 4, "code": 13, "instances": 1})
 
     def test_t18_first_error_in_a_nonzero_run_is_not_a_measurement_or_an_implicit_read(self):
         rtl = self.simulation_error()

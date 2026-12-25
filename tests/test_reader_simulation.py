@@ -52,7 +52,7 @@ class SimulationTests(ReaderCase):
         doc = result(files={"waveforms": [], "coverage": [first, second], "coverage_sha256": digests})
         path = self.put("verified.json", doc)
         verified = self.ok("results.open", path=path, cwd=".")
-        self.assertEqual(verified["viewCounts"], {"coverage": 2, "bins": 4, "code": 13})
+        self.assertEqual(verified["viewCounts"], {"coverage": 2, "bins": 4, "code": 13, "instances": 2})
         self.assertNotIn("codeCounts", verified["coverage"][0])
         self.assertEqual(verified["coverage"][1]["codeCounts"]["branch"]["zero"], 1)
         self.assertEqual([entry["expectedSha256"] for entry in verified["coverage"]], digests)
@@ -195,7 +195,7 @@ class SimulationTests(ReaderCase):
 
     def test_t14_distinct_views_and_identities(self):
         opened = self.ok("results.open", path="docs/example/coverage.json")
-        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13, "instances": 1})
         info = opened["coverage"][0]
         self.assertEqual(info["binCounts"], {"covered": 1, "below": 1, "default": 1, "unmeasured": 1})
         self.assertEqual(info["codeCounts"]["line"], {"executed": 9, "zero": 1, "unmeasured": 1})
@@ -253,7 +253,7 @@ class SimulationTests(ReaderCase):
         self.assertNotIn("binCounts", broken)
         self.assertNotIn("codeCounts", broken)
         self.assertEqual(good["state"], "loaded")
-        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13, "instances": 1})
 
     def test_t14_each_instance_and_point_needs_all_declared_rows(self):
         maximum = 2**64 - 1
@@ -333,7 +333,7 @@ class SimulationTests(ReaderCase):
         self.put("mixed.json", cov)
         files = {"waveforms": [], "coverage": ["mixed.json"], "coverage_sha256": [sha(self.root / "mixed.json")]}
         opened = self.ok("results.open", path=self.put("result.json", result(files=files)), cwd=".")
-        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13, "toggle": 2})
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13, "toggle": 2, "instances": 1})
         info = opened["coverage"][0]
         self.assertTrue(info["verified"])
         self.assertEqual(info["codeKinds"], ["line", "branch", "toggle"])
@@ -363,7 +363,7 @@ class SimulationTests(ReaderCase):
 
     def test_t14_toggle_rows_make_one_item_per_signal(self):
         opened = self.ok("results.open", path="docs/example/toggle.json")
-        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 0, "code": 11, "toggle": 6})
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 0, "code": 11, "toggle": 6, "instances": 1})
         self.assertEqual(opened["coverage"][0]["codeCounts"]["toggle"], {"executed": 9, "zero": 5, "unmeasured": 2})
         rows = self.all_items(opened["runId"], "toggle")
         self.assertEqual([(r["source"][1], r.get("width"), r.get("rises"), r.get("falls"), r.get("both"), r["status"])
@@ -377,6 +377,44 @@ class SimulationTests(ReaderCase):
         for query, matched in (({"kind": "toggle", "instance": "toggle_demo"}, 6), ({"status": "partial"}, 1),
                                ({"kind": "line"}, 0), ({"instance": "toggle_demo.u"}, 0)):
             self.assertEqual(self.ok("results.list", runId=opened["runId"], view="toggle", filter=query)["matched"], matched)
+
+    def test_t14_instances_sum_up_their_points_without_the_instances_below(self):
+        def point(kind: str, instance: str, count: int, arm: str = "", line: int = 5, ordinal: int = 0) -> dict:
+            return {"kind": kind, "instance": instance, "source": [0, line, 3], "ordinal": ordinal, "arm": arm, "count": count}
+        cover = {"source": [0, 9, 3], "attempts": 4}
+        path = self.put("sums.json", {
+            "schema": "kirimasim.coverage/1", "definitions": "functional-1", "design": "0" * 64, "instances": [],
+            "points": [], "unmeasured": [], "directives": [
+                dict(cover, kind="cover-property", name="top.\\u.1 .cp", successes=1, vacuous=0),
+                dict(cover, kind="cover-sequence", name="top.\\u.1 .cs", matches=0),
+                dict(cover, kind="cover-property", name="top.only.cp", successes=0, vacuous=0)],
+            "code": {"definitions": "code-3", "kinds": ["line", "branch", "toggle", "expression"], "scopes": ["top"],
+                     "points": [point("line", "top", 3), point("line", "top.\\u.1 ", 2), point("line", "top.\\u.1 ", 0, line=6),
+                                point("branch", "top.\\u.1 ", 2, "true"), point("branch", "top.\\u.1 ", 0, "false", ordinal=1),
+                                *(point("toggle", "top.\\u.1 ", n, arm, 7, i) for i, (arm, n) in enumerate(
+                                    [("rise@0", 1), ("fall@0", 1), ("rise@1", 1), ("fall@1", 0)])),
+                                point("expression", "top.x", 1, "true@0"), point("expression", "top.x", 0, "false@0", ordinal=1),
+                                point("expression", "top.x", 0, "true-masked@0", ordinal=2),
+                                point("expression", "top.x", 0, "false-masked@0", ordinal=3)],
+                     "unmeasured": [{"kind": "line", "instance": "top", "source": [0, 2, 3], "ordinal": 0, "arm": "",
+                                     "reason": "initializer"},
+                                    {"kind": "toggle", "instance": "", "source": [0, 1, 3], "ordinal": 0, "arm": "",
+                                     "reason": "no-instance"}]}})
+        opened = self.ok("results.open", path=path)
+        self.assertEqual((opened["total"], opened["viewCounts"]["instances"]), (3 + 6 + 4 + 2, 4))
+        listed = self.ok("results.list", runId=opened["runId"], view="instances")
+        self.assertEqual([(i["instance"], i["status"], i["counts"]) for i in listed["items"]], [
+            ("top", "covered", {"line": [1, 0, 1]}),
+            ("top.\\u.1 ", "partial", {"cover": [1, 1, 0], "line": [1, 1, 0], "branch": [1, 1, 0], "toggle": [1, 1, 0]}),
+            ("top.x", "unmeasured", {"expression": [1, 3, 0]}),
+            ("top.only", "zero", {"cover": [0, 1, 0]})])
+        # The name of an instance selects its points in the other lists, with or without the final space.
+        for name in ("top.\\u.1 ", "top.\\u.1"):
+            self.assertEqual([self.ok("results.list", runId=opened["runId"], view=view, filter={"instance": name})["matched"]
+                              for view in ("instances", "coverage", "code", "toggle")], [1, 2, 4, 1])
+        detail = self.ok("results.detail", runId=opened["runId"], itemId=listed["items"][1]["itemId"])
+        self.assertEqual((detail["counts"]["toggle"], detail["origin"], detail["provenance"]["coverage"]["path"]), ([1, 1, 0], path, path))
+        self.assertNotIn("coverageSource", detail)
 
     def test_t14_signals_at_one_position_and_broken_toggle_rows(self):
         def cov(points: list[tuple[int, str]], unmeasured: tuple[int, ...] = (), reason: str = "automatic") -> str:
@@ -451,7 +489,7 @@ class SimulationTests(ReaderCase):
         self.assertEqual(counts["branch"]["zero"], 1)
         self.assertEqual(counts["toggle"], {"executed": 0, "zero": 2, "unmeasured": 0})
         self.assertNotIn("fsm", counts)
-        self.assertEqual(run["viewCounts"], {"bins": 4, "coverage": 0, "code": 24, "toggle": 1})
+        self.assertEqual(run["viewCounts"], {"bins": 4, "coverage": 0, "code": 24, "toggle": 1, "instances": 2})
         rows = self.ok("results.list", runId=run["runId"], view="code", filter={"kind": "expression"})["items"]
         self.assertEqual([r["arm"] for r in rows], arms + ["2"])
         self.assertEqual(rows[-1]["reason"], "constant")
@@ -542,7 +580,7 @@ class SimulationTests(ReaderCase):
         files = {"waveforms": [], "coverage": ["future.json"], "coverage_sha256": [sha(self.root / "future.json")]}
         path = self.put("result.json", result(files=files))
         opened = self.ok("results.open", path=path, cwd=".")
-        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 0, "code": 13})
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 0, "code": 13, "instances": 1})
         info = opened["coverage"][0]
         self.assertIn("functional-99", info["note"])
         self.assertNotIn("binCounts", info)
@@ -686,7 +724,7 @@ class SimulationTests(ReaderCase):
                     opened = self.ok("results.open", path=path, cwd=".")
                 self.assertEqual(sum(reads), original.stat().st_size)
                 self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4 if shared else 8,
-                                                        "code": 13 if shared else 26})
+                                                        "code": 13 if shared else 26, "instances": 1 if shared else 2})
                 first, second = opened["coverage"]
                 self.assertTrue(first["verified"])
                 if shared:
@@ -699,6 +737,13 @@ class SimulationTests(ReaderCase):
                 else:
                     self.assertTrue(second["verified"])
                     self.assertEqual(opened["warnings"], [])
+                    run = opened["runId"]
+                    listed = self.ok("results.list", runId=run, view="instances")["items"]
+                    self.assertEqual([i["file"] for i in listed], [original.name, spelling])
+                    for item in listed:
+                        filt = {"instance": item["instance"], "file": item["file"]}
+                        page = self.ok("results.list", runId=run, view="code", filter=filt)
+                        self.assertEqual((page["matched"], {i["file"] for i in page["items"]}), (13, {item["file"]}))
 
     def test_t14_second_name_cannot_override_a_coverage_hash_mismatch(self):
         first = self.root / "first.json"

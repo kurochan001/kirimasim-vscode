@@ -243,6 +243,8 @@ def _directives(directives: list[Any], provenance: dict[str, Any], names: list[s
 
 
 def _summarize(views: dict[str, list[Item]], summary: dict[str, Any]) -> None:
+    if views["code"] or views.get("toggle"):
+        views["instances"] = measurements.instances(views)
     summary["viewCounts"] = {key: len(items) for key, items in views.items()}
     if any(note["code"] in ("CUT_OFF", "ERROR_END") for note in summary.get("notes", ())):
         summary["coveragePartial"] = True

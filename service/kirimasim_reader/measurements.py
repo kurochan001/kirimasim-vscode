@@ -10,7 +10,7 @@ from typing import Any
 
 from . import check as c
 from .errors import INVALID_INPUT, ReaderError
-from .model import Item
+from .model import Item, parent_instance
 from .strictjson import is_u64
 
 Record = dict[str, Any]
@@ -375,3 +375,38 @@ def code(doc: Record, provenance: Record, info: Record) -> tuple[list[Item], lis
         else:
             _check_fsms(site)
     return items, _toggles(toggles, provenance, counts["toggle"]) if toggles else []
+
+
+def instances(views: dict[str, list[Item]]) -> list[Item]:
+    """One item per instance of a coverage file, with the reached, missed and unmeasured points of each kind.
+
+    A toggle counts a bit as reached if it rose and fell. Outcomes of expressions and states of an FSM do not
+    decide the status, because some of them should never occur.
+    """
+    found: dict[tuple[str, str], tuple[Record, Item]] = {}
+    for view in ("code", "toggle", "coverage"):  # The simulator writes the code in the order of the instances.
+        for item in views.get(view, ()):
+            row = item.row
+            instance = row["instance"] if "instance" in row else parent_instance(row["name"])
+            if not instance:
+                continue
+            counts, _ = found.setdefault((row["file"], instance), ({}, item))
+            kind = "cover" if view == "coverage" else row["kind"]
+            tally = counts.setdefault(kind, [0, 0, 0])
+            if row.get("status") == "unmeasured":
+                tally[2] += 1
+            elif view == "toggle":
+                tally[0] += row["both"]
+                tally[1] += row["width"] - row["both"]
+            else:
+                hits = row["count"] if view == "code" else row["matches" if row["kind"] == "cover-sequence" else "successes"]
+                tally[hits == "0"] += 1
+    items = []
+    for (_, instance), (counts, first) in found.items():
+        reached, missed = (sum(tally[i] for kind, tally in counts.items() if kind not in ("expression", "fsm")) for i in (0, 1))
+        status = "unmeasured" if not reached and not missed else "covered" if not missed else "partial" if reached else "zero"
+        fields = {"kind": "instance", "name": instance, "instance": instance, "counts": counts, "status": status}
+        item = _item(fields, "instances", first.detail["provenance"], "")
+        item.detail["origin"] = fields["file"]
+        items.append(item)
+    return items

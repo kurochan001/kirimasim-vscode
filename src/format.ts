@@ -509,6 +509,20 @@ export function measurementStatus(item: Record<string, unknown>, t: Translate): 
   return t('Hits {0} · threshold {1} · {2}', str(item.hits), str(item.at_least), result);
 }
 
+/** What was measured in one instance, in the order of the kinds. The reader counts reached, missed and unmeasured points. */
+function instanceKinds(item: Record<string, unknown>): Array<[string, number, number, number]> {
+  const counts = isObject(item.counts) ? item.counts : {};
+  return ['line', 'branch', 'cover', 'toggle', 'expression', 'fsm'].flatMap((kind) => {
+    const row = counts[kind];
+    return Array.isArray(row) ? [[kind, Number(row[0]), Number(row[1]), Number(row[2])]] : [];
+  });
+}
+
+export function instanceStatus(item: Record<string, unknown>, t: Translate): string {
+  return instanceKinds(item).map(([kind, reached, missed]) =>
+    `${kind} ${reached + missed ? `${reached}/${reached + missed}` : t('unmeasured')}`).join(' · ');
+}
+
 /** The counters of a cover statement. */
 export function coverCounts(item: Record<string, unknown>, t: Translate): string {
   return item.kind === 'cover-sequence'
@@ -901,6 +915,11 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     if (Array.isArray(detail.command) && detail.command.length) {
       lines.push('', t('Recorded arguments (display only)'), shellWords(detail.command.map(logText)));
     }
+  } else if (detail.category === 'instances') {
+    // The headings stay the same in every language, so the columns line up.
+    lines.push(t('Origin: {0}', str(detail.origin)), '',
+      ...table(['', 'reached', 'missed', 'unmeasured'], instanceKinds(detail).map((row) => row.map(String))), '',
+      t('Only this instance is counted, without the instances below it. A bit of a signal is reached if it rose and fell.'));
   } else if (measurement) {
     lines.push(t('Kind: {0}', str(detail.kind)), measurementStatus(detail, t));
     const meaning = counterMeaning(detail, t);

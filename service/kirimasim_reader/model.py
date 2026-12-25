@@ -9,6 +9,22 @@ from typing import Any
 from .paths import FileBytes
 
 
+def parent_instance(name: str) -> str | None:
+    """Exact parent path. Dots in an escaped SV identifier belong to the identifier."""
+    if "\\" not in name:
+        return name.rpartition(".")[0] or None
+    last = -1
+    escaped = False
+    for i, char in enumerate(name):
+        if escaped:
+            escaped = not char.isspace()
+        elif char == "\\" and i == last + 1:
+            escaped = True
+        elif char == ".":
+            last = i
+    return name[:last] if last > 0 else None
+
+
 @dataclass(frozen=True)
 class Source:
     """A file read when the run was opened, checked again before its evidence is used (RUN-05)."""
@@ -75,12 +91,13 @@ class Opened:
 
     @property
     def total(self) -> int:
-        return sum(len(items) for items in self.views.values())
+        """The items of the result. The list of instances only sums the others up."""
+        return sum(len(items) for view, items in self.views.items() if view != "instances")
 
     def locate(self, item: Item) -> dict[str, Any]:
         """MAP-01: name the file of a coverage row from its own table, and offer only a checked input."""
         table = self.source_tables.get(item.row.get("file", "")) if self.source_tables else None
-        if table is None:
+        if table is None or "source" not in item.row:
             return {}
         number, line, column = item.row["source"]
         name = table.names[number]

@@ -1316,3 +1316,15 @@ The fifth simulation preset runs with `--code-coverage=line,branch,toggle,expres
 | `./check.sh` and the desktop suite | 430 Python and 139 TypeScript tests passed. All 94 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
 
 kirimasim 0.7.2 also counts a line for each concurrent assertion and cover property, always with 0, so their declarations look unreached. Its `main` no longer does at `98338a64a`.
+
+### Sums of each instance in the coverage view (UI-03, T14)
+
+A design with many instances has far too many code points for one flat list. **Coverage / UNR** now starts with [a list of the instances](../README.md#viewing-coverage-v1) and what each one reached. Opening a row lists only the measurements of that instance. The list is closed at first and reads nothing until it is opened.
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| 1,697 coverage files from kirimasim's own tests | The sums of all 2,606 instances equal a separate count of the raw rows. The largest file has 223 instances |
+| 500,000 line points in 500 instances | The sums take 0.15 s of CPU time |
+| README pictures of the coverage view | Retaken in both languages with VS Code 1.151.1 and kirimasim 0.7.2 |
+| One instance in several coverage files | Each file has its own row, and opening it lists the measurements of that file only |
+| `./check.sh`, `check-v1.py` and the desktop suite | 431 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |

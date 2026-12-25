@@ -433,7 +433,8 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
         info = mixed["coverage"][0]
         require(info.get("codeDefinitions") == "code-2" and info.get("codeKinds") == ["line", "branch", "toggle"],
                 "expected a mixed code-2 file")
-        require({k: n for k, n in mixed["viewCounts"].items() if k != "toggle"} == {"coverage": 0, "bins": 4, "code": 13},
+        require({k: n for k, n in mixed["viewCounts"].items() if k in ("coverage", "bins", "code")} == {
+                "coverage": 0, "bins": 4, "code": 13},
                 "lost code rows or mixed them with toggle measurements")
         check_measurements(reader, mixed, True)
         # The declarations of coverage.sv: one item each, whose bits add up to the counts of Runs.

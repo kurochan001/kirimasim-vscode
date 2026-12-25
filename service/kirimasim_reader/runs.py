@@ -14,28 +14,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import INVALID_INPUT, STALE_REFERENCE, ReaderError
-from .model import Item, Opened
+from .model import Item, Opened, parent_instance
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
-FILTER_KEYS = ("kind", "status", "instance", "part", "item", "test", "seed", "attempt", "group", "change")
+FILTER_KEYS = ("kind", "status", "instance", "part", "item", "test", "seed", "attempt", "group", "change", "file")
+MEASURED = ("coverage", "bins", "code", "toggle", "instances")  # The lists whose rows name their coverage file.
 Filter = tuple[tuple[str, str], ...]
-
-
-def _instance(name: str) -> str | None:
-    """Exact parent path. Dots in an escaped SV identifier belong to the identifier."""
-    if "\\" not in name:
-        return name.rpartition(".")[0] or None
-    last = -1
-    escaped = False
-    for i, char in enumerate(name):
-        if escaped:
-            escaped = not char.isspace()
-        elif char == "\\" and i == last + 1:
-            escaped = True
-        elif char == ".":
-            last = i
-    return name[:last] if last > 0 else None
 
 
 def _matches(row: dict[str, Any], filt: Filter) -> bool:
@@ -43,7 +28,7 @@ def _matches(row: dict[str, Any], filt: Filter) -> bool:
         if key == "instance":
             # Accept the published path verbatim as well as the UI spelling
             # without the final space that terminates an escaped identifier.
-            actual = row["instance"] if "instance" in row else _instance(row["name"])
+            actual = row["instance"] if "instance" in row else parent_instance(row["name"])
             if actual is not None and actual != value:
                 actual = actual.rstrip()
         else:
@@ -137,7 +122,7 @@ class Store:
         for key, value in raw_filter.items():
             if key == "parent" and view == "design" and len(raw_filter) == 1 and isinstance(value, str):
                 continue
-            if key not in FILTER_KEYS or (key == "instance" and view not in ("coverage", "unr", "bins", "code", "toggle")):
+            if key not in FILTER_KEYS or (key == "instance" and view not in (*MEASURED, "unr")) or (key == "file" and view not in MEASURED):
                 raise ReaderError(INVALID_INPUT, f"filter.{key} is not supported for {view}", field=f"filter.{key}")
             if not isinstance(value, str) or (key == "instance" and not value.strip()):
                 raise ReaderError(INVALID_INPUT, f"invalid filter.{key}", field=f"filter.{key}")

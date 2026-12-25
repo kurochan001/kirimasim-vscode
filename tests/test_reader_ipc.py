@@ -110,6 +110,7 @@ class ExchangeTests(ReaderCase):
             self.assertEqual(page["matched"], n)
         formal = self.ok("results.open", path="docs/example/report.json")["runId"]
         self.fails("INVALID_INPUT", "results.list", runId=formal, view="formal", filter={"instance": "tb.dut"})
+        self.fails("INVALID_INPUT", "results.list", runId=formal, view="formal", filter={"file": "formal.json"})
         for bad in ["", " ", 1, None]:
             self.fails("INVALID_INPUT", "results.list", runId=unr, view="unr", filter={"instance": bad})
 

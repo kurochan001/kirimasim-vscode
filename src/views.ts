@@ -7,7 +7,7 @@ import { ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, chan
 import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { Comparison, Edge, Member } from './compare';
 import {
-  coverageFile, coverCounts, exitDisagrees, issueLines, measurementLabel, measurementStatus, pointName,
+  coverageFile, coverCounts, exitDisagrees, instanceStatus, issueLines, measurementLabel, measurementStatus, pointName,
   noteLines, partialMeasurements, regressionAlert, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
@@ -24,7 +24,7 @@ export type Node =
   | { type: 'firstError'; label: string; value: string; entry: RunEntry; runId: string; connection: number }
   | { type: 'output'; label: string; entry: RunEntry; runId: string; connection: number; streamId?: string }
   | { type: 'group'; view: string; entry: RunEntry; group: string }
-  | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem; runId: string; connection: number }
+  | { type: 'item'; view: string; entry: RunEntry; kind: string; item: ListItem; runId: string; connection: number; group?: string }
   | { type: 'more'; view: string; entry: RunEntry; group: string; generation: number }
   /** One side of a changed verdict. It opens the attempt in the open regression with those results. */
   | { type: 'attempt'; view: string; entry: RunEntry; runId: string; connection: number; side: 'earlier' | 'later'; row: ListItem }
@@ -101,6 +101,21 @@ function coverageDescription(item: ListItem, opened: Record<string, unknown> | u
 /** Lists of a coverage file besides its cover statements. */
 const MEASUREMENTS = ['bins', 'code', 'toggle'];
 
+/** The measurements of one instance of a coverage file in a list. The names are encoded because page keys have separators. */
+const INSTANCE = 'instance:';
+const instanceGroup = (view: string, instance: string, file: string): string =>
+  INSTANCE + [view, ...[instance, file].map((name) => Buffer.from(name).toString('base64url'))].join(':');
+
+function instanceFilter(group: string): Record<string, string> {
+  const [instance, file] = group.split(':').slice(2).map((name) => Buffer.from(name, 'base64url').toString());
+  return { instance, file };
+}
+
+/** The list that a group shows. The groups of an instance repeat the lists of the run. */
+function listOf(group: string): string {
+  return group.startsWith(INSTANCE) ? group.slice(INSTANCE.length).split(':')[0] : group;
+}
+
 export function describeItem(kind: string, item: ListItem, opened?: Record<string, unknown>): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
   if (ANALYSES.includes(kind) || kind === 'failures') {
     const { label, description } = analysisRow(kind, item, t);
@@ -118,6 +133,11 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
       : item.status === 'pass' ? themed('pass', PASS)
         : item.status === 'skipped' || item.status === 'not run' ? themed('circle-slash', QUIET) : themed('error', FAIL);
     return { label, description, icon, text: `${label}: ${description}` };
+  }
+  if (kind === 'instances') {
+    const icon = item.status === 'unmeasured' ? themed('circle-slash', QUIET)
+      : item.status === 'covered' ? themed('circle-filled', PASS) : themed('circle-large-outline', WARN);
+    return coverageDescription(item, opened, str(item.instance), instanceStatus(item, t), icon);
   }
   if (MEASUREMENTS.includes(kind)) {
     const label = measurementLabel(item, t);
@@ -315,7 +335,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       const groups = coverageGroups(entry);
       let children: Node[] = [];
       if (groups.length) {
-        children = groups.map((group) => ({ type: 'group', view: this.viewId, entry, group }));
+        children = [...entry.opened?.viewCounts?.instances ? ['instances'] : [], ...groups]
+          .map((group) => ({ type: 'group', view: this.viewId, entry, group }));
       } else if (!withheld || entry.opened?.total) {
         children = await this.pageNodes(entry, 'all');
       }
@@ -338,6 +359,12 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       const { entry, runId, connection, item } = node;
       if (node.kind === 'triage') {
         return this.pageNodes(entry, FAILURES + str(item.group));
+      }
+      if (node.kind === 'instances') {
+        const counts = Object.keys(isObject(item.counts) ? item.counts : {});
+        const lists = [...counts.includes('cover') ? ['coverage'] : [],
+          ...counts.some((kind) => kind !== 'cover' && kind !== 'toggle') ? ['code'] : [], ...counts.includes('toggle') ? ['toggle'] : []];
+        return lists.map((list) => ({ type: 'group', view: this.viewId, entry, group: instanceGroup(list, str(item.instance), str(item.file)) }));
       }
       if (node.kind === 'diff') {
         return (['earlier', 'later'] as const).map((side) => ({ type: 'attempt', view: this.viewId, entry, runId, connection, side, row: item }));
@@ -376,12 +403,14 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         return [];
       }
     }
-    const kind = MEASUREMENTS.includes(group) ? group : group.startsWith(FAILURES) ? 'failures'
+    const list = listOf(group);
+    const kind = list === 'instances' || MEASUREMENTS.includes(list) ? list : group.startsWith(FAILURES) ? 'failures'
       : viewOf(entry.opened?.kind ?? '') ?? 'coverage';
     if (this.pages.get(this.pageKey(entry, group)) !== state) {
       return [];
     }
-    const nodes: Node[] = state.items.map((item) => ({ type: 'item', view: this.viewId, entry, kind, item, runId, connection }));
+    const nodes: Node[] = state.items.map((item) => ({ type: 'item', view: this.viewId, entry, kind, item, runId, connection,
+      ...list !== group ? { group } : {} }));
     if (state.next) {
       nodes.push({ type: 'more', view: this.viewId, entry, group, generation: state.generation });
     }
@@ -399,9 +428,12 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     const gk = this.genKey(key);
     const generation = this.gens.next(gk);
     const previous = this.pages.get(key);
+    const list = listOf(group);
     const filter: Record<string, string> = entry.opened?.kind === 'design'
       ? { parent: group === 'all' ? '' : group }
-      : { ...this.filter, ...(group.startsWith(PART) ? { part: group.slice(PART.length) }
+      : list === 'instances' ? (this.filter.instance ? { instance: this.filter.instance } : {})
+      : { ...this.filter, ...(list !== group ? instanceFilter(group)
+        : group.startsWith(PART) ? { part: group.slice(PART.length) }
         : group.startsWith(CHANGE) ? { change: group.slice(CHANGE.length) }
         : group.startsWith(FAILURES) ? { group: group.slice(FAILURES.length) }
         : ['assert', 'cover', 'build', 'test'].includes(group) ? { kind: group } : {}) };
@@ -412,7 +444,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         throw ServiceError.of('DISCONNECTED', t('The connection was lost. Reopen the results to read them again.'));
       }
       const params: { [key: string]: string | number | { [key: string]: string } } = {
-        runId: entry.runId, view: MEASUREMENTS.includes(group) ? group : group.startsWith(FAILURES) ? 'failures'
+        runId: entry.runId, view: list === 'instances' || MEASUREMENTS.includes(list) ? list : group.startsWith(FAILURES) ? 'failures'
           : viewOf(entry.opened.kind) as string,
         filter, limit: this.pageSize(),
       };
@@ -732,15 +764,19 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     case 'group': {
       const labels: Record<string, string> = {
         bins: t('Functional bins'), code: t('Code coverage'), toggle: t('Toggle coverage'), coverage: t('Cover statements'),
-        assert: t('Asserts'), cover: t('Covers'), build: t('Builds'), test: t('Tests'),
+        assert: t('Asserts'), cover: t('Covers'), build: t('Builds'), test: t('Tests'), instances: t('Instances'),
       };
+      const list = listOf(node.group);
       const label = node.group.startsWith(PART) ? node.group.slice(PART.length)
-        : node.group.startsWith(CHANGE) ? changeLabel(node.group.slice(CHANGE.length), t) : labels[node.group];
-      const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
+        : node.group.startsWith(CHANGE) ? changeLabel(node.group.slice(CHANGE.length), t) : labels[list];
+      // The lists of an instance, and the instances, load when they are opened.
+      const item = new vscode.TreeItem(label, list !== node.group || list === 'instances'
+        ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.group}`;
       const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
       if (state && !state.error) {
-        item.description = coverageGroups(node.entry).includes(node.group)
+        item.description = list !== node.group ? t('{0} shown of {1} matching', state.items.length, state.matched)
+          : list === 'instances' || coverageGroups(node.entry).includes(node.group)
           ? t('{0} shown of {1} matching, {2} in this group', state.items.length, state.matched, state.total)
           : t('{0} shown of {1} matching, {2} in the run', state.items.length, state.matched, state.total);
         item.accessibilityInformation = { label: `${label}, ${item.description}` };
@@ -750,7 +786,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     case 'item': {
       const d = describeItem(node.kind, node.item, node.entry.opened);
       const design = node.kind === 'design' && node.item.children;
-      const expandable = design || node.kind === 'triage' || node.kind === 'diff';
+      const expandable = design || node.kind === 'triage' || node.kind === 'diff' || node.kind === 'instances';
       if (design && pages && pageKey && node.runId === node.entry.runId && node.connection === node.entry.connection) {
         const children = pages.get(pageKey(node.entry, node.item.itemId));
         const counts = t('Direct children loaded {0} / {1}', children?.items.length ?? 0, str(node.item.children));
@@ -758,11 +794,14 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
         d.text += ' · ' + counts;
       }
       const item = new vscode.TreeItem(d.label, expandable ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-      item.id = `${viewId}/${node.entry.key}/${node.connection}/${node.runId}/${node.item.itemId}`;
+      item.id = `${viewId}/${node.entry.key}/${node.connection}/${node.runId}/${node.item.itemId}${node.group ? `/${node.group}` : ''}`;
       item.description = d.description;
       item.iconPath = d.icon;
       item.tooltip = [d.text, ...issuesText(node.item)].join('\n');
       item.contextValue = node.kind === 'design' && node.item.schematic && node.entry.state === 'open' ? 'item.schematic' : `item.${node.kind}`;
+      if (node.kind === 'instances') {
+        item.contextValue = 'instance';   // Not an item with a position in the source.
+      }
       if (node.kind === 'regression') {
         const { hasLog, position, repeatable, waveforms, rerun } = node.item;
         const open = node.entry.state === 'open';

@@ -24,6 +24,11 @@ async function children(provider: vscode.TreeDataProvider<Node>, node?: Node): P
   return (await provider.getChildren(node)) ?? [];
 }
 
+/** The lists below a run with coverage, without the sums of its instances. */
+async function lists(provider: vscode.TreeDataProvider<Node>, run: Node): Promise<Node[]> {
+  return (await children(provider, run)).filter((n) => n.type !== 'group' || n.group !== 'instances');
+}
+
 async function until<T>(what: string, fn: () => Promise<T | undefined> | T | undefined, ms = 15_000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
@@ -1559,7 +1564,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(summary()['Functional bins'], 'Threshold met 1 · below threshold 1 · default 1 · unmeasured 1');
     assert.equal(summary()['Line points'], 'Executed 9 · zero count 1 · unmeasured 1');
     assert.equal(summary()['Branch arms'], 'Executed 1 · zero count 1 · unmeasured 0');
-    const groups = await children(api.coverage, run);
+    const groups = await lists(api.coverage, run);
     assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins', 'Code coverage']);
     const [bins, code] = groups;
     const points = await until('functional bins', async () => {
@@ -1621,7 +1626,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
     view.setFilter({ instance });
-    const [statements, code] = await children(view, run);
+    const [statements, code] = await lists(view, run);
     const statement = await until('one matching statement', async () => (await children(view, statements))[0]);
     assert.equal(view.getTreeItem(statement).label, instance + '.\\cp.a[1] ');
     const more = await until('first code page', async () => (await children(view, code)).find((n) => n.type === 'more'));
@@ -1688,7 +1693,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(summary['Line points'], 'Executed 9 · zero count 1 · unmeasured 1');
     assert.equal(summary['Branch arms'], 'Executed 1 · zero count 1 · unmeasured 0');
     assert.equal(summary['Rises and falls of bits'], 'Positive count 0 · zero count 2 · unmeasured 0');
-    const groups = await children(api.coverage, run);
+    const groups = await lists(api.coverage, run);
     assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins', 'Code coverage', 'Toggle coverage']);
     const rows = await until('code-2 line and branch rows', async () => {
       const list = await children(api.coverage, groups[1]);
@@ -1698,12 +1703,47 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('T14 the instances sum up their measurements and lead to them', async () => {
+    const entry = await api.open(uri('docs/example/toggle.json'));
+    assert.ok(entry?.opened);
+    assert.equal(entry.opened.total, 17);
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const [group, ...others] = await children(api.coverage, run);
+    assert.deepEqual([group, ...others].map((n) => api.coverage.getTreeItem(n).label), ['Instances', 'Code coverage', 'Toggle coverage']);
+    assert.equal(api.coverage.getTreeItem(group).collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+    const [instance] = await children(api.coverage, group);
+    const row = api.coverage.getTreeItem(instance);
+    assert.deepEqual([row.label, row.description, row.contextValue], ['toggle_demo', 'line 7/7 · toggle 4/7', 'instance']);
+    assert.match((await showDetails(instance)).getText(), /\ntoggle \| +4 \| +3 \| +2\n/);
+    const inside = await children(api.coverage, instance);
+    assert.deepEqual(inside.map((n) => api.coverage.getTreeItem(n).label), ['Code coverage', 'Toggle coverage']);
+    const signals = await children(api.coverage, inside[1]);
+    assert.equal(api.coverage.getTreeItem(inside[1]).description, '6 shown of 6 matching');
+    // The same signals are listed below the run too. VS Code needs a different identity for each row.
+    const same = await children(api.coverage, others[1]);
+    assert.deepEqual(signals.map((n) => api.coverage.getTreeItem(n).label), same.map((n) => api.coverage.getTreeItem(n).label));
+    assert.equal(new Set([...signals, ...same].map((n) => api.coverage.getTreeItem(n).id)).size, 12);
+    // The sums do not count as items of the run, and a filter by kind leaves them alone.
+    await children(api.coverage, others[0]);
+    assert.match(String(api.coverage.getTreeItem(run).description), /17 shown of 17 matching, 17 in the run/);
+    api.coverage.setFilter({ kind: 'toggle', instance: 'toggle_demo' });
+    await until('the sums stay with another kind selected', async () => {
+      const found = await children(api.coverage, group);
+      return found.length === 1 && found[0].type === 'item' && found[0].kind === 'instances' || undefined;
+    });
+    api.coverage.setFilter({ instance: 'nowhere' });
+    await until('no other instance', async () => (await children(api.coverage, group))[0]?.type === 'message' || undefined);
+    api.coverage.setFilter({});
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T14 toggle coverage lists the signals and what each bit did', async () => {
     const entry = await api.open(uri('docs/example/toggle.json'));
     assert.ok(entry?.opened);
     const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
-    const group = (await children(api.coverage, run)).find((n) => api.coverage.getTreeItem(n).label === 'Toggle coverage');
+    const group = (await lists(api.coverage, run)).find((n) => api.coverage.getTreeItem(n).label === 'Toggle coverage');
     assert.ok(group);
     const rows = await children(api.coverage, group);
     assert.deepEqual(rows.map((n) => [api.coverage.getTreeItem(n).label, api.coverage.getTreeItem(n).description]), [
@@ -1715,7 +1755,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(text, /\n  2 \|    1 \|    0\n/);
     api.coverage.setFilter({ kind: 'toggle' });
     await until('only signals pass the filter', async () => {
-      const [lines, signals] = await children(api.coverage, run);
+      const [lines, signals] = await lists(api.coverage, run);
       return (await children(api.coverage, lines))[0]?.type === 'message' && (await children(api.coverage, signals)).length === 6 || undefined;
     });
     api.coverage.setFilter({});
@@ -1735,7 +1775,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       .flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
     assert.equal(summary()['Functional coverage'], 'Unsupported functional definitions (functional-99)');
     assert.equal(summary()['Line points'], 'Executed 9 · zero count 1 · unmeasured 1');
-    const groups = await children(api.coverage, run);
+    const groups = await lists(api.coverage, run);
     assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Code coverage']);
     const rows = await until('supported code rows', async () => {
       const list = await children(api.coverage, groups[0]);
@@ -1750,7 +1790,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(summary()['Code coverage'], 'Unsupported code definitions (code-99)');
     assert.equal(summary()['Line points'], undefined);
     assert.equal(summary()['Functional coverage'], undefined);
-    const restored = await children(api.coverage, run);
+    const restored = await lists(api.coverage, run);
     assert.deepEqual(restored.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins']);
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
@@ -2412,7 +2452,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.ok(run);
       runs.push(run);
       assert.equal((view.getTreeItem(run).iconPath as vscode.ThemeIcon).id === 'warning', dir === 'cut');
-      const groups = (await children(view, run)).filter((n) => n.type === 'group');
+      const groups = (await lists(view, run)).filter((n) => n.type === 'group');
       assert.equal(groups.length, 3);
       for (const group of groups) {
         const first = await until(group.group, async () => (await children(view, group)).find((n) => n.type === 'item'));
@@ -2464,7 +2504,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const view = api.coverage;
     const run = (await children(view)).find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
-    const groups = (await children(view, run)).filter((n) => n.type === 'group');
+    const groups = (await lists(view, run)).filter((n) => n.type === 'group');
     assert.equal(groups.length, 3);
     const items = async (group: Node, count: number) => until('expected measurement rows', async () => {
       const rows = (await children(view, group)).filter((n) => n.type === 'item');
@@ -2535,7 +2575,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const entry = await api.open(uri(result));
     assert.ok(entry?.opened);
     const files = shared ? 2 : 3;
-    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4 * files, code: 13 * files });
+    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4 * files, code: 13 * files, instances: files });
     const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
     const rows = api.runs.getChildren(run);
@@ -2545,6 +2585,19 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.match(fields['Coverage [3] ' + copy], /Matches the simulation result/);
     assert.ok(rows.some((n) => n.type === 'message' && n.label.includes('files.coverage[1] · Same file')));
     assert.doesNotMatch(String(api.coverage.getTreeItem(run).description), /Coverage counts withheld|Unreadable coverage file/);
+    // The same instance is in every file. Each of its rows leads to the measurements of its own file only.
+    const [sums] = await children(api.coverage, run);
+    const instances = await children(api.coverage, sums);
+    assert.equal(instances.length, files);
+    const seen = new Set<string>();
+    for (const instance of instances) {
+      const [code] = await children(api.coverage, instance);
+      seen.add(String(api.coverage.getTreeItem(code).id));
+      const rows = await children(api.coverage, code);
+      assert.equal(rows.length, 13);
+      assert.ok(instance.type === 'item' && rows.every((n) => n.type === 'item' && n.item.file === instance.item.file));
+    }
+    assert.equal(seen.size, files);
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
@@ -2568,11 +2621,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const entry = await api.open(uri(result));
     assert.ok(entry?.opened);
     assert.equal(entry.opened.exitCode, 0);
-    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4, code: 13 });
+    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4, code: 13, instances: 1 });
     const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
     assert.match(String(api.coverage.getTreeItem(run).description), /Unreadable coverage file/);
-    const [warning, ...groups] = await children(api.coverage, run);
+    const [warning, ...groups] = await lists(api.coverage, run);
     assert.ok(warning.type === 'message' && warning.label.includes('could not be read'));
     assert.deepEqual(groups.map((n) => api.coverage.getTreeItem(n).label), ['Functional bins', 'Code coverage']);
     assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.label.includes(broken)
@@ -2599,18 +2652,18 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
     assert.ok(run);
     assert.match(String(api.coverage.getTreeItem(run).description), /Coverage counts withheld/);
-    const [warning] = await children(api.coverage, run);
+    const [warning] = await lists(api.coverage, run);
     assert.ok(warning.type === 'message' && warning.label.includes('file hashes'));
     assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes('Counts withheld')));
     assert.ok(!api.runs.getChildren(run).some((n) => n.type === 'field' && n.label === 'Branch arms'));
     await vscode.workspace.fs.writeFile(file, original);
     await until('restored measurement', () => entry.state === 'changed' ? true : undefined);
     await vscode.commands.executeCommand('kirimasim.reopenResults', run);
-    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4, code: 13 });
+    assert.deepEqual(entry.opened.viewCounts, { coverage: 0, bins: 4, code: 13, instances: 1 });
     assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.label === 'Branch arms'
       && n.value === 'Executed 1 · zero count 1 · unmeasured 0'));
     assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes('Matches the simulation result')));
-    const [bins] = await children(api.coverage, run);
+    const [bins] = await lists(api.coverage, run);
     const [bin] = await children(api.coverage, bins);
     assert.match((await showDetails(bin)).getText(), /matches the SHA-256/);
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
@@ -2641,7 +2694,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(entry.opened?.exitCode, 0);
       assert.equal(entry.opened?.total, 0);
       assert.ok(api.runs.getChildren(run).some((n) => n.type === 'field' && n.value.includes(expected)));
-      const [warning] = await children(api.coverage, run);
+      const [warning] = await lists(api.coverage, run);
       assert.ok(warning.type === 'message' && warning.label.includes('paths'));
     }
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
@@ -3573,7 +3626,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         .flatMap(n => n.type === 'field' ? [[n.label, n.value]] : []));
       assert.equal(summary['Expression outcomes'], 'Positive count 6 · zero count 3 · unmeasured 0');
       assert.equal(summary['FSM states and transitions'], 'Positive count 5 · zero count 4 · unmeasured 0');
-      const [group] = await children(api.coverage, run);
+      const [group] = await lists(api.coverage, run);
       for (const [kind, arm, count, line, column] of [
         ['expression', 'skipped@1', 1, 9, 16], ['fsm', 'arc@2-0', 0, 5, 10],
       ] as const) {
@@ -3622,7 +3675,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const run = (await children(api.coverage)).find(n => n.type === 'run' && n.entry === entry);
     assert.ok(entry?.opened && run);
     try {
-      const group = (await children(api.coverage, run)).find(n => api.coverage.getTreeItem(n).label === 'Toggle coverage');
+      const group = (await lists(api.coverage, run)).find(n => api.coverage.getTreeItem(n).label === 'Toggle coverage');
       assert.ok(group);
       const rows = await children(api.coverage, group);
       assert.deepEqual(rows.map(n => api.coverage.getTreeItem(n).label), [3, 4, 5, 6, 7, 8].map(line =>
@@ -3671,7 +3724,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.ok(entry?.opened);
     const run = (await children(api.coverage)).find(n => n.type === 'run' && n.entry === entry);
     assert.ok(run);
-    const [group] = await children(api.coverage, run);
+    const [group] = await lists(api.coverage, run);
     const [first, second] = await children(api.coverage, group);
     assert.match((await showDetails(first)).getText(), /Reported source 計測 \[1\].sv/);
     const go = (node: Node) => vscode.commands.executeCommand('kirimasim.goToSource', node);
@@ -3832,7 +3885,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.ok(entry?.opened);
       const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
       assert.ok(run);
-      const items = (await children(api.coverage, run)).filter((n) => n.type === 'item');
+      const items = (await lists(api.coverage, run)).filter((n) => n.type === 'item');
       assert.equal(items.length, 2);
       return { entry, run, items, go: (index: number) => vscode.commands.executeCommand('kirimasim.goToSource', items[index]) };
     };

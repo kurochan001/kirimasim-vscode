@@ -487,7 +487,9 @@ Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **
 
 To see the branch counts alongside the line counts, clear the filter and open [coverage.sv](test/fixtures/coverage.sv#L24-L25). The `else` on line 25 and the false branch on line 24 both have a count of zero.
 
-![Coverage / UNR shows four functional entries and thirteen code coverage entries. The highlighted if on line 24 took the true branch once and never ran the else on line 25.](docs/images/v1-coverage.png)
+![Coverage / UNR shows the instance coverage_demo with line 9/10 and branch 1/2, four functional entries and thirteen code coverage entries. The highlighted if on line 24 took the true branch once and never ran the else on line 25.](docs/images/v1-coverage.png)
+
+**Finding the instance to look at.** **Instances** has one row for each instance with code coverage or cover statements, such as `line 9/10 · branch 1/2` for `coverage_demo`. The first number counts the points that were reached, the second those that were measured. Open the row to see only the measurements of that instance. Points in the instances below it are not included. A bit of a signal is reached if it rose and fell.
 
 Each group shows how many rows you have loaded, how many match and how many it contains. Once each group has loaded its first page, the run also shows the combined counts. With the branch filter, 2 of the 13 code rows match. Across both groups, 2 of 17 rows match. For an escaped instance such as `demo.\child.0`, keep the backslash and the dots. The final space is optional.
 

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { bitRanges, coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields, simulationAlerts, sourceIssue } from '../src/format';
+import { bitRanges, coverageFile, detailDocument, instanceStatus, measurementLabel, measurementStatus, noteLines, runFields, simulationAlerts, sourceIssue } from '../src/format';
 import { plain } from '../src/text';
 
 test('T07 and T26 flag each simulation issue once without inferring counts from an exit code', () => {
@@ -89,6 +89,17 @@ test('T14 expression and FSM counts stay with their file beside toggle data', ()
   assert.equal(fields['FSM states and transitions · [0] terms.json'], undefined);
   assert.equal(fields['FSM states and transitions · [1] all.json'], 'Positive count 5 · zero count 4 · unmeasured 2');
   assert.equal(fields['Rises and falls of bits · [1] all.json'], 'Positive count 1 · zero count 1 · unmeasured 0');
+});
+
+test('T14 an instance has one short text and a table of its points', () => {
+  const instance = { category: 'instances', kind: 'instance', instance: 'top.u', name: 'top.u', origin: 'c.json', status: 'partial',
+    counts: { toggle: [2, 5, 1], line: [9, 1, 1], fsm: [0, 0, 2], cover: [0, 2, 0] } };
+  assert.equal(instanceStatus(instance, plain), 'line 9/10 · cover 0/2 · toggle 2/7 · fsm unmeasured');
+  const text = detailDocument({ kind: 'coverage', rootName: 'a', path: 'c.json', opened: {} }, instance, plain);
+  assert.ok(text.includes(['       | reached | missed | unmeasured', '-------+---------+--------+-----------',
+    'line   |       9 |      1 |          1', 'cover  |       0 |      2 |          0', 'toggle |       2 |      5 |          1',
+    'fsm    |       0 |      0 |          2'].join('\n')), text);
+  assert.match(text, /without the instances below it/);
 });
 
 test('T14 a signal lists what its bits never did', () => {
