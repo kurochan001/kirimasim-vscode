@@ -142,7 +142,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 | T05 | Automated | `test_reader_unr`, the VS Code suite |
 | T06, T29, T30 | Automated | `test_reader_unr` |
 | T07, T26 | Automated | `test_reader_simulation` |
-| T08 | Automated | `test_reader_unr`, `test_reader_ipc`, the VS Code suite |
+| T08 | Automated | `test_reader_unr`, `test_reader_ipc`, `test_reader_mutations`, the VS Code suite |
 | T10 | Automated | `test_reader_ipc` (501 items), `client.test` (A → B → A) |
 | T11, T33, T34 | Automated | `test_reader_ipc`, `client.test` |
 | T22 | Automated | The VS Code suite in Restricted Mode |

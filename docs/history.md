@@ -1338,3 +1338,14 @@ After the sums of the instances, the next question is what is missing. **Filterâ
 |---|---|
 | 1,697 coverage files from kirimasim's own tests | Each of the 108,402 rows has exactly one state, except default bins. The states of the code points add up to the sums of the instances |
 | `./check.sh`, `check-v1.py` and the desktop suite | 432 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+
+### Every place of the examples damaged once (T08)
+
+The first version of the sums above had a defect that no test noticed, because no example had cover statements beside code coverage. [test_reader_mutations](../tests/test_reader_mutations.py) now takes the bundled examples, removes one value after another or gives it another type or an unknown word, and corrects the recorded digests. The reader may refuse the result but must not fail.
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| The reader of `dc0c3a3` | The test finds the unknown kind of a cover statement, and one older defect. A formal report whose trace has no objects made the whole UNR result unreadable. Now only the replay of that point stays unconfirmed |
+| Random damage of several places, with 1.18 million requests over the examples and 15 real run records | No internal error with the corrected reader |
+| 14,900 calls of the formatting code with answers for damaged files | No exception |
+| `./check.sh` and the desktop suite | 433 Python and 140 TypeScript tests passed, and all 93 trusted steps without a UVM template, with VS Code 1.151.1 and kirimasim 0.7.2 |

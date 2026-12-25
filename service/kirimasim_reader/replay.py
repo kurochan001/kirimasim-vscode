@@ -140,8 +140,9 @@ class Evidence:
         _agree(cover.get("status") == "COVERED" and cover.get("sample") == sample, "sample",
                f"the report of {backend} does not reach {label} at sample {sample}")
         if backend == "native":
-            trace = [{name: str(value) for name, value in row.items()} for row in cover.get("trace", [])]
-            _agree(trace == rows, "trace", "the trace of the report differs from the replayed witness")
+            trace = cover.get("trace")  # As written. An unusable one is only an issue in the report itself.
+            _agree(isinstance(trace, list) and all(isinstance(row, dict) for row in trace)
+                   and [{name: str(value) for name, value in row.items()} for row in trace] == rows, "trace", "the trace of the report differs from the replayed witness")
 
         count = sample + 1
         runs = check.array(doc, "replays")

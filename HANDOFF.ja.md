@@ -142,7 +142,7 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 | T05 | 自動化済み | `test_reader_unr`、VS Code の試験 |
 | T06、T29、T30 | 自動化済み | `test_reader_unr` |
 | T07、T26 | 自動化済み | `test_reader_simulation` |
-| T08 | 自動化済み | `test_reader_unr`、`test_reader_ipc`、VS Code の試験 |
+| T08 | 自動化済み | `test_reader_unr`、`test_reader_ipc`、`test_reader_mutations`、VS Code の試験 |
 | T10 | 自動化済み | `test_reader_ipc`（501件）、`client.test`（A → B → A） |
 | T11、T33、T34 | 自動化済み | `test_reader_ipc`、`client.test` |
 | T22 | 自動化済み | 制限モードでの VS Code の試験 |

@@ -167,6 +167,14 @@ class AnalyzeTests(ReaderCase):
                 self.unconfirmed(reason)
                 path.write_bytes(before)
         self.assertEqual(self.wave.read_bytes(), wave)
+        # A trace in a form that no checker writes confirms nothing, and it does not stop the other points.
+        before = report.read_bytes()
+        for trace in (None, 7, {"state": 0}, [], [0, 1, 1], [{"state": 0}, "x", None]):
+            with self.subTest(trace=trace):
+                self.edit(report, lambda d, value=trace: [p.update(trace=value) for p in d["properties"] if "trace" in p])
+                rehash(self.run_dir)
+                self.unconfirmed("the trace of the report differs")
+                report.write_bytes(before)
         rehash(self.run_dir)
         # A finer unit changes the ticks, not the time.
         self.wave.write_bytes(wave.replace(b"\t1 ns\n", b"\t1 ps\n").replace(b"5\n", b"5000\n"))
