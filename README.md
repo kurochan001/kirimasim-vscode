@@ -542,9 +542,21 @@ Keep the result, coverage and both execution records in their original run direc
 
 With kirimasim 0.7.1 or later, the labels in **Code coverage** and the details of every coverage row show the source file name. Right-click a row in **Coverage / UNR** and choose **Go to Source**. A read-only tab opens at the reported line and column. This works for a simulation started from the extension while `request.json` and `completion.json` are still in its run directory. Rows of a UNR scan and of a `coverage.json` opened on its own never open RTL.
 
-![A simulation of control.sv started from the extension with preset 4. Coverage / UNR lists its nine expression rows, labelled control.sv:10:17 with the term outcome and count. After Go to Source on skipped@1, control.sv is open with the cursor at line 10, column 17, on ready in the condition of if (ready && valid).](docs/images/v1-coverage-source.png)
+![A simulation of control.sv started from the extension with preset 4. Coverage / UNR lists its nine expression rows, labelled control.sv:10:17 with the term outcome and count. After Go to Source on skipped@1, control.sv is open with the cursor at line 10, column 17, on ready in the condition of if (ready && valid). A bar and a count stand beside each measured line: green for line 8, yellow for the case on line 9 whose branches 2 and default have a count of 0, red for the unreached lines 12 and 13. Line 10 also names the instance control.](docs/images/v1-coverage-source.png)
 
-*The second half of [Expression and FSM coverage](#expression-and-fsm-coverage), run with kirimasim 0.7.1. Compare the labels with the standalone file above, which keeps the path reported by the simulator.*
+*The second half of [Expression and FSM coverage](#expression-and-fsm-coverage), run with kirimasim 0.7.2. Compare the labels with the standalone file above, which keeps the path reported by the simulator.*
+
+**Counts beside the lines.** The tab shows the counts of the selected row's instance on every line of the file. The selected line names that instance, since another instance of the same module has counts of its own. Point at a line to see each measurement with its column.
+
+| Text after the line | Meaning |
+|---|---|
+| `line 3, 1` | Two statements ran three times and once |
+| `branch true: 1, false: 0` | How often each arm was taken. The arms of a `case` have numbers from 0, and `default` |
+| `toggle 2/4` | Two of the four bits rose and fell |
+| `cover 0` | The successes of a cover property, or the matches of a cover sequence |
+| `expression 6/9`, `fsm 5/9` | Outcomes, or states and transitions, with a positive count |
+
+The bar is green if everything was reached, yellow if something on the line was missed and red if nothing was reached. Outcomes and states do not affect it, because some of them should never occur. A line without text has no measurement.
 
 The tab expires if you edit that source. The measurements stay valid, because they belong to the recorded run. To open the source again, undo the edit or run the simulation again.
 

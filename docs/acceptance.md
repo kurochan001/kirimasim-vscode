@@ -209,6 +209,8 @@ Simulate two sources with kirimasim 0.7.1 or later. Put a tab, a comment with Ja
 
 Put a `` `line `` directive in one of the sources and simulate again. No row may open a file. Repeat this with **First error** and with a definition in **Design**, placing the directive in a source other than the reported one. Neither may open a file, and the result must stay open. Then move the directive to a file that this source includes, with the same outcome. The [desktop suite](../test/vscode/suite.ts) covers these steps with a synthetic CLI.
 
+Simulate [control.sv](../test/fixtures/control.sv) with preset 4 and use **Go to Source** on an expression row. Each measured line must have [its counts](../README.md#opening-rtl-from-coverage), and line 10 the instance `control`. Switch to another tab and back, and to a high-contrast theme. The counts must stay. Close the result. The tab must expire without them. In a design with two instances of a module, rows of different instances must open the same file with different counts.
+
 The [reader tests](../tests/test_source_table.py) also cover a line without a column, an included file, a name outside the coverage root, a name that differs only in case, a repeated name, a missing or altered record, a file replaced by a link, and malformed tables. The [CLI check](../scripts/check-v1.py) opens the source of every code row in the macro example. With kirimasim 0.7.0 or earlier it reports that there is no source table.
 
 ### Regression attempts (T15 and T36)

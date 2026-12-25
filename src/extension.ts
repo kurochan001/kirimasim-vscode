@@ -7,6 +7,7 @@ import { attemptLabel } from './attempts';
 import { compare, Member } from './compare';
 import { coveragePosition, partOf, pointName, sourceIssue } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
+import { LineMark } from './marks';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListItem, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { CheckResult, FileReports } from './reports';
 import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
@@ -62,6 +63,7 @@ export interface Api {
   openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder,
     attemptsSha256?: string): Promise<RunEntry | undefined>;
   comparisonChoices(root: string): Promise<ComparisonChoice[]>;
+  marks(uri: vscode.Uri): LineMark[] | undefined;
   compareKeys(keys: CompareKey[]): Promise<void>;
   rerunAttempt(node: Node | undefined, runner?: Jobs): Promise<void>;
 }
@@ -1086,7 +1088,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt };
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
+    marks: (uri) => details.marks(uri) };
 }
 
 export function deactivate(): void {

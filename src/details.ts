@@ -6,8 +6,9 @@ import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { readDesignDetail } from './design';
-import { detailDocument } from './format';
-import { DetailResult, isObject, Json, ServiceError } from './protocol';
+import { detailDocument, partialMeasurements } from './format';
+import { instanceOf, LineMark, lineMarks, MarkStatus, PLACED, sameSource } from './marks';
+import { DetailResult, isObject, Json, ListItem, ListResult, ServiceError } from './protocol';
 import { RunEntry, RunRegistry, sourcesOf } from './runs';
 import { logText, streams, streamText, utf16Column, verifiedBytes } from './records';
 import type { Node } from './views';
@@ -16,6 +17,19 @@ import { folderPath, matchEditor, Services } from './services';
 
 export const DETAIL_SCHEME = 'kirimasim-detail';
 const t = vscode.l10n.t;
+/** Pages of 500 measurements to read for the marks of one preview. */
+const MARK_PAGES = 20;
+
+/** A bar before the line and in the overview ruler. The text after the line says the same without the color. */
+function markStyle(color?: string): vscode.TextEditorDecorationType {
+  const bar = color && new vscode.ThemeColor(color);
+  return vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    ...(bar ? { borderStyle: 'solid', borderWidth: '0 0 0 3px', borderColor: bar,
+      overviewRulerColor: bar, overviewRulerLane: vscode.OverviewRulerLane.Left } : {}),
+    after: { margin: '0 0 0 3em', color: new vscode.ThemeColor('editorCodeLens.foreground') },
+  });
+}
 
 /** A node of a schematic, with the recorded input that the reader named for it. */
 export interface SchematicSource {
@@ -52,8 +66,13 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   // Attempt logs, and RTL opened from coverage. Their files are not inputs of the result.
   private readonly previews = new Map<string, {
     uri: vscode.Uri; files: Array<{ name: string; path: string; target: vscode.Uri }>; folder: vscode.WorkspaceFolder;
-    watcher?: vscode.Disposable;
+    watcher?: vscode.Disposable; marks?: LineMark[];
   }>();
+  private readonly styles: Record<MarkStatus, vscode.TextEditorDecorationType> = {
+    covered: markStyle('charts.green'), partial: markStyle('charts.yellow'), zero: markStyle('charts.red'), neutral: markStyle(),
+  };
+  // An editor that was hidden comes back without its decorations.
+  private readonly editors = vscode.window.onDidChangeVisibleTextEditors((editors) => this.paint(editors));
   private logWatcher?: vscode.FileSystemWatcher;
   private readonly problems = vscode.languages.createDiagnosticCollection('kirimasim');
   private readonly problemUris = new Map<string, vscode.Uri>();
@@ -74,9 +93,69 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
   }
 
+  /** The marks of an open preview, for tests. VS Code cannot return decorations. */
+  marks(uri: vscode.Uri): LineMark[] | undefined {
+    return this.previews.get(uri.toString())?.marks;
+  }
+
+  private paint(editors: readonly vscode.TextEditor[] = vscode.window.visibleTextEditors): void {
+    for (const editor of editors) {
+      const marks = this.previews.get(editor.document.uri.toString())?.marks;
+      for (const status of marks ? Object.keys(this.styles) as MarkStatus[] : []) {
+        editor.setDecorations(this.styles[status], marks!.filter((mark) => mark.status === status && mark.line <= editor.document.lineCount)
+          .map(({ line, text, details }) => ({
+            range: editor.document.lineAt(line - 1).range,
+            hoverMessage: new vscode.MarkdownString().appendCodeblock(details.join('\n'), 'text'),
+            renderOptions: { after: { contentText: text } },
+          })));
+      }
+    }
+  }
+
+  /** UI-06: the measurements of the selected instance beside the lines of its checked source. */
+  private async mark(uri: vscode.Uri, client: ServiceClient, entry: RunEntry, runId: string, selected: ListItem,
+    current: () => boolean): Promise<string | undefined> {
+    const items: ListItem[] = [];
+    let complete = true;
+    const instance = instanceOf(selected);
+    for (const view of instance ? PLACED.filter((name) => entry.opened?.viewCounts?.[name]) : []) {
+      let cursor: string | null = null;
+      for (let page = 0; page < MARK_PAGES && (cursor || !page); page++) {
+        let result: ListResult;
+        try {
+          result = await client.request<ListResult>('results.list', { runId, view,
+            filter: { instance: instance as string }, limit: 500, ...(cursor ? { cursor } : {}) });
+        } catch (error) {
+          if (!(error instanceof ServiceError)) {
+            throw error;
+          }
+          return current() ? t('The counts of the lines could not be read: {0}', error.message) : undefined;
+        }
+        if (!current()) {
+          return undefined;
+        }
+        items.push(...result.items.filter((item) => sameSource(item, selected)));
+        cursor = result.next;
+      }
+      complete &&= !cursor;
+    }
+    const preview = this.previews.get(uri.toString());
+    if (!preview || !items.length) {
+      return undefined;
+    }
+    preview.marks = lineMarks(items, selected, partialMeasurements(entry.opened, t), t);
+    this.paint();
+    return complete ? undefined : t('The instance has too many measurements. Lines without counts may have some.');
+  }
+
   closePreview(uri: vscode.Uri): void {
     this.pendingSources.delete(uri.toString());
     this.previews.get(uri.toString())?.watcher?.dispose();
+    if (this.previews.get(uri.toString())?.marks) {
+      for (const editor of vscode.window.visibleTextEditors.filter(({ document }) => document.uri.toString() === uri.toString())) {
+        Object.values(this.styles).forEach((style) => editor.setDecorations(style, []));
+      }
+    }
     if (this.previews.delete(uri.toString()) && !this.previews.size) {
       this.logWatcher?.dispose();
       this.logWatcher = undefined;
@@ -314,10 +393,12 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         if (firstError && column !== undefined) {
           this.showProblem(entry, uri, start);
         }
+        const incomplete = field === 'coverageSource' && node.type === 'item'
+          ? await this.mark(uri, client, entry, runId, node.item, () => current() && !doc.isClosed) : undefined;
         if (source.column && column === undefined) {
           return t('The reported byte column could not be verified. Showing the start of the line.');
         }
-        return undefined;
+        return incomplete;
       } finally {
         this.pendingSources.delete(uri.toString());
         if (separate && !shown) {
@@ -520,6 +601,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   dispose(): void {
+    this.editors.dispose();
+    Object.values(this.styles).forEach((style) => style.dispose());
     this.logWatcher?.dispose();
     for (const preview of this.previews.values()) {
       preview.watcher?.dispose();

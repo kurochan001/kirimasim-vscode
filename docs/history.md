@@ -1298,3 +1298,21 @@ The fifth simulation preset runs with `--code-coverage=line,branch,toggle,expres
 |---|---|
 | Twelve benchmarks of kirimasim with presets 4 and 5, one run each on a busy machine | 0.40 to 12.1 s of CPU time with preset 4. Preset 5 needed 24% and 17% more for `comb_chain` and `mem_rw`, and at most 5% more for the others |
 | `./check.sh`, `check-v1.py` and the desktop suite | 430 Python and 137 TypeScript tests passed. The checker ran the preset with kirimasim 0.7.1 and 0.7.2. All 94 trusted steps passed with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+
+### Counts beside the lines of a covered source (UI-06, T09)
+
+**Go to Source** on a coverage row now also shows [the counts of that instance](../README.md#opening-rtl-from-coverage) beside every line of the file. They exist only in the read-only tab whose bytes match the hash of the run, and expire with it. The editable file never gets them.
+
+| Decision | Reason |
+|---|---|
+| One instance, named on the selected line | Two instances of a module have different counts. A sum over them would hide the instance that missed a line |
+| Outcomes of expressions and FSM states do not color the bar | Some of them should never occur, such as a masked operand or an illegal state |
+| The first 10,000 measurements in each list of the instance, with a message if there are more | A generated source can have far more, and the views still have all of them |
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| Two instances of a module with different parameters, one with the escaped name `\b.x`, kirimasim 0.7.2 | The rows of each instance opened the same file with its own counts |
+| A source with 12,000 statements and 24,002 measurements | Opened with counts on 5,000 lines in 0.3 s, with the message about the limit |
+| `./check.sh` and the desktop suite | 430 Python and 139 TypeScript tests passed. All 94 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+
+kirimasim 0.7.2 also counts a line for each concurrent assertion and cover property, always with 0, so their declarations look unreached. Its `main` no longer does at `98338a64a`.

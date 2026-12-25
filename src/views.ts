@@ -7,7 +7,7 @@ import { ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, chan
 import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { Comparison, Edge, Member } from './compare';
 import {
-  coverageFile, exitDisagrees, issueLines, measurementLabel, measurementStatus, pointName,
+  coverageFile, coverCounts, exitDisagrees, issueLines, measurementLabel, measurementStatus, pointName,
   noteLines, partialMeasurements, regressionAlert, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
@@ -185,11 +185,8 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     return { label, description: parts.join(' · '), icon, text: `${label}: ${parts.join(', ')}` };
   }
   const name = str(item.name);
-  const sequence = item.kind === 'cover-sequence';
-  const description = sequence
-    ? t('{0} attempts · {1} matches', str(item.attempts), str(item.matches))
-    : t('{0} attempts · {1} successes · {2} vacuous', str(item.attempts), str(item.successes), str(item.vacuous));
-  const hit = sequence ? item.matches !== '0' : item.successes !== '0';
+  const description = coverCounts(item, t);
+  const hit = item.kind === 'cover-sequence' ? item.matches !== '0' : item.successes !== '0';
   const icon = item.issues?.length ? themed('warning', WARN) : hit ? themed('pass', PASS)
     : item.attempts === '0' ? themed('circle-slash', QUIET) : themed('circle-large-outline', WARN);
   return coverageDescription(item, opened, name, description, icon);

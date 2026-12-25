@@ -3631,8 +3631,21 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const active = vscode.window.activeTextEditor!;
       assert.equal(active.document.uri.path, '/test/fixtures/toggle.sv');
       assert.ok(active.document.getText(new vscode.Range(active.selection.start, active.selection.start.translate(0, 5))) === 'count');
-    } finally {
+      // UI-06: the other lines of the preview have the counts of the same instance.
+      const marks = Object.fromEntries((api.marks(active.document.uri) ?? []).map(({ line, status, text }) => [line, `${status}: ${text}`]));
+      assert.deepEqual([3, 4, 6, 7, 15].map((line) => marks[line]), ['covered: toggle 1/1', 'partial: toggle_demo · toggle 2/4',
+        'zero: toggle 0/1', 'neutral: toggle unmeasured', 'covered: line 5']);
+      // A hidden preview keeps them for the next time it is shown.
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri('test/fixtures/control.sv')), { preview: false });
+      await vscode.window.showTextDocument(active.document);
+      assert.equal(api.marks(active.document.uri)?.length, Object.keys(marks).length);
       await vscode.commands.executeCommand('kirimasim.closeResults', run);
+      assert.equal(api.marks(active.document.uri), undefined);
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      if (api.registry.get(entry.key)) {
+        await vscode.commands.executeCommand('kirimasim.closeResults', run);
+      }
     }
   });
 
@@ -3672,9 +3685,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(vscode.languages.getDiagnostics(preview.document.uri).length, 0);
     }
     const checked = vscode.window.activeTextEditor!.document;
+    assert.deepEqual(api.marks(checked.uri)?.map(({ line, text: label }) => [line, label]), [[3, 'coverage_position · line 1, 1']]);
     const edited = await editDocument(source, vscode.ViewColumn.Beside);
     try {
       await until('coverage preview revoked', () => checked.getText().includes('Source preview expired'));
+      assert.equal(api.marks(checked.uri), undefined);
       await go(second);
       assert.equal(vscode.window.activeTextEditor?.document, edited);
     } finally {
@@ -3841,6 +3856,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.window.showTextDocument(first, { preview: false });
     const other = await open(1, files[1], 'module other; endmodule\n', new vscode.Position(0, 0));
     await vscode.window.showTextDocument(other, { preview: false });
+    // Both cover statements belong to tb.dut, and each preview has only those of its own file.
+    assert.deepEqual([first, other].map((doc) => api.marks(doc.uri)?.map((mark) => [mark.line, mark.status, mark.text])),
+      [[[4, 'zero', 'tb.dut · cover 0']], [[1, 'zero', 'tb.dut · cover 0']]]);
 
     const dirty = await editDocument(files[0], vscode.ViewColumn.Beside);
     await until('edited source preview expired', () => expired(first));

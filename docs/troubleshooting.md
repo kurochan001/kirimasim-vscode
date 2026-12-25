@@ -88,6 +88,8 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | What you see | Meaning |
 |---|---|
 | **unknown** instead of a number | The tool recorded that it does not know the number. It is not 0 |
+| **The instance has too many measurements…** after **Go to Source** | The tab shows the counts of the first 10,000 measurements in each list of the instance. The views have all of them |
+| **The counts of the lines could not be read…** after **Go to Source** | The source is checked and open, but the reader refused the list. Choose **Reopen Results** |
 | **No code section in this file** | The simulation ran without code coverage. Use a preset other than 1 |
 | **The simulation result has no coverage hash. The association is unverified.** | The result comes from an older kirimasim. The counts are readable, but nothing proves that they belong to this run |
 

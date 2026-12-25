@@ -509,6 +509,13 @@ export function measurementStatus(item: Record<string, unknown>, t: Translate): 
   return t('Hits {0} · threshold {1} · {2}', str(item.hits), str(item.at_least), result);
 }
 
+/** The counters of a cover statement. */
+export function coverCounts(item: Record<string, unknown>, t: Translate): string {
+  return item.kind === 'cover-sequence'
+    ? t('{0} attempts · {1} matches', str(item.attempts), str(item.matches))
+    : t('{0} attempts · {1} successes · {2} vacuous', str(item.attempts), str(item.successes), str(item.vacuous));
+}
+
 /** Offsets as descending ranges, such as `7:4, 0`. A long list keeps its count. */
 export function bitRanges(offsets: number[], t: Translate): string {
   const ranges: Array<[number, number]> = [];

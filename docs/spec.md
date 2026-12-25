@@ -56,7 +56,7 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 | UI-03 | Coverage / UNR | Filter by kind and instance, including expression outcomes and FSM states and transitions. Separate columns for measured counts, scan class, reachability, warnings and review state |
 | UI-04 | Design | Show the hierarchy, module definitions, parameters, port directions and declared ranges. Keep the reported parent even outside the export. Show original bytes when a string has `valueHex`. Open a verified definition |
 | UI-05 | Regression | Regressions and tests are told apart. Shows failures, skips, interruptions, reproduction conditions and links to logs |
-| UI-06 | Editor / Problems | Highlight verified positions in read-only previews. Keep diagnostics without a position or severity in Output. Showing current values as decorations is planned |
+| UI-06 | Editor / Problems | Highlight verified positions in read-only previews, with the counts of the selected instance beside the lines of a covered source. Keep diagnostics without a position or severity in Output. Showing current values as decorations is planned |
 | UI-07 | Waveform / Schematic | V2 sends a signal selection and tick to a local Surfer window that it opened. V3 plans to follow signals, drivers, loads and sources from a schematic selection |
 | UI-08 | Output | Presents the standard output and error, the end reason and the related files of each run. Long logs are opened as files |
 
