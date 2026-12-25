@@ -229,6 +229,53 @@ class AnalyzeTests(ReaderCase):
         self.edit(manifest, lambda m: m["outputs"].append({"path": "../outside.json", "sha256": "0" * 64}))
         self.assertIn("not a path inside", self.fails("INTEGRITY_ERROR", "results.open", path=RUN)["message"])
 
+    def test_lines_and_branches_of_a_plan(self):
+        run = self.root / "docs/example/analyze-code"
+        rel = "docs/example/analyze-code"
+        opened = self.ok("results.open", path=rel)
+        self.assertEqual((opened["exitCode"], opened["scanCounts"]["HIT"], opened["scanCounts"]["MISS"]), (4, 1, 3))
+        rows = self.all_items(opened["runId"], "unr")
+        self.assertEqual([(i["id"], i["kind"], i["instance"], i["source"]["coverage"], i["ordinal"], i["arm"],
+                           i["counters"], i["scan"], i["verdict"]) for i in rows], [
+            ("seen10_branch", "branch", "tb.dut", [0, 12, 5], "0", "true", {"count": "0"}, "MISS", "REACHABLE"),
+            ("seen10_line", "line", "tb.dut", [0, 12, 20], "0", "", {"count": "0"}, "MISS", "REACHABLE"),
+            ("seen11_branch", "branch", "tb.dut", [0, 13, 5], "0", "true", {"count": "0"}, "MISS", "INCONCLUSIVE"),
+            ("idle_branch", "branch", "tb.dut", [0, 8, 5], "1", "false", {"count": "4"}, "HIT", "NOT_RUN")])
+        self.assertEqual({i["label"] for i in rows}, {None})
+        self.assertEqual({i["sourceFile"] for i in rows}, {"docs/example/fsm_seen.sv"})
+        self.assertEqual([i.get("replays") for i in rows],
+                         [[{"backend": "native", "sample": 2, "time": "25 ns"}]] * 2 + [None] * 2)
+        detail = self.ok("results.detail", runId=opened["runId"], itemId=rows[0]["itemId"])
+        self.assertEqual(detail["target"], {"label": "unr_t_if_10_true", "condition": "hi && !lo"})
+        self.assertEqual(detail["replays"][0]["samples"][2]["values"],
+                         {"en": "0", "hi": "1", "lo": "0", "seen10": "0", "seen11": "0"})
+        listed = self.ok("results.list", runId=opened["runId"], view="unr", limit=10,
+                         filter={"kind": "branch", "instance": "tb.dut"})
+        self.assertEqual((listed["matched"], listed["total"]), (3, 4))
+
+        # The replay must count the point itself for the first time at the sample of the witness.
+        record = next(p for p in run.glob("evidence/*/native/check.json") if "unr_t_if_10_true" in p.read_text())
+        original = record.read_bytes()
+        for name, change, reason in (
+            ("an earlier count", lambda d: d["reach_time"]["code_counts"][0].update(count=1), "first holds"),
+            ("no later count", lambda d: d["reach_time"]["code_counts"][1].update(count=0), "first holds"),
+            ("only the added cover", lambda d: d["reach_time"].update(
+                counts=[{"edges": n, "attempts": n, "successes": n - 2} for n in (2, 3)], code_counts=None), "first holds"),
+            ("another cover", lambda d: d.update(label="unr_t_if_11_true"), "not the replay of unr_t_if_10_true"),
+        ):
+            with self.subTest(name):
+                self.edit(record, change)
+                rehash(run)
+                items = self.all_items(self.ok("results.open", path=rel)["runId"], "unr")
+                self.assertEqual((items[0]["verdict"], items[0].get("replays")), ("REACHABLE", None))
+                self.assertRegex(items[0]["issues"][0]["message"], "^native: .*" + reason)
+                self.assertEqual(items[1]["replays"][0]["time"], "25 ns")
+                record.write_bytes(original)
+        rehash(run)
+        self.edit(run / "report.json", lambda d: d["results"][0]["generated_target"].pop("label"))
+        rehash(run)
+        self.assertIn("generated_target.label", self.fails("INVALID_INPUT", "results.open", path=rel)["message"])
+
     def test_exit_code_priority(self):
         self.assertEqual(analyze_exits([]), (0,))
         self.assertEqual(analyze_exits([("HIT", "NOT_RUN", False), ("MISS", "REACHABLE", False)]), (0,))

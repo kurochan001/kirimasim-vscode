@@ -90,8 +90,17 @@ function measured(a: Member, b: Member, t: Translate): Edge {
   if (kindA !== kindB) {
     reasons.push(t('The kinds differ: {0} and {1}.', kindA ?? '-', kindB ?? '-'));
   }
+  // A line, branch or toggle has no name of its own. Its instance, position, number and arm identify it.
+  const code = a.detail.ordinal !== undefined && b.detail.ordinal !== undefined;
   if (nameA !== nameB) {
-    reasons.push(t('The full names differ: {0} and {1}.', nameA ?? '-', nameB ?? '-'));
+    reasons.push(code ? t('The instances differ: {0} and {1}.', nameA ?? '-', nameB ?? '-')
+      : t('The full names differ: {0} and {1}.', nameA ?? '-', nameB ?? '-'));
+  }
+  if (code && a.detail.ordinal !== b.detail.ordinal) {
+    reasons.push(t('The numbers at the position differ: {0} and {1}.', String(a.detail.ordinal), String(b.detail.ordinal)));
+  }
+  if (code && a.detail.arm !== b.detail.arm) {
+    reasons.push(t('The arms differ: {0} and {1}.', str(a.detail.arm) || '-', str(b.detail.arm) || '-'));
   }
   const srcA = pointSource(a);
   const srcB = pointSource(b);
@@ -109,7 +118,9 @@ function measured(a: Member, b: Member, t: Translate): Edge {
     } else if (srcA[2] !== srcB[2]) {
       reasons.push(t('The UTF-8 byte columns on line {0} differ: {1} and {2}.', srcA[1], srcA[2], srcB[2]));
     } else if (srcA[0] === srcB[0]) {
-      grounds.push(t('The same kind, full name and position (line {0}, UTF-8 byte column {1}).', srcA[1], srcA[2]));
+      grounds.push(code
+        ? t('The same kind, instance, position (line {0}, UTF-8 byte column {1}), number and arm.', srcA[1], srcA[2])
+        : t('The same kind, full name and position (line {0}, UTF-8 byte column {1}).', srcA[1], srcA[2]));
     }
     if (srcA[0] !== srcB[0]) {
       // File numbers refer to one publisher's source table (MAP-01).
@@ -134,10 +145,12 @@ function measured(a: Member, b: Member, t: Translate): Edge {
   if (sides === 'simulation-unr') {
     const [measurement, scan] = side(a) === 'unr' ? [b.detail, a.detail] : [a.detail, b.detail];
     if (sameCoverage && isObject(scan.counters)) {
-      const keys = measurement.kind === 'cover-sequence' ? ['attempts', 'matches'] : ['attempts', 'successes', 'vacuous'];
+      const keys = code ? ['count'] : measurement.kind === 'cover-sequence' ? ['attempts', 'matches']
+        : ['attempts', 'successes', 'vacuous'];
       for (const key of keys) {
         if (measurement[key] !== scan.counters[key]) {
-          reasons.push(t('The {0} count differs from the coverage file read by UNR.', key));
+          reasons.push(code ? t('The count differs from the coverage file read by UNR.')
+            : t('The {0} count differs from the coverage file read by UNR.', key));
         }
       }
     }
@@ -186,12 +199,14 @@ function withFormal(formal: Member, other: Member, t: Translate): Edge {
   } else {
     const otherKind = str(other.detail.kind);
     const name = str(other.detail.name) ?? '-';
+    // The cover that kirimasim-unr made to search for a line, branch or toggle.
+    const made = isObject(other.detail.target) && other.detail.target.label === label;
     if (kind === 'assert') {
       reasons.push(t('{0} is an assert; {1} is a {2}, which counts a cover statement.', label, name, otherKind ?? '-'));
-    } else if (otherKind !== 'cover-property') {
+    } else if (otherKind !== 'cover-property' && !made) {
       reasons.push(t('{0} is a cover property; {1} is a {2}.', label, name, otherKind ?? '-'));
     }
-    if (!endsWithLabel(name, label)) {
+    if (!made && !endsWithLabel(name, label)) {
       reasons.push(t('The label {0} is not the last part of {1}.', label, name));
     }
   }

@@ -26,8 +26,9 @@ CLAUDE.local.md
 *.fst
 *.fsdb
 *.vpd
-# The bundled replay evidence. Its manifest lists every file.
+# The bundled replay evidence. Each manifest lists every file.
 !/docs/example/analyze/**
+!/docs/example/analyze-code/**
 # The traces of two formal checks in the regression example.
 !/docs/example/regression-evidence/**
 # The log of the failed attempt in the example of kirimasim-uvm-template.

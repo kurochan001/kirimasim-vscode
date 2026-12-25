@@ -3,3 +3,4 @@ docs/example/**/*.json text eol=lf
 docs/example/**/*.jsonl text eol=lf
 test/fixtures/*.sv text eol=lf
 docs/example/analyze/** -text -whitespace
+docs/example/analyze-code/** -text -whitespace

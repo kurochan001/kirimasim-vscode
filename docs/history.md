@@ -1262,3 +1262,19 @@ The native checker names a property in a generate block or an instance by its pa
 | A suite that fails | The runner fails |
 | VS Code 1.151.1 with kirimasim 0.7.2, and 1.90.0 with 0.7.1 | 90 steps passed in each, and the generated project of UVM template `30ee8b0` opened in its own window |
 | `npm test` | 133 tests passed |
+
+### Lines, branches and toggles of UNR plans (IO-04, UI-09)
+
+kirimasim-unr accepts points of code coverage in its plans. Such a point has `label: null` and one `count` instead of attempts and successes. The reader refused every output that contained one. It now [checks and shows them](interfaces.md#io-04-unr), confirms their replays by the count of the point itself, and compares them with the lines and branches of the simulation. The rules for cover properties are unchanged, and the scan that the extension starts still refuses a run with code coverage.
+
+The comparison had one more gap. It refused all lines and branches of a simulation. It now accepts them, and its list offers those that an open UNR result can match.
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| All 18 plans in the documents of kirimasim-unr `cf3d3e5`, each with `scan` and with `analyze` but without proofs, using kirimasim 0.7.2 | Every output opens, and all replays are confirmed. Before, the ten outputs with code coverage were refused |
+| A scan with an unmeasured line, a line that does not exist and an expression that was not collected | Opens with `UNSUPPORTED` and `MAPPING_ERROR` and without counts |
+| `./check.sh` | 428 Python tests and 135 TypeScript tests passed |
+| Desktop suite with VS Code 1.151.1 and kirimasim 0.7.2, and with 1.90.0 and 0.7.1 | 92 steps passed in each, with a new one for this comparison |
+| [The U0 check](../scripts/check-unr.py) with the same kirimasim-unr | Passed as before |
+
+Outputs with proofs were not tried, since the proof tools are not installed here. The reader refuses `UNREACHABLE` points until V4.

@@ -125,7 +125,7 @@ When there is no matching row, `source.coverage`, `counters`, `point_key` and `r
 
 When U0 finds a matching `cover-sequence`, it still reports `UNSUPPORTED`. Its counters are `attempts` and `matches`. One attempt can have several matches, but zero attempts require zero matches. Keep the point warnings from `points.json` and show each warning code once even when `report.json` repeats it.
 
-**Analyze (U1).** The reader also opens a saved `analyze` output from U1a (InFormal integration) and U1b (comparison with the native checker). It covers cover properties only, and the extension never starts `analyze`. The checks above apply with the differences below. The repository includes [an example](example/analyze/report.json).
+**Analyze (U1).** The reader also opens a saved `analyze` output from U1a (InFormal integration) and U1b (comparison with the native checker). The extension never starts `analyze`. The checks above apply with the differences below. The repository includes [an example with cover properties](example/analyze/report.json) and [one with branches and a line](example/analyze-code/report.json).
 
 | Item | Rule for `command=analyze` |
 |---|---|
@@ -134,6 +134,16 @@ When U0 finds a matching `cover-sequence`, it still reports `UNSUPPORTED`. Its c
 | Exit code | The first of 3, 2, 4 and 0 that applies to a point: 3 for `DISAGREEMENT` and `ERROR`, 2 for `INCONSISTENT` and `MAPPING_ERROR`, 4 for `INCONCLUSIVE`, `UNSUPPORTED` and `NO_ATTEMPT`. Only a point with `notices` about another checker can make it worse |
 | Replay | Confirmed as in [MAP-03](#5-mapping-sources-signals-and-time). If that fails, including on a hash of an evidence file, that replay gives no time and the point shows `REPLAY_UNVERIFIED` with the checker and the reason. The verdict and any other replay stay |
 | Proofs (U2) | An output with an `UNREACHABLE` point or a review candidate is refused with `UNSUPPORTED_SCHEMA`, since the reader cannot show the conditions and grounds yet |
+
+**Points of code coverage.** `scan` and `analyze` also accept points of kind `line`, `branch`, `toggle`, `expression` and `fsm`. The reader checks them as below. The [scan of the extension itself](#3-proposed-cli-invocations) keeps to runs without code coverage.
+
+| Field | Rule for a point of code coverage |
+|---|---|
+| `name`, `label` | The path of the instance, and `null` |
+| `ordinal`, `arm` | Both are required. They have the meaning of [IO-05](#io-05-hierarchy-and-coverage) |
+| `counters` | `count` alone. A `HIT` needs a count above zero and a `MISS` a count of zero. `NO_ATTEMPT` does not exist |
+| Unmeasured or unmatched point | `counters` is `null`, with `UNSUPPORTED` or `MAPPING_ERROR` |
+| `generated_target` of a result | The label and the condition of the cover that kirimasim-unr added to a copy of the DUT for the search. The checker report and `check.json` use this label. The replay runs the DUT without that cover |
 
 A point that U0 merely reported as missed never becomes an exclusion candidate.
 
@@ -195,7 +205,7 @@ Within this schema the reader checks `definitions` and `code.definitions` indepe
 | `code.points` | Lines, branches, expressions and FSMs in `code-1` through `code-4`. Identify each by kind, instance, source position and `ordinal`. Show `arm` and `count` |
 | `code.unmeasured` | Show `reason`. Distinguish it from a measured point executed zero times |
 
-For the [coverage example](example/coverage.json), `results.open` reports `viewCounts` for three independent lists. In `results.list`, `view=coverage` returns only directives, `view=bins` returns functional bins and unmeasured items, and `view=code` returns supported code measurements and unmeasured sites. Only directives participate in UI-09. For bins, use the five-number ID as text with no spaces in `filter.instance`, for example `[0,1,0,1,0]`. For code, use the RTL path. A point with only default bins can report both default hits and `no-bins` for its regular bins. The reader retains both. If the simulation result reports a cut-off or an error end, `coveragePartial` is true. No completion state is inferred from a coverage file alone.
+For the [coverage example](example/coverage.json), `results.open` reports `viewCounts` for three independent lists. In `results.list`, `view=coverage` returns only directives, `view=bins` returns functional bins and unmeasured items, and `view=code` returns supported code measurements and unmeasured sites. Bins do not participate in UI-09. For bins, use the five-number ID as text with no spaces in `filter.instance`, for example `[0,1,0,1,0]`. For code, use the RTL path. A point with only default bins can report both default hits and `no-bins` for its regular bins. The reader retains both. If the simulation result reports a cut-off or an error end, `coveragePartial` is true. No completion state is inferred from a coverage file alone.
 
 When `coveragePartial=true`, the extension displays `end.reason` with the partial counts in the measurement list, accessible labels, details, comparison picker and comparison members. This applies to cut-offs and error ends independently of the process exit code. For UI-09, the status belongs to each member. If short run labels coincide, use the workspace-relative paths and viewing IDs to distinguish them. Neither label nor completion state determines whether two points correspond.
 
@@ -203,7 +213,7 @@ In the `results.open` response, each loaded file in `coverage` can have two summ
 
 A selected and displayed kind with no sites has three zeroes. An absent or unsupported `code` section has no `codeCounts`. Files whose counts are withheld have neither summary. These counts cover the entire file and stay independent of filters, paging and the run's `viewCounts`.
 
-In older versions, or with instrumentation disabled, the absence of `code` is normal. Code points with zero counts are not turned into targets of UNR U0. Several statements on one line, and the directions of a branch, are not collapsed into one. 64-bit counters are read as integers in Python and passed to the views as decimal strings.
+In older versions, or with instrumentation disabled, the absence of `code` is normal. The extension does not turn code points with zero counts into targets of UNR U0. Several statements on one line, and the directions of a branch, are not collapsed into one. 64-bit counters are read as integers in Python and passed to the views as decimal strings.
 
 ### IO-06 Regression tests
 
@@ -455,6 +465,7 @@ The UI-09 comparison uses the origins returned by `results.detail`. On the simul
 | Simulation and simulation, UNR and UNR | The kind, full name and position are the same, and both sides carry the same design fingerprint | The kind, name, position or fingerprint differs | Provenance unverified |
 | Formal and any run | Never with the V0 report formats, which carry no hash of the DUT | The label, kind or top differs, an assert is paired with a cover, or the full name does not end with the label. The label of a property in a generate block or an instance is a path such as `slot[0].cp` | Provenance unverified: the DUT hash, the instance of the top, the initial values and assumptions, and how samples relate to time are missing |
 
+- A line, branch or toggle has no name of its own. Its instance, `ordinal` and `arm` take the place of the full name, and `count` is its counter. The picker offers the lines and branches of a simulation only for the kinds and instances that an open UNR result names.
 - A row with three or more members requires direct confirmation of every pair. Otherwise the view lists confirmed pairs separately and preserves each mismatch or missing link. For the same coverage file, check the file number and recorded counters too. A change of file number across different source tables needs a mapping.
 - When more files must be watched, `results.open` also returns `watchedPaths`, the root-relative paths of the VCDs and linked inputs. On `results.detail` the reader checks the hashes, then rechecks file versions and link targets before returning evidence. A replacement during hashing sets `changed`. The previous verdict stays visible. The extension clears affected comparisons and hides the trace, VCD reference or attempt directory. Unsaved edits to the inputs have the same effect until reverted.
 - A file notification or a save through a hard link triggers `results.check`. The result stays `open` only if the reply has no `changed` and an empty `unchecked`. An error, a timeout or any other reply marks it as changed. Each result has one check at a time, and later notifications share the next one. If the result was reopened meanwhile, the check is repeated with the new `runId`.
@@ -589,7 +600,7 @@ UI-09 requires both lines and both byte columns to be known before confirming a 
 | `check.json` names the checker, label and sample of the point, with the verdict `REACHABLE / WITNESS_REPLAYED` | The record belongs to this witness |
 | The checker's report has that label as `COVERED` at the same sample. A native `trace` equals the replayed witness | The number is the checker's own sample |
 | There is one state per sample, in order, and every bit equals the witness. X and Z are accepted only at sample 0, for the signals in `initial_unknown` | The observation points correspond |
-| The cover has 0 successes after `sample` edges and 1 after `sample + 1` | The cover first holds at this sample |
+| The cover has 0 successes after `sample` edges and 1 after `sample + 1`. For a point of code coverage, its own count is 0 and then 1 | The cover first holds at this sample |
 | The replayed `dut.sv` has the hash of the `formal-source` input | The original DUT was replayed |
 | Exactly one scalar of the testbench has the recorded ticks as its rising edges | The ticks are the clock edges of this waveform |
 

@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
 import { compare, Member } from '../src/compare';
-import { detailDocument, issueLines, runFields, traceTable } from '../src/format';
+import { detailDocument, issueLines, pointName, runFields, traceTable } from '../src/format';
 import { endsWithLabel, splitHierarchy } from '../src/names';
 import { DetailResult, ListResult, OpenResult } from '../src/protocol';
 import { maskArg, noLinks, plain, shellWords } from '../src/text';
@@ -43,6 +43,9 @@ before(async () => {
   await member('drivescan', 'docs/example/scan-drive', 'state_10');
   await member('analyze', 'docs/example/analyze', 'state_10');
   await member('analyze', 'docs/example/analyze', 'state_11');
+  for (const id of ['seen10_branch', 'seen10_line', 'seen11_branch', 'idle_branch']) {
+    await member('code', 'docs/example/analyze-code', id);
+  }
   await member('formal', 'docs/example/report.json', 'cp_10');
   await member('formal', 'docs/example/report.json', 'cp_11');
 });
@@ -344,4 +347,53 @@ test('T16 and T31: a replay joins the measurement it analyzed and still not the 
   assert.equal(c.mismatches.length, 0);
   // The separate report has no DUT hash, so this replay does not date its samples.
   assert.ok(c.unverified.some((e) => e.reasons.some((r) => r.includes('MAP-03'))));
+});
+
+test('UI-09: a line or branch of a UNR plan joins its count in the simulation', async () => {
+  const opened = await client.request<OpenResult>('results.open', { path: 'docs/example/runs/example/idle-code-result.json' });
+  const list = await client.request<ListResult>('results.list', { runId: opened.runId, view: 'code',
+    filter: { kind: 'branch', instance: 'tb.dut' }, limit: 500 });
+  const of = async (line: number, arm: string): Promise<Member> => {
+    const item = list.items.find((i) => (i.source as number[])[1] === line && i.arm === arm);
+    assert.ok(item);
+    return { key: `count/${item.itemId}`, runKey: 'count', runKind: 'simulation', runLabel: 'idle-code',
+      run: opened as unknown as { [key: string]: unknown },
+      detail: await client.request<DetailResult>('results.detail', { runId: opened.runId, itemId: item.itemId }) };
+  };
+  const point = members['code:seen10_branch'];
+  const same = compare([await of(12, 'true'), point], plain);
+  assert.equal(same.rows.length, 1, JSON.stringify(same));
+  assert.ok(same.rows[0].grounds.some((g) => g.includes('instance, position (line 12, UTF-8 byte column 5), number and arm')));
+  assert.equal(compare([await of(8, 'false'), members['code:idle_branch']], plain).rows.length, 1);
+
+  // The other arm of the same if has its own number.
+  const other = compare([await of(12, 'false'), point], plain);
+  assert.match(other.mismatches[0].reasons.join('\n'), /numbers at the position differ: 1 and 0\.\nThe arms differ: false and true\./);
+  assert.match(compare([await of(13, 'true'), point], plain).mismatches[0].reasons.join('\n'), /source lines differ: 13 and 12/);
+  const counted = await of(12, 'true');
+  assert.match(compare([{ ...counted, detail: { ...counted.detail, count: '1' } }, point], plain).mismatches[0].reasons.join('\n'),
+    /The count differs from the coverage file read by UNR/);
+  assert.match(compare([{ ...counted, detail: { ...counted.detail, name: 'tb.u2' } }, point], plain).mismatches[0].reasons.join('\n'),
+    /instances differ: tb\.u2 and tb\.dut/);
+
+  // The report of the search has the made cover, but no hash of the DUT.
+  const formal = members['formal:cp_10'];
+  assert.match(compare([formal, point], plain).mismatches[0].reasons.join('\n'), /cp_10 is a cover property; tb\.dut is a branch/);
+  const made = compare([{ ...formal, detail: { ...formal.detail, id: 'unr_t_if_10_true' } }, point], plain);
+  assert.deepEqual([made.rows.length, made.mismatches.length, made.unverified.length], [0, 0, 1]);
+});
+
+test('a line or branch of a UNR plan shows its place, count and the cover of the search', () => {
+  assert.equal(pointName(members['code:seen10_branch'].detail, plain), 'branch tb.dut · docs/example/fsm_seen.sv:12:5 #0 · true');
+  assert.equal(pointName(members['code:seen10_line'].detail, plain), 'line tb.dut · docs/example/fsm_seen.sv:12:20 #0');
+  assert.equal(pointName(members['analyze:state_10'].detail, plain), 'tb.dut.cp_10');
+  // Without a row in the coverage file, the position of the plan remains.
+  const missing = { ...members['code:seen10_line'].detail, source: { plan: [0, 99, 1], coverage: null }, sourceFile: undefined };
+  assert.equal(pointName(missing, plain), 'line tb.dut · 0:99:1 #0');
+  const text = detailDocument({ kind: 'unr', path: 'docs/example/analyze-code', rootName: 'r', opened: runs.code as never }, members['code:seen10_branch'].detail, plain);
+  for (const line of ['Instance: tb.dut', 'Number at the position: 0; arm: true', 'Counters: Count 0',
+    'Reported source docs/example/fsm_seen.sv, line 12, byte column 5', 'Searched as the cover unr_t_if_10_true: hi && !lo']) {
+    assert.ok(text.split('\n').includes(line), `${line}\n${text}`);
+  }
+  assert.match(text, /sample 2 is the rising edge at 25 ns/);
 });

@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { ANALYSES, attemptFilter, findRegression } from './analyses';
 import { attemptLabel } from './attempts';
 import { compare, Member } from './compare';
-import { coveragePosition, measurementLabel, partOf, sourceIssue } from './format';
+import { coveragePosition, partOf, pointName, sourceIssue } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListItem, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { CheckResult, FileReports } from './reports';
@@ -13,7 +13,7 @@ import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { boundedInteger } from './settings';
 import { SchematicView } from './schematic';
-import { ComparisonProvider, describeItem, ItemsProvider, Node, RunsProvider, runLabel } from './views';
+import { ComparisonProvider, describeItem, describePoint, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
 import { Projects } from './projects';
@@ -33,6 +33,8 @@ export interface CompareKey {
   runId?: string;
   connection?: number;
 }
+
+type ComparisonChoice = vscode.QuickPickItem & { key?: CompareKey };
 
 interface OpenOptions {
   cwd?: string;
@@ -59,6 +61,7 @@ export interface Api {
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder,
     attemptsSha256?: string): Promise<RunEntry | undefined>;
+  comparisonChoices(root: string): Promise<ComparisonChoice[]>;
   compareKeys(keys: CompareKey[]): Promise<void>;
   rerunAttempt(node: Node | undefined, runner?: Jobs): Promise<void>;
 }
@@ -408,7 +411,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     return openRun(folder, relative(root, uri.fsPath) || '.', { cwd, uri, plan: plan && relative(root, plan.fsPath) });
   }
 
-  async function itemsOf(entry: RunEntry): Promise<ListResult['items']> {
+  async function itemsOf(entry: RunEntry, view = viewOf(entry.opened?.kind ?? ''), filter: { [k: string]: Json } = {}): Promise<ListResult['items']> {
     const client = services.current(entry.rootKey);
     const opened = entry.opened;
     if (!client || client.connection !== entry.connection || !entry.runId || !entry.opened) {
@@ -417,7 +420,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const out: ListResult['items'] = [];
     let cursor: string | null = null;
     do {
-      const params: { [k: string]: Json } = { runId: entry.runId, view: viewOf(entry.opened.kind) as string, filter: {}, limit: 500 };
+      const params: { [k: string]: Json } = { runId: entry.runId, view: view as string, filter, limit: 500 };
       if (cursor) {
         params.cursor = cursor;
       }
@@ -437,7 +440,43 @@ export function activate(context: vscode.ExtensionContext): Api {
 
   function comparable(entry: RunEntry): boolean {
     return entry.state === 'open' && !!entry.opened && ['formal', 'simulation', 'coverage', 'unr'].includes(entry.opened.kind)
-      && entry.opened.viewCounts?.coverage !== 0;
+      && (entry.opened.viewCounts?.coverage !== 0 || !!entry.opened.viewCounts.code);
+  }
+
+  /** The points of the open results of a root, under one heading for each result. */
+  async function comparisonChoices(root: string): Promise<ComparisonChoice[]> {
+    const choices: ComparisonChoice[] = [];
+    const failed = (error: unknown): ListResult['items'] => {
+      void warn(errorBody(error).message);
+      return [];
+    };
+    // A simulation has many lines and branches. Offer those of the instances and kinds that an open UNR plan names.
+    const wanted = new Map<string, { [k: string]: Json }>();
+    const entries = registry.open(root).filter(comparable);
+    for (const entry of entries.filter((e) => e.opened?.kind === 'unr')) {
+      for (const { kind, instance } of await itemsOf(entry).catch(failed)) {
+        if (typeof kind === 'string' && typeof instance === 'string') {
+          wanted.set(`${kind} ${instance}`, { kind, instance });
+        }
+      }
+    }
+    for (const entry of entries) {
+      const opened = entry.opened;
+      const items = opened?.viewCounts?.coverage === 0 ? [] : await itemsOf(entry).catch(failed);
+      for (const filter of opened?.viewCounts?.code ? wanted.values() : []) {
+        items.push(...await itemsOf(entry, 'code', filter).catch(failed));
+      }
+      if (!items.length || entry.opened !== opened) {
+        continue;
+      }
+      choices.push({ label: `${logText(entry.path)} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
+      for (const item of items) {
+        const d = describePoint(entry.opened?.kind, item, entry.opened);
+        choices.push({ label: d.label, description: d.description,
+          key: { runKey: entry.key, itemId: item.itemId, runId: entry.runId, connection: entry.connection } });
+      }
+    }
+    return choices;
   }
 
   async function compareKeys(keys: CompareKey[]): Promise<void> {
@@ -464,8 +503,8 @@ export function activate(context: vscode.ExtensionContext): Api {
         }
         throw ServiceError.of('STALE_REFERENCE', t('{0} changed after it was opened; reopen it first.', entry.path));
       }
-      if (detail.category === 'bins' || detail.category === 'code') {
-        throw ServiceError.of('INVALID_INPUT', t('Only cover statements can be compared with verification results.'));
+      if (detail.category === 'bins') {
+        throw ServiceError.of('INVALID_INPUT', t('Functional bins cannot be compared with verification results.'));
       }
       const label = logText(runLabel(entry));
       labels.set(label, (labels.get(label) ?? 0) + 1);
@@ -896,7 +935,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     } else {
       const source = Array.isArray(item.source) ? item.source
         : (item.source as { coverage?: unknown } | undefined)?.coverage;
-      const label = item.category ? measurementLabel(item, t) : String(item.name ?? item.id);
+      const label = pointName(item, t);
       message = Array.isArray(source)
         ? t('{0} · {1}. {2}', label, coveragePosition(source, t, item.sourceFile), sourceIssue(item, t) ?? '')
         : t('{0} has no position in the result.', label);
@@ -922,7 +961,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     const kinds = ['cover-property', 'cover-sequence', 'coverpoint-bin', 'cross-bin', 'coverpoint-default-bin',
-      'line', 'branch', 'expression', 'fsm'];
+      'line', 'branch', 'toggle', 'expression', 'fsm'];
     const pick = await vscode.window.showQuickPick([{ label: t('All kinds'), value: '' }, ...kinds.map((s) => ({ label: s, value: s }))],
       { title: t('Show Points of the Kind') });
     if (!pick) {
@@ -970,23 +1009,10 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       root = pick.key;
     }
-    const choices: Array<vscode.QuickPickItem & { key?: CompareKey }> = [];
-    for (const entry of registry.open(root).filter(comparable)) {
-      const opened = entry.opened;
-      const items = await itemsOf(entry).catch((error) => {
-        void warn(errorBody(error).message);
-        return [];
-      });
-      if (!items.length || entry.opened !== opened) {
-        continue;
-      }
-      choices.push({ label: `${logText(entry.path)} (${entry.opened?.kind}, ${entry.runId})`, kind: vscode.QuickPickItemKind.Separator });
-      const kind = entry.opened?.kind === 'formal' ? 'formal' : entry.opened?.kind === 'unr' ? 'unr' : 'coverage';
-      for (const item of items) {
-        const d = describeItem(kind, item, entry.opened);
-        choices.push({ label: d.label, description: d.description,
-          key: { runKey: entry.key, itemId: item.itemId, runId: entry.runId, connection: entry.connection } });
-      }
+    const choices = await comparisonChoices(root);
+    if (!choices.length) {
+      void inform(t('The open results have no points to compare.'));
+      return;
     }
     const picked = await vscode.window.showQuickPick(choices, {
       canPickMany: true, matchOnDescription: true,
@@ -1057,7 +1083,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, compareKeys, rerunAttempt };
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt };
 }
 
 export function deactivate(): void {

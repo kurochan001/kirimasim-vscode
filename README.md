@@ -406,6 +406,17 @@ With standalone results or older records that lack the final source check, the p
 
 ![Coverage / UNR shows the analysis with state_10 as REACHABLE at sample 2, 25 ns in the replay, and state_11 as INCONCLUSIVE. The details of state_10 give the answers of both checkers and a table for each replay. In both, samples 0, 1 and 2 are the rising edges at 5, 15 and 25 ns, and hi and lo are 0 0, 0 1 and 1 0.](docs/images/v2-replay.png)
 
+**Lines, branches and toggles.** A plan can also name points of code coverage. Open [`docs/example/analyze-code`](docs/example/analyze-code) for four of them. Such a point has no label. Its row shows the kind, the instance, the position, the number at that position, the arm and a single count.
+
+| Point | Place in `fsm_seen.sv` | Count | Reachability |
+|---|---|---|---|
+| `seen10_branch` | Line 12, the `true` arm of `if (hi && !lo)` | 0 | `REACHABLE`, sample 2 at 25 ns |
+| `seen10_line` | Line 12, the statement after that `if` | 0 | `REACHABLE`, sample 2 at 25 ns |
+| `seen11_branch` | Line 13, the `true` arm of `if (hi && lo)` | 0 | `INCONCLUSIVE` within depth 3 |
+| `idle_branch` | Line 8, the `false` arm of `if (en)` | 4 | Not asked, since the simulation reached it |
+
+The details of a searched point name the cover that kirimasim-unr put into a copy of the DUT, here `hi && !lo`. The replay runs the original DUT and counts the branch itself. To see such a point beside its count, also open [`idle-code-result.json`](docs/example/runs/example/idle-code-result.json) and choose **Compare Results…**. The list offers the lines and branches of the instances and kinds that the plan names.
+
 **Read the values just before the edge.** Each row holds what the clock edge sampled. A waveform changes at the edge itself. In the `informal` replay `en` is 1 at sample 2, so at 25 ns Surfer already shows `hi=0`. One tick earlier it still shows `hi=1` and `lo=0`, the state that satisfies `cp_10`.
 
 **Where the time applies.** The 25 ns belongs to this replay. The simulation that missed `cp_10` never reached it, and a formal report opened separately still shows only sample 2.
@@ -485,7 +496,7 @@ If **Coverage / UNR** shows **Unreadable coverage file**, check **Runs** for the
 
 The reader supports `functional-1` bins and selected line, branch, expression and FSM points in `code-1` through `code-4`. **Runs** flags omitted `toggle` rows. The remaining rows keep their original indices.
 
-If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses only cover statements from coverage files. Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
+If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses the cover statements of coverage files, and [the lines and branches that an open UNR result names](#reviewing-a-saved-unr-analysis-v2). Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
 
 For example, **Partial measurements (time_limit)** means the simulator reached its time limit, even with exit code 0. Check the marker beside each count in **Coverage / UNR** and in **Compare Results…** before interpreting a zero. In **Comparison**, results with the same short name show the path relative to the workspace folder and the viewing ID.
 

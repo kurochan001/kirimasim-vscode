@@ -75,6 +75,8 @@ T05 の `drive` は、同じ一時コピーに `drive*.json` も複製し、計�
 
 [`analyze` ディレクトリ](example/analyze/manifest.json)は [T16](#フォーマルのサンプルと再生t16) 用です。kirimasim-unr [`e03afd0`](https://github.com/kurochan001/kirimasim-unr/tree/e03afd0/docs/example) で、その計画と RTL、同梱の `idle` のファイルを使い、`kirimasim-unr analyze docs/example/plan.json --out analyze` を実行した出力です。ツールは kirimasim 0.7.1、kirimasim-formal `2e6dd92`、kirimasim-formal-native `2d85e59` です。`state_11` が未決着なので、終了値は 4 です。手で直したのは1か所だけで、manifest の `conditions.executables` にあるツールの絶対パスをファイル名に縮めました。manifest は自身のハッシュを持たず、列挙されたファイルはどれも変えていません。
 
+[`analyze-code` ディレクトリ](example/analyze-code/manifest.json)と `idle-code` の2ファイルは、[コードカバレッジの点](#unr-計画の行と分岐ui-09)用です。RTL は、kirimasim-unr の `cf3d3e5` にある[例](https://github.com/kurochan001/kirimasim-unr/tree/cf3d3e5/docs/example-u3)のものです。計画では、未達の3点と到達済みの1点を指定し、検証器は独自版だけにしました。シミュレーションは kirimasim 0.7.2 で、`--code-coverage=line,branch` と `+idle` を付けて実行しました。manifest にあるツールのパスは、上と同じように縮めています。
+
 固定データだけの検査はリポジトリ直下で `python3 tests/test_examples.py` を実行します。Python 3.12 の標準ライブラリだけを使います。改行の変換でもハッシュは変わるため、同梱の JSON は LF で保持します。
 
 T28 では[フォーマル例](example/report.json)を[計画](example/formal-plan.json)と照合して開きます。レポートの一時コピーから `cp_11` を取り除き、全体の判定を `COVERED` に変更して同じ計画と照合します。Runs と詳細で、元の判定、計画との不一致、`cover cp_11` の不足を確認します。続いて計画を変更し、前の証拠が表示されないことを確認します。
@@ -479,6 +481,19 @@ T37 では専用の試験接続で停止用の例を起動し、実行サービ�
 | 試験用のコピーで、結果を開いたまま `native` の `wave.vcd` に改行を加える | 時刻が表示されなくなる。**結果を開き直す** と判定は残り、時刻が付くのは `informal` の再生だけになる。点には **再生は未確認** も表示され、詳細には `native` のファイルが manifest と一致しないと示される |
 
 読取サービスの試験では、証拠を編集し、manifest のハッシュもそれに合わせて更新した場合も確認します。サンプル、値、立ち上がりの時刻、クロック、DUT、検証器の報告のどれかが違えば、判定を残し、その点を `REPLAY_UNVERIFIED` とします。両方の再生を実際の Surfer で開くには、[波形の試験](#surfer-でのローカル波形の表示t16t17t39)を実行します。
+
+### UNR 計画の行と分岐（UI-09）
+
+同じワークスペースフォルダーで [`docs/example/analyze-code`](example/analyze-code/manifest.json) と [`idle-code-result.json`](example/runs/example/idle-code-result.json) を開きます。ツールは不要です。[scan の試験](../tests/test_reader_unr.py)、[解析結果の試験](../tests/test_reader_analyze.py)、[比較の試験](../test/compare.test.ts)、デスクトップ試験で同じ内容を確認します。
+
+| 操作 | 期待する結果 |
+|---|---|
+| **Coverage / UNR** で `seen10_branch` を探す | `branch tb.dut · docs/example/fsm_seen.sv:12:5 #0 · true`、`MISS`、`REACHABLE`、再生のサンプル2（25 ns）、**計測回数 0** |
+| 詳細を開く | インスタンス、番号、arm、cover `unr_t_if_10_true` とその条件、再生の表 |
+| `idle_branch` を探す | `HIT`、`NOT_RUN`、**計測回数 4** |
+| **結果を比較…** を選ぶ | シミュレーションの候補は `tb.dut` の行と分岐だけ |
+| `seen10_branch` とシミュレーションの同じ分岐を比べる | 1つの行に並び、根拠を示す。12行のもう一方の arm とは不一致になる |
+| 解析結果を閉じて、もう一度 **結果を比較…** を選ぶ | 行と分岐は候補に出ない |
 
 ### UVM プロジェクト連携
 

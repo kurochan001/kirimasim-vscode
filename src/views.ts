@@ -7,7 +7,7 @@ import { ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, chan
 import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { Comparison, Edge, Member } from './compare';
 import {
-  coverageFile, exitDisagrees, issueLines, measurementLabel, measurementStatus,
+  coverageFile, exitDisagrees, issueLines, measurementLabel, measurementStatus, pointName,
   noteLines, partialMeasurements, regressionAlert, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
@@ -158,7 +158,7 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
   if (kind === 'unr') {
     const scan = str(item.scan);
     const counters = item.counters as { [k: string]: unknown } | null | undefined;
-    const parts = [str(item.name), scan, t('reachability {0}', str(item.verdict))];
+    const parts = [pointName(item, t), scan, t('reachability {0}', str(item.verdict))];
     // MAP-03: the reader lists only replays whose observation points it confirmed.
     const replays = Array.isArray(item.replays) ? item.replays as Array<{ [k: string]: unknown }> : [];
     parts.push(...new Set(replays.map((r) => t('sample {0} at {1} in the replay', str(r.sample), str(r.time)))));
@@ -166,7 +166,9 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     if (unconfirmed) {
       parts.push(t('replay unverified'));
     }
-    if (counters && item.kind === 'cover-sequence') {
+    if (counters && item.ordinal !== undefined) {
+      parts.push(t('Count {0}', str(counters.count)));
+    } else if (counters && item.kind === 'cover-sequence') {
       parts.push(t('{0} attempts · {1} matches', str(counters.attempts), str(counters.matches)));
     } else if (counters) {
       parts.push(t('{0}/{1}/{2} attempts/successes/vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous)));
@@ -585,9 +587,13 @@ export class ComparisonProvider implements vscode.TreeDataProvider<Node> {
   }
 }
 
+/** The point of a comparison in words. A simulation has cover statements, and lines and branches. */
+export function describePoint(runKind: string | undefined, item: ListItem, opened?: Record<string, unknown>): ReturnType<typeof describeItem> {
+  return describeItem(runKind === 'unr' || runKind === 'formal' ? runKind : item.category === 'code' ? 'code' : 'coverage', item, opened);
+}
+
 export function memberText(member: Member): string {
-  const kind = member.runKind === 'unr' ? 'unr' : member.runKind === 'formal' ? 'formal' : 'coverage';
-  const d = describeItem(kind, member.detail as ListItem, member.run);
+  const d = describePoint(member.runKind, member.detail as ListItem, member.run);
   return `${member.runLabel}: ${d.text}`;
 }
 
@@ -814,7 +820,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     }
     case 'row': {
       const first = node.row.members[0];
-      const item = new vscode.TreeItem(str(first.detail.name ?? first.detail.id), vscode.TreeItemCollapsibleState.Expanded);
+      const item = new vscode.TreeItem(pointName(first.detail, t), vscode.TreeItemCollapsibleState.Expanded);
       item.description = t('{0} results', node.row.members.length);
       item.iconPath = themed('link', PASS);
       return item;
@@ -822,7 +828,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     case 'edge': {
       const label = `${node.edge.a.runLabel} ↔ ${node.edge.b.runLabel}`;
       const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Collapsed);
-      item.description = `${str(node.edge.a.detail.name ?? node.edge.a.detail.id)} ↔ ${str(node.edge.b.detail.name ?? node.edge.b.detail.id)}`;
+      item.description = `${pointName(node.edge.a.detail, t)} ↔ ${pointName(node.edge.b.detail, t)}`;
       item.iconPath = node.mismatch ? themed('error', FAIL) : themed('question', WARN);
       item.tooltip = node.edge.reasons.join('\n');
       return item;

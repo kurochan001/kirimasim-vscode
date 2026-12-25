@@ -72,7 +72,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 **ファイル通知だけでは、結果を変更ありにしません。** 先に[読み取りサービスが内容を比べます](docs/history.ja.md#通知だけでは変更ありにしないrun-05t32)。監視するファイルを増やすときは、読み取りサービスの入力か、[記録の処理](service/kirimasim_reader/records.py)の `shown_file` にも加えてください。加えないと、そのファイルの通知が届くたびに変更ありになります。
 
-**T16 は完了し、制限は残します。** サンプルに時刻を付けてよいのは[再生の検査](service/kirimasim_reader/replay.py)だけです。単独のフォーマル結果には付けません。読取サービスは保存済みの `analyze` の出力を開きますが、`analyze` は起動しません。`UNREACHABLE` の点とレビュー候補は、V4 で条件と根拠を表示できるようになるまで拒否します。[同梱の出力](README.ja.md#保存した-unr-の解析を確認するv2)で試せます。
+**T16 は完了し、制限は残します。** サンプルに時刻を付けてよいのは[再生の検査](service/kirimasim_reader/replay.py)だけです。単独のフォーマル結果には付けません。読取サービスは、[行・分岐・トグルの点を含むもの](docs/history.ja.md#unr-計画の行分岐トグルio-04ui-09)も含めて、保存済みの `analyze` の出力を開きますが、`analyze` は起動しません。拡張機能のスキャンは、これまでどおりコードカバレッジ付きの実行を断ります。`UNREACHABLE` の点とレビュー候補は、V4 で条件と根拠を表示できるようになるまで拒否します。[同梱の出力](README.ja.md#保存した-unr-の解析を確認するv2)で試せます。
 
 **T17・T39 は、拡張機能が独自に持つ WCP クライアントで完了しました。** P13 の M2 にある `kirimasim.viewer` クライアントは未着手です。利用できるようになったら、置き換える前に[現在のクライアント](service/kirimasim_reader/wcp.py)と比べてください。[連携中のウィンドウの規則](docs/interfaces.ja.md#surfer-での表示)は維持します。対象は1つのフォルダーと1つのファイルだけで、別の読込の後は使わず、ユーザーの Surfer の設定は変更しません。デスクトップ試験とは別に、実物の Surfer で[ビューアの試験](docs/acceptance.ja.md#surfer-でのローカル波形の表示t16t17t39)を実施します。Linux の Surfer では試験していません。
 

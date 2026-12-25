@@ -35,6 +35,9 @@ COMMANDS = ("scan", "analyze")
 PRIORITY = (0, 4, 2, 3)
 VERDICT_EXIT = {"REACHABLE": 0, "INCONCLUSIVE": 4, "UNSUPPORTED": 4, "INCONSISTENT": 2, "MAPPING_ERROR": 2,
                 "DISAGREEMENT": 3, "ERROR": 3}
+# Points of --code-coverage. They have a count instead of attempts, and an ordinal and arm instead of a label.
+CODE_KINDS = ("line", "branch", "toggle", "expression", "fsm")
+COUNTERS = {"cover-sequence": ("attempts", "matches"), **dict.fromkeys(CODE_KINDS, ("count",))}
 BACKEND_FIELDS = ("status", "depth", "sample", "witness", "reason", "checked_samples")
 
 
@@ -230,7 +233,12 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
             pid = check.text(point, "id", prefix)
             kind = check.text(point, "kind", prefix)
             name = check.text(point, "name", prefix)
-            label = check.text(point, "label", prefix, optional=True, empty=True)
+            code = kind in CODE_KINDS
+            label = None if code and point.get("label") is None else check.text(point, "label", prefix, optional=True, empty=True)
+            place = {"instance": name, "ordinal": check.counter(point, "ordinal", prefix),
+                     "arm": check.text(point, "arm", prefix, empty=True)} if code else {}
+            if isinstance(point.get("source_name"), str):
+                place["sourceFile"] = point["source_name"]
             scan = check.text(point, "scan", prefix)
             point_reason = point.get("reason")
             if point_reason is not None and not isinstance(point_reason, str):
@@ -243,7 +251,7 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
             counters = None
             if raw_counters is not None:
                 c = check.obj(raw_counters, f"{prefix}.counters")
-                names = ("attempts", "matches") if kind == "cover-sequence" else ("attempts", "successes", "vacuous")
+                names = COUNTERS.get(kind, ("attempts", "successes", "vacuous"))
                 counters = {k: check.counter(c, k, f"{prefix}.counters") for k in names}
             point_warnings = check.array(point, "warnings", prefix)
             keys = {k: point.get(k) for k in ("point_key", "model_key", "run_key")}
@@ -264,6 +272,11 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
             reason = check.text(result, "reason", rprefix)
             result_warnings = check.strings(result, "warnings", rprefix, optional=True) or []
             backends = _backends(result, rprefix) if command == "analyze" else {}
+            # The cover that kirimasim-unr adds to a copy of the DUT to search for a code point.
+            target = result.get("generated_target") if code else None
+            target = None if target is None else {k: check.text(check.obj(target, f"{rprefix}.generated_target"), k,
+                                                                f"{rprefix}.generated_target")
+                                                  for k in ("label", "condition")}
             notices = check.array(result, "notices", rprefix, optional=True) or []
         except ReaderError as exc:
             raise exc.at(report_rel)
@@ -278,12 +291,18 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
             raise _bad(report_rel, f"{rprefix}.verdict",
                        f"{pid}: {scan} must have verdict and reason {expected}, not {(verdict, reason)}")
         outcomes.append((scan, verdict, bool(notices)))
-        if scan in ("HIT", "MISS", "NO_ATTEMPT") and (kind != "cover-property" or counters is None):
+        if code and (scan == "NO_ATTEMPT" or (scan in ("HIT", "MISS")) != (counters is not None)):
+            raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {scan} does not fit a {kind} point "
+                       f"{'without' if counters is None else 'with'} a count")
+        if not code and scan in ("HIT", "MISS", "NO_ATTEMPT") and (kind != "cover-property" or counters is None):
             raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {scan} needs cover-property counters")
         if counters is not None and kind == "cover-sequence":
             # U0 records a matching sequence's counts even though reachability is unsupported.
             if counters["attempts"] == "0" and counters["matches"] != "0":
                 raise _bad(points_rel, f"{prefix}.counters", f"{pid}: matches without attempts")
+        elif code and counters is not None:
+            if (scan == "HIT") != (counters["count"] != "0"):
+                raise _bad(points_rel, f"{prefix}.counters", f"{pid}: {scan} does not fit the count {counters['count']}")
         elif counters is not None:
             attempts, successes, vacuous = (int(counters[k]) for k in ("attempts", "successes", "vacuous"))
             wrong = None
@@ -300,7 +319,7 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
         scans[scan] += 1
         verdicts[verdict] += 1
         issues = []
-        if scan == "MISS" and counters is not None and counters["vacuous"] != "0":
+        if scan == "MISS" and counters is not None and counters.get("vacuous", "0") != "0":
             issues.append({"code": "VACUOUS_SUCCESSES_ONLY",
                            "message": f"{name} succeeded only vacuously ({counters['vacuous']} times)"})
         # points.json has warning objects; report.json repeats their codes.
@@ -326,13 +345,14 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
                 continue
             where = f"{rprefix}.backends.{backend}"
             try:
-                replays.append(evidence.replay(label, keys["run_key"], backend, result["backends"][backend], where))
+                replays.append(evidence.replay(target["label"] if target else label, keys["run_key"], backend,
+                                               result["backends"][backend], where, code=code))
             except ReaderError as exc:
                 issues.append({"code": "REPLAY_UNVERIFIED", "message": f"{backend}: {exc.message}"})
         listed_row: dict[str, Any] = {"id": pid, "kind": kind, "name": name, "label": label, "scan": scan,
                                       "verdict": verdict, "reason": reason, "pointReason": point_reason,
                                       "source": {"plan": plan_source, "coverage": cov_source},
-                                      "counters": counters}
+                                      "counters": counters, **place}
         if replays:
             listed_row["replays"] = [{k: r[k] for k in ("backend", "sample", "time")} for r in replays]
         if issues:
@@ -342,6 +362,8 @@ def read(directory: str, root: Root, max_depth: int, manifest_file: FileBytes | 
                   "provenance": {"inputs": provenance_inputs, "design": design}}
         if command == "analyze":
             answer_text = result.get("message")
+            if target:
+                detail["target"] = target
             detail.update(backends=backends, notices=notices,
                           message=answer_text if isinstance(answer_text, str) else message)
         if replays:

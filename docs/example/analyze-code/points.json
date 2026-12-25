@@ -1,0 +1,129 @@
+{
+  "schema": "kirimasim-unr.points/1",
+  "points": [
+    {
+      "id": "seen10_branch",
+      "kind": "branch",
+      "name": "tb.dut",
+      "label": null,
+      "source": {
+        "plan": [
+          0,
+          12,
+          5
+        ],
+        "coverage": [
+          0,
+          12,
+          5
+        ]
+      },
+      "source_name": "docs/example/fsm_seen.sv",
+      "ordinal": 0,
+      "arm": "true",
+      "counters": {
+        "count": 0
+      },
+      "scan": "MISS",
+      "reason": null,
+      "message": null,
+      "warnings": [],
+      "point_key": "185fb150b91b16b2e4e646077e776aaca5c04dd6088dac6250096fa84dd5d5b7",
+      "model_key": "b7b6356ed44d1040bfd517ce283a358bae9621aa1427d077494d9af81fb8c03e",
+      "run_key": "95d378bc2b62887ca0e5b59680163bd651bf309c3212d922d52d67495e75832f"
+    },
+    {
+      "id": "seen10_line",
+      "kind": "line",
+      "name": "tb.dut",
+      "label": null,
+      "source": {
+        "plan": [
+          0,
+          12,
+          20
+        ],
+        "coverage": [
+          0,
+          12,
+          20
+        ]
+      },
+      "source_name": "docs/example/fsm_seen.sv",
+      "ordinal": 0,
+      "arm": "",
+      "counters": {
+        "count": 0
+      },
+      "scan": "MISS",
+      "reason": null,
+      "message": null,
+      "warnings": [],
+      "point_key": "35b5c6f7f85e279af27d20b7841bc29b6898370a127d4555bd02cbbc0df21e8a",
+      "model_key": "0937d9f7e1365263c193ac96935fbb3396385f8f5af6d1da370d98b5c740bfd2",
+      "run_key": "875e505e552bf402979b221345320f0ad7432f2053f1d180ac5c9c1d88d517f8"
+    },
+    {
+      "id": "seen11_branch",
+      "kind": "branch",
+      "name": "tb.dut",
+      "label": null,
+      "source": {
+        "plan": [
+          0,
+          13,
+          5
+        ],
+        "coverage": [
+          0,
+          13,
+          5
+        ]
+      },
+      "source_name": "docs/example/fsm_seen.sv",
+      "ordinal": 0,
+      "arm": "true",
+      "counters": {
+        "count": 0
+      },
+      "scan": "MISS",
+      "reason": null,
+      "message": null,
+      "warnings": [],
+      "point_key": "5a8017018c5604639e023c9c316534c9e8c6a3a9ef004699b606746532b2f9fb",
+      "model_key": "701dad12cbf698cf4cd510a9957e21cc942575b442ba8ff32d053ceac0e662ce",
+      "run_key": "718002514274e0be66d77f9cf7f6bef4277c99bca0a83ec30736a926ea7b122a"
+    },
+    {
+      "id": "idle_branch",
+      "kind": "branch",
+      "name": "tb.dut",
+      "label": null,
+      "source": {
+        "plan": [
+          0,
+          8,
+          5
+        ],
+        "coverage": [
+          0,
+          8,
+          5
+        ]
+      },
+      "source_name": "docs/example/fsm_seen.sv",
+      "ordinal": 1,
+      "arm": "false",
+      "counters": {
+        "count": 4
+      },
+      "scan": "HIT",
+      "reason": null,
+      "message": null,
+      "warnings": [],
+      "point_key": "452b89e0ed89dcab674ac91241eb8fb30177a61503b2d78e1be672269f69edb3",
+      "model_key": "fb1cf5b832e7f3bd24674b1c61ea48d19e6118bad8bc08f0fd4f7a7086d5c837",
+      "run_key": "c410aeeccd5708a7e888501ecab6b754ed9f6c2021e9206f674bc18c5a31abe4"
+    }
+  ]
+}

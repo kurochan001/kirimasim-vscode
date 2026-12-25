@@ -147,6 +147,50 @@ class UnrTests(ReaderCase):
         rehash(scan)
         self.fails("INTEGRITY_ERROR", "results.open", path="sequence")
 
+    def test_code_points_have_a_count_and_a_place(self):
+        def scan(name: str, points: list[dict]) -> str:
+            directory = scan_dir(self.root / name, points)
+            doc = json.loads((directory / "points.json").read_text())
+            for row in doc["points"]:
+                if row["kind"] in ("line", "branch", "toggle", "expression"):
+                    row.update(name="tb.dut", label=None, ordinal=1, arm="rise@0" if row["kind"] == "toggle" else "",
+                               source_name="rtl/dut.sv")
+            write_json(directory / "points.json", doc)
+            rehash(directory)
+            return name
+
+        opened, items = self.open_scan(scan("code", [
+            {"id": "hit", "kind": "toggle", "scan": "HIT", "counters": {"count": 2**64 - 1}},
+            {"id": "miss", "kind": "line", "scan": "MISS", "counters": {"count": 0}},
+            {"id": "cover", "scan": "MISS"},
+            {"id": "unmeasured", "kind": "line", "scan": "UNSUPPORTED", "reason": "UNMEASURED", "counters": None},
+            {"id": "unknown", "kind": "expression", "scan": "MAPPING_ERROR", "counters": None}]))
+        self.assertEqual((opened["exitCode"], opened["total"]), (2, 5))
+        self.assertEqual([i["counters"] for i in items], [
+            {"count": "18446744073709551615"}, {"count": "0"}, {"attempts": "4", "successes": "0", "vacuous": "0"}, None, None])
+        self.assertEqual((items[0]["ordinal"], items[0]["arm"], items[0]["sourceFile"]), ("1", "rise@0", "rtl/dut.sv"))
+        self.assertEqual((items[2]["label"], "ordinal" in items[2], "instance" in items[2]), ("cover", False, False))
+        for name, point, code in (
+            ("zero-hit", {"kind": "line", "scan": "HIT", "counters": {"count": 0}}, "INTEGRITY_ERROR"),
+            ("counted-miss", {"kind": "branch", "scan": "MISS", "counters": {"count": 3}}, "INTEGRITY_ERROR"),
+            ("uncounted-miss", {"kind": "line", "scan": "MISS", "counters": None}, "INTEGRITY_ERROR"),
+            ("no-attempt", {"kind": "line", "scan": "NO_ATTEMPT", "counters": {"count": 0}}, "INTEGRITY_ERROR"),
+            ("counted-unmeasured", {"kind": "line", "scan": "UNSUPPORTED", "counters": {"count": 0}}, "INTEGRITY_ERROR"),
+            ("attempts", {"kind": "line", "scan": "MISS"}, "INVALID_INPUT"),
+            ("negative", {"kind": "line", "scan": "HIT", "counters": {"count": -1}}, "INVALID_INPUT"),
+            ("count-of-a-cover", {"scan": "MISS", "counters": {"count": 0}}, "INVALID_INPUT"),
+        ):
+            with self.subTest(name):
+                self.fails(code, "results.open", path=scan(name, [{"id": "p", **point}]))
+        # A cover property keeps its label. Only a code point may do without one.
+        directory = self.root / scan("no-label", [{"id": "p", "scan": "MISS"}])
+        for change in ({"label": None}, {"kind": "line", "counters": {"count": 0}, "label": None}):
+            doc = json.loads((directory / "points.json").read_text())
+            doc["points"][0].update(change)
+            write_json(directory / "points.json", doc)
+            rehash(directory)
+            self.fails("INVALID_INPUT", "results.open", path="no-label")
+
     def test_t30_counts(self):
         scan_dir(self.root / "t30/vacuous", [{"id": "a", "scan": "MISS", "counters": {"attempts": 4, "successes": 0, "vacuous": 4}}])
         _, (item,) = self.open_scan("t30/vacuous")

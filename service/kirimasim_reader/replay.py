@@ -118,8 +118,12 @@ class Evidence:
         return self.covers[name].get(label, {})
 
     def replay(self, label: str | None, run_key: str | None, backend: str, record: dict[str, Any],
-               field: str) -> dict[str, Any]:
-        """The time of every sample of one replayed witness."""
+               field: str, *, code: bool = False) -> dict[str, Any]:
+        """The time of every sample of one replayed witness.
+
+        For a code point the label is that of the cover that kirimasim-unr made for it. The replay runs
+        the DUT without that cover and counts the code point itself.
+        """
         sample = check.integer(record, "sample", field)
         directory = f"evidence/{run_key}/{backend}/"
         _agree(bool(label) and record.get("check") == directory, f"{field}.check",
@@ -146,9 +150,11 @@ class Evidence:
         _agree(run.get("edges") == count and run.get("directory") == f"replay-{count}"
                and run.get("assert_failures") == [] and execution.get("exit_code") == 0
                and execution.get("timed_out") is False, "replays", f"no clean replay with {count} rising edges")
-        # The cover holds at this sample for the first time: not after one edge fewer.
-        expected = [{"edges": n, "attempts": n, "successes": int(n == count)} for n in (sample, count) if n]
-        _agree(check.obj(check.member(doc, "reach_time"), "reach_time").get("counts") == expected, "reach_time",
+        # The point is reached at this sample for the first time: not after one edge fewer.
+        expected = [{"edges": n, "count": int(n == count)} if code else
+                    {"edges": n, "attempts": n, "successes": int(n == count)} for n in (sample, count) if n]
+        reached = check.obj(check.member(doc, "reach_time"), "reach_time").get("code_counts" if code else "counts")
+        _agree(reached == expected, "reach_time",
                f"the replay does not confirm that {label} first holds at sample {sample}")
         replayed = f"{directory}replay/replay-{count}/"
         _agree(self.dut is not None and self.listed.get(replayed + "dut.sv") == self.dut, "dut.sv",

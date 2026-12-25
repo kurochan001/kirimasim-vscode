@@ -1,0 +1,286 @@
+{
+  "schema": "kirimasim-unr.report/1",
+  "mode": "analyze",
+  "exit_code": 4,
+  "selected": 4,
+  "unselected": 23,
+  "unselected_by_kind": {
+    "directives": {
+      "cover-property": 0,
+      "cover-sequence": 0
+    },
+    "points": {
+      "coverpoint-bin": 0,
+      "cross-bin": 0,
+      "coverpoint-default-bin": 0
+    },
+    "unmeasured": {
+      "coverpoint-bin": 0,
+      "cross-bin": 0
+    },
+    "code": {
+      "line": 15,
+      "branch": 3,
+      "toggle": 0
+    },
+    "code_unmeasured": {
+      "line": 4,
+      "branch": 1,
+      "toggle": 0
+    }
+  },
+  "scan_counts": {
+    "HIT": 1,
+    "MISS": 3,
+    "NO_ATTEMPT": 0,
+    "UNSUPPORTED": 0,
+    "MAPPING_ERROR": 0
+  },
+  "verdict_counts": {
+    "REACHABLE": 2,
+    "UNREACHABLE": 0,
+    "INCONCLUSIVE": 1,
+    "INCONSISTENT": 0,
+    "UNSUPPORTED": 0,
+    "DISAGREEMENT": 0,
+    "ERROR": 0,
+    "NOT_RUN": 1,
+    "MAPPING_ERROR": 0
+  },
+  "results": [
+    {
+      "id": "seen10_branch",
+      "scan": "MISS",
+      "verdict": "REACHABLE",
+      "reason": "WITNESS_REPLAYED",
+      "backends": {
+        "native": {
+          "depth": 3,
+          "status": "COVERED",
+          "search": "evidence/4981140261d1f2154039bb45afc02072fa875908827fdddecba580091674869e/",
+          "sample": 2,
+          "check": "evidence/95d378bc2b62887ca0e5b59680163bd651bf309c3212d922d52d67495e75832f/native/",
+          "witness": "REPLAYED"
+        }
+      },
+      "evidence": [
+        "evidence/4981140261d1f2154039bb45afc02072fa875908827fdddecba580091674869e/",
+        "evidence/95d378bc2b62887ca0e5b59680163bd651bf309c3212d922d52d67495e75832f/native/"
+      ],
+      "warnings": [],
+      "message": "native の到達例を元の DUT で再生し、サンプル 2 でbranch の点の count が初めて増えることを確かめました",
+      "generated_target": {
+        "id": "if_10_true",
+        "label": "unr_t_if_10_true",
+        "condition": "hi && !lo"
+      }
+    },
+    {
+      "id": "seen10_line",
+      "scan": "MISS",
+      "verdict": "REACHABLE",
+      "reason": "WITNESS_REPLAYED",
+      "backends": {
+        "native": {
+          "depth": 3,
+          "status": "COVERED",
+          "search": "evidence/4981140261d1f2154039bb45afc02072fa875908827fdddecba580091674869e/",
+          "sample": 2,
+          "check": "evidence/875e505e552bf402979b221345320f0ad7432f2053f1d180ac5c9c1d88d517f8/native/",
+          "witness": "REPLAYED"
+        }
+      },
+      "evidence": [
+        "evidence/4981140261d1f2154039bb45afc02072fa875908827fdddecba580091674869e/",
+        "evidence/875e505e552bf402979b221345320f0ad7432f2053f1d180ac5c9c1d88d517f8/native/"
+      ],
+      "warnings": [],
+      "message": "native の到達例を元の DUT で再生し、サンプル 2 でline の点の count が初めて増えることを確かめました",
+      "generated_target": {
+        "id": "seen10_set",
+        "label": "unr_t_seen10_set",
+        "condition": "hi && !lo"
+      }
+    },
+    {
+      "id": "seen11_branch",
+      "scan": "MISS",
+      "verdict": "INCONCLUSIVE",
+      "reason": "NOT_REACHED_WITHIN_DEPTH",
+      "backends": {
+        "native": {
+          "depth": 3,
+          "status": "NOT_REACHED",
+          "search": "evidence/4981140261d1f2154039bb45afc02072fa875908827fdddecba580091674869e/"
+        }
+      },
+      "evidence": [
+        "evidence/4981140261d1f2154039bb45afc02072fa875908827fdddecba580091674869e/"
+      ],
+      "warnings": [],
+      "message": "native は深さ 3（サンプル0〜2）のすべてを調べ、到達例はありませんでした。それより先は調べていないので、到達不能の根拠にはなりません",
+      "generated_target": {
+        "id": "if_11_true",
+        "label": "unr_t_if_11_true",
+        "condition": "hi && lo"
+      }
+    },
+    {
+      "id": "idle_branch",
+      "scan": "HIT",
+      "verdict": "NOT_RUN",
+      "reason": "ALREADY_HIT",
+      "backends": {},
+      "evidence": [],
+      "warnings": []
+    }
+  ],
+  "simulation": {
+    "tool": {
+      "name": "kirimasim",
+      "version": "0.7.2",
+      "commit": "6b29ebac3f8b",
+      "slang": "56f69139"
+    },
+    "seed": 0,
+    "options": [
+      "--state=4",
+      "--code-coverage=line,branch"
+    ],
+    "plusargs": [
+      "+idle"
+    ],
+    "end_reason": "finish",
+    "design": "5a584235f5e758a37ef0e4e2ca2ff7eff5319f3749cd458702c3178fa2f03115",
+    "coverage_sha256_verified": true,
+    "warnings": {
+      "diagnostics": 0,
+      "reports": 0
+    }
+  },
+  "analysis": {
+    "backends": {
+      "native": {
+        "status": "INCONCLUSIVE",
+        "exit_code": 4,
+        "timed_out": false,
+        "internal_budget": {
+          "per_query_s": 3
+        },
+        "evidence": "evidence/4981140261d1f2154039bb45afc02072fa875908827fdddecba580091674869e/",
+        "depth": 3,
+        "timeout_s": 45
+      }
+    },
+    "findings": [],
+    "targets": {
+      "table": "targets.json",
+      "sha256": "cc5af0de2089caab186d01f7baebf8c85bd3ea51d2be99a1bf18ff79f48fbaec",
+      "generator": {
+        "name": "hand-written",
+        "version": "example-u3"
+      },
+      "definitions": "code-1",
+      "targets": 13,
+      "check": {
+        "status": "CHECKED",
+        "failed": [],
+        "monitor": {
+          "execution": {
+            "argv": [
+              "kirimasim",
+              "--state=4",
+              "--top=tb",
+              "--code-coverage=line,branch",
+              "--coverage=<monitors>/coverage.json",
+              "--result=<monitors>/result.json",
+              "<monitors>/dut.sv",
+              "docs/example/tb.sv",
+              "+idle"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "duration_s": 0.038
+          },
+          "line": 15
+        },
+        "counts": {
+          "status": "CONSISTENT",
+          "mismatches": [],
+          "changed": []
+        },
+        "runs": 1,
+        "more_runs": []
+      },
+      "evidence": "evidence/targets/",
+      "model": {
+        "dut": "evidence/targets/dut.sv",
+        "sha256": "79b56a04ff496150abb568f661f78c158b676de029ff599c1af421f35102cb72"
+      },
+      "decisions": {},
+      "runs": []
+    },
+    "inspect": {
+      "status": "CHECKED",
+      "queries": {
+        "simulation": {
+          "argv": [
+            "kirimasim",
+            "inspect",
+            "--top=tb",
+            "docs/example/fsm_seen.sv",
+            "docs/example/tb.sv",
+            "--instance=tb.dut",
+            "--depth=all",
+            "--format=json"
+          ],
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.031
+        },
+        "dut": {
+          "argv": [
+            "kirimasim",
+            "inspect",
+            "--top=fsm_seen",
+            "fsm_seen.sv",
+            "--instance=fsm_seen",
+            "--depth=all",
+            "--format=json"
+          ],
+          "exit_code": 0,
+          "timed_out": false,
+          "duration_s": 0.025
+        }
+      },
+      "instance": "tb.dut",
+      "definition": "fsm_seen",
+      "inputs": [
+        {
+          "name": "en",
+          "width": 1
+        }
+      ],
+      "hierarchy": {
+        "instances": [
+          ""
+        ],
+        "bound": [],
+        "differences": []
+      },
+      "parameters": {
+        "names": [],
+        "overridden": [],
+        "differences": []
+      },
+      "message": "シミュレーションのインスタンスとその下の階層の定義、クロック、入力の名前と幅、パラメーターの値を計画と DUT 単独の展開に照らしました",
+      "evidence": "evidence/inspect/"
+    }
+  },
+  "warnings": [
+    {
+      "code": "SOURCE_CHANGE_NOT_DETECTABLE",
+      "message": "結果ファイルは入力の内容のハッシュを持たないので、シミュレーションの後で RTL が書き換えられても U0 は検出できません。manifest.json のハッシュは読んだ時点の値です。この結果を証明の根拠に使わないでください"
+    }
+  ]
+}

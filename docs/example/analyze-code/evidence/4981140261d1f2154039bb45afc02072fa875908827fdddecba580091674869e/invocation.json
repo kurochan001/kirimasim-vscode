@@ -1,0 +1,23 @@
+{
+  "backend": "native",
+  "execution": {
+    "argv": [
+      "kirimasim-formal-native",
+      "fsm_seen",
+      "3",
+      "<formal.source>",
+      "native"
+    ],
+    "exit_code": 4,
+    "timed_out": false,
+    "duration_s": 0.431
+  },
+  "executables": {
+    "kirimasim-formal-native": "136c8e3ab2e8ae673540e9599e37d0c64b7dc3a348130c995f939b951178e67b"
+  },
+  "timeout_s": 45,
+  "internal_budget": {
+    "per_query_s": 3
+  },
+  "note": "timeout_s は外側からの打ち切りだけに使います。検証器の内部予算は延びません"
+}

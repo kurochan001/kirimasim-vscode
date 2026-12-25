@@ -12,7 +12,7 @@ import { ServiceError } from '../../src/protocol';
 import type { RunEntry } from '../../src/runs';
 import { Drawn, LIMIT } from '../../src/schematic';
 import { matchEditor } from '../../src/services';
-import type { Node } from '../../src/views';
+import { memberText, type Node } from '../../src/views';
 import { momentText, openWaveform, suggested } from '../../src/waveform';
 import { changeFolders } from './t21';
 import { checkProjectRoots, checkProjects } from './projects';
@@ -485,6 +485,41 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.doesNotMatch(withheld.getText(), /25 ns/);
     await vscode.workspace.fs.writeFile(wave, bytes);
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await step('UI-09 a missed branch of a UNR plan joins its count in the simulation', async () => {
+    const analysis = await api.open(uri('docs/example/analyze-code'));
+    const simulation = await api.open(uri('docs/example/runs/example/idle-code-result.json'));
+    assert.ok(analysis?.opened && simulation?.opened);
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === analysis);
+    assert.ok(run);
+    const rows = await children(api.coverage, run);
+    assert.deepEqual(rows.map((n) => String(api.coverage.getTreeItem(n).label)), ['seen10_branch', 'seen10_line', 'seen11_branch', 'idle_branch']);
+    assert.equal(api.coverage.getTreeItem(rows[0]).description,
+      'branch tb.dut · docs/example/fsm_seen.sv:12:5 #0 · true · MISS · reachability REACHABLE · sample 2 at 25 ns in the replay · Count 0');
+    assert.match((await showDetails(rows[0])).getText(), /Searched as the cover unr_t_if_10_true: hi && !lo/);
+
+    // Of the lines and branches of the simulation, only those of the planned instance and kinds are offered.
+    const choices = await api.comparisonChoices(analysis.rootKey);
+    const offered = choices.filter((c) => c.key?.runKey === simulation.key);
+    assert.equal(offered.length, 18, offered.map((c) => c.label).join('\n'));
+    assert.ok(offered.every((c) => /^(line|branch) tb\.dut · docs\/example\/fsm_seen\.sv:/.test(c.label)));
+    const count = offered.find((c) => c.label === 'branch tb.dut · docs/example/fsm_seen.sv:12:5 #0 · true');
+    const point = choices.find((c) => c.key?.runKey === analysis.key && c.label === 'seen10_branch');
+    assert.ok(count?.key && point?.key);
+    await api.compareKeys([count.key, point.key]);
+    const [row] = api.comparison.comparison?.rows ?? [];
+    assert.deepEqual(row?.members.map((m) => m.runKind).sort(), ['simulation', 'unr']);
+    assert.equal(api.comparison.comparison?.mismatches.length, 0);
+    assert.deepEqual(row.members.map((m) => memberText(m).split(': ').slice(1).join(': ')).sort(), [
+      'branch tb.dut · docs/example/fsm_seen.sv:12:5 #0 · true: Count 0',
+      'seen10_branch: branch tb.dut · docs/example/fsm_seen.sv:12:5 #0 · true, MISS, reachability REACHABLE, sample 2 at 25 ns in the replay, Count 0']);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    assert.equal(api.comparison.comparison, undefined);
+    assert.ok(!(await api.comparisonChoices(simulation.rootKey)).some((c) => c.key?.runKey === simulation.key),
+      'without a UNR plan no line or branch is offered');
+    const measured = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === simulation);
+    await vscode.commands.executeCommand('kirimasim.closeResults', measured);
   });
 
   await step('T18 and T31: a shared zero byte column cannot establish a match', async () => {

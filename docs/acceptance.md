@@ -75,6 +75,8 @@ For the `drive` case of T05, `drive*.json` were also copied into the same tempor
 
 The [`analyze` directory](example/analyze/manifest.json) is for [T16](#a-formal-sample-and-its-replay-t16). It is the output of `kirimasim-unr analyze docs/example/plan.json --out analyze` at kirimasim-unr [`e03afd0`](https://github.com/kurochan001/kirimasim-unr/tree/e03afd0/docs/example), using its plan, its RTL and the bundled `idle` files. The tools were kirimasim 0.7.1, kirimasim-formal `2e6dd92` and kirimasim-formal-native `2d85e59`. The exit code is 4 because `state_11` stays undecided. One thing was edited by hand: the absolute tool paths in `conditions.executables` of the manifest were reduced to the file names. The manifest carries no hash of itself, and every file it lists is unchanged.
 
+The [`analyze-code` directory](example/analyze-code/manifest.json) and the two `idle-code` files are for [points of code coverage](#lines-and-branches-of-a-unr-plan-ui-09). The RTL is that of the [example of kirimasim-unr](https://github.com/kurochan001/kirimasim-unr/tree/cf3d3e5/docs/example-u3) at `cf3d3e5`. The plan names three missed points and one that was hit, and only the native checker. The simulation used kirimasim 0.7.2 with `--code-coverage=line,branch` and `+idle`. The tool paths in the manifest were shortened in the same way.
+
 To check the fixed data alone, run `python3 tests/test_examples.py` directly under the repository. It uses only the standard library of Python 3.12. Converting line endings also changes the hashes, so the bundled JSON is kept with LF.
 
 For T28, open [the example](example/report.json) with [its plan](example/formal-plan.json). In a temporary copy of the report remove `cp_11` and set the overall status to `COVERED`. Reopen with the same plan. Runs and details must show the raw status, a plan mismatch and missing `cover cp_11`. Then change the plan and confirm that the previous evidence is withheld.
@@ -479,6 +481,19 @@ Open [`docs/example/analyze`](example/analyze/manifest.json) and the separate [f
 | In a disposable copy, append a newline to the `native` `wave.vcd` while the run is open | The times are withheld. After **Reopen Results** the verdict stays and only the `informal` replay has a time. The point also shows **replay unverified**, and the details say that the `native` file does not match the manifest |
 
 The reader tests also edit the evidence and update its hashes in the manifest. A different sample, value, edge time, clock, DUT or checker report leaves the verdict in place and marks the point `REPLAY_UNVERIFIED`. To open both replays in a real Surfer, run the [waveform check](#local-waveforms-in-surfer-t16-t17-t39).
+
+### Lines and branches of a UNR plan (UI-09)
+
+Open [`docs/example/analyze-code`](example/analyze-code/manifest.json) and [`idle-code-result.json`](example/runs/example/idle-code-result.json) in the same workspace folder. No tool is needed. The [scan tests](../tests/test_reader_unr.py), the [analysis tests](../tests/test_reader_analyze.py), the [comparison tests](../test/compare.test.ts) and the desktop suite cover these cases.
+
+| Step | Expected result |
+|---|---|
+| Find `seen10_branch` in **Coverage / UNR** | `branch tb.dut · docs/example/fsm_seen.sv:12:5 #0 · true`, `MISS`, `REACHABLE`, sample 2 at 25 ns in the replay and **Count 0** |
+| Open its details | The instance, the number, the arm, the cover `unr_t_if_10_true` with its condition, and the table of the replay |
+| Find `idle_branch` | `HIT`, `NOT_RUN` and **Count 4** |
+| Choose **Compare Results…** | The simulation offers only its lines and branches in `tb.dut` |
+| Compare `seen10_branch` with the same branch of the simulation | One row, with the grounds. The other arm on line 12 is a mismatch |
+| Close the analysis and choose **Compare Results…** again | No line or branch is offered |
 
 ### UVM project integration
 

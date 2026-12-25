@@ -1,0 +1,157 @@
+{
+  "backend": "native",
+  "label": "unr_t_seen10_set",
+  "sample": 2,
+  "trace": "report.json",
+  "witness": {
+    "signals": [
+      {
+        "name": "en",
+        "width": 1
+      },
+      {
+        "name": "hi",
+        "width": 1
+      },
+      {
+        "name": "lo",
+        "width": 1
+      },
+      {
+        "name": "seen10",
+        "width": 1
+      },
+      {
+        "name": "seen11",
+        "width": 1
+      }
+    ],
+    "samples": [
+      {
+        "en": "1",
+        "hi": "0",
+        "lo": "0",
+        "seen10": "0",
+        "seen11": "0"
+      },
+      {
+        "en": "1",
+        "hi": "0",
+        "lo": "1",
+        "seen10": "0",
+        "seen11": "0"
+      },
+      {
+        "en": "0",
+        "hi": "1",
+        "lo": "0",
+        "seen10": "0",
+        "seen11": "0"
+      }
+    ]
+  },
+  "testbench_top": "kirimasim_unr_replay",
+  "instance": "kirimasim_unr_replay.dut",
+  "replays": [
+    {
+      "edges": 2,
+      "directory": "replay-2",
+      "execution": {
+        "argv": [
+          "kirimasim",
+          "--top=kirimasim_unr_replay",
+          "--state=4",
+          "--fail-on-error",
+          "-Wno-unconnected-output-port",
+          "--code-coverage=line",
+          "--wave=wave.vcd",
+          "--coverage=coverage.json",
+          "--result=result.json",
+          "dut.sv",
+          "tb.sv"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "duration_s": 0.022
+      },
+      "assert_failures": []
+    },
+    {
+      "edges": 3,
+      "directory": "replay-3",
+      "execution": {
+        "argv": [
+          "kirimasim",
+          "--top=kirimasim_unr_replay",
+          "--state=4",
+          "--fail-on-error",
+          "-Wno-unconnected-output-port",
+          "--code-coverage=line",
+          "--wave=wave.vcd",
+          "--coverage=coverage.json",
+          "--result=result.json",
+          "dut.sv",
+          "tb.sv"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "duration_s": 0.024
+      },
+      "assert_failures": []
+    }
+  ],
+  "states": [
+    {
+      "sample": 0,
+      "time": 5,
+      "values": {
+        "en": "1",
+        "hi": "0",
+        "lo": "0",
+        "seen10": "0",
+        "seen11": "0"
+      }
+    },
+    {
+      "sample": 1,
+      "time": 15,
+      "values": {
+        "en": "1",
+        "hi": "0",
+        "lo": "1",
+        "seen10": "0",
+        "seen11": "0"
+      }
+    },
+    {
+      "sample": 2,
+      "time": 25,
+      "values": {
+        "en": "0",
+        "hi": "1",
+        "lo": "0",
+        "seen10": "0",
+        "seen11": "0"
+      }
+    }
+  ],
+  "reach_time": {
+    "code_counts": [
+      {
+        "edges": 2,
+        "count": 0
+      },
+      {
+        "edges": 3,
+        "count": 1
+      }
+    ]
+  },
+  "assert_failures": [],
+  "verdict": {
+    "verdict": "REACHABLE",
+    "reason": "WITNESS_REPLAYED",
+    "exit_code": 0
+  },
+  "message": "native の到達例を元の DUT で再生し、サンプル 2 でline の点の count が初めて増えることを確かめました"
+}

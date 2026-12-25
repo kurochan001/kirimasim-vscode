@@ -479,6 +479,19 @@ export function measurementLabel(item: Record<string, unknown>, t: Translate): s
   return `${str(item.kind)} ${item.instance || t('no instance')} · ${position} #${str(item.ordinal)}${arm}`;
 }
 
+/** The name of a point: its full name, or its place for a line, branch or toggle of a UNR plan. */
+export function pointName(item: Record<string, unknown>, t: Translate): string {
+  if (item.category) {
+    return measurementLabel(item, t);
+  }
+  if (item.ordinal === undefined) {
+    return str(item.name ?? item.id);
+  }
+  // Without a row in the coverage file only the position in the plan is known.
+  const source = isObject(item.source) ? item.source : {};
+  return measurementLabel({ ...item, source: source.coverage ?? source.plan }, t);
+}
+
 export function measurementStatus(item: Record<string, unknown>, t: Translate): string {
   if (item.status === 'unmeasured') {
     return t('Unmeasured ({0})', str(item.reason));
@@ -883,14 +896,18 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   } else if (run.kind === 'unr') {
     const counters = isObject(detail.counters) ? detail.counters : undefined;
     const source = isObject(detail.source) ? detail.source : {};
+    const code = detail.ordinal !== undefined;
+    const target = isObject(detail.target) ? detail.target : undefined;
     lines.push(
       t('Point: {0} ({1})', str(detail.id), str(detail.kind)),
-      t('Full name: {0}', str(detail.name)),
+      code ? t('Instance: {0}', str(detail.name)) : t('Full name: {0}', str(detail.name)),
+      ...(code ? [t('Number at the position: {0}; arm: {1}', str(detail.ordinal), str(detail.arm) || '-')] : []),
       t('Scan: {0}; reachability: {1} ({2})', str(detail.scan), str(detail.verdict), str(detail.reason)),
-      t('Counters: {0}', !counters ? t('unknown') : detail.kind === 'cover-sequence'
+      t('Counters: {0}', !counters ? t('unknown') : code ? t('Count {0}', str(counters.count)) : detail.kind === 'cover-sequence'
         ? t('{0} attempts, {1} matches', str(counters.attempts), str(counters.matches))
         : t('{0} attempts, {1} successes, {2} vacuous', str(counters.attempts), str(counters.successes), str(counters.vacuous))),
-      t('Position in the plan: {0}', str(source.plan)), coveragePosition(source.coverage, t),
+      t('Position in the plan: {0}', str(source.plan)), coveragePosition(source.coverage, t, detail.sourceFile),
+      ...(target ? [t('Searched as the cover {0}: {1}', str(target.label), str(target.condition))] : []),
       t('Origin: {0}', str(detail.origin)), ...checkerLines(detail, t),
     );
     if (detail.message) {
