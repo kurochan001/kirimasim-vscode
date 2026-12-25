@@ -133,7 +133,7 @@ Filter to `branch`. Expect 2 matches among 13 code rows, none among 4 functional
 
 For T33, switch back and invoke the first **Load more** action again. It must send no request. Invoking the current action twice in quick succession sends one request and loads the last row once. For the [control example](example/control-coverage.json), alternate `expression` and `fsm` ten times with the same instance and limit 3. Expect two distinct continuations. Check that a retry, including a different order of filter keys, reuses its own continuation. Another open of the same file must reject both cursors.
 
-Open **Instances** in **Coverage / UNR**. Its only row is `coverage_demo` with `line 9/10 · branch 1/2`, and its details add one unmeasured line. Below it, **Code coverage** repeats the 13 rows, and the run still counts 17 items.
+Open **Instances** in **Coverage / UNR**. Its only row is `coverage_demo` with `line 9/10 · branch 1/2`, and its details add one unmeasured line. Below it, **Code coverage** repeats the 13 rows, and the run still counts 17 items. In **Filter…**, choose **All kinds**, **Not reached** and no instance. **Code coverage** keeps the false branch on line 24 and the statement on line 25, and **Functional bins** the one below its threshold.
 
 The [CLI check](../scripts/check-v1.py) filters by the inspected path of `demo.\child.0` with and without its final space. Both spellings select only the unmeasured continuous assignment in `leaf`.
 

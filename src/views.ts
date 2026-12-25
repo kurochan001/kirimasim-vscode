@@ -431,7 +431,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     const list = listOf(group);
     const filter: Record<string, string> = entry.opened?.kind === 'design'
       ? { parent: group === 'all' ? '' : group }
-      : list === 'instances' ? (this.filter.instance ? { instance: this.filter.instance } : {})
+      : list === 'instances' ? Object.fromEntries(Object.entries(this.filter).filter(([key]) => key !== 'kind'))
       : { ...this.filter, ...(list !== group ? instanceFilter(group)
         : group.startsWith(PART) ? { part: group.slice(PART.length) }
         : group.startsWith(CHANGE) ? { change: group.slice(CHANGE.length) }

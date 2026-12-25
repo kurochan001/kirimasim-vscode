@@ -114,6 +114,35 @@ class ExchangeTests(ReaderCase):
         for bad in ["", " ", 1, None]:
             self.fails("INVALID_INPUT", "results.list", runId=unr, view="unr", filter={"instance": bad})
 
+    def test_ui03_state_filter_separates_what_was_reached(self):
+        def matched(run, view, **more):
+            return [self.ok("results.list", runId=run, view=view, filter={"state": state, **more})["matched"]
+                    for state in ("reached", "missed", "unmeasured")]
+        sample = self.ok("results.open", path="docs/example/coverage.json")["runId"]
+        self.assertEqual(matched(sample, "code"), [10, 2, 1])
+        self.assertEqual(matched(sample, "code", kind="branch"), [1, 1, 0])
+        self.assertEqual(matched(sample, "bins"), [1, 1, 1], "a default bin belongs to none")
+        self.assertEqual(matched(sample, "instances"), [0, 1, 0])
+        missed = self.ok("results.list", runId=sample, view="code", filter={"state": "missed"})["items"]
+        self.assertEqual([(i["kind"], i["source"][1], i["arm"]) for i in missed], [("branch", 24, "false"), ("line", 25, "")])
+        signals = self.ok("results.open", path="docs/example/toggle.json")["runId"]
+        rows = self.ok("results.list", runId=signals, view="toggle")["items"]
+        self.assertEqual(matched(signals, "toggle"), [sum(i["status"] in wanted for i in rows)
+                                                      for wanted in (("covered",), ("partial", "zero"), ("unmeasured",))])
+        self.assertEqual(sum(matched(signals, "toggle")), len(rows))
+        # Expression outcomes do not decide the icon of an instance, but the lists below it show them.
+        control = self.ok("results.open", path="docs/example/control-coverage.json")["runId"]
+        self.assertEqual(matched(control, "code", kind="expression"), [6, 3, 0])
+        self.assertEqual(matched(control, "instances"), [0, 1, 0])
+        unr = self.ok("results.open", path="docs/example/scan")["runId"]
+        self.assertEqual(matched(unr, "unr"), [sum(i["scan"] == scan for i in self.ok("results.list", runId=unr, view="unr")["items"])
+                                               for scan in ("HIT", "MISS", "UNSUPPORTED")])
+        formal = self.ok("results.open", path="docs/example/report.json")["runId"]
+        self.assertEqual(self.fails("INVALID_INPUT", "results.list", runId=formal, view="formal",
+                                    filter={"state": "missed"})["field"], "filter.state")
+        for bad in ["", "zero", 1, None]:
+            self.fails("INVALID_INPUT", "results.list", runId=unr, view="unr", filter={"state": bad})
+
     def test_documented_exchange(self):
         """Replay the V0 example, taking run IDs, item IDs and cursors from the responses."""
         messages = transcript()

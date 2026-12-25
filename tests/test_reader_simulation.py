@@ -413,6 +413,12 @@ class SimulationTests(ReaderCase):
         for name in ("top.\\u.1 ", "top.\\u.1"):
             self.assertEqual([self.ok("results.list", runId=opened["runId"], view=view, filter={"instance": name})["matched"]
                               for view in ("instances", "coverage", "code", "toggle")], [1, 2, 4, 1])
+        for state, names in {"reached": ["top"], "missed": ["top.\\u.1 ", "top.x", "top.only"], "unmeasured": []}.items():
+            page = self.ok("results.list", runId=opened["runId"], view="instances", filter={"state": state})
+            self.assertEqual([i["instance"] for i in page["items"]], names)
+        # The two sequences and properties of the first instance, and the one whose counts are not read.
+        self.assertEqual([self.ok("results.list", runId=opened["runId"], view="coverage", filter={"state": state})["matched"]
+                          for state in ("reached", "missed", "unmeasured")], [1, 2, 1])
         detail = self.ok("results.detail", runId=opened["runId"], itemId=listed["items"][1]["itemId"])
         self.assertEqual((detail["counts"]["toggle"], detail["origin"], detail["provenance"]["coverage"]["path"]), ([1, 1, 0], path, path))
         self.assertNotIn("coverageSource", detail)

@@ -53,7 +53,7 @@ A `Kirimasim` entry goes in the activity bar, and the main views are split as be
 |---|---|---|
 | UI-01 | Runs | Workspace, run ID, kind, top, state, exit code, input source and tool version. Past runs can be selected again |
 | UI-02 | Formal | Asserts and covers are separated. Shows label, checker, verdict, depth, sample, assumptions and evidence. Navigation per property |
-| UI-03 | Coverage / UNR | Filter by kind and instance, including expression outcomes and FSM states and transitions. Separate columns for measured counts, scan class, reachability, warnings and review state |
+| UI-03 | Coverage / UNR | Filter by kind, state (reached, not reached, unmeasured) and instance, including expression outcomes and FSM states and transitions. Sum up each instance. Separate columns for measured counts, scan class, reachability, warnings and review state |
 | UI-04 | Design | Show the hierarchy, module definitions, parameters, port directions and declared ranges. Keep the reported parent even outside the export. Show original bytes when a string has `valueHex`. Open a verified definition |
 | UI-05 | Regression | Regressions and tests are told apart. Shows failures, skips, interruptions, reproduction conditions and links to logs |
 | UI-06 | Editor / Problems | Highlight verified positions in read-only previews, with the counts of the selected instance beside the lines of a covered source. Keep diagnostics without a position or severity in Output. Showing current values as decorations is planned |

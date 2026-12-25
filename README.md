@@ -180,7 +180,7 @@ The tables cover the commands and settings for reading results. The [reference](
 | Reopen Results | Reads a changed, disconnected or quarantined run again under a new `runId` |
 | Show Details | Opens the details of an item as read-only text, with the `trace` as a table of samples |
 | Go to Source | Opens a checked RTL preview for a design definition, first error or [coverage row](#opening-rtl-from-coverage). Otherwise explains what is missing |
-| Filter… | Filter Formal by status. In Coverage / UNR choose a kind, then enter the exact instance path (e.g. `tb.dut`). Leave it blank for all instances. The view shows the displayed, matching and total counts |
+| Filter… | Filter Formal by status. In Coverage / UNR choose a kind, then whether the points were reached, and enter the exact instance path (e.g. `tb.dut`). Leave it blank for all instances. The view shows the displayed, matching and total counts |
 | Open as Text | Opens the original file, or reveals the run directory |
 | Show Log | Shows the Kirimasim log. It records codes and events, not parameters or raw error text |
 
@@ -489,7 +489,7 @@ To see the branch counts alongside the line counts, clear the filter and open [c
 
 ![Coverage / UNR shows the instance coverage_demo with line 9/10 and branch 1/2, four functional entries and thirteen code coverage entries. The highlighted if on line 24 took the true branch once and never ran the else on line 25.](docs/images/v1-coverage.png)
 
-**Finding the instance to look at.** **Instances** has one row for each instance with code coverage or cover statements, such as `line 9/10 · branch 1/2` for `coverage_demo`. The first number counts the points that were reached, the second those that were measured. Open the row to see only the measurements of that instance. Points in the instances below it are not included. A bit of a signal is reached if it rose and fell.
+**Finding the instance to look at.** **Instances** has one row for each instance with code coverage or cover statements, such as `line 9/10 · branch 1/2` for `coverage_demo`. The first number counts the points that were reached, the second those that were measured. Open the row to see only the measurements of that instance. Points in the instances below it are not included. A bit of a signal is reached if it rose and fell. To see only what is missing, choose **Not reached** in **Filter…**. It applies to the instances and to the lists inside them.
 
 Each group shows how many rows you have loaded, how many match and how many it contains. Once each group has loaded its first page, the run also shows the combined counts. With the branch filter, 2 of the 13 code rows match. Across both groups, 2 of 17 rows match. For an escaped instance such as `demo.\child.0`, keep the backslash and the dots. The final space is optional.
 
@@ -528,7 +528,7 @@ The details of `count` list **Never rose: 3** and **Never fell: 3:2**, followed 
 
 ### Expression and FSM coverage
 
-**Try it without a CLI.** Open [control-coverage.json](docs/example/control-coverage.json) from kirimasim 0.7.1. In **Coverage / UNR → Filter…**, select `expression` and enter `control` as the instance. Open `skipped@1` in **Code coverage**. The term numbers in `ready && valid` start at 0, so the count of 1 means that short-circuiting skipped `valid` once. Switch the filter to `fsm` to inspect `arc@2-0`.
+**Try it without a CLI.** Open [control-coverage.json](docs/example/control-coverage.json) from kirimasim 0.7.1. In **Coverage / UNR → Filter…**, select `expression`, then **Reached and not reached**, and enter `control` as the instance. Open `skipped@1` in **Code coverage**. The term numbers in `ready && valid` start at 0, so the count of 1 means that short-circuiting skipped `valid` once. Switch the filter to `fsm` to inspect `arc@2-0`.
 
 ![Runs lists the counts of control-coverage.json: 24 executed lines, 4 executed branch arms, 6 of 9 expression outcomes and 5 of 9 FSM states and transitions with a positive count. Coverage / UNR is filtered to the expression points of the instance control and shows nine rows for line 10, column 17 of control.sv, three of them with a count of 0. The editor shows the details of skipped@1: count 1, which counts short circuits that skipped term 1. Because the file was opened on its own, the details say the source is not opened.](docs/images/v1-expression.png)
 

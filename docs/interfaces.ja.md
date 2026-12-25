@@ -525,6 +525,16 @@ UI-09 の比較には、`results.detail` が返す出典を使います。シミ
 
 ビューが `coverage` と `unr` の場合、`filter.instance` は測定点の完全名から末尾のラベルを除いたパスと完全一致で照合します。`tb.u` は `tb.u.cp` に一致し、`tb.u.child.cp` には一致しません。エスケープ識別子内のドットは識別子の一部です。`coverage`、`unr`、`code` では、出力されたインスタンスパスをそのまま指定するか、末尾のエスケープ識別子を終える空白だけを省略できます。途中の空白、角括弧、ドットは区別します。`cursor` は元のフィルターを保持するため、次のページも同じ表記で要求します。全件を対象にするときはこの欄を省きます。空のパスや `formal` への指定は `INVALID_INPUT` です。カバレッジファイルが複数あるときは、`filter.file` に行の `file` を指定すると、そのファイルの行だけに絞れます。使えるのはカバレッジファイルの一覧だけです。
 
+`filter.state` は、同じ一覧と `unr` で使えます。値は `reached`、`missed`、`unmeasured` のどれかです。
+
+| 行 | `missed` の意味 |
+|---|---|
+| コードの測定点、cover 文 | 計測回数が0。cover 文では `successes` か `matches` を見る。未知の種別は `unmeasured` |
+| 機能カバレッジの bin | ヒット数が `at_least` 未満。default bin には状態がない |
+| 信号 | 立ち上がりと立ち下がりがそろわないビットが1つ以上ある |
+| インスタンス | 未到達の測定点が1つ以上ある。式の評価結果と FSM の状態も含む |
+| UNR 計画の測定点 | `MISS` か `NO_ATTEMPT`。`UNSUPPORTED` と `MAPPING_ERROR` は `unmeasured` |
+
 `results.list` の引数と応答の欄です。
 
 | 欄 | 場所 | 意味 |

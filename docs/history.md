@@ -1329,3 +1329,12 @@ A design with many instances has far too many code points for one flat list. **C
 | One instance in several coverage files | Each file has its own row, and opening it lists the measurements of that file only |
 | `./check.sh`, `check-v1.py` and the desktop suite | 431 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
 | A cover statement of an unknown kind beside code coverage | At first the sums stopped such a file from opening. No released kirimasim writes one. It now counts as unmeasured, as its counts are not read |
+
+### Filtering coverage by what was reached (UI-03)
+
+After the sums of the instances, the next question is what is missing. **Filter…** in **Coverage / UNR** now asks for [the state too](../README.md#viewing-coverage-v1), and **Not reached** leaves only the points that still need work. The [interfaces](interfaces.md) define it for each kind of row.
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| 1,697 coverage files from kirimasim's own tests | Each of the 108,402 rows has exactly one state, except default bins. The states of the code points add up to the sums of the instances |
+| `./check.sh`, `check-v1.py` and the desktop suite | 432 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |

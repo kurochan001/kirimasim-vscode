@@ -25,6 +25,25 @@ def parent_instance(name: str) -> str | None:
     return name[:last] if last > 0 else None
 
 
+STATES = ("reached", "missed", "unmeasured")
+_STATE = {"covered": "reached", "executed": "reached", "below": "missed", "partial": "missed", "zero": "missed",
+          "unmeasured": "unmeasured", "default": None}  # A default bin is no goal.
+_SCAN = {"HIT": "reached", "MISS": "missed", "NO_ATTEMPT": "missed"}
+
+
+def state(row: dict[str, Any]) -> str | None:
+    """Whether a measurement, a point of a UNR plan or all points of an instance were reached."""
+    if "scan" in row:
+        return _SCAN.get(row["scan"], "unmeasured")
+    if "counts" in row:
+        tallies = row["counts"].values()  # Outcomes and states of an FSM too, since the lists below show them.
+        return "missed" if any(t[1] for t in tallies) else "reached" if any(t[0] for t in tallies) else "unmeasured"
+    if "status" in row:
+        return _STATE[row["status"]]
+    hits = row.get("successes", row.get("matches"))
+    return "unmeasured" if hits is None else "missed" if hits == "0" else "reached"
+
+
 @dataclass(frozen=True)
 class Source:
     """A file read when the run was opened, checked again before its evidence is used (RUN-05)."""

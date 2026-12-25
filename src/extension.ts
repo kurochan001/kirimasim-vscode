@@ -972,6 +972,16 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!pick) {
       return;
     }
+    const states = [
+      { label: t('Reached and not reached'), value: '' },
+      { label: t('Not reached'), value: 'missed', description: t('also bins below their threshold, and signals with a bit that did not rise and fall') },
+      { label: t('Reached'), value: 'reached' },
+      { label: t('Unmeasured'), value: 'unmeasured' },
+    ];
+    const state = await vscode.window.showQuickPick(states, { title: t('Show Points That Were') });
+    if (!state) {
+      return;
+    }
     const input = await vscode.window.showInputBox({
       title: t('Filter by instance'),
       prompt: t('Enter an instance path such as tb.dut or a bin instance ID such as [0,1,0,1,0]. Leave blank for all instances.'),
@@ -985,11 +995,14 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (pick.value) {
       filter.kind = pick.value;
     }
+    if (state.value) {
+      filter.state = state.value;
+    }
     if (instance) {
       filter.instance = instance;
     }
     coverage.setFilter(filter);
-    coverageView.description = [pick.value && t('kind = {0}', pick.value), instance].filter(Boolean).join(' · ') || undefined;
+    coverageView.description = [pick.value && t('kind = {0}', pick.value), state.value && state.label, instance].filter(Boolean).join(' · ') || undefined;
   });
 
   register('kirimasim.compareResults', async () => {

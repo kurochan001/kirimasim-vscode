@@ -14,11 +14,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import INVALID_INPUT, STALE_REFERENCE, ReaderError
-from .model import Item, Opened, parent_instance
+from .model import STATES, Item, Opened, parent_instance, state
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
-FILTER_KEYS = ("kind", "status", "instance", "part", "item", "test", "seed", "attempt", "group", "change", "file")
+FILTER_KEYS = ("kind", "status", "instance", "part", "item", "test", "seed", "attempt", "group", "change", "file", "state")
 MEASURED = ("coverage", "bins", "code", "toggle", "instances")  # The lists whose rows name their coverage file.
 Filter = tuple[tuple[str, str], ...]
 
@@ -31,6 +31,8 @@ def _matches(row: dict[str, Any], filt: Filter) -> bool:
             actual = row["instance"] if "instance" in row else parent_instance(row["name"])
             if actual is not None and actual != value:
                 actual = actual.rstrip()
+        elif key == "state":
+            actual = state(row)
         else:
             actual = row.get(key)
             if key == "seed" and actual is None and "seed" in row:
@@ -122,9 +124,11 @@ class Store:
         for key, value in raw_filter.items():
             if key == "parent" and view == "design" and len(raw_filter) == 1 and isinstance(value, str):
                 continue
-            if key not in FILTER_KEYS or (key == "instance" and view not in (*MEASURED, "unr")) or (key == "file" and view not in MEASURED):
+            if (key not in FILTER_KEYS or (key in ("instance", "state") and view not in (*MEASURED, "unr"))
+                    or (key == "file" and view not in MEASURED)):
                 raise ReaderError(INVALID_INPUT, f"filter.{key} is not supported for {view}", field=f"filter.{key}")
-            if not isinstance(value, str) or (key == "instance" and not value.strip()):
+            if (not isinstance(value, str) or (key == "instance" and not value.strip())
+                    or (key == "state" and value not in STATES)):
                 raise ReaderError(INVALID_INPUT, f"invalid filter.{key}", field=f"filter.{key}")
         filt = tuple(sorted(raw_filter.items()))
         limit = params.get("limit", DEFAULT_LIMIT)

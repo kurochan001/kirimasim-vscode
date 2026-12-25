@@ -525,6 +525,16 @@ With the repository as the root, open [report.json](example/report.json). Odd li
 
 For `coverage` and `unr`, `filter.instance` matches the exact parent path in the point's full name. For example, `tb.u` matches `tb.u.cp` and excludes `tb.u.child.cp`. Dots in escaped identifiers are literal. For `coverage`, `unr` and `code`, the caller may use the published instance path or omit the space terminating its last escaped identifier. Internal spaces, brackets and dots remain significant. Use the same spelling on subsequent pages because the cursor retains the original filter. Omit the field for all instances. An empty path or an instance filter on `formal` gives `INVALID_INPUT`. With several coverage files, `filter.file` selects the rows of one by the `file` of a row. It works for the lists of a coverage file only.
 
+`filter.state` works for the same lists and for `unr`. It is `reached`, `missed` or `unmeasured`.
+
+| Row | `missed` means |
+|---|---|
+| Code point, cover statement | A count of zero. For a cover statement that is `successes` or `matches`. An unknown kind is `unmeasured` |
+| Functional bin | Fewer hits than `at_least`. A default bin has no state |
+| Signal | At least one bit did not both rise and fall |
+| Instance | At least one of its points was missed, expression outcomes and FSM states included |
+| Point of a UNR plan | `MISS` or `NO_ATTEMPT`. `UNSUPPORTED` and `MAPPING_ERROR` are `unmeasured` |
+
 The following table lists the parameters and fields of `results.list`.
 
 | Field | In | Meaning |

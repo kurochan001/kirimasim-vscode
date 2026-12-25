@@ -49,7 +49,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | Close Results | Yes | A result in **Runs** | Removes it from the views |
 | Clear Comparison | Yes | Title of **Comparison** | Removes the comparison and keeps the results |
 | Filter… for **Formal** | Yes | Title of **Formal** | Filters by verdict |
-| Filter… for **Coverage / UNR** | — | Title of **Coverage / UNR** | Filters by kind and instance |
+| Filter… for **Coverage / UNR** | — | Title of **Coverage / UNR** | Filters by kind, by whether the points were reached, and by instance |
 | Cancel Run… | Yes | **Cancel** in the progress notification | Stops a run that this window started |
 | Show Log | Yes | — | Shows events and codes, without parameters or raw error text |
 

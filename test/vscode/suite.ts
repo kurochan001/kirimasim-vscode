@@ -1734,6 +1734,30 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     });
     api.coverage.setFilter({ instance: 'nowhere' });
     await until('no other instance', async () => (await children(api.coverage, group))[0]?.type === 'message' || undefined);
+    // The dialog filters by state, for the instances and for the lists of one instance.
+    const { showQuickPick, showInputBox } = vscode.window;
+    const answers = ['', 'missed'];
+    try {
+      Object.assign(vscode.window, {
+        showQuickPick: async (items: Array<{ value: string }>) => {
+          const answer = answers.shift();
+          return items.find(({ value }) => value === answer) ?? assert.fail(`no choice ${answer}`);
+        },
+        showInputBox: async () => '',
+      });
+      await vscode.commands.executeCommand('kirimasim.filterCoverage');
+    } finally {
+      Object.assign(vscode.window, { showQuickPick, showInputBox });
+    }
+    assert.deepEqual([answers, api.coverage.filter], [[], { state: 'missed' }]);
+    const [found] = await until('the instance with something missed', async () => {
+      const nodes = await children(api.coverage, group);
+      return nodes[0]?.type === 'item' ? nodes : undefined;
+    });
+    const [none, partly] = await children(api.coverage, found);
+    assert.equal((await children(api.coverage, none))[0].type, 'message', 'every line was reached');
+    const signalsMissed = await children(api.coverage, partly);
+    assert.ok(signalsMissed.length && signalsMissed.every((n) => n.type === 'item' && ['partial', 'zero'].includes(String(n.item.status))));
     api.coverage.setFilter({});
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
