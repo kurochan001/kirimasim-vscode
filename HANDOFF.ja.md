@@ -23,7 +23,7 @@ KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/
 | 繰り返しの部分 | 解析結果のファイルが36個できる。エラーになるのは、マクロと別のモジュールが必要な `holdout_waveform.sv` だけ |
 | 最後のコマンド | すべてのモジュールが欠けずに描かれ、時間が表示される。実行中はビルドや試験を動かさない。デスクトップの試験のほかの部分は、やり直さなくてよい |
 | 手作業 | `kirimasim.executablePath` に `KIRIMASIM_DEV` を指定し、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を行う。検索は **Ctrl+F** で開く |
-| 後から追加：`KIRIMASIM_TEST_REGRESS=<ファイル> node out/test/vscode/run.js trusted` | `33024fa` 以降の kirimasim-regress の絶対パスを指定し、デスクトップ試験全体が合格する。Linux で未確認の[失敗した試行の再実行](docs/acceptance.ja.md#回帰テストの試行t15t36)を含む |
+| 後から追加：`KIRIMASIM_TEST_REGRESS=<ファイル> node out/test/vscode/run.js trusted` | `33024fa` 以降の kirimasim-regress の絶対パスを指定し、デスクトップ試験全体が合格する。[失敗した試行の再実行](docs/acceptance.ja.md#回帰テストの試行t15t36)と、2026-12-25 に加えたカバレッジの表示（トグル、インスタンスごとの集計、状態での絞り込み、ソースの行ごとの回数）を含む。どれも Linux の VS Code では未確認 |
 
 **返信の方法**　使った版、時間、異なった点を、日英両方の[開発の履歴](docs/history.ja.md)の末尾に記録してください。その後、`main` のこの節を削除してください。
 

@@ -23,7 +23,7 @@ KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/
 | The loop | 36 inspections. Only `holdout_waveform.sv` ends with errors, because it needs a macro and another module |
 | The last command | Every module is drawn completely, and the output lists the times. Run no builds or test suites meanwhile. The rest of the desktop suite needs no repeat |
 | By hand | [The steps](docs/acceptance.md#schematics-of-single-modules-p14-m1) with `KIRIMASIM_DEV` as `kirimasim.executablePath`. Open the search with **Ctrl+F** |
-| Added later: `KIRIMASIM_TEST_REGRESS=<file> node out/test/vscode/run.js trusted` | With the absolute path of a kirimasim-regress at `33024fa` or later, the whole suite passes. It covers the [rerun of a failed attempt](docs/acceptance.md#regression-attempts-t15-and-t36), which has not run on Linux |
+| Added later: `KIRIMASIM_TEST_REGRESS=<file> node out/test/vscode/run.js trusted` | With the absolute path of a kirimasim-regress at `33024fa` or later, the whole suite passes. It covers the [rerun of a failed attempt](docs/acceptance.md#regression-attempts-t15-and-t36) and the coverage views of 2026-12-25: toggles, sums of each instance, the filter by state and the counts beside source lines. None of them has run in VS Code on Linux |
 
 **How to reply.** Add the record to the end of the [development history](docs/history.md) in both languages, with the versions, the times and anything that differs. Then remove this section on `main`.
 
