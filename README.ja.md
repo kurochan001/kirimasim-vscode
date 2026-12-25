@@ -60,7 +60,7 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 
 ![左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。V2 はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。ここまでの3段階は受け入れ済み。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。](docs/diagrams/roadmap.ja.svg)
 
-[完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。kirimaspice を使う SPICE ネットリストへの対応は、[S0〜S6 として提案中](docs/spice.ja.md)で、まだ承認されていません。
+[完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。kirimaspice を使う SPICE ネットリストへの対応は、[S0〜S6 として提案中](docs/spice.ja.md)で、承認済みは試作の S0 だけです。
 
 ## New UVM Project
 

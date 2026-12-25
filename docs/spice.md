@@ -2,7 +2,7 @@
 
 [日本語](spice.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [UVM plan](uvm.md#uvm-integration-plan) · [Glossary](glossary.md)
 
-Proposal of 2026-12-25 · **Not approved. Nothing here is implemented.** Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
+Proposal of 2026-12-25 · **Only S0 is approved, and nothing here is implemented.** [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
 
 The extension should also serve [kirimaspice](https://github.com/kurochan001/kirimaspice), the SPICE simulator of the series: draw the circuit of a netlist, link netlist, schematic and waveform, and start, pause, stop and reconfigure a running transient. The stages S0–S6 below are a track of their own. V0–V4, U0–U9 and the UNR stages do not change.
 
@@ -73,7 +73,7 @@ Two conclusions shape the plan. **Small circuits end before anyone can press Pau
 
 **4. Waveforms through a growing file.** kirimaspice appends every accepted point to a binary raw file and reports how many points are complete. The service reads whole points only, in the visible range. The same file is the saved result afterwards.
 
-**5. A waveform panel of our own.** [Section 1 of the specification](spec.md#1-purpose-and-design-decisions) excludes a separate waveform viewer. This plan asks for one exception, limited to SPICE results. Surfer [reads VCD, FST and GHW](https://link.springer.com/chapter/10.1007/978-3-031-98685-7_19), and [support for `.raw` was requested](https://gitlab.com/surfer-project/surfer/-/issues/391) but is not confirmed. A growing file, logarithmic axes, decibels and phase are needed as well. The panel would also work over Remote SSH and WSL2, where V2 cannot open Surfer. Digital waveforms stay in Surfer.
+**5. A waveform panel of our own.** [Section 1 of the specification](spec.md#1-purpose-and-design-decisions) excludes a separate waveform viewer. On 2026-12-25 the maintainer allowed one exception, limited to SPICE results. Surfer [reads VCD, FST and GHW](https://link.springer.com/chapter/10.1007/978-3-031-98685-7_19), and [support for `.raw` was requested](https://gitlab.com/surfer-project/surfer/-/issues/391) but is not confirmed. A growing file, logarithmic axes, decibels and phase are needed as well. The panel would also work over Remote SSH and WSL2, where V2 cannot open Surfer. Digital waveforms stay in Surfer.
 
 **6. Rows from the current paths, the rest by elkjs.** A netlist holds no positions. Left alone, elkjs draws a correct but unfamiliar picture. In a trial, the rows were taken from the paths between supply and ground, and elkjs chose the columns and wires.
 
@@ -262,10 +262,10 @@ Drawing a circuit and generating a netlist from it, running other SPICE simulato
 
 ## Approvals
 
-The maintainer decides these before work starts. The recommendation is given first.
+The maintainer decided the first two on 2026-12-25. The others are open and are decided with the note of S0.
 
-1. This plan and the names S0–S6 and K1–K6. **Recommended: approve S0 only, and decide the rest with its note.**
-2. An exception for SPICE results to the exclusion of a waveform viewer in the specification. **Recommended: yes.**
+1. This plan and the names S0–S6 and K1–K6. **Approved for S0 only.** S1 to S6 wait for the note of S0.
+2. An exception for SPICE results to the exclusion of a waveform viewer in the specification. **Approved.** [Section 1](spec.md#1-purpose-and-design-decisions) names it.
 3. Control through standard input and output with the form of P9. **Recommended: yes.** Its proposal belongs in kirimaspice.
 4. `nlohmann/json`, which kirimaspice today uses in its tests only, or a small reader of its own for K1 and K3. **Recommended: `nlohmann/json`**, under kirimaspice's rules for dependencies.
 5. Fewer confirmations: after the first confirmation of a netlist, inspecting it again when it is saved needs no further one while the executable and its hash stay the same. **Recommended: yes, for `inspect` only.** Runs keep their confirmation.

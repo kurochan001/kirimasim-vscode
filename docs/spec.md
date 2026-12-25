@@ -10,7 +10,7 @@ The users are SystemVerilog designers and verification engineers. When a check f
 
 A VS Code extension is the common entry point. Source editing, search, diffs, the terminal and remote connections use the editor's own features. Only the schematic, which needs dedicated drawing, is an initial Webview candidate. InFormal's property list and its linking of counterexamples to the source serve as references for the interaction design. There is no need to embed Tauri windows or verification sessions in the extension. Differences between checkers are absorbed by the code that reads their results.
 
-The extension runs on the desktop workspace host. Use local Linux, macOS, WSL2 from Windows 11 or Remote SSH. The [tested environments](faq.md#where-can-i-use-it) vary by feature. Opening Surfer requires a local macOS or Linux folder. Native Windows, browser-only use, sending designs outside the workspace, automatically approving exclusions and building a separate waveform viewer are outside the current scope.
+The extension runs on the desktop workspace host. Use local Linux, macOS, WSL2 from Windows 11 or Remote SSH. The [tested environments](faq.md#where-can-i-use-it) vary by feature. Opening Surfer requires a local macOS or Linux folder. Native Windows, browser-only use, sending designs outside the workspace, automatically approving exclusions and building a separate waveform viewer are outside the current scope. The one exception, approved on 2026-12-25, is a panel for the [results of SPICE runs](spice.md#waveforms). It is not implemented yet.
 
 ## 2. Usage example and the expected judgment
 
@@ -92,7 +92,7 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 ### SPICE netlists
 
-Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) is proposed in the [SPICE support plan](spice.md), with the stages S0–S6. The plan is not approved and changes nothing in this specification. It asks for one exception to [section 1](#1-purpose-and-design-decisions), a panel for the waveforms of SPICE results.
+Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) is proposed in the [SPICE support plan](spice.md), with the stages S0–S6. Of these, only the prototype S0 is approved. The exception in [section 1](#1-purpose-and-design-decisions) is approved too. Nothing else in this specification changes until the note of S0 has been decided.
 
 ## 5. Running and storing
 
