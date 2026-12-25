@@ -22,6 +22,7 @@
 | P8・P9・P12 | 本体の計画です。P8 は設計の照会、P9 は一時停止した実行の制御、P12 はコード計測です。V1 は P8 の静的照会と P12 の行・分岐・式・FSM の計測結果を利用します |
 | UVM | Universal Verification Methodology の略です。[New UVM Project](uvm.ja.md) ではローカルのテンプレートから検証プロジェクトを作ります |
 | UVM U0〜U9 | [プロジェクト連携の段階](uvm.ja.md#uvm-連携計画)です。U0 は CLI と JSON の契約、U1 は雛形の生成、U2 は VS Code のコマンド、U3 は両者の結合試験を指します |
+| SPICE S0〜S6 | kirimaspice を使う [SPICE 対応の段階](spice.ja.md#段階)の提案です。まだ承認されていません。K1〜K6 は、そのために kirimaspice に必要な追加です |
 | UNR U0〜U2 | kirimasim-unr の段階です。U0 は `scan`、U1a と U1b は到達例の探索と独自版との比較、U2 は証明の検査です。拡張機能は U0 を実行でき、U1 は保存済みの結果を開けます。U2 の証明はまだ表示しません |
 
 ## VS Code 側の言葉

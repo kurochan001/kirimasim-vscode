@@ -90,6 +90,10 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 **UVM-03**　ENV-01–04, ENV-06, ENV-08 and ENV-09 apply to commands even when called directly. Require a trusted workspace and a real folder on the extension host. Choose the root explicitly when several are available. Keep document links separate by root. Replacing a project or removing a root must invalidate its old links and leave other roots usable. The trusted template may be outside that root, but all destinations and opened documents stay inside it. Use user-level executable settings. Never infer trust, launch verification on open or send project data to a server. A folderless mode would require revising ENV-08 to authorize a parent, establish trust and host identity and define cleanup before starting any helper. This version keeps ENV-08 unchanged.
 
+### SPICE netlists
+
+Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) is proposed in the [SPICE support plan](spice.md), with the stages S0–S6. The plan is not approved and changes nothing in this specification. It asks for one exception to [section 1](#1-purpose-and-design-decisions), a panel for the waveforms of SPICE results.
+
 ## 5. Running and storing
 
 **RUN-01**　Before a V1 run, preview the workspace, the execution host, the resolved executable, the top, the source order, the options and the output location. If target files have unsaved changes, the user chooses between saving and retrying, and running with the version on disk. Nothing is saved without asking.

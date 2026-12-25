@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="414" viewBox="0 0 960 414">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">SPICE の実行の状態</title>
+  <desc id="desc">SPICE の実行は、時刻0の点を解く「準備中」から始まる。続いて「実行中」になるか、停止状態で開始した場合は「一時停止」になる。実行中のシミュレーションは、要求されたとき、指定した時刻、1点進めた後、収束に失敗したときに一時停止する。一時停止からは、再開するか1点だけ進める。TSTOP に達し、プロセスの終了を確認すると「完了」になる。「停止」は実行中と一時停止のどちらからも「中止」に進み、そこまでに計算した点を残す。止まるのは確定した時刻点だけなので、一時停止しても結果は変わらない。RUN-03 の規則はそのままで、プロセスの終了を確認するまで停止とは表示しない。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="958" height="412" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
+  <text x="32" y="46" class="heading">SPICE の実行の状態</text>
+  <text x="32" y="74" class="note">止まるのは確定した時刻点だけ。一時停止しても結果は変わらない。</text>
+  <rect x="32" y="112" width="180" height="64" rx="32" class="box"/>
+  <text x="122.0" y="141" class="step middle">準備中</text>
+  <text x="122.0" y="161" class="small middle">t = 0 を求解</text>
+  <rect x="376" y="112" width="200" height="64" rx="32" class="self"/>
+  <text x="476.0" y="141" class="step middle">実行中</text>
+  <text x="476.0" y="161" class="small middle">波形が伸びる</text>
+  <rect x="376" y="286" width="200" height="64" rx="32" class="stop"/>
+  <text x="476.0" y="315" class="step middle">一時停止</text>
+  <text x="476.0" y="335" class="small middle">設定を変えられる</text>
+  <rect x="728" y="112" width="200" height="64" rx="32" class="result"/>
+  <text x="828.0" y="141" class="step middle">完了</text>
+  <text x="828.0" y="161" class="small middle">TSTOP に到達</text>
+  <rect x="728" y="286" width="200" height="64" rx="32" class="refuse"/>
+  <text x="828.0" y="315" class="step middle">中止</text>
+  <text x="828.0" y="335" class="small middle">途中までの波形を残す</text>
+  <path d="M214 144 H374" class="arrow"/>
+  <text x="294" y="134" class="small middle">開始</text>
+  <path d="M122 178 V318 H374" class="arrow"/>
+  <text x="138" y="308" class="small">停止状態で開始</text>
+  <path d="M440 178 V284" class="arrow"/>
+  <text x="428" y="216" class="small end">一時停止、指定時刻、</text>
+  <text x="428" y="234" class="small end">1点終了、収束失敗</text>
+  <path d="M512 284 V178" class="arrow"/>
+  <text x="524" y="262" class="small">再開、1点進める</text>
+  <path d="M578 132 H726" class="arrow"/>
+  <text x="652" y="122" class="small middle">終了を確認</text>
+  <path d="M578 318 H726" class="arrow"/>
+  <text x="652" y="308" class="small middle">停止</text>
+  <path d="M578 160 H640 V230 H828 V284" class="arrow"/>
+  <text x="736" y="222" class="small middle">停止</text>
+  <text x="32" y="388" class="note">RUN-03 の規則はそのまま。プロセスの終了を確認するまで、停止とは表示しない。</text>
+</svg>

@@ -67,6 +67,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 2. **kirimasim 0.7.2**　設定 2・3 は、波形の[ハッシュをシミュレーターに求める](docs/history.ja.md#設定-23-でシミュレーターにハッシュを求めるv2)ようになりました。0.7.1 はこのオプションをエラーにするため、その版で試すときはユーザー設定の `kirimasim.waveformDigest` をオフにします。macOS では 0.7.2 で合格しました。WSL2 は未確認です。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
 4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。`0802ed4` で、Surfer を使う手順を除いて [WSL2 でも合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しました。[issue 6](docs/history.ja.md#失敗した試行の再実行run-01run-03io-06)（失敗した試行の再実行）は macOS で合格しました。残りは WSL2 での試験と、[テンプレートの issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1) が必要な UVM テンプレートの波形です。
+5. **SPICE 対応は提案の段階**　[2026年12月25日の計画](docs/spice.ja.md)は、kirimaspice を使う回路図、クロスプロービング、アナログ波形、実行の操作を S0〜S6 の段階で加えるものです。まだ承認も実装もしていません。保守者が[承認事項](docs/spice.ja.md#承認事項)を決めるまで、S0 に着手しないでください。K1〜K6 の追加は kirimaspice 側の作業で、提案もそちらで行います。
 
 **保存の処理は WSL2 でも試験してください。** [拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 でもデスクトップ試験を実行します。ハードリンク経由の保存を無視してしまう欠陥は、[macOS の試験では見つかりません](docs/history.ja.md#v2-の機能の-wsl2-での試験)。
 

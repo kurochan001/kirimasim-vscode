@@ -60,7 +60,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice is [proposed as S0–S6](docs/spice.md) and not approved yet.
 
 ## New UVM Project
 
@@ -669,6 +669,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Reference](docs/reference.md) | Commands, settings, output files, messages and the features by host |
 | [Troubleshooting](docs/troubleshooting.md) | What the marks and messages on the screen mean, and what to do next |
 | [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
+| [SPICE support plan](docs/spice.md) | Proposal for analog schematics, cross-probing, waveforms and run control with kirimaspice, in the stages S0–S6 |
 | [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |
 | [Interfaces and integration specification](docs/interfaces.md) | Versions referred to, how to read the JSON, the protocol with the Python service, mapping of signals and time |
 | [Acceptance tests](docs/acceptance.md) | The FSM example, normal and abnormal cases, tests on WSL and SSH |
@@ -693,6 +694,7 @@ The extension uses the files and commands published by each project. Each projec
 | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | Classifies missed coverage points. The extension opens saved U0 scans and runs [`scan` on a matching plan](#scanning-a-unr-plan-v1) |
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | Owns `dv.py create` and the `create/1` contract for [New UVM Project](#new-uvm-project) |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | The regression tool. From V1 the extension reads saved regression results |
+| [kirimaspice](https://github.com/kurochan001/kirimaspice) | The SPICE simulator. Not supported yet. The [SPICE support plan](docs/spice.md) proposes how |
 
 The documents refer to the [P13 waveform integration plan](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md) and the [P14 integrated debugging plan](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.md) of the main project. The versions referred to for each repository are listed in [section 1 of the interfaces](docs/interfaces.md#1-versions-referred-to).
 

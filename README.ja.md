@@ -60,7 +60,7 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 
 ![左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。V2 はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。ここまでの3段階は受け入れ済み。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。](docs/diagrams/roadmap.ja.svg)
 
-[完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。
+[完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。kirimaspice を使う SPICE ネットリストへの対応は、[S0〜S6 として提案中](docs/spice.ja.md)で、まだ承認されていません。
 
 ## New UVM Project
 
@@ -669,6 +669,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [リファレンス](docs/reference.ja.md) | コマンド、設定、出力ファイル、メッセージ、環境ごとの対応 |
 | [困ったときは](docs/troubleshooting.ja.md) | 画面に出る印とメッセージの意味と、次にすること |
 | [UVM プロジェクトの操作手順](docs/uvm.ja.md) | フォルダーの選択、プレビュー、作成、開き直し、独立した U0〜U9 計画 |
+| [SPICE 対応計画](docs/spice.ja.md) | kirimaspice を使うアナログ回路図、クロスプロービング、波形、実行の操作の提案（段階 S0〜S6） |
 | [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |
 | [入出力・連携仕様](docs/interfaces.ja.md) | 参照した版、JSON の読み方、Python サービスとの通信、信号と時刻の対応 |
 | [受け入れ試験](docs/acceptance.ja.md) | FSM の例、正常系と異常系、WSL・SSH での試験 |
@@ -693,6 +694,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | 未達のカバレッジを分類します。拡張機能では保存した U0 の結果を開いたり、[入力が一致する計画で `scan` を実行](#unr-計画をスキャンするv1)したりできます |
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | [New UVM Project](#new-uvm-project) から使う `dv.py create` と `create/1` 契約の正本です |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | 回帰テストのツールです。V1 から保存された回帰結果を読みます |
+| [kirimaspice](https://github.com/kurochan001/kirimaspice) | SPICE シミュレーターです。まだ対応していません。対応のしかたを [SPICE 対応計画](docs/spice.ja.md)で提案しています |
 
 [本体 P13 の波形連携計画](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 の統合デバッグ計画](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.ja.md) を参照しています。各リポジトリの参照した版は[入出力仕様第1節](docs/interfaces.ja.md#1-参照した版)にあります。
 
