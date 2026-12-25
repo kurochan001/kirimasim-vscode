@@ -1,0 +1,8 @@
+{
+  "name": "kirimasim-spice-s0",
+  "description": "Measures schematics and live waveforms of SPICE circuits. Not part of the kirimasim-vscode extension.",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "devDependencies": { "elkjs": "0.12.2" }
+}

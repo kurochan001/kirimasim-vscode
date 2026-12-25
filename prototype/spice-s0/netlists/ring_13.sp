@@ -1,0 +1,76 @@
+* Ring oscillator of 13 current-starved stages in one flat circuit. Written for the prototype S0. The sizes are plausible, not designed.
+VDD vdd 0 1.8
+IB vdd vn 20u
+MN0 vn vn 0 0 NCH W=2u L=0.5u
+MN1 vp vn 0 0 NCH W=2u L=0.5u
+MP1 vp vp vdd vdd PCH W=5u L=0.5u
+MPS0 sp0 vp vdd vdd PCH W=5u L=0.5u
+MP10 n1 n0 sp0 vdd PCH W=5u L=0.2u
+MN10 n1 n0 sn0 0 NCH W=2u L=0.2u
+MNS0 sn0 vn 0 0 NCH W=2u L=0.5u
+C0 n1 0 10f
+MPS1 sp1 vp vdd vdd PCH W=5u L=0.5u
+MP11 n2 n1 sp1 vdd PCH W=5u L=0.2u
+MN11 n2 n1 sn1 0 NCH W=2u L=0.2u
+MNS1 sn1 vn 0 0 NCH W=2u L=0.5u
+C1 n2 0 10f
+MPS2 sp2 vp vdd vdd PCH W=5u L=0.5u
+MP12 n3 n2 sp2 vdd PCH W=5u L=0.2u
+MN12 n3 n2 sn2 0 NCH W=2u L=0.2u
+MNS2 sn2 vn 0 0 NCH W=2u L=0.5u
+C2 n3 0 10f
+MPS3 sp3 vp vdd vdd PCH W=5u L=0.5u
+MP13 n4 n3 sp3 vdd PCH W=5u L=0.2u
+MN13 n4 n3 sn3 0 NCH W=2u L=0.2u
+MNS3 sn3 vn 0 0 NCH W=2u L=0.5u
+C3 n4 0 10f
+MPS4 sp4 vp vdd vdd PCH W=5u L=0.5u
+MP14 n5 n4 sp4 vdd PCH W=5u L=0.2u
+MN14 n5 n4 sn4 0 NCH W=2u L=0.2u
+MNS4 sn4 vn 0 0 NCH W=2u L=0.5u
+C4 n5 0 10f
+MPS5 sp5 vp vdd vdd PCH W=5u L=0.5u
+MP15 n6 n5 sp5 vdd PCH W=5u L=0.2u
+MN15 n6 n5 sn5 0 NCH W=2u L=0.2u
+MNS5 sn5 vn 0 0 NCH W=2u L=0.5u
+C5 n6 0 10f
+MPS6 sp6 vp vdd vdd PCH W=5u L=0.5u
+MP16 n7 n6 sp6 vdd PCH W=5u L=0.2u
+MN16 n7 n6 sn6 0 NCH W=2u L=0.2u
+MNS6 sn6 vn 0 0 NCH W=2u L=0.5u
+C6 n7 0 10f
+MPS7 sp7 vp vdd vdd PCH W=5u L=0.5u
+MP17 n8 n7 sp7 vdd PCH W=5u L=0.2u
+MN17 n8 n7 sn7 0 NCH W=2u L=0.2u
+MNS7 sn7 vn 0 0 NCH W=2u L=0.5u
+C7 n8 0 10f
+MPS8 sp8 vp vdd vdd PCH W=5u L=0.5u
+MP18 n9 n8 sp8 vdd PCH W=5u L=0.2u
+MN18 n9 n8 sn8 0 NCH W=2u L=0.2u
+MNS8 sn8 vn 0 0 NCH W=2u L=0.5u
+C8 n9 0 10f
+MPS9 sp9 vp vdd vdd PCH W=5u L=0.5u
+MP19 n10 n9 sp9 vdd PCH W=5u L=0.2u
+MN19 n10 n9 sn9 0 NCH W=2u L=0.2u
+MNS9 sn9 vn 0 0 NCH W=2u L=0.5u
+C9 n10 0 10f
+MPS10 sp10 vp vdd vdd PCH W=5u L=0.5u
+MP110 n11 n10 sp10 vdd PCH W=5u L=0.2u
+MN110 n11 n10 sn10 0 NCH W=2u L=0.2u
+MNS10 sn10 vn 0 0 NCH W=2u L=0.5u
+C10 n11 0 10f
+MPS11 sp11 vp vdd vdd PCH W=5u L=0.5u
+MP111 n12 n11 sp11 vdd PCH W=5u L=0.2u
+MN111 n12 n11 sn11 0 NCH W=2u L=0.2u
+MNS11 sn11 vn 0 0 NCH W=2u L=0.5u
+C11 n12 0 10f
+MPS12 sp12 vp vdd vdd PCH W=5u L=0.5u
+MP112 n0 n12 sp12 vdd PCH W=5u L=0.2u
+MN112 n0 n12 sn12 0 NCH W=2u L=0.2u
+MNS12 sn12 vn 0 0 NCH W=2u L=0.5u
+C12 n0 0 10f
+.model NCH NMOS(LEVEL=1 VTO=0.4 KP=200u LAMBDA=0.05)
+.model PCH PMOS(LEVEL=1 VTO=-0.4 KP=80u LAMBDA=0.05)
+.ic v(n0)=0
+.tran 20p 20n
+.end
