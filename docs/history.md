@@ -1214,3 +1214,17 @@ The run record does not list the included files, so they are searched as they ar
 [The V1 check](../scripts/check-v1.py) runs the example above and expects the refusal. It passed with 0.7.1 and 0.7.2, and failed with the earlier reader. The new cases of the [reader tests](../tests/test_source_table.py) cover nested includes, a cycle, a missing file, a directory, a name that is not UTF-8, a file outside the folder and a macro name. The [desktop suite](../test/vscode/suite.ts) repeats the refusal for a first error and a definition.
 
 `./check.sh` passed with 424 Python tests and 132 TypeScript tests. The desktop suite passed its 89 steps with VS Code 1.151.1 and kirimasim 0.7.2, and with VS Code 1.90.0 and kirimasim 0.7.1. All of this ran on macOS only.
+
+### Many small designs through the path of the extension
+
+On 2026-12-25 every third `.sv` file of kirimasim's own tests went through the [runner](../service/kirimasim_reader/execution.py) and the [reader](../service/kirimasim_reader/server.py) on macOS. The simulator was a local development build based on [`98338a64a`](https://github.com/kurochan001/kirimasim/commit/98338a64a). VS Code itself was not started, and no code changed.
+
+| Step | Result |
+|---|---|
+| 9,038 files | 8,533 could be inspected alone. The others need other files, hold no module or contain intended errors |
+| One inspection with schematics and three simulations for each, with presets 1, 2 or 3, and 4 | All records, results, logs and simulator digests matched. Simulations that ended with an error, at a limit or after the timeout of 10 seconds opened with that end |
+| Every row of coverage and hierarchy | Each offered position lies in its source |
+| Refusals | Two files with a `` `line `` directive, as intended, and one whose top module has an escaped name, which the extension [does not accept](../README.md#run-options-and-cancellation) |
+| 1,104 distinct schematics from every fifth file | 56 exceed the limit of the view. elkjs placed the other 1,048 without an overlap or a missing line |
+
+The slowest layout took 4.5 seconds on a busy machine, for 28 nodes with 672 edges. It runs beside the page and can be cancelled.
