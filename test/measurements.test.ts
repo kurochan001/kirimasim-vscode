@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields, simulationAlerts, sourceIssue } from '../src/format';
+import { bitRanges, coverageFile, detailDocument, measurementLabel, measurementStatus, noteLines, runFields, simulationAlerts, sourceIssue } from '../src/format';
 import { plain } from '../src/text';
 
 test('T07 and T26 flag each simulation issue once without inferring counts from an exit code', () => {
@@ -61,34 +61,57 @@ test('T14 Runs separates missing code, selected kinds, empty measurements and un
   assert.equal(fields['Code coverage'], undefined);
 });
 
-test('T14 Runs names omitted toggle coverage even when no line or branch was selected', () => {
+test('T14 Runs counts the rises and falls of bits even when no line or branch was selected', () => {
   const file = { state: 'loaded', definitions: 'functional-1', codeDefinitions: 'code-2' };
   const opened = { coverage: [
     { ...file, reference: 'mixed.json', codeKinds: ['line', 'toggle'],
-      codeCounts: { line: { executed: 9, zero: 1, unmeasured: 1 } } },
-    { ...file, reference: 'toggle.json', codeKinds: ['toggle'], codeCounts: {} },
+      codeCounts: { line: { executed: 9, zero: 1, unmeasured: 1 }, toggle: { executed: 0, zero: 0, unmeasured: 2 } } },
+    { ...file, reference: 'toggle.json', codeKinds: ['toggle'], codeCounts: { toggle: { executed: 9, zero: 5, unmeasured: 0 } } },
   ] };
   const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
   assert.equal(fields['Line points · [0] mixed.json'], 'Executed 9 · zero count 1 · unmeasured 1');
   assert.equal(fields['Branch arms · [0] mixed.json'], undefined);
   assert.equal(fields['Line points · [1] toggle.json'], undefined);
-  assert.equal(fields['Code coverage · [0] mixed.json'], 'Toggle coverage is not shown (code-2)');
-  assert.equal(fields['Code coverage · [1] toggle.json'], 'Toggle coverage is not shown (code-2)');
+  assert.equal(fields['Rises and falls of bits · [0] mixed.json'], 'Positive count 0 · zero count 0 · unmeasured 2');
+  assert.equal(fields['Rises and falls of bits · [1] toggle.json'], 'Positive count 9 · zero count 5 · unmeasured 0');
 });
 
-test('T14 expression and FSM counts stay with their file when toggle data are omitted', () => {
+test('T14 expression and FSM counts stay with their file beside toggle data', () => {
   const file = { state: 'loaded', definitions: 'functional-1' };
   const expression = { executed: 6, zero: 3, unmeasured: 0 };
   const opened = { coverage: [
     { ...file, reference: 'terms.json', codeDefinitions: 'code-3', codeKinds: ['expression'], codeCounts: { expression } },
     { ...file, reference: 'all.json', codeDefinitions: 'code-4', codeKinds: ['toggle', 'expression', 'fsm'],
-      codeCounts: { expression, fsm: { executed: 5, zero: 4, unmeasured: 2 } } },
+      codeCounts: { toggle: { executed: 1, zero: 1, unmeasured: 0 }, expression, fsm: { executed: 5, zero: 4, unmeasured: 2 } } },
   ] };
   const fields = Object.fromEntries(runFields({ kind: 'simulation', rootName: 'a', path: 'run.json', opened }, plain));
   assert.equal(fields['Expression outcomes · [0] terms.json'], 'Positive count 6 · zero count 3 · unmeasured 0');
   assert.equal(fields['FSM states and transitions · [0] terms.json'], undefined);
   assert.equal(fields['FSM states and transitions · [1] all.json'], 'Positive count 5 · zero count 4 · unmeasured 2');
-  assert.equal(fields['Code coverage · [1] all.json'], 'Toggle coverage is not shown (code-4)');
+  assert.equal(fields['Rises and falls of bits · [1] all.json'], 'Positive count 1 · zero count 1 · unmeasured 0');
+});
+
+test('T14 a signal lists what its bits never did', () => {
+  assert.equal(bitRanges([0, 4, 5, 6, 7], plain), '7:4, 0');
+  assert.equal(bitRanges([3], plain), '3');
+  assert.equal(bitRanges(Array.from({ length: 44 }, (_, i) => 2 * i), plain).split(', ').length, 20);
+  assert.match(bitRanges(Array.from({ length: 44 }, (_, i) => 2 * i), plain), /^86, 84, .*, 48 and 24 more$/);
+
+  const signal = { category: 'toggle', kind: 'toggle', instance: 'top.u', name: 'top.u', source: [0, 4, 15], ordinal: '0',
+    sourceFile: 'rtl/top.sv', origin: 'c.json#code.points[9]', width: 4, rises: 3, falls: 2, both: 2, status: 'partial' };
+  assert.equal(measurementLabel(signal, plain), 'toggle top.u · rtl/top.sv:4:15 #0');
+  assert.equal(measurementStatus(signal, plain), '2 of 4 bits rose and fell');
+  assert.equal(measurementStatus({ ...signal, status: 'unmeasured', reason: 'unpacked' }, plain), 'Unmeasured (unpacked)');
+  const run = { kind: 'coverage', rootName: 'a', path: 'c.json', opened: {} };
+  const text = detailDocument(run, { ...signal, bits: [['3', '2'], ['1', '1'], ['1', '0'], ['0', '0']] }, plain);
+  assert.ok(text.includes(['Bits that rose: 3 of 4. Bits that fell: 2 of 4.',
+    'Bit 0 is the least significant bit, whatever range the declaration has. Changes from or to X and Z do not count.',
+    'Never rose: 3', 'Never fell: 3:2', '',
+    'bit | 0->1 | 1->0', '----+------+-----', '  0 |    3 |    2', '  1 |    1 |    1', '  2 |    1 |    0', '  3 |    0 |    0'].join('\n')), text);
+  const all = detailDocument(run, { ...signal, width: 1, rises: 1, falls: 1, both: 1, bits: [['1', '1']] }, plain);
+  assert.doesNotMatch(all, /Never/);
+  assert.match(detailDocument(run, { ...signal, bitsOmitted: true }, plain), /too wide to list its bits/);
+  assert.doesNotMatch(detailDocument(run, { ...signal, width: undefined, status: 'unmeasured', reason: 'unpacked' }, plain), /Bits that rose/);
 });
 
 test('T14 explain zero counters, short circuits and wide states without losing the original arm', () => {

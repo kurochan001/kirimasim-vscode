@@ -397,3 +397,28 @@ test('a line or branch of a UNR plan shows its place, count and the cover of the
   }
   assert.match(text, /sample 2 is the rising edge at 25 ns/);
 });
+
+test('UI-09: the rise or fall of a bit in a UNR plan joins the signal of the simulation', async () => {
+  const opened = await client.request<OpenResult>('results.open', { path: 'docs/example/toggle.json' });
+  const { items } = await client.request<ListResult>('results.list', { runId: opened.runId, view: 'toggle', filter: {}, limit: 500 });
+  const detail = await client.request<DetailResult>('results.detail', { runId: opened.runId, itemId: items[1].itemId });
+  const coverage = 'c'.repeat(64);
+  const result = 'd'.repeat(64);
+  const signal: Member = { key: 'sim/s', runKey: 'sim', runKind: 'simulation', runLabel: 'sim', run: {},
+    detail: { ...detail, provenance: { result: { sha256: result }, coverage: { sha256: coverage } } } };
+  const point = (ordinal: string, arm: string, count: string): Member => ({ key: 'unr/p', runKey: 'unr', runKind: 'unr', runLabel: 'unr', run: {},
+    detail: { id: 'p', kind: 'toggle', name: 'toggle_demo', instance: 'toggle_demo', ordinal, arm, counters: { count },
+      source: { plan: [0, 4, 15], coverage: [0, 4, 15] }, provenance: { inputs: { result, coverage } } } });
+  const why = (p: Member): string => compare([signal, p], plain).mismatches.flatMap((e) => e.reasons).join('\n');
+  for (const [ordinal, arm, count] of [['0', 'rise@0', '3'], ['1', 'fall@0', '2'], ['4', 'rise@2', '1'], ['7', 'fall@3', '0']]) {
+    assert.equal(compare([signal, point(ordinal, arm, count)], plain).rows.length, 1, arm);
+    assert.equal(compare([point(ordinal, arm, count), signal], plain).rows.length, 1, arm);
+  }
+  assert.match(why(point('4', 'rise@2', '9')), /The count differs/);
+  // Another signal at the same position has other numbers, and a bit outside the signal has none.
+  assert.match(why(point('8', 'rise@0', '3')), /numbers at the position differ: 0 and 8/);
+  assert.match(why(point('8', 'rise@4', '0')), /numbers at the position differ/);
+  const wide = compare([{ ...signal, detail: { ...signal.detail, bits: undefined, bitsOmitted: true } }, point('0', 'rise@0', '3')], plain);
+  assert.deepEqual([wide.rows.length, wide.mismatches.length], [0, 0]);
+  assert.match(wide.unverified[0].reasons.join(), /signal is too wide/);
+});

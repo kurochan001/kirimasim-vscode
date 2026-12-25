@@ -499,11 +499,50 @@ export function measurementStatus(item: Record<string, unknown>, t: Translate): 
   if (item.category === 'code') {
     return t('Count {0}', str(item.count));
   }
+  if (item.category === 'toggle') {
+    return t('{0} of {1} bits rose and fell', str(item.both), str(item.width));
+  }
   if (item.status === 'default') {
     return t('Hits {0} · default bin excluded from coverage', str(item.hits));
   }
   const result = item.status === 'covered' ? t('threshold met') : t('below threshold');
   return t('Hits {0} · threshold {1} · {2}', str(item.hits), str(item.at_least), result);
+}
+
+/** Offsets as descending ranges, such as `7:4, 0`. A long list keeps its count. */
+export function bitRanges(offsets: number[], t: Translate): string {
+  const ranges: Array<[number, number]> = [];
+  for (const offset of [...offsets].reverse()) {
+    const last = ranges[ranges.length - 1];
+    if (last && last[1] === offset + 1) {
+      last[1] = offset;
+    } else {
+      ranges.push([offset, offset]);
+    }
+  }
+  const shown = ranges.slice(0, 20).map(([high, low]) => high === low ? String(high) : `${high}:${low}`).join(', ');
+  return ranges.length > 20 ? t('{0} and {1} more', shown, ranges.length - 20) : shown;
+}
+
+/** What each bit of a signal did. The file has offsets from the least significant bit, not the declared range. */
+function toggleLines(detail: Fields, t: Translate): string[] {
+  const lines = [t('Bits that rose: {0} of {1}. Bits that fell: {2} of {1}.', str(detail.rises), str(detail.width), str(detail.falls)),
+    t('Bit 0 is the least significant bit, whatever range the declaration has. Changes from or to X and Z do not count.')];
+  if (!Array.isArray(detail.bits)) {
+    return [...lines, t('The signal is too wide to list its bits.')];
+  }
+  const bits = detail.bits.map((pair) => Array.isArray(pair) ? pair.map(str) : ['-', '-']);
+  const without = (side: number): number[] => bits.flatMap((pair, i) => pair[side] === '0' ? [i] : []);
+  for (const [side, text] of [[0, t('Never rose: {0}', bitRanges(without(0), t))], [1, t('Never fell: {0}', bitRanges(without(1), t))]] as const) {
+    if (without(side).length) {
+      lines.push(text);
+    }
+  }
+  // The headings stay the same in every language, so the columns line up.
+  const table = [['bit', '0->1', '1->0'], ...bits.map((pair, i) => [String(i), ...pair])];
+  const widths = [0, 1, 2].map((column) => table.reduce((width, row) => Math.max(width, row[column].length), 0));
+  const [head, ...rows] = table.map((row) => row.map((cell, column) => cell.padStart(widths[column])).join(' | '));
+  return [...lines, '', head, widths.map((width) => '-'.repeat(width)).join('-+-'), ...rows];
 }
 
 /** Explain what the counter measures even when it is zero. Keep wide state values as strings. */
@@ -569,18 +608,16 @@ function measurementFields(files: unknown[], t: Translate): RunField[] {
     }
     if (isObject(file.codeCounts)) {
       const labels = { line: t('Line points'), branch: t('Branch arms'),
+        toggle: t('Rises and falls of bits'),
         expression: t('Expression outcomes'), fsm: t('FSM states and transitions') };
       for (const [kind, name] of Object.entries(labels)) {
         const counts = file.codeCounts[kind];
         if (isObject(counts)) {
           const values = [str(counts.executed), str(counts.zero), str(counts.unmeasured)];
-          rows.push([label(name), kind === 'expression' || kind === 'fsm'
+          rows.push([label(name), kind !== 'line' && kind !== 'branch'
             ? t('Positive count {0} · zero count {1} · unmeasured {2}', ...values)
             : t('Executed {0} · zero count {1} · unmeasured {2}', ...values)]);
         }
-      }
-      if (Array.isArray(file.codeKinds) && file.codeKinds.includes('toggle')) {
-        rows.push([label(t('Code coverage')), t('Toggle coverage is not shown ({0})', str(file.codeDefinitions))]);
       }
     } else if (file.codeDefinitions !== undefined && file.note) {
       rows.push([label(t('Code coverage')), t('Unsupported code definitions ({0})', logText(str(file.codeDefinitions)))]);
@@ -822,7 +859,7 @@ export function noteLines(opened: { [key: string]: unknown }, t: Translate): str
 /** The details document of one item. */
 export function detailDocument(run: RunView, detail: { [key: string]: unknown }, t: Translate, extra: string[] = []): string {
   const lines: string[] = [];
-  const measurement = detail.category === 'code' || detail.category === 'bins';
+  const measurement = detail.category === 'code' || detail.category === 'bins' || detail.category === 'toggle';
   // A failure of a group has no signature of its own.
   const analysis = !ANALYSES.includes(run.kind) ? undefined : run.kind === 'triage' && detail.signature === undefined ? 'failures' : run.kind;
   const title = run.kind === 'regression' ? attemptLabel(detail, t) : analysis ? analysisRow(analysis, detail, t).label
@@ -867,6 +904,9 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       lines.push(`bins = ${str(detail.bins)}    at_least = ${str(detail.at_least)}    weight = ${str(detail.weight)}`);
     }
     lines.push(...sourceLines(detail, t), t('Origin: {0}', str(detail.origin)));
+    if (detail.width !== undefined) {
+      lines.push('', ...toggleLines(detail, t));
+    }
   } else if (run.kind === 'design') {
     lines.push(t('Origin: {0} in {1}', str(detail.origin), run.path));
     for (const line of designLines(detail, t)) {

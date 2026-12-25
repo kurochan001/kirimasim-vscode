@@ -78,6 +78,18 @@ function short(hash: string | undefined): string {
   return hash ? hash.slice(0, 12) : '-';
 }
 
+/** A simulation has one item per signal. A point of a UNR plan is the rise or fall of one of its bits. */
+function atBit(signal: Member['detail'], point: Member['detail']): Member['detail'] {
+  const [, side, offset] = /^(rise|fall)@(\d{1,9})$/.exec(str(point.arm) ?? '') ?? [];
+  if (signal.category !== 'toggle' || !side || !(Number(offset) < Number(signal.width))) {
+    return signal;
+  }
+  const row = 2 * Number(offset) + (side === 'fall' ? 1 : 0);
+  const bits = Array.isArray(signal.bits) ? signal.bits[Number(offset)] : undefined;
+  return { ...signal, ordinal: String(BigInt(String(signal.ordinal)) + BigInt(row)), arm: point.arm,
+    count: Array.isArray(bits) ? bits[side === 'fall' ? 1 : 0] : undefined };
+}
+
 /** Two points measured by simulation: a simulation directive or a UNR point. */
 function measured(a: Member, b: Member, t: Translate): Edge {
   const reasons: string[] = [];
@@ -91,16 +103,17 @@ function measured(a: Member, b: Member, t: Translate): Edge {
     reasons.push(t('The kinds differ: {0} and {1}.', kindA ?? '-', kindB ?? '-'));
   }
   // A line, branch or toggle has no name of its own. Its instance, position, number and arm identify it.
-  const code = a.detail.ordinal !== undefined && b.detail.ordinal !== undefined;
+  const [detailA, detailB] = [atBit(a.detail, b.detail), atBit(b.detail, a.detail)];
+  const code = detailA.ordinal !== undefined && detailB.ordinal !== undefined;
   if (nameA !== nameB) {
     reasons.push(code ? t('The instances differ: {0} and {1}.', nameA ?? '-', nameB ?? '-')
       : t('The full names differ: {0} and {1}.', nameA ?? '-', nameB ?? '-'));
   }
-  if (code && a.detail.ordinal !== b.detail.ordinal) {
-    reasons.push(t('The numbers at the position differ: {0} and {1}.', String(a.detail.ordinal), String(b.detail.ordinal)));
+  if (code && detailA.ordinal !== detailB.ordinal) {
+    reasons.push(t('The numbers at the position differ: {0} and {1}.', String(detailA.ordinal), String(detailB.ordinal)));
   }
-  if (code && a.detail.arm !== b.detail.arm) {
-    reasons.push(t('The arms differ: {0} and {1}.', str(a.detail.arm) || '-', str(b.detail.arm) || '-'));
+  if (code && detailA.arm !== detailB.arm) {
+    reasons.push(t('The arms differ: {0} and {1}.', str(detailA.arm) || '-', str(detailB.arm) || '-'));
   }
   const srcA = pointSource(a);
   const srcB = pointSource(b);
@@ -143,8 +156,10 @@ function measured(a: Member, b: Member, t: Translate): Edge {
   }
   const sides = [side(a), side(b)].sort().join('-');
   if (sides === 'simulation-unr') {
-    const [measurement, scan] = side(a) === 'unr' ? [b.detail, a.detail] : [a.detail, b.detail];
-    if (sameCoverage && isObject(scan.counters)) {
+    const [measurement, scan] = side(a) === 'unr' ? [detailB, detailA] : [detailA, detailB];
+    if (sameCoverage && measurement.bitsOmitted) {
+      missing.push(t('The counts of the bits, since the signal is too wide.'));
+    } else if (sameCoverage && isObject(scan.counters)) {
       const keys = code ? ['count'] : measurement.kind === 'cover-sequence' ? ['attempts', 'matches']
         : ['attempts', 'successes', 'vacuous'];
       for (const key of keys) {

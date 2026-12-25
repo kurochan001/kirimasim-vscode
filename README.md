@@ -415,7 +415,7 @@ With standalone results or older records that lack the final source check, the p
 | `seen11_branch` | Line 13, the `true` arm of `if (hi && lo)` | 0 | `INCONCLUSIVE` within depth 3 |
 | `idle_branch` | Line 8, the `false` arm of `if (en)` | 4 | Not asked, since the simulation reached it |
 
-The details of a searched point name the cover that kirimasim-unr put into a copy of the DUT, here `hi && !lo`. The replay runs the original DUT and counts the branch itself. To see such a point beside its count, also open [`idle-code-result.json`](docs/example/runs/example/idle-code-result.json) and choose **Compare Results…**. The list offers the lines and branches of the instances and kinds that the plan names.
+The details of a searched point name the cover that kirimasim-unr put into a copy of the DUT, here `hi && !lo`. The replay runs the original DUT and counts the branch itself. To see such a point beside its count, also open [`idle-code-result.json`](docs/example/runs/example/idle-code-result.json) and choose **Compare Results…**. The list offers the lines, branches and signals of the instances and kinds that the plan names.
 
 **Read the values just before the edge.** Each row holds what the clock edge sampled. A waveform changes at the edge itself. In the `informal` replay `en` is 1 at sample 2, so at 25 ns Surfer already shows `hi=0`. One tick earlier it still shows `hi=1` and `lo=0`, the state that satisfies `cp_10`.
 
@@ -494,9 +494,9 @@ Each group shows how many rows you have loaded, how many match and how many it c
 
 If **Coverage / UNR** shows **Unreadable coverage file**, check **Runs** for the file and reason. A missing bin or branch arm can hide a missed target, even when its hit count was zero. The reader excludes the affected file and keeps the simulation summary and other readable files. Restore the original output and choose **Reopen Results**.
 
-The reader supports `functional-1` bins and selected line, branch, expression and FSM points in `code-1` through `code-4`. **Runs** flags omitted `toggle` rows. The remaining rows keep their original indices.
+The reader supports `functional-1` bins and the line, branch, [toggle](#toggle-coverage), [expression and FSM](#expression-and-fsm-coverage) points of `code-1` through `code-4`.
 
-If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses the cover statements of coverage files, and [the lines and branches that an open UNR result names](#reviewing-a-saved-unr-analysis-v2). Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
+If one definition is unsupported, **Runs** names it and keeps the measurements from the supported section. **Compare Results…** uses the cover statements of coverage files, and [the lines, branches and toggles that an open UNR result names](#reviewing-a-saved-unr-analysis-v2). Open `result.json` to check whether the simulation was cut short. A standalone `coverage.json` cannot establish that.
 
 For example, **Partial measurements (time_limit)** means the simulator reached its time limit, even with exit code 0. Check the marker beside each count in **Coverage / UNR** and in **Compare Results…** before interpreting a zero. In **Comparison**, results with the same short name show the path relative to the workspace folder and the viewing ID.
 
@@ -507,6 +507,19 @@ When you open a simulation result, **Runs** shows whether each coverage file mat
 When a saved simulation lists several coverage files, **Coverage / UNR** shows the reference index before each measurement and the recorded path after its counts. For example, `[2]` identifies the third entry in `files.coverage`. Look up the same index in **Runs**. The number stays the same if an earlier file is missing or you filter the list. In **Compare Results…**, type part of the path to find cover statements from that file.
 
 If a result lists the same coverage file more than once, **Runs** points to the first reference, such as `files.coverage[0]`. A hard link or a different spelling of the same file adds no measurements. Separate copies count independently, even when their hashes match.
+
+### Toggle coverage
+
+Open [toggle.json](docs/example/toggle.json), a run of [toggle.sv](test/fixtures/toggle.sv) with `--code-coverage=line,toggle`. **Coverage / UNR** has a group **Toggle coverage** with one row for each declared signal. The coverage file gives the position of the declaration, not the name.
+
+| Line of `toggle.sv` | Row | Meaning |
+|---|---|---|
+| 3, `clk` | 1 of 1 bits rose and fell | It changed in both directions |
+| 4, `count[7:4]` | 2 of 4 bits rose and fell | Counting to 5 never set bit 3, and never cleared bit 2 |
+| 6, `quiet` | 0 of 1 bits rose and fell | It kept its first value |
+| 7, `memory` | Unmeasured (unpacked) | kirimasim counts packed integral signals only |
+
+The details of `count` list **Never rose: 3** and **Never fell: 3:2**, followed by both counts of each bit. Bit 0 is the least significant bit, so bit 3 is `count[7]` here. Changes from or to X and Z do not count, as in the first change of `odd`.
 
 ### Expression and FSM coverage
 

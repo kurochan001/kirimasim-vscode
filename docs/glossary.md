@@ -102,7 +102,8 @@ Short explanations of the terms used in the documents of this extension. The exa
 | plusarg | A run-time argument such as `+idle`. In the example, `+idle` selects a stimulus that holds the input |
 | `source=[file,line,column]` | In kirimasim coverage, the zero-based file index followed by a one-based line and UTF-8 byte column. A zero line or column is unknown |
 | Source table | In kirimasim 0.7.1, `sources[file]` names the source relative to the coverage root. An empty name denotes a file outside that root. Navigation also requires a verified simulation input (MAP-01) |
-| Code coverage | V1 reads line, branch, expression and finite state machine (FSM) counters in `code-1` through `code-4`. Toggle counts are omitted |
+| Code coverage | Counters for lines, branches, toggles, expressions and finite state machines (FSM) in `code-1` through `code-4` |
+| Toggle coverage | How often each bit of a signal changed from 0 to 1 (rise) and from 1 to 0 (fall). [Example](../README.md#toggle-coverage) |
 | Expression outcome | A term may determine the result, be masked, be unknown or be skipped by short-circuit evaluation. [Example](../README.md#expression-and-fsm-coverage) |
 | FSM arc | A transition between two states. In `arc@0-1`, 0 is the previous state and 1 the new state. Holding a value adds no arc |
 

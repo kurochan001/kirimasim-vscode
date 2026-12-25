@@ -192,7 +192,9 @@ def read_coverage(doc: Any, file: FileBytes, result: FileBytes | None = None, *,
         views["bins"] = measurements.bins(cov, provenance, info)
     else:
         info["note"] = f"unsupported functional definitions {definitions!r}"
-    views["code"] = measurements.code(cov, provenance, info)
+    views["code"], toggles = measurements.code(cov, provenance, info)
+    if toggles:
+        views["toggle"] = toggles
     if names is None:
         return views, info, None
     repeated = frozenset(name for name, count in Counter(names).items() if count > 1)
@@ -394,7 +396,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
                 if table:
                     tables[file.rel] = table
                 for view, items in cov_views.items():
-                    views[view].extend(items)
+                    views.setdefault(view, []).extend(items)
     summary["coverage"] = coverage_out
     _summarize(views, summary)
     return Opened(kind="simulation", summary=summary, views=views, warnings=warnings,

@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import json
 import subprocess
 import sys
 import tempfile
@@ -225,8 +226,8 @@ def check_measurements(reader: Service, opened: dict, instrument: bool) -> None:
     if not instrument:
         require("codeCounts" not in info and not code, "invented code measurements")
         return
-    require(info["codeCounts"] == {"line": {"executed": 9, "zero": 1, "unmeasured": 1},
-                                   "branch": {"executed": 1, "zero": 1, "unmeasured": 0}},
+    require({k: n for k, n in info["codeCounts"].items() if k != "toggle"} == {
+        "line": {"executed": 9, "zero": 1, "unmeasured": 1}, "branch": {"executed": 1, "zero": 1, "unmeasured": 0}},
             "zero and unmeasured sites must stay distinct")
     same_line = [row for row in code if row["source"][1] == 24]
     require([row["source"][2] for row in same_line if row["kind"] == "line"] == [9, 31, 45],
@@ -265,7 +266,7 @@ def check_control(reader: Service, opened: dict, *, fsm: bool, recorded: bool = 
     if fsm:
         arms["fsm"] = {"state@0": 1, "state@1": 1, "state@2": 1, "state@other": 0, "state@unknown": 0,
                        "arc@0-1": 1, "arc@1-2": 1, "arc@2-0": 0, "arc@other": 0}
-    require(set(info["codeCounts"]) == {"line", "branch", *arms}, "unexpected kinds in the summary")
+    require(set(info["codeCounts"]) - {"toggle"} == {"line", "branch", *arms}, "unexpected kinds in the summary")
     for kind, expected in arms.items():
         rows = reader.list({"runId": opened["runId"], "view": "code",
                             "filter": {"kind": kind, "instance": "control"}})["items"]
@@ -432,10 +433,20 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
         info = mixed["coverage"][0]
         require(info.get("codeDefinitions") == "code-2" and info.get("codeKinds") == ["line", "branch", "toggle"],
                 "expected a mixed code-2 file")
-        require(mixed["viewCounts"] == {"coverage": 0, "bins": 4, "code": 13},
-                "lost code rows or included toggle measurements")
+        require({k: n for k, n in mixed["viewCounts"].items() if k != "toggle"} == {"coverage": 0, "bins": 4, "code": 13},
+                "lost code rows or mixed them with toggle measurements")
         check_measurements(reader, mixed, True)
-        print("T14 kept 13 line and branch rows alongside toggle instrumentation")
+        # The declarations of coverage.sv: one item each, whose bits add up to the counts of Runs.
+        rows = json.loads((root / "mixed.json").read_text(encoding="utf-8"))["code"]
+        points = [row for row in rows["points"] if row["kind"] == "toggle"]
+        signals = reader.list({"runId": mixed["runId"], "view": "toggle", "filter": {}, "limit": 500})["items"]
+        measured = [row for row in signals if row["status"] != "unmeasured"]
+        require(bool(measured) and 2 * sum(row["width"] for row in measured) == len(points)
+                and len(signals) - len(measured) == sum(row["kind"] == "toggle" for row in rows["unmeasured"]),
+                "toggle rows and signals differ")
+        require(info["codeCounts"]["toggle"]["executed"] == sum(row["count"] > 0 for row in points)
+                == sum(row["rises"] + row["falls"] for row in measured), "toggle counts differ")
+        print(f"T14 kept 13 line and branch rows beside {len(signals)} signals with toggle counts")
     (root / "ports.sv").write_bytes((ROOT / "test/fixtures/ports.sv").read_bytes())
     ports = ",\n".join(f"  input logic [31:16] p{i}" for i in range(4096))
     (root / "wide.sv").write_text(
@@ -615,7 +626,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="path of a trusted kirimasim executable")
     parser.add_argument("--check-stop", action="store_true", help="also test manual cancellation and timeout")
-    parser.add_argument("--check-toggle", action="store_true", help="also read line and branch counts from code-2")
+    parser.add_argument("--check-toggle", action="store_true", help="also read a file with toggle counts (code-2)")
     parser.add_argument("--check-timing", action="store_true", help="also check timing violations at exit zero")
     parser.add_argument("--check-extended", action="store_true", help="test inspect metadata, reports and expression/FSM coverage (kirimasim 0.7.1+)")
     parser.add_argument("--check-schematic", action="store_true", help="also check schematics (kirimasim after 0.7.3)")

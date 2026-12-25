@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from support import EXAMPLE, ReaderCase, sha
 
+from kirimasim_reader import measurements
+
 
 def result(**changes):
     doc = json.loads((EXAMPLE / "runs/example/idle-result.json").read_text(encoding="utf-8"))
@@ -331,12 +333,13 @@ class SimulationTests(ReaderCase):
         self.put("mixed.json", cov)
         files = {"waveforms": [], "coverage": ["mixed.json"], "coverage_sha256": [sha(self.root / "mixed.json")]}
         opened = self.ok("results.open", path=self.put("result.json", result(files=files)), cwd=".")
-        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13})
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 4, "code": 13, "toggle": 2})
         info = opened["coverage"][0]
         self.assertTrue(info["verified"])
         self.assertEqual(info["codeKinds"], ["line", "branch", "toggle"])
         self.assertEqual(info["codeCounts"], {"line": {"executed": 9, "zero": 1, "unmeasured": 1},
-                                              "branch": {"executed": 1, "zero": 1, "unmeasured": 0}})
+                                              "branch": {"executed": 1, "zero": 1, "unmeasured": 0},
+                                              "toggle": {"executed": 0, "zero": 2, "unmeasured": 1}})
         rows = self.all_items(opened["runId"], "code")
         self.assertEqual({r["kind"] for r in rows}, {"line", "branch"})
         for row, origin in ((rows[5], "points[7]"), (rows[-1], "unmeasured[1]")):
@@ -358,6 +361,63 @@ class SimulationTests(ReaderCase):
         del code["points"][7]
         self.fails("INTEGRITY_ERROR", "results.open", path=self.put("incomplete.json", cov))
 
+    def test_t14_toggle_rows_make_one_item_per_signal(self):
+        opened = self.ok("results.open", path="docs/example/toggle.json")
+        self.assertEqual(opened["viewCounts"], {"coverage": 0, "bins": 0, "code": 11, "toggle": 6})
+        self.assertEqual(opened["coverage"][0]["codeCounts"]["toggle"], {"executed": 9, "zero": 5, "unmeasured": 2})
+        rows = self.all_items(opened["runId"], "toggle")
+        self.assertEqual([(r["source"][1], r.get("width"), r.get("rises"), r.get("falls"), r.get("both"), r["status"])
+                          for r in rows], [
+            (3, 1, 1, 1, 1, "covered"), (4, 4, 3, 2, 2, "partial"), (5, 1, 1, 1, 1, "covered"), (6, 1, 0, 0, 0, "zero"),
+            (7, None, None, None, None, "unmeasured"), (8, None, None, None, None, "unmeasured")])
+        self.assertEqual([r["reason"] for r in rows[4:]], ["unpacked", "non-integral"])
+        detail = self.ok("results.detail", runId=opened["runId"], itemId=rows[1]["itemId"])
+        self.assertEqual(detail["bits"], [["3", "2"], ["1", "1"], ["1", "0"], ["0", "0"]])
+        self.assertEqual((detail["sourceFile"], detail["origin"]), ("toggle.sv", "docs/example/toggle.json#code.points[9]"))
+        for query, matched in (({"kind": "toggle", "instance": "toggle_demo"}, 6), ({"status": "partial"}, 1),
+                               ({"kind": "line"}, 0), ({"instance": "toggle_demo.u"}, 0)):
+            self.assertEqual(self.ok("results.list", runId=opened["runId"], view="toggle", filter=query)["matched"], matched)
+
+    def test_t14_signals_at_one_position_and_broken_toggle_rows(self):
+        def cov(points: list[tuple[int, str]], unmeasured: tuple[int, ...] = (), reason: str = "automatic") -> str:
+            site = {"kind": "toggle", "instance": "top", "source": [0, 5, 3]}
+            return self.put("toggles.json", {
+                "schema": "kirimasim.coverage/1", "definitions": "functional-1", "design": "0" * 64, "instances": [],
+                "points": [], "unmeasured": [], "directives": [], "code": {
+                    "definitions": "code-2", "kinds": ["toggle"], "scopes": ["top"],
+                    "points": [dict(site, ordinal=o, arm=arm, count=o) for o, arm in points],
+                    "unmeasured": [dict(site, ordinal=o, arm="", reason=reason) for o in unmeasured]}})
+
+        # A macro can declare several signals at one position. The rows may come in any order.
+        rows = [(3, "rise@0"), (4, "fall@0"), (5, "rise@1"), (6, "fall@1"), (1, "fall@0"), (0, "rise@0"), (7, "rise@0"), (8, "fall@0")]
+        run = self.ok("results.open", path=cov(rows, (2,)))["runId"]
+        self.assertEqual([(r["ordinal"], r.get("width"), r["status"]) for r in self.all_items(run, "toggle")],
+                         [("0", 1, "partial"), ("2", None, "unmeasured"), ("3", 2, "covered"), ("7", 1, "covered")])
+        for points, unmeasured, field in (
+            ([(0, "rise@0")], (), "code.points[0].arm"),
+            ([(0, "fall@0"), (1, "rise@0")], (), "code.points[0].arm"),
+            ([(0, "rise@1"), (1, "fall@1")], (), "code.points[0].arm"),
+            ([(0, "rise@0"), (1, "fall@0"), (2, "rise@2"), (3, "fall@2")], (), "code.points[2].arm"),
+            ([(0, "rise@0"), (1, "fall@1")], (), "code.points[0].arm"),
+            ([(0, "rise@0")], (1,), "code.points[0].arm"),
+            ([(0, "rise@00"), (1, "fall@0")], (), "code.points[0].arm"),
+            ([(0, "true"), (1, "false")], (), "code.points[0].arm"),
+            ([(1, "rise@0"), (2, "fall@0")], (), "code.points[1].ordinal"),
+            ([(0, "rise@0"), (0, "fall@0")], (), "code.points[1]"),
+        ):
+            with self.subTest(points=points, unmeasured=unmeasured):
+                self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=cov(points, unmeasured))["field"], field)
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=cov([], (0,), "loop"))["field"],
+                         "code.unmeasured[0].reason")
+
+        # A signal too wide for one response keeps its totals.
+        for width, listed in ((measurements.BIT_LIMIT, True), (measurements.BIT_LIMIT + 1, False)):
+            wide = [(2 * bit + fall, f"{('rise', 'fall')[fall]}@{bit}") for bit in range(width) for fall in (0, 1)]
+            run = self.ok("results.open", path=cov(wide))["runId"]
+            detail = self.ok("results.detail", runId=run, itemId="p1")
+            self.assertEqual((detail["width"], detail["rises"], "bits" in detail, "bitsOmitted" in detail),
+                             (width, width - 1, listed, not listed))
+
     def test_t14_toggle_never_creates_zeroes_for_unselected_kinds(self):
         for selection in ([], ["line"], ["branch"]):
             cov = json.loads((EXAMPLE / "coverage.json").read_text())
@@ -366,7 +426,9 @@ class SimulationTests(ReaderCase):
             for table in ("points", "unmeasured"):
                 code[table] = [row for row in code[table] if row["kind"] in selection]
             opened = self.ok("results.open", path=self.put("selected.json", cov))
-            self.assertEqual(list(opened["coverage"][0]["codeCounts"]), selection)
+            self.assertEqual(list(opened["coverage"][0]["codeCounts"]), selection + ["toggle"])
+            self.assertEqual(opened["coverage"][0]["codeCounts"]["toggle"], {"executed": 0, "zero": 0, "unmeasured": 0})
+            self.assertNotIn("toggle", opened["viewCounts"])
             self.assertEqual(opened["viewCounts"]["code"], len(code["points"]) + len(code["unmeasured"]))
             self.assertEqual(opened["viewCounts"]["bins"], 4)
 
@@ -375,10 +437,11 @@ class SimulationTests(ReaderCase):
         code = cov["code"]
         code.update(definitions="code-3", kinds=["line", "branch", "toggle", "expression"])
         site = {"instance": "control", "source": [0, 10, 17]}
-        code["points"].insert(0, dict(site, kind="toggle", ordinal=0, arm="rise@0", count=0))
+        code["points"][:0] = [dict(site, kind="toggle", ordinal=i, arm=arm, count=0)
+                              for i, arm in enumerate(("rise@0", "fall@0"))]
         arms = ["true@0", "false@0", "true-masked@0", "false-masked@0", "unknown@0", "true@1",
                 "false@1", "true-masked@1", "false-masked@1", "skipped@1"]
-        code["points"][1:1] = [dict(site, kind="expression", ordinal=i, arm=arm, count=i)
+        code["points"][2:2] = [dict(site, kind="expression", ordinal=i, arm=arm, count=i)
                                 for i, arm in enumerate(arms)]
         code["unmeasured"].append(dict(site, kind="expression", ordinal=10, arm="2", reason="constant"))
         run = self.ok("results.open", path=self.put("expression.json", cov))
@@ -386,15 +449,15 @@ class SimulationTests(ReaderCase):
         self.assertEqual(counts["expression"], {"executed": 9, "zero": 1, "unmeasured": 1})
         self.assertEqual(counts["line"]["executed"], 9)
         self.assertEqual(counts["branch"]["zero"], 1)
-        self.assertNotIn("toggle", counts)
+        self.assertEqual(counts["toggle"], {"executed": 0, "zero": 2, "unmeasured": 0})
         self.assertNotIn("fsm", counts)
-        self.assertEqual(run["viewCounts"], {"bins": 4, "coverage": 0, "code": 24})
+        self.assertEqual(run["viewCounts"], {"bins": 4, "coverage": 0, "code": 24, "toggle": 1})
         rows = self.ok("results.list", runId=run["runId"], view="code", filter={"kind": "expression"})["items"]
         self.assertEqual([r["arm"] for r in rows], arms + ["2"])
         self.assertEqual(rows[-1]["reason"], "constant")
         self.assertNotIn("count", rows[-1])
         self.assertEqual(self.ok("results.detail", runId=run["runId"], itemId=rows[9]["itemId"])["origin"],
-                         "expression.json#code.points[10]")
+                         "expression.json#code.points[11]")
 
         code.update(definitions="code-4")
         code["kinds"].append("fsm")

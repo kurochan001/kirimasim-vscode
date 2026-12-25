@@ -98,6 +98,9 @@ function coverageDescription(item: ListItem, opened: Record<string, unknown> | u
   };
 }
 
+/** Lists of a coverage file besides its cover statements. */
+const MEASUREMENTS = ['bins', 'code', 'toggle'];
+
 export function describeItem(kind: string, item: ListItem, opened?: Record<string, unknown>): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
   if (ANALYSES.includes(kind) || kind === 'failures') {
     const { label, description } = analysisRow(kind, item, t);
@@ -116,7 +119,7 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
         : item.status === 'skipped' || item.status === 'not run' ? themed('circle-slash', QUIET) : themed('error', FAIL);
     return { label, description, icon, text: `${label}: ${description}` };
   }
-  if (kind === 'bins' || kind === 'code') {
+  if (MEASUREMENTS.includes(kind)) {
     const label = measurementLabel(item, t);
     const description = measurementStatus(item, t);
     const icon = item.status === 'unmeasured' ? themed('circle-slash', QUIET)
@@ -203,8 +206,8 @@ interface PageState {
 
 function coverageGroups(entry: RunEntry): string[] {
   const counts = entry.opened?.viewCounts;
-  return counts && (counts.bins || counts.code)
-    ? ['coverage', 'bins', 'code'].filter((group) => counts[group] > 0) : [];
+  return counts && MEASUREMENTS.some((group) => counts[group])
+    ? ['coverage', ...MEASUREMENTS].filter((group) => counts[group] > 0) : [];
 }
 
 /** Coverage pages have independent totals. Wait for all groups before summing the current filter. */
@@ -376,7 +379,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         return [];
       }
     }
-    const kind = group === 'code' || group === 'bins' ? group : group.startsWith(FAILURES) ? 'failures'
+    const kind = MEASUREMENTS.includes(group) ? group : group.startsWith(FAILURES) ? 'failures'
       : viewOf(entry.opened?.kind ?? '') ?? 'coverage';
     if (this.pages.get(this.pageKey(entry, group)) !== state) {
       return [];
@@ -412,7 +415,7 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         throw ServiceError.of('DISCONNECTED', t('The connection was lost. Reopen the results to read them again.'));
       }
       const params: { [key: string]: string | number | { [key: string]: string } } = {
-        runId: entry.runId, view: group === 'code' || group === 'bins' ? group : group.startsWith(FAILURES) ? 'failures'
+        runId: entry.runId, view: MEASUREMENTS.includes(group) ? group : group.startsWith(FAILURES) ? 'failures'
           : viewOf(entry.opened.kind) as string,
         filter, limit: this.pageSize(),
       };
@@ -587,9 +590,10 @@ export class ComparisonProvider implements vscode.TreeDataProvider<Node> {
   }
 }
 
-/** The point of a comparison in words. A simulation has cover statements, and lines and branches. */
+/** The point of a comparison in words. A simulation has cover statements, and measurements of the code. */
 export function describePoint(runKind: string | undefined, item: ListItem, opened?: Record<string, unknown>): ReturnType<typeof describeItem> {
-  return describeItem(runKind === 'unr' || runKind === 'formal' ? runKind : item.category === 'code' ? 'code' : 'coverage', item, opened);
+  return describeItem(runKind === 'unr' || runKind === 'formal' ? runKind
+    : MEASUREMENTS.includes(str(item.category)) ? str(item.category) : 'coverage', item, opened);
 }
 
 export function memberText(member: Member): string {
@@ -730,7 +734,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     }
     case 'group': {
       const labels: Record<string, string> = {
-        bins: t('Functional bins'), code: t('Code coverage'), coverage: t('Cover statements'),
+        bins: t('Functional bins'), code: t('Code coverage'), toggle: t('Toggle coverage'), coverage: t('Cover statements'),
         assert: t('Asserts'), cover: t('Covers'), build: t('Builds'), test: t('Tests'),
       };
       const label = node.group.startsWith(PART) ? node.group.slice(PART.length)

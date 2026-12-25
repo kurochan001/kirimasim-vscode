@@ -139,7 +139,7 @@ In **Runs**, expect one functional row in each category (threshold met, below th
 
 Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim` with a trusted binary. If the simulator emits `files.coverage_sha256`, the script checks the digest, appends one newline to a temporary measurement and reopens the saved result through its execution record. Expect `finish`, a mismatch and no rows from that file. The desktop test replaces the file with a different valid JSON document, restores the original and reopens to recover all four bins and 13 code rows. Older results display an unverified association.
 
-For a CLI that supports `toggle`, add `--check-toggle` to the command above. The extra run with `--code-coverage=line,branch,toggle` must give the same four functional rows, 11 line points and two branch arms. For a desktop check, copy `coverage.sv` into an empty workspace folder and run these commands there.
+For a CLI that supports `toggle`, add `--check-toggle` to the command above. The extra run with `--code-coverage=line,branch,toggle` must give the same four functional rows, 11 line points and two branch arms. The script also compares the signals with the toggle rows of the file. For a desktop check, copy `coverage.sv` into an empty workspace folder and run these commands there.
 
 ```sh
 mkdir mixed toggle
@@ -147,7 +147,7 @@ kirimasim --state=4 --top=coverage_demo --result=mixed/result.json --coverage=mi
 kirimasim --state=4 --top=coverage_demo --result=toggle/result.json --coverage=toggle/coverage.json --code-coverage=toggle coverage.sv
 ```
 
-Open `mixed/result.json` and check that **Runs** says **Toggle coverage is not shown (code-2)** alongside the line and branch summaries. Open `toggle/result.json` and expect the same message and four functional rows, with no line or branch summary. The [desktop test](../test/vscode/suite.ts) inserts two toggle rows before the other points. Details of the false arm must still show its original position `mixed.json#code.points[7]`.
+Open `mixed/result.json` and check that **Runs** has **Rises and falls of bits** beside the line and branch summaries, and that **Coverage / UNR** has a group **Toggle coverage** with four signals. Open `toggle/result.json` and expect the same signals and four functional rows, with no line or branch summary. Then open [the saved example](example/toggle.json) and compare it with [its description](../README.md#toggle-coverage). The [desktop test](../test/vscode/suite.ts) inserts two toggle rows before the other points. Details of the false arm must still show its original position `mixed.json#code.points[7]`.
 
 #### Expression and FSM coverage on 0.7.1
 

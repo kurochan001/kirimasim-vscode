@@ -1278,3 +1278,14 @@ The comparison had one more gap. It refused all lines and branches of a simulati
 | [The U0 check](../scripts/check-unr.py) with the same kirimasim-unr | Passed as before |
 
 Outputs with proofs were not tried, since the proof tools are not installed here. The reader refuses `UNREACHABLE` points until V4.
+
+### Signals with toggle coverage (IO-05, T14)
+
+V1 checked the toggle rows of a coverage file and left them out. The file has two rows for each bit, so a list of them would bury the lines and branches. The reader now makes [one item of each declared signal](interfaces.md#io-05-hierarchy-and-coverage) in a list of its own. [Toggle coverage](../README.md#toggle-coverage) shows what it looks like. A rise or fall in a UNR result can also be compared with the bit of its signal.
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| 2,237 designs of kirimasim's own tests and benchmarks with all kinds of code coverage, kirimasim 0.7.2 | 1,697 wrote a coverage file, and all of them open. The 404,546 toggle rows became 16,802 signals, and each row can be rebuilt from its signal |
+| A file of 48 MB with 500,000 toggle rows | Opens in 3.6 s of CPU time instead of 3.0 s, with 441 MiB instead of 423 MiB |
+| The toggle, line and branch points of four analyses by kirimasim-unr | Each of the 17 points matches exactly one measurement of its simulation |
+| `./check.sh`, `check-v1.py` with `--check-toggle`, `--check-extended` and `--check-timing`, and the desktop suite | 430 Python and 137 TypeScript tests passed. The check passed with kirimasim 0.7.1 and 0.7.2, and all 93 trusted steps with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |

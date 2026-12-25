@@ -440,7 +440,7 @@ export function activate(context: vscode.ExtensionContext): Api {
 
   function comparable(entry: RunEntry): boolean {
     return entry.state === 'open' && !!entry.opened && ['formal', 'simulation', 'coverage', 'unr'].includes(entry.opened.kind)
-      && (entry.opened.viewCounts?.coverage !== 0 || !!entry.opened.viewCounts.code);
+      && (entry.opened.viewCounts?.coverage !== 0 || !!entry.opened.viewCounts.code || !!entry.opened.viewCounts.toggle);
   }
 
   /** The points of the open results of a root, under one heading for each result. */
@@ -450,7 +450,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       void warn(errorBody(error).message);
       return [];
     };
-    // A simulation has many lines and branches. Offer those of the instances and kinds that an open UNR plan names.
+    // A simulation measures many places of the code. Offer those of the instances and kinds that an open UNR plan names.
     const wanted = new Map<string, { [k: string]: Json }>();
     const entries = registry.open(root).filter(comparable);
     for (const entry of entries.filter((e) => e.opened?.kind === 'unr')) {
@@ -463,8 +463,11 @@ export function activate(context: vscode.ExtensionContext): Api {
     for (const entry of entries) {
       const opened = entry.opened;
       const items = opened?.viewCounts?.coverage === 0 ? [] : await itemsOf(entry).catch(failed);
-      for (const filter of opened?.viewCounts?.code ? wanted.values() : []) {
-        items.push(...await itemsOf(entry, 'code', filter).catch(failed));
+      for (const filter of wanted.values()) {
+        const view = filter.kind === 'toggle' ? 'toggle' : 'code';
+        if (opened?.viewCounts?.[view]) {
+          items.push(...await itemsOf(entry, view, filter).catch(failed));
+        }
       }
       if (!items.length || entry.opened !== opened) {
         continue;

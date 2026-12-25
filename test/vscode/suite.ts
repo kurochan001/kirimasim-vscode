@@ -1687,14 +1687,38 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       .flatMap((n) => n.type === 'field' ? [[n.label, n.value]] : []));
     assert.equal(summary['Line points'], 'Executed 9 · zero count 1 · unmeasured 1');
     assert.equal(summary['Branch arms'], 'Executed 1 · zero count 1 · unmeasured 0');
-    assert.equal(summary['Code coverage'], 'Toggle coverage is not shown (code-2)');
+    assert.equal(summary['Rises and falls of bits'], 'Positive count 0 · zero count 2 · unmeasured 0');
     const groups = await children(api.coverage, run);
-    assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins', 'Code coverage']);
+    assert.deepEqual(groups.map((g) => api.coverage.getTreeItem(g).label), ['Functional bins', 'Code coverage', 'Toggle coverage']);
     const rows = await until('code-2 line and branch rows', async () => {
       const list = await children(api.coverage, groups[1]);
       return list.length === 13 ? list : undefined;
     });
     assert.match((await showDetails(rows[5])).getText(), /mixed.json#code.points\[7\]/);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
+  await step('T14 toggle coverage lists the signals and what each bit did', async () => {
+    const entry = await api.open(uri('docs/example/toggle.json'));
+    assert.ok(entry?.opened);
+    const run = (await children(api.coverage)).find((n) => n.type === 'run' && n.entry === entry);
+    assert.ok(run);
+    const group = (await children(api.coverage, run)).find((n) => api.coverage.getTreeItem(n).label === 'Toggle coverage');
+    assert.ok(group);
+    const rows = await children(api.coverage, group);
+    assert.deepEqual(rows.map((n) => [api.coverage.getTreeItem(n).label, api.coverage.getTreeItem(n).description]), [
+      ['toggle toggle_demo · toggle.sv:3:9 #0', '1 of 1 bits rose and fell'], ['toggle toggle_demo · toggle.sv:4:15 #0', '2 of 4 bits rose and fell'],
+      ['toggle toggle_demo · toggle.sv:5:9 #0', '1 of 1 bits rose and fell'], ['toggle toggle_demo · toggle.sv:6:9 #0', '0 of 1 bits rose and fell'],
+      ['toggle toggle_demo · toggle.sv:7:15 #0', 'Unmeasured (unpacked)'], ['toggle toggle_demo · toggle.sv:8:8 #0', 'Unmeasured (non-integral)']]);
+    const text = (await showDetails(rows[1])).getText();
+    assert.match(text, /Never rose: 3\nNever fell: 3:2\n/);
+    assert.match(text, /\n  2 \|    1 \|    0\n/);
+    api.coverage.setFilter({ kind: 'toggle' });
+    await until('only signals pass the filter', async () => {
+      const [lines, signals] = await children(api.coverage, run);
+      return (await children(api.coverage, lines))[0]?.type === 'message' && (await children(api.coverage, signals)).length === 6 || undefined;
+    });
+    api.coverage.setFilter({});
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 

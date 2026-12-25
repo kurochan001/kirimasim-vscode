@@ -137,7 +137,7 @@ class Store:
         for key, value in raw_filter.items():
             if key == "parent" and view == "design" and len(raw_filter) == 1 and isinstance(value, str):
                 continue
-            if key not in FILTER_KEYS or (key == "instance" and view not in ("coverage", "unr", "bins", "code")):
+            if key not in FILTER_KEYS or (key == "instance" and view not in ("coverage", "unr", "bins", "code", "toggle")):
                 raise ReaderError(INVALID_INPUT, f"filter.{key} is not supported for {view}", field=f"filter.{key}")
             if not isinstance(value, str) or (key == "instance" and not value.strip()):
                 raise ReaderError(INVALID_INPUT, f"invalid filter.{key}", field=f"filter.{key}")
