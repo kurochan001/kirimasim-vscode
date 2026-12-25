@@ -109,7 +109,7 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | What you see | Cause | What to do |
 |---|---|---|
 | The run has no waveform | Presets 1 and 4 write none | Run again with preset 2 (VCD) or 3 (FST) |
-| **This kirimasim cannot record the SHA-256 of a waveform…** | Presets 2 and 3 use an option that kirimasim 0.7.1 rejects | Use 0.7.2 or later, or turn off `kirimasim.waveformDigest` in the user settings |
+| **This kirimasim cannot record the SHA-256 of a waveform…** | Presets 2 and 3 use an option that kirimasim 0.7.1 rejects | Use 0.7.2 or later, or choose **Open Setting** and turn off `kirimasim.waveformDigest` |
 | **Surfer requires a local workspace folder.** | The window is connected to WSL2 or an SSH host | Copy the waveform to your machine yourself and open it there |
 | A message that Surfer cannot be used for the file | Surfer is missing, or the setting is wrong | Set `kirimasim.surferPath` to the absolute path of Surfer |
 | **The waveform differs from the completion record. Restore the original file or run the simulation again.** | The waveform was overwritten or edited | Restore it, or simulate again |

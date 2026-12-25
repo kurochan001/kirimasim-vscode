@@ -1182,7 +1182,7 @@ kirimasim [0.7.2](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.2) 
 
 | Point | Decision |
 |---|---|
-| kirimasim 0.7.1 ends with `unknown option` | The setting `kirimasim.waveformDigest`, on by default, turns the request off. After a refusal the notification names it |
+| kirimasim 0.7.1 ends with `unknown option` | The setting `kirimasim.waveformDigest`, on by default, turns the request off. After a refusal the notification offers **Open Setting** |
 | The version of the tool is known only from its result | The extension does not start the tool just to ask. The dialog keeps showing the exact arguments |
 | Runs recorded without the option | They open as before, with the hash read at completion |
 | The option in another place, or twice | The record does not match a run of the extension. Its result stays closed |

@@ -2218,6 +2218,29 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('V2 a kirimasim without the digest option leads to the setting', async () => {
+    const shown: string[][] = [];
+    const jobs = new Jobs(api.services, async () => {}, {
+      showOpenDialog: async () => [uri('test/fixtures/unr/gate.sv')],
+      showInputBox: async () => 'old',
+      showQuickPick: async (items) => items[1],
+      showWarningMessage: async () => 'Run',
+    });
+    const original = vscode.window.showWarningMessage;
+    try {
+      Object.assign(vscode.window, { showWarningMessage: async (...args: string[]) => { shown.push(args); return args[1]; } });
+      await jobs.launch('simulation');
+      assert.equal(shown.length, 1);
+      assert.ok(shown[0][0].includes('turn off the setting kirimasim.waveformDigest'));
+      assert.deepEqual(shown[0].slice(1), ['Open Setting', 'View Run Record']);
+      await until('the settings editor', () => vscode.window.tabGroups.activeTabGroup.activeTab?.label === 'Settings');
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    } finally {
+      Object.assign(vscode.window, { showWarningMessage: original });
+      jobs.dispose();
+    }
+  });
+
   await viewerStep('V2 a waveform digest from the simulator identifies a standalone result', async () => {
     const output = uri('../viewer.log').fsPath;
     const wave = uri('viewer/written.vcd');

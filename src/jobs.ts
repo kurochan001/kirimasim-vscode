@@ -432,10 +432,13 @@ export class Jobs implements vscode.Disposable {
     // An attempt that fails again is what a rerun is for.
     const ok = result.state === 'finished' && (result.exitCode === 0 || (plan.kind === 'rerun' && result.exitCode === 1)) && result.result
       && result.sourcesVerified !== false && !result.exitMismatch && !result.jobsMayRemain && !result.truncated?.length;
+    const setting = t('Open Setting');
     const response = ok ? vscode.window.showInformationMessage(message, review)
-      : vscode.window.showWarningMessage(message, review);
+      : vscode.window.showWarningMessage(message, ...(result.waveDigestRefused ? [setting] : []), review);
     void response.then((choice) => {
-      if (choice === review && vscode.workspace.isTrusted &&
+      if (choice === setting) {
+        void vscode.commands.executeCommand('workbench.action.openSettings', 'kirimasim.waveformDigest');
+      } else if (choice === review && vscode.workspace.isTrusted &&
           vscode.workspace.workspaceFolders?.some((item) => rootKey(item) === rootKey(folder))) {
         void vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, plan.output));
       }

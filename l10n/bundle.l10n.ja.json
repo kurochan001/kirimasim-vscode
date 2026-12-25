@@ -295,6 +295,7 @@
   "Only the first run of a test is compared. A failure that failed before too is not listed.": "比べるのは各テストの最初の実行だけです。以前も失敗していたものは一覧にありません。",
   "Only the first {0} items of {1} are available in the comparison picker.": "比較の選択画面では {1} の先頭 {0} 件のみ選択できます。",
   "Open Results": "結果を開く",
+  "Open Setting": "設定を開く",
   "Open the regression with these results first. It was {0} when this file was made.": "先に、この結果の回帰テストを開いてください。このファイルの作成時には {0} にありました。",
   "Open This Instance": "このインスタンスを開く",
   "Open UVM Project": "UVM プロジェクトを開く",
