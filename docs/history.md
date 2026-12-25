@@ -1328,3 +1328,4 @@ A design with many instances has far too many code points for one flat list. **C
 | README pictures of the coverage view | Retaken in both languages with VS Code 1.151.1 and kirimasim 0.7.2 |
 | One instance in several coverage files | Each file has its own row, and opening it lists the measurements of that file only |
 | `./check.sh`, `check-v1.py` and the desktop suite | 431 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+| A cover statement of an unknown kind beside code coverage | At first the sums stopped such a file from opening. No released kirimasim writes one. It now counts as unmeasured, as its counts are not read |

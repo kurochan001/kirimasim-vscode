@@ -124,7 +124,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         let result: ListResult;
         try {
           result = await client.request<ListResult>('results.list', { runId, view,
-            filter: { instance: instance as string }, limit: 500, ...(cursor ? { cursor } : {}) });
+            filter: { instance: instance as string, file: selected.file as string }, limit: 500, ...(cursor ? { cursor } : {}) });
         } catch (error) {
           if (!(error instanceof ServiceError)) {
             throw error;

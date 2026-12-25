@@ -387,7 +387,8 @@ class SimulationTests(ReaderCase):
             "points": [], "unmeasured": [], "directives": [
                 dict(cover, kind="cover-property", name="top.\\u.1 .cp", successes=1, vacuous=0),
                 dict(cover, kind="cover-sequence", name="top.\\u.1 .cs", matches=0),
-                dict(cover, kind="cover-property", name="top.only.cp", successes=0, vacuous=0)],
+                dict(cover, kind="cover-property", name="top.only.cp", successes=0, vacuous=0),
+                dict(cover, kind="cover-future", name="top.only.cf", passes=3)],
             "code": {"definitions": "code-3", "kinds": ["line", "branch", "toggle", "expression"], "scopes": ["top"],
                      "points": [point("line", "top", 3), point("line", "top.\\u.1 ", 2), point("line", "top.\\u.1 ", 0, line=6),
                                 point("branch", "top.\\u.1 ", 2, "true"), point("branch", "top.\\u.1 ", 0, "false", ordinal=1),
@@ -401,13 +402,13 @@ class SimulationTests(ReaderCase):
                                     {"kind": "toggle", "instance": "", "source": [0, 1, 3], "ordinal": 0, "arm": "",
                                      "reason": "no-instance"}]}})
         opened = self.ok("results.open", path=path)
-        self.assertEqual((opened["total"], opened["viewCounts"]["instances"]), (3 + 6 + 4 + 2, 4))
+        self.assertEqual((opened["total"], opened["viewCounts"]["instances"]), (4 + 6 + 4 + 2, 4))
         listed = self.ok("results.list", runId=opened["runId"], view="instances")
         self.assertEqual([(i["instance"], i["status"], i["counts"]) for i in listed["items"]], [
             ("top", "covered", {"line": [1, 0, 1]}),
             ("top.\\u.1 ", "partial", {"cover": [1, 1, 0], "line": [1, 1, 0], "branch": [1, 1, 0], "toggle": [1, 1, 0]}),
             ("top.x", "unmeasured", {"expression": [1, 3, 0]}),
-            ("top.only", "zero", {"cover": [0, 1, 0]})])
+            ("top.only", "zero", {"cover": [0, 1, 1]})])
         # The name of an instance selects its points in the other lists, with or without the final space.
         for name in ("top.\\u.1 ", "top.\\u.1"):
             self.assertEqual([self.ok("results.list", runId=opened["runId"], view=view, filter={"instance": name})["matched"]

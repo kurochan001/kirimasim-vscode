@@ -393,13 +393,15 @@ def instances(views: dict[str, list[Item]]) -> list[Item]:
             counts, _ = found.setdefault((row["file"], instance), ({}, item))
             kind = "cover" if view == "coverage" else row["kind"]
             tally = counts.setdefault(kind, [0, 0, 0])
+            hits = row.get("count", row.get("successes", row.get("matches")))
             if row.get("status") == "unmeasured":
                 tally[2] += 1
             elif view == "toggle":
                 tally[0] += row["both"]
                 tally[1] += row["width"] - row["both"]
+            elif hits is None:  # A cover statement of an unknown kind. Its counts are not read.
+                tally[2] += 1
             else:
-                hits = row["count"] if view == "code" else row["matches" if row["kind"] == "cover-sequence" else "successes"]
                 tally[hits == "0"] += 1
     items = []
     for (_, instance), (counts, first) in found.items():
