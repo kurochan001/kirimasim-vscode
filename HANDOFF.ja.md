@@ -8,7 +8,7 @@
 
 ```bash
 git pull && npm ci && npm test
-python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic
+python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic --check-digest
 mkdir ../schematics-wsl2
 for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
   o="../schematics-wsl2/$(basename "$f" .sv).json"
@@ -19,7 +19,7 @@ KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/
 
 | 手順 | 期待する結果 |
 |---|---|
-| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source` |
+| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source`、最後に `V2: kirimasim … identified its VCD` と `FST` の 2 行 |
 | 繰り返しの部分 | 解析結果のファイルが36個できる。エラーになるのは、マクロと別のモジュールが必要な `holdout_waveform.sv` だけ |
 | 最後のコマンド | すべてのモジュールが欠けずに描かれ、時間が表示される。実行中はビルドや試験を動かさない。デスクトップの試験のほかの部分は、やり直さなくてよい |
 | 手作業 | `kirimasim.executablePath` に `KIRIMASIM_DEV` を指定し、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を行う。検索は **Ctrl+F** で開く |
@@ -64,7 +64,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 ## 次の作業
 
 1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2の `--schematic` は、2026年12月25日に [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d) で続きました。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` にあります。このオプションを持つリリースはまだなく、0.7.3 では使えません。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4では、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を macOS、WSL2、VS Code 1.90 で繰り返し、負荷のない状態で時間を測ります。WSL2 での画面の試験は、[試験用のシミュレーターだけで合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しています。`--check-schematic` と時間の測定は、WSL2 ではこれからです。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
-2. **シミュレーターへのハッシュの要求**　`--wave-digest` に対応した kirimasim の公開を待ちます。0.7.1 はこのオプションをエラーにし、開発版も同じ版番号を表示します。公開後に、設定 2・3 と[想定する引数](service/kirimasim_reader/records.py)へ同時に加えます。それ以前の実行の記録も開けるようにしておきます。
+2. **kirimasim 0.7.2**　設定 2・3 は、波形の[ハッシュをシミュレーターに求める](docs/history.ja.md#設定-23-でシミュレーターにハッシュを求めるv2)ようになりました。0.7.1 はこのオプションをエラーにするため、その版で試すときはユーザー設定の `kirimasim.waveformDigest` をオフにします。macOS では 0.7.2 で合格しました。WSL2 は未確認です。
 3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
 4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。`0802ed4` で、Surfer を使う手順を除いて [WSL2 でも合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しました。[issue 6](docs/history.ja.md#失敗した試行の再実行run-01run-03io-06)（失敗した試行の再実行）は macOS で合格しました。残りは WSL2 での試験と、[テンプレートの issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1) が必要な UVM テンプレートの波形です。
 
@@ -118,7 +118,7 @@ npm run test:vscode
 
 [CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。V2 として受け入れたコード [`e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897) は、Ubuntu と macOS の両方で合格しました。`0102dca` の1回目や `2918221` のように、macOS のジョブが最初のステップに入る前に GitHub にキャンセルされることがあります。最新の `main` で結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
 
-[統合試験の結果](docs/acceptance.ja.md#統合試験の結果)に試験済みの組み合わせがあります。実ツールでのデスクトップ試験は `KIRIMASIM_TEST_SIMULATOR` に信頼できる kirimasim 0.7.1 実行ファイルの絶対パス、`KIRIMASIM_UVM_TEMPLATE` に信頼できるローカルのテンプレートクローンを指定して `npm run test:vscode` を実行します。[U3](docs/acceptance.ja.md#uvm-プロジェクト連携)と [U0 の互換性](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)も参照してください。
+[統合試験の結果](docs/acceptance.ja.md#統合試験の結果)に試験済みの組み合わせがあります。実ツールでのデスクトップ試験は `KIRIMASIM_TEST_SIMULATOR` に信頼できる kirimasim 0.7.1 か 0.7.2 の実行ファイルの絶対パス、`KIRIMASIM_UVM_TEMPLATE` に信頼できるローカルのテンプレートクローンを指定して `npm run test:vscode` を実行します。[U3](docs/acceptance.ja.md#uvm-プロジェクト連携)と [U0 の互換性](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)も参照してください。
 
 ## 進捗
 

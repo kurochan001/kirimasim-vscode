@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="560" viewBox="0 0 960 560">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">シミュレーションの実行ディレクトリと照合</title>
-  <desc id="desc">矢印の元のファイルが、矢印の先のファイルの SHA-256 を記録しています。request.json は起動の前に実行サービスが書き、選択した各ソースの SHA-256 を持ちます。completion.json は最後に実行サービスが書き、request.json、2つのログ、result.json、波形の SHA-256 を持ちます。result.json は kirimasim が書き、coverage.json の SHA-256 を持ちます。波形があるのは設定 2 と 3 だけです。ログが変わっていればそのログだけを、カバレッジが変わっていればその集計値だけを表示しません。ソースが変わっていれば、RTL を開きません。実行記録が互いに合わなければ、出力へのリンクを表示しません。</desc>
+  <desc id="desc">矢印の元のファイルが、矢印の先のファイルの SHA-256 を記録しています。request.json は起動の前に実行サービスが書き、選択した各ソースの SHA-256 を持ちます。completion.json は最後に実行サービスが書き、request.json、2つのログ、result.json、波形の SHA-256 を持ちます。result.json は kirimasim が書き、coverage.json の SHA-256 を持ちます。0.7.2 以降は波形の SHA-256 も持ちます。波形があるのは設定 2 と 3 だけです。ログが変わっていればそのログだけを、カバレッジが変わっていればその集計値だけを表示しません。ソースが変わっていれば、RTL を開きません。実行記録が互いに合わなければ、出力へのリンクを表示しません。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -94,6 +94,8 @@
   <text x="155" y="287" class="small">SHA-256</text>
   <path d="M608 386 H730" class="arrow"/>
   <text x="669" y="376" class="code middle">coverage_sha256</text>
+  <path d="M608 354 H694 V298 H730" class="arrow"/>
+  <text x="686" y="330" class="code end">waveforms_sha256</text>
   <rect x="32" y="456" width="896" height="80" rx="10" class="group"/>
   <text x="48" y="480" class="detail">変わったファイルに頼る部分だけを非表示にします。ログが変わればそのログ、カバレッジが変わればその集計値です。</text>
   <text x="48" y="499" class="detail">ソースが変われば「ソースへ移動」が使えません。request.json と completion.json が合わなければ、出力へのリンクが消えます。</text>

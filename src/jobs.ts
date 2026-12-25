@@ -212,10 +212,12 @@ export class Jobs implements vscode.Disposable {
         ...(choice.schematic ? { schematic: true } : {}) }, sources);
       return;
     }
+    const waveDigest = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<boolean>('waveformDigest') ?? true;
+    const digest = waveDigest ? t('kirimasim 0.7.2 or later, or turn off kirimasim.waveformDigest') : undefined;
     const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean }> = [
       { label: t('Four-state simulation and coverage') },
-      { label: t('Also collect line and branch coverage and VCD (incompatible with U0 scan)'), waveFormat: 'vcd' },
-      { label: t('Also collect line and branch coverage and FST (incompatible with U0 scan)'), waveFormat: 'fst' },
+      { label: t('Also collect line and branch coverage and VCD (incompatible with U0 scan)'), waveFormat: 'vcd', description: digest },
+      { label: t('Also collect line and branch coverage and FST (incompatible with U0 scan)'), waveFormat: 'fst', description: digest },
       { label: t('Line, branch, expression and FSM coverage'),
         description: t('kirimasim 0.7.1 or later · no waveform · incompatible with U0 scan'), extendedCoverage: true },
     ];
@@ -223,7 +225,7 @@ export class Jobs implements vscode.Disposable {
     if (preset) {
       const { waveFormat, extendedCoverage } = preset;
       await this.execute(folder, { kind, top, sources, instrument: !!waveFormat || !!extendedCoverage,
-        waveFormat, extendedCoverage }, sources);
+        waveFormat, extendedCoverage, ...(waveFormat && waveDigest ? { waveDigest } : {}) }, sources);
     }
   }
 
@@ -414,6 +416,8 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('kirimasim-regress refused the request. Check stderr.log.'));
     } else if (result.schematicRefused) {
       parts.push(t('This kirimasim has no schematics. Use a version newer than 0.7.3, or inspect the hierarchy only.'));
+    } else if (result.waveDigestRefused) {
+      parts.push(t('This kirimasim cannot record the SHA-256 of a waveform. Use 0.7.2 or later, or turn off the setting kirimasim.waveformDigest.'));
     } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {
       parts.push(t('kirimasim could not prepare the design for schematics. Check stderr.log, or inspect the hierarchy only.'));
     } else if (result.state === 'finished' && !result.result && !result.recordError && !result.truncated?.includes('design.json')) {

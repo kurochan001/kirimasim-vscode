@@ -70,6 +70,7 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
 | `kirimasim.requestTimeoutSeconds` | 30 | 1–600 seconds | User, workspace or folder | From the next request |
 | `kirimasim.pageSize` | 100 | 1–500 items | User or workspace | At once. The lists start again at the first page |
+| `kirimasim.waveformDigest` | on | On or off. On needs kirimasim 0.7.2 or later for presets 2 and 3 | User | From the next run |
 | `kirimasim.maxFileMegabytes` | 64 | 1–4096 MiB | User, workspace or folder | At once. [Reopen the results](../README.md#using-v0) of that folder |
 
 A `PATH` search looks only in absolute directories, except for Python. Restricted Mode ignores workspace values of all settings that name a program or a template.
@@ -124,8 +125,8 @@ The arguments are fixed for each operation, and the dialog shows them in full.
 inspect    inspect --top=<top> ./<source>… --depth=all --format=json
 schematics … --depth=all --format=json --schematic
 preset 1   --state=4 --top=<top> --result=runs/<id>/result.json --coverage=runs/<id>/coverage.json ./<source>…
-preset 2   … --code-coverage=line,branch --wave=runs/<id>/waves.vcd ./<source>…
-preset 3   … --code-coverage=line,branch --wave=runs/<id>/waves.fst ./<source>…
+preset 2   … --code-coverage=line,branch --wave=runs/<id>/waves.vcd --wave-digest=sha256 ./<source>…
+preset 3   … --code-coverage=line,branch --wave=runs/<id>/waves.fst --wave-digest=sha256 ./<source>…
 preset 4   … --code-coverage=line,branch,expression,fsm ./<source>…
 formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
@@ -147,8 +148,8 @@ rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun
 
 | Line in the dialog | Compared with | Typical source |
 | --- | --- | --- |
-| The waveform matches the SHA-256 that the simulator recorded in the result. | `result.json` | A run of your own with [`--wave-digest=sha256`](interfaces.md#waveform-hashes) |
-| The waveform matches the bytes the extension read when the simulation ended. | `completion.json` | A run started from the extension |
+| The waveform matches the SHA-256 that the simulator recorded in the result. | `result.json` | Presets 2 and 3, or a run of your own with [`--wave-digest=sha256`](interfaces.md#waveform-hashes) |
+| The waveform matches the bytes the extension read when the simulation ended. | `completion.json` | A run started from the extension with `kirimasim.waveformDigest` off, or by an earlier version of it |
 | The VCD matches the copy read with the formal report. | The file as read with the report | An InFormal report |
 | The VCD matches the SHA-256 in the UNR manifest. | `manifest.json` | A replay of `kirimasim-unr analyze` |
 | The regression records no hash of this waveform. The file may have changed since the attempt. | Nothing | A waveform or a formal trace of an attempt or its diagnostic rerun in **Regression** |

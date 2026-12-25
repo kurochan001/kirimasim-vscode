@@ -239,8 +239,8 @@ The shaded intervals start at 2 ns and 8 ns. The red dots mark the changes to `d
 | Step 5 preset | Extra measurements | What to open next |
 | --- | --- | --- |
 | 1 · Four-state simulation and coverage | No waveform | `result.json` and `coverage.json` for a matching [UNR U0 scan](#scanning-a-unr-plan-v1) |
-| 2 · VCD | Line and branch coverage, `waves.vcd` | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
-| 3 · FST | Line and branch coverage, `waves.fst` | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
+| 2 · VCD | Line and branch coverage, `waves.vcd`. kirimasim 0.7.2 or later, [or change a setting](#opening-a-waveform-in-surfer-v2) | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
+| 3 · FST | Line and branch coverage, `waves.fst`. The same versions as for VCD | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
 | 4 · Line, branch, expression and FSM coverage | kirimasim 0.7.1 or later, no waveform | [Inspect short circuits and state transitions](#expression-and-fsm-coverage). Use preset 1 separately for U0 |
 
 Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
@@ -320,7 +320,7 @@ You can also use the action on a verified InFormal VCD in **Formal**, right-clic
 
 **Waveform at completion.** Keep `request.json` and `completion.json` with the result. New runs record the SHA-256 of the waveform the extension read when the simulator exited. **Runs** shows the first 12 digits and checks the full hash before offering to launch Surfer. If the file changed, restore the original or simulate again. The result and coverage remain readable.
 
-**Waveform recorded by the simulator.** kirimasim after 0.7.1 can hash the waveform that it writes. If you run it yourself with `--result` and `--wave-digest=sha256`, **Runs** shows that hash and uses it for the same check, even without a run record. It takes precedence over the hash read at completion. The simulation presets do not add the option, because kirimasim 0.7.1 rejects it. See [Waveform hashes](docs/interfaces.md#waveform-hashes).
+**Waveform recorded by the simulator.** kirimasim 0.7.2 and later can hash the waveform that they write. Presets 2 and 3 ask for it with `--wave-digest=sha256`. **Runs** shows that hash and uses it for the same check, and it takes precedence over the hash read at completion. It also works for a run of your own with `--result`, without a run record. kirimasim 0.7.1 rejects the option. For that version, turn off `kirimasim.waveformDigest` in the user settings. See [Waveform hashes](docs/interfaces.md#waveform-hashes).
 
 Results without either hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The [reference](docs/reference.md#checks-around-a-run) explains each line that the dialog can show.
 

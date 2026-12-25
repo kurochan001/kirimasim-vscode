@@ -70,6 +70,7 @@
 | `kirimasim.runTimeoutSeconds` | 600 | 1〜86400 秒 | ユーザー、ワークスペース、フォルダー | 次の実行から |
 | `kirimasim.requestTimeoutSeconds` | 30 | 1〜600 秒 | ユーザー、ワークスペース、フォルダー | 次の要求から |
 | `kirimasim.pageSize` | 100 | 1〜500 項目 | ユーザー、ワークスペース | すぐ。一覧は最初のページに戻る |
+| `kirimasim.waveformDigest` | オン | オンかオフ。オンでは、設定 2 と 3 に kirimasim 0.7.2 以降が必要 | ユーザー | 次の実行から |
 | `kirimasim.maxFileMegabytes` | 64 | 1〜4096 MiB | ユーザー、ワークスペース、フォルダー | すぐ。そのフォルダーの[結果を開き直す](../README.ja.md#v0-の使い方) |
 
 `PATH` の検索では、Python を除き、絶対パスのディレクトリだけを調べます。制限モードでは、プログラムやテンプレートを指す設定のワークスペース側の値を使いません。
@@ -124,8 +125,8 @@
 解析       inspect --top=<top> ./<source>… --depth=all --format=json
 回路図     … --depth=all --format=json --schematic
 設定 1     --state=4 --top=<top> --result=runs/<id>/result.json --coverage=runs/<id>/coverage.json ./<source>…
-設定 2     … --code-coverage=line,branch --wave=runs/<id>/waves.vcd ./<source>…
-設定 3     … --code-coverage=line,branch --wave=runs/<id>/waves.fst ./<source>…
+設定 2     … --code-coverage=line,branch --wave=runs/<id>/waves.vcd --wave-digest=sha256 ./<source>…
+設定 3     … --code-coverage=line,branch --wave=runs/<id>/waves.fst --wave-digest=sha256 ./<source>…
 設定 4     … --code-coverage=line,branch,expression,fsm ./<source>…
 フォーマル <top> <depth> ./<dut> runs/<id>/native        （または runs/<id>/informal）
 UNR scan   scan ./<plan> --out runs/<id>/scan
@@ -147,8 +148,8 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 
 | 確認画面の表示 | 比べた相手 | 主な対象 |
 | --- | --- | --- |
-| 波形は、シミュレーターが結果に記録した SHA-256 と一致します。 | `result.json` | [`--wave-digest=sha256`](interfaces.ja.md#波形のハッシュ) を付けて自分で行った実行 |
-| 波形はシミュレーション終了時に拡張機能が読み取った内容と一致します。 | `completion.json` | 拡張機能から始めた実行 |
+| 波形は、シミュレーターが結果に記録した SHA-256 と一致します。 | `result.json` | 設定 2 と 3、または [`--wave-digest=sha256`](interfaces.ja.md#波形のハッシュ) を付けて自分で行った実行 |
+| 波形はシミュレーション終了時に拡張機能が読み取った内容と一致します。 | `completion.json` | `kirimasim.waveformDigest` をオフにして拡張機能から始めた実行、または以前の版の拡張機能による実行 |
 | VCD はフォーマルレポートと一緒に読み込んだ内容と一致します。 | レポートと一緒に読んだ内容 | InFormal のレポート |
 | VCD は UNR の manifest の SHA-256 と一致しています。 | `manifest.json` | `kirimasim-unr analyze` の再生 |
 | 回帰テストの記録には、この波形のハッシュがありません。試行の後に変わった可能性があります。 | なし | **回帰テスト**の試行と診断再実行の波形、フォーマル検査のトレース |

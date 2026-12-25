@@ -124,7 +124,7 @@ class WaveformTests(ReaderCase):
         run = self.simulation([wave], result=result, args=args[:4] + ["./top.sv"])
         self.fails("REFUSED", "results.waveform", runId=run, index=0)
 
-    def recorded(self, fmt="vcd", top="top"):
+    def recorded(self, fmt="vcd", top="top", **settings):
         simulator = self.root / "test simulator"
         shutil.copyfile(ROOT / "test/fixtures/fake_kirimasim.py", simulator)
         simulator.chmod(0o700)
@@ -132,7 +132,7 @@ class WaveformTests(ReaderCase):
         job = Execution(self.service.root, str(simulator))
         self.addCleanup(job.close)
         plan = job.preview({"kind": "simulation", "top": top, "sources": ["test.sv"],
-                            "instrument": True, "waveFormat": fmt})
+                            "instrument": True, "waveFormat": fmt, **settings})
         ref = {"runId": plan["runId"]}
         job.start(ref)
         job.worker.join(timeout=10)
@@ -159,6 +159,38 @@ class WaveformTests(ReaderCase):
             self.fails("STALE_REFERENCE", "results.waveform", runId=result["runId"], index=0)
             direct = self.ok("results.open", path=plan["result"])
             self.fails("REFUSED", "results.waveform", runId=direct["runId"], index=0)
+
+    def test_a_run_asks_the_simulator_for_the_digest_and_earlier_records_still_open(self):
+        for fmt in ("vcd", "fst"):
+            for asked in (True, False):
+                with self.subTest(fmt=fmt, asked=asked):
+                    plan, end = self.recorded(fmt, waveDigest=asked)
+                    wave = plan["output"] + "/waves." + fmt
+                    options = ["--wave=" + wave] + ["--wave-digest=sha256"] * asked
+                    self.assertEqual(plan["args"][-1 - len(options):], [*options, "./test.sv"])
+                    record = self.ok("results.open", path=plan["output"])
+                    self.assertNotIn("inputMismatch", record)
+                    self.assertEqual(record.get("waveDigest"), asked or None)
+                    run = self.ok("results.open", path=plan["result"], fromExecution=record["runId"])
+                    self.assertEqual(run["warnings"], [])
+                    self.assertEqual(self.ok("results.waveform", runId=run["runId"], index=0),
+                                     {"path": wave, "sha256": sha(self.root / wave),
+                                      **({"recordedBy": "simulator"} if asked else {})})
+        # Only the fixed place of the option belongs to a run of the extension.
+        request = self.root / plan["output"] / "request.json"
+        saved = json.loads(request.read_text())
+        for args in (plan["args"] + ["--wave-digest=sha256"], ["--wave-digest=sha256"] + plan["args"]):
+            write_json(request, saved | {"args": args})
+            write_json(self.root / plan["output"] / "completion.json", end | {"requestSha256": sha(request)})
+            self.assertTrue(self.ok("results.open", path=plan["output"])["inputMismatch"])
+
+    def test_a_kirimasim_without_the_digest_is_told_from_a_failed_run(self):
+        plan, end = self.recorded(top="old", waveDigest=True)
+        self.assertEqual((end["exitCode"], end["waveDigestRefused"]), (2, True))
+        run = self.ok("results.open", path=plan["result"])
+        self.assertEqual((run["stage"], run["files"]["waveforms"]), ("command_line", []))
+        for top, settings in (("old", {}), ("wrong_exit", {"waveDigest": True})):
+            self.assertNotIn("waveDigestRefused", self.recorded(top=top, **settings)[1])
 
     def test_failed_or_malformed_wave_check_leaves_results_readable_and_legacy_is_unverified(self):
         plan, end = self.recorded(top="missing_wave")

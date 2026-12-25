@@ -527,6 +527,12 @@
           "maximum": 500,
           "markdownDescription": "%config.pageSize%"
         },
+        "kirimasim.waveformDigest": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "markdownDescription": "%config.waveformDigest%"
+        },
         "kirimasim.maxFileMegabytes": {
           "type": "integer",
           "scope": "resource",

@@ -21,7 +21,7 @@ from typing import Any
 from . import check, design, formal, regression, rerun, scan, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
-from .records import LOG_LIMIT, SCHEMATIC, TERMINAL, formal_arguments, planned_waveform, simulator_args
+from .records import LOG_LIMIT, SCHEMATIC, TERMINAL, WAVE_DIGEST, formal_arguments, planned_waveform, simulator_args
 
 Record = dict[str, Any]
 STOP_GRACE = 0.5
@@ -92,7 +92,7 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
     kind = check.text(params, "kind")
     allowed = {
         "inspect": {"sources", "top", "instrument", "schematic"},
-        "simulation": {"sources", "top", "instrument", "waveFormat", "extendedCoverage"},
+        "simulation": {"sources", "top", "instrument", "waveFormat", "waveDigest", "extendedCoverage"},
         "scan": {"plan"},
         "formal": {"sources", "top", "depth", "backend"},
         "rerun": {"regression", "resultsSha256", "root", "test"},
@@ -175,10 +175,13 @@ def _simulator(inputs: LaunchInputs, params: Record, kind: str, output: str) -> 
     wave_format = params.get("waveFormat", "vcd")
     if wave_format not in ("vcd", "fst") or ("waveFormat" in params and not instrument):
         raise ReaderError(INVALID_INPUT, "choose vcd or fst with line and branch coverage", field="waveFormat")
+    wave_digest = check.boolean(params, "waveDigest") if "waveDigest" in params else False
+    if wave_digest and (not instrument or extended):
+        raise ReaderError(INVALID_INPUT, "only a waveform has a digest", field="waveDigest")
     schematic = check.boolean(params, "schematic") if "schematic" in params else False
     sources = _sources(inputs, params)
     args, result = simulator_args(kind, top, sources, output, instrument, wave_format, extended=extended,
-                                  schematic=schematic)
+                                  schematic=schematic, wave_digest=wave_digest)
     return {"top": top, "sources": sources, "args": args, "result": result,
             **({"schematic": True} if schematic else {})}
 
@@ -535,8 +538,11 @@ class Execution:
                 candidate = result.copy()
                 design_sha256 = capture.hashes["design.json"].hexdigest() if inspection else None
                 self._artifact(plan, candidate, design_sha256)
-                if plan.get("schematic") and candidate["exitCode"] == 2 and self._refused(plan):
-                    candidate["schematicRefused"] = True
+                if candidate["exitCode"] == 2:
+                    if plan.get("schematic") and self._refused(plan, f"invalid inspect option '{SCHEMATIC}'"):
+                        candidate["schematicRefused"] = True
+                    elif WAVE_DIGEST in plan["args"] and self._refused(plan, f"unknown option '{WAVE_DIGEST}'"):
+                        candidate["waveDigestRefused"] = True
                 # The first source can be replaced while the last one is hashed.
                 # Keep the result and exit code, but withhold source navigation.
                 if candidate.get("sourcesVerified") and not inputs.files_current():
@@ -570,13 +576,13 @@ class Execution:
                     self.snapshot["recordError"] = True
                 os.close(folder)
 
-    def _refused(self, plan: Record) -> bool:
-        """Whether this kirimasim is too old to know the option for schematics."""
+    def _refused(self, plan: Record, message: str) -> bool:
+        """Whether this kirimasim is too old to know an option."""
         try:
             log = self.root.read(os.path.join(self.root.real, plan["output"], "stderr.log"), limit=LOG_LIMIT)
         except ReaderError:
             return False
-        return f"invalid inspect option '{SCHEMATIC}'".encode() in log.data
+        return message.encode() in log.data
 
     def _artifact(self, plan: Record, result: Record, design_sha256: str | None) -> None:
         """Extract the recorded tool version without an extra unconfirmed CLI invocation."""

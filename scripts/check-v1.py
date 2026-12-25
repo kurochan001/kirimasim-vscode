@@ -98,6 +98,37 @@ def check_stop(binary: Path, root: Path, reason: str) -> None:
     print(f'T37 confirmed {reason} stop, recorded exit {saved["recordedExitCode"]}, both log hashes verified')
 
 
+def check_digest(binary: Path, root: Path) -> None:
+    """V2. The simulator identifies the waveforms of presets 2 and 3. An older one is told from a failed run."""
+    known = b"--wave-digest" in subprocess.run([binary, "--help"], capture_output=True, timeout=30).stdout
+    (root / "timing.sv").write_bytes((ROOT / "test/fixtures/timing.sv").read_bytes())
+    reader = Service(Root(str(root)), max_frame_bytes=1 << 20, max_json_depth=64)
+    for fmt in ("vcd", "fst"):
+        job = Execution(reader.root, str(binary))
+        try:
+            plan = job.preview({"kind": "simulation", "sources": ["timing.sv"], "top": "top", "instrument": True,
+                                "waveFormat": fmt, "waveDigest": True, "timeoutSeconds": 30})
+            ref = {"runId": plan["runId"]}
+            state = job.start(ref)
+            while state["state"] not in TERMINAL:
+                time.sleep(0.05)
+                state = job.status(ref)
+        finally:
+            job.close()
+        if not known:
+            require(state["exitCode"] == 2 and state.get("waveDigestRefused") is True, "the refused option was not recognized")
+            print(f"V2: kirimasim {state['version']} refused the digest of a {fmt.upper()}")
+            continue
+        require(state["state"] == "finished" and state["exitCode"] == 0, "simulation failed")
+        wave = plan["output"] + "/waves." + fmt
+        digest = hashlib.sha256((root / wave).read_bytes()).hexdigest()
+        require(state["waveformSha256"] == digest, "wrong hash at completion")
+        run = reader.open({"path": plan["result"], "expectedSha256": state["resultSha256"]})
+        require(reader.waveform({"runId": run["runId"], "index": 0})
+                == {"path": wave, "sha256": digest, "recordedBy": "simulator"}, "the digest does not identify the file")
+        print(f"V2: kirimasim {state['version']} identified its {fmt.upper()}, SHA-256 {digest}")
+
+
 def check_string_bytes(reader: Service, opened: dict, *, partial: bool) -> None:
     run = opened["runId"]
     items = reader.list({"runId": run, "view": "design"})["items"]
@@ -570,11 +601,14 @@ if __name__ == "__main__":
     parser.add_argument("--check-timing", action="store_true", help="also check timing violations at exit zero")
     parser.add_argument("--check-extended", action="store_true", help="test inspect metadata, reports and expression/FSM coverage (kirimasim 0.7.1+)")
     parser.add_argument("--check-schematic", action="store_true", help="also check schematics (kirimasim after 0.7.3)")
+    parser.add_argument("--check-digest", action="store_true", help="also check the digests of waveforms (kirimasim 0.7.2+)")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
         binary = options.binary.resolve(strict=True)
         check(binary, Path(directory), check_toggle=options.check_toggle, check_timing=options.check_timing,
               check_extended=options.check_extended, check_schematic=options.check_schematic)
+        if options.check_digest:
+            check_digest(binary, Path(directory))
         if options.check_stop:
             for reason in ("requested", "timeout"):
                 check_stop(binary, Path(directory), reason)

@@ -41,6 +41,15 @@ def option(name):
 
 
 result = Path(option("--result"))
+if option("--top") == "old" and "--wave-digest=sha256" in args:
+    # kirimasim 0.7.1 writes a result for a command that it refuses.
+    print("kirimasim: error: unknown option '--wave-digest=sha256'", file=sys.stderr)
+    result.write_text(json.dumps({
+        "schema": "kirimasim.result/1", "tool": {"name": "kirimasim", "version": "0.7.1"}, "args": args, "seed": 0,
+        "stage": "command_line", "exit_code": 2,
+        "first_error": {"kind": "command_line", "message": "unknown option '--wave-digest=sha256'"},
+        "files": {"waveforms": [], "coverage": []}, "timing": {"wall_s": 0.0, "cpu_s": 0.0}}))
+    sys.exit(2)
 if option("--top") == "hold":
     # Give the test control over the natural finish of each concurrent run.
     print("waiting for release", flush=True)
@@ -85,6 +94,9 @@ if any(arg.startswith("--wave=") for arg in args):
     doc["files"]["waveforms"] = [wave]
     if option("--top") != "missing_wave":
         Path(wave).write_bytes(Path(wave).suffix.encode() + b"\n")
+    if "--wave-digest=sha256" in args:
+        doc["files"]["waveforms_sha256"] = [hashlib.sha256(Path(wave).read_bytes()).hexdigest()
+                                            if option("--top") != "missing_wave" else None]
 if option("--top") == "error_demo":
     doc["reports"]["error"] = 1
     doc["first_error"] = {"kind": "error", "message": "byte position token=private",

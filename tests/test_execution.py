@@ -130,7 +130,10 @@ class ExecutionTests(ReaderCase):
                       {"waveFormat": "fst"}, {"instrument": True, "waveFormat": "../other"},
                       {"instrument": True, "waveFormat": None}, {"extendedCoverage": True},
                       {"kind": "inspect", "extendedCoverage": True}, {"instrument": True, "extendedCoverage": "fsm"},
-                      {"instrument": True, "extendedCoverage": True, "waveFormat": "fst"}):
+                      {"instrument": True, "extendedCoverage": True, "waveFormat": "fst"},
+                      {"waveDigest": True}, {"instrument": True, "waveDigest": "sha256"},
+                      {"kind": "inspect", "waveDigest": True},
+                      {"instrument": True, "extendedCoverage": True, "waveDigest": True}):
             with self.subTest(change=delta), self.assertRaises(ReaderError):
                 job.preview(self.params | delta)
         ref = {"runId": job.preview(self.params)["runId"]}

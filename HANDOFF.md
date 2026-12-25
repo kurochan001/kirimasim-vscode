@@ -8,7 +8,7 @@
 
 ```bash
 git pull && npm ci && npm test
-python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic
+python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic --check-digest
 mkdir ../schematics-wsl2
 for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
   o="../schematics-wsl2/$(basename "$f" .sv).json"
@@ -19,7 +19,7 @@ KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/
 
 | Step | Expected |
 |---|---|
-| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source` |
+| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source`, and at the end two lines `V2: kirimasim … identified its VCD` and `FST` |
 | The loop | 36 inspections. Only `holdout_waveform.sv` ends with errors, because it needs a macro and another module |
 | The last command | Every module is drawn completely, and the output lists the times. Run no builds or test suites meanwhile. The rest of the desktop suite needs no repeat |
 | By hand | [The steps](docs/acceptance.md#schematics-of-single-modules-p14-m1) with `KIRIMASIM_DEV` as `kirimasim.executablePath`. Open the search with **Ctrl+F** |
@@ -64,7 +64,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 ## Next work
 
 1. **The first part of V3 comes with P14 M1.** Its [proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) was approved on 2026-12-24. Step 1, the positions of ports and instances in `inspect`, is on kirimasim's `main` since [`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480). Step 2, `--schematic`, followed on 2026-12-25 with [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d). The [schematic view](README.md#drawing-a-schematic-v3) (step 3) is on `main` here. No release has the option, and 0.7.3 rejects it. After a change of the format, regenerate [schematic.json](docs/example/schematic.json) and run `scripts/check-v1.py` with `--check-schematic`. Step 4 repeats [the checks](docs/acceptance.md#schematics-of-single-modules-p14-m1) on macOS, WSL2 and VS Code 1.90, and measures the times on a calm machine. On WSL2 the view has [passed with the test simulator only](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics), so `--check-schematic` and the times are open there. The rest of V3 and V4 wait for [their contracts](docs/spec.md#7-implementation-order-and-completion-criteria).
-2. **Request the digest of the simulator.** Wait for a kirimasim release with `--wave-digest`. 0.7.1 rejects the option, and development builds report the same version. Then add it to presets 2 and 3 together with [the expected arguments](service/kirimasim_reader/records.py), and keep opening the records of earlier runs.
+2. **kirimasim 0.7.2.** Presets 2 and 3 now [ask the simulator for the digest](docs/history.md#presets-2-and-3-ask-for-the-digest-of-the-simulator-v2) of its waveform. 0.7.1 rejects that option, so turn off `kirimasim.waveformDigest` in the user settings when you try these presets with it. macOS passed with 0.7.2. WSL2 is open.
 3. **Checks still open.** Surfer on Linux, V2 over Remote SSH, and opening the generated UVM specification in Word.
 4. **Saved regressions.** [Issue 7](docs/history.md#measurements-and-formal-checks-of-an-attempt-io-06), [issue 3](docs/history.md#regressions-of-the-uvm-template-io-06-u9), [issue 5](docs/history.md#failure-groups-comparisons-and-bisections-io-06) and [issue 4](docs/history.md#logs-results-waveforms-and-sources-of-an-attempt-io-06) are implemented. They [passed on WSL2](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics) at `0802ed4`, except for the steps with Surfer. [Issue 6](docs/history.md#running-a-failed-attempt-again-run-01run-03-io-06), the rerun of a failed attempt, passed on macOS. Open are WSL2, and waveforms of the UVM template, which need [its issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1).
 
@@ -118,7 +118,7 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 
 [CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Both Ubuntu and macOS passed for [`e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897), the code accepted as V2. GitHub sometimes cancels the macOS job before its first step, as it did at first for `0102dca` and for `2918221`. Rerun that job if the latest `main` lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
 
-[Integration results](docs/acceptance.md#integration-results) list the latest tested combinations. For the real desktop checks set `KIRIMASIM_TEST_SIMULATOR` to the absolute path of a trusted kirimasim 0.7.1 executable and `KIRIMASIM_UVM_TEMPLATE` to a trusted local template clone before running `npm run test:vscode`. See [U3](docs/acceptance.md#uvm-project-integration) and [U0 compatibility](docs/history.md#u0-scan-with-kirimasim-071-t38).
+[Integration results](docs/acceptance.md#integration-results) list the latest tested combinations. For the real desktop checks set `KIRIMASIM_TEST_SIMULATOR` to the absolute path of a trusted kirimasim 0.7.1 or 0.7.2 executable and `KIRIMASIM_UVM_TEMPLATE` to a trusted local template clone before running `npm run test:vscode`. See [U3](docs/acceptance.md#uvm-project-integration) and [U0 compatibility](docs/history.md#u0-scan-with-kirimasim-071-t38).
 
 ## Progress
 

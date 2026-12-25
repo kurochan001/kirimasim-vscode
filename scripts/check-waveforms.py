@@ -27,11 +27,18 @@ def require(condition: bool, reason: str) -> None:
         raise RuntimeError(reason)
 
 
+def digests(binary: Path) -> bool:
+    """Whether this kirimasim can hash the waveform that it writes (0.7.2 and later)."""
+    usage = subprocess.run([binary, "--help"], capture_output=True, text=True, timeout=30)
+    return "--wave-digest" in usage.stdout + usage.stderr
+
+
 def simulate(reader: Service, binary: Path, fmt: str) -> dict:
+    asked = digests(binary)
     job = Execution(reader.root, str(binary))
     try:
-        plan = job.preview({"kind": "simulation", "sources": ["timing.sv"], "top": "top",
-                            "instrument": True, "waveFormat": fmt, "timeoutSeconds": 30})
+        plan = job.preview({"kind": "simulation", "sources": ["timing.sv"], "top": "top", "instrument": True,
+                            "waveFormat": fmt, "timeoutSeconds": 30, **({"waveDigest": True} if asked else {})})
         ref = {"runId": plan["runId"]}
         state = job.start(ref)
         while state["state"] not in TERMINAL:
@@ -47,15 +54,16 @@ def simulate(reader: Service, binary: Path, fmt: str) -> dict:
     for source in ({"expectedSha256": state["resultSha256"]}, {"fromExecution": saved["runId"]}, {}):
         run = reader.open({"path": plan["result"], **source})
         resolved = reader.waveform({"runId": run["runId"], "index": 0})
-        require(resolved == {"path": wave, "sha256": digest}, "waveform changed on reopen")
-    print(f"{fmt.upper()} verified on live, linked and direct opens, SHA-256 {digest}")
-    return resolved
+        require(resolved == {"path": wave, "sha256": digest, **({"recordedBy": "simulator"} if asked else {})},
+                "waveform changed on reopen")
+    print(f"{fmt.upper()} verified on live, linked and direct opens, SHA-256 {digest}"
+          + (" recorded by the simulator" if asked else ""))
+    return {"path": wave, "sha256": digest}
 
 
 def identified(reader: Service, binary: Path) -> None:
     """Results of the simulator alone. Its own digests identify the waveforms, without a run record."""
-    usage = subprocess.run([binary, "--help"], capture_output=True, text=True, timeout=30)
-    if "--wave-digest" not in usage.stdout + usage.stderr:
+    if not digests(binary):
         print("SKIPPED the digests of the simulator. This kirimasim has no --wave-digest option")
         return
     root = Path(reader.root.real)

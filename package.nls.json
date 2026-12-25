@@ -46,6 +46,7 @@
   "config.pythonPath": "Python 3.12 or later that runs the reader service. Empty: `python3` on the `PATH`. Ignored in Restricted Mode. A path written in a result file is never used.",
   "config.requestTimeoutSeconds": "How long to wait for each answer of the reader service. An expired request is released as `TIMEOUT`.",
   "config.pageSize": "Items read per page, from 1 to 500.",
+  "config.waveformDigest": "Ask kirimasim to record the SHA-256 of the waveform that it writes. The option needs kirimasim 0.7.2 or later. Turn it off for an older version. The extension then only reads the hash when the run ends.",
   "config.maxFileMegabytes": "The largest result file the reader service reads, in MiB. A larger file is refused with `LIMIT_EXCEEDED`. Changing the limit disconnects affected readers. Use **Reopen Results** to apply the new limit. Active runs keep their original limit.",
   "view.project": "Project",
   "command.newUvmProject": "New UVM Project",

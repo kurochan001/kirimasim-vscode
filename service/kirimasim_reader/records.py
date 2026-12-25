@@ -26,6 +26,7 @@ RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifes
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
 SCHEMATIC = "--schematic"
+WAVE_DIGEST = "--wave-digest=sha256"
 TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")  # As kirimasim-regress reads the name of a test.
 RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
@@ -244,6 +245,8 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
                         summary["extendedCoverage"] = True
                     if isinstance(args, list) and "--wave=" + directory + "/waves.fst" in args:
                         summary["waveFormat"] = "fst"
+                    if isinstance(args, list) and WAVE_DIGEST in args:
+                        summary["waveDigest"] = True
                 elif isinstance(args, list) and SCHEMATIC in args:
                     summary["schematic"] = True
                 if (args != expected_simulator_args(summary)
@@ -324,8 +327,8 @@ def planned_waveform(output: str, args: list[str]) -> str | None:
 
 
 def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, instrument: bool,
-                   wave_format: str = "vcd", *, extended: bool = False,
-                   schematic: bool = False) -> tuple[list[str], str]:
+                   wave_format: str = "vcd", *, extended: bool = False, schematic: bool = False,
+                   wave_digest: bool = False) -> tuple[list[str], str]:
     """Fixed command shapes shared by the preview and record checks."""
     files = ["./" + rel for rel in sources]  # even '-f.sv' or '+foo.sv' is always a filename
     if kind == "inspect":
@@ -337,7 +340,8 @@ def simulator_args(kind: str, top: str, sources: Iterable[str], output: str, ins
         if extended:
             args.append(EXTENDED_COVERAGE)
         elif instrument:
-            args += ["--code-coverage=line,branch", "--wave=" + output + "/waves." + wave_format]
+            args += ["--code-coverage=line,branch", "--wave=" + output + "/waves." + wave_format,
+                     *[WAVE_DIGEST] * wave_digest]
         args += files
     return args, result
 
@@ -346,7 +350,8 @@ def expected_simulator_args(fields: Record) -> list[str]:
     """Reconstruct the fixed argument list without returning request arguments to the editor."""
     args, _ = simulator_args(fields["operation"], fields["top"], fields["sourcePaths"], fields["directory"],
                              fields.get("instrument", False), fields.get("waveFormat", "vcd"),
-                             extended=fields.get("extendedCoverage", False), schematic=fields.get("schematic", False))
+                             extended=fields.get("extendedCoverage", False), schematic=fields.get("schematic", False),
+                             wave_digest=fields.get("waveDigest", False))
     return args
 
 

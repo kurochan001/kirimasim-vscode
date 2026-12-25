@@ -1175,3 +1175,25 @@ In a first test a child process outlived the stop. `kirimasim-regress` finds the
 | The new regression opened without a check of its `results.jsonl` | Its hash is compared too |
 
 `./check.sh` passed with 420 Python tests, 132 TypeScript tests, 706 messages and 55 package keys. The desktop suite passed 87 trusted checks, the generated UVM project and Restricted Mode with VS Code 1.151.1 and 1.90.0, kirimasim 0.7.1 and the UVM template, once more with the real kirimasim-regress. WSL2 and Remote SSH were not tested.
+
+### Presets 2 and 3 ask for the digest of the simulator (V2)
+
+kirimasim [0.7.2](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.2) is the first release with `--wave-digest=sha256`. On 2026-12-25 [presets 2 and 3](reference.md#files-of-a-run) began to request it, so the simulator itself identifies the waveform. Before, only the extension read its hash, after the simulator had ended.
+
+| Point | Decision |
+|---|---|
+| kirimasim 0.7.1 ends with `unknown option` | The setting `kirimasim.waveformDigest`, on by default, turns the request off. After a refusal the notification names it |
+| The version of the tool is known only from its result | The extension does not start the tool just to ask. The dialog keeps showing the exact arguments |
+| Runs recorded without the option | They open as before, with the hash read at completion |
+| The option in another place, or twice | The record does not match a run of the extension. Its result stays closed |
+
+**With the real tools on macOS.** [The V1 check](../scripts/check-v1.py) has a new option `--check-digest`, which needs no Surfer.
+
+| Check | Result |
+|---|---|
+| V1 with `--check-extended --check-timing --check-toggle --check-stop`, kirimasim 0.7.2 (`6b29ebac3f8b`) | Passed. This was the first check of the extension with 0.7.2 |
+| `--check-digest` with kirimasim 0.7.1, 0.7.2 and a build after 0.7.3 | 0.7.1 was recognized as too old. The other two identified their VCD and FST |
+| [Waveforms in Surfer](../scripts/check-waveforms.py) 0.7.0 with kirimasim 0.7.1 and 0.7.2 | Passed with both, eight windows each |
+| [U0](../scripts/check-unr.py) with kirimasim 0.7.2 and kirimasim-unr `d7987d8` | One HIT, one MISS and two NOT_RUN verdicts |
+
+`./check.sh` passed with 422 Python tests, 132 TypeScript tests, 708 messages and 56 package keys. The desktop suite passed its 89 steps with VS Code 1.151.1 and kirimasim 0.7.2, and with VS Code 1.90.0 and kirimasim 0.7.1. A first run with 1.151.1 passed every check, but its window [stayed open](../HANDOFF.md#known-limitations). WSL2 and Remote SSH were not tested.

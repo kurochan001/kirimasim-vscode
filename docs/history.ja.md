@@ -1175,3 +1175,25 @@ WSL2 では未確認です。独自の単位で時刻を表示し、単位の文
 | 新しい回帰テストを、`results.jsonl` を確かめずに開いていた | そのハッシュも比べる |
 
 `./check.sh` は Python 420 件、TypeScript 132 件、メッセージ 706 件、パッケージのキー 55 件で合格しました。デスクトップ試験は、kirimasim 0.7.1 と UVM テンプレートを使い、VS Code 1.151.1 と 1.90.0 で通常の 87 件、生成した UVM プロジェクト、制限モードに合格しました。実物の kirimasim-regress でも 1 回合格しています。WSL2 と Remote SSH では試験していません。
+
+### 設定 2・3 でシミュレーターにハッシュを求める（V2）
+
+`--wave-digest=sha256` に対応した最初の公開版は、kirimasim [0.7.2](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.2) です。2026-12-25 に、[設定 2・3](reference.ja.md#実行ごとのファイル)でこのオプションを指定するようにしました。これで、波形をシミュレーター自身が特定します。以前は、シミュレーターの終了後に拡張機能がハッシュを読み取るだけでした。
+
+| 論点 | 決めたこと |
+|---|---|
+| kirimasim 0.7.1 は `unknown option` で終わる | 既定でオンの設定 `kirimasim.waveformDigest` で、要求を止められる。拒否された場合は、通知でこの設定を案内する |
+| ツールの版は結果を読むまで分からない | 版を調べるためだけにツールを起動しない。確認画面には、これまでどおり正確な引数を表示する |
+| オプションなしで行った実行の記録 | 終了時に読み取ったハッシュを使い、これまでどおり開く |
+| オプションの位置が違う、または2回ある | 拡張機能の実行の記録とは見なさず、結果を開かない |
+
+**macOS の実ツールでの確認**　[V1 の確認](../scripts/check-v1.py)に、Surfer の要らない `--check-digest` を加えました。
+
+| 確認 | 結果 |
+|---|---|
+| V1（`--check-extended --check-timing --check-toggle --check-stop`）、kirimasim 0.7.2（`6b29ebac3f8b`） | 合格。拡張機能を 0.7.2 で確かめたのはこれが最初 |
+| `--check-digest`、kirimasim 0.7.1、0.7.2、0.7.3 より後のビルド | 0.7.1 は古い版と判別。ほかの2つは VCD と FST を特定 |
+| [Surfer での波形表示](../scripts/check-waveforms.py)、Surfer 0.7.0、kirimasim 0.7.1 と 0.7.2 | どちらも合格。それぞれ8ウィンドウ |
+| [U0](../scripts/check-unr.py)、kirimasim 0.7.2 と kirimasim-unr `d7987d8` | HIT と MISS が各1件、NOT_RUN が2件 |
+
+`./check.sh` は Python 422件、TypeScript 132件、メッセージ708件、設定などの表示56件で合格しました。デスクトップの試験は、VS Code 1.151.1 と kirimasim 0.7.2、VS Code 1.90.0 と kirimasim 0.7.1 の組み合わせで、それぞれ89項目に合格しました。1.151.1 の最初の実行は、確認にはすべて合格したものの、ウィンドウが[閉じませんでした](../HANDOFF.ja.md#制限事項)。WSL2 と Remote SSH では試していません。

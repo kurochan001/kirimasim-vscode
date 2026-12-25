@@ -2164,14 +2164,20 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   await viewerStep('V2 verify both waveform presets before offering Surfer', async () => {
     const output = uri('../viewer.log').fsPath;
     let expected = readFileSync(output, 'utf8');
-    for (const [preset, format] of [[1, 'vcd'], [2, 'fst']] as const) {
+    const config = vscode.workspace.getConfiguration('kirimasim');
+    for (const [preset, format, asked] of [[1, 'vcd', true], [2, 'fst', true], [2, 'fst', false]] as const) {
+      await config.update('waveformDigest', asked ? undefined : false, vscode.ConfigurationTarget.Global);
       const results: vscode.Uri[] = [];
       const jobs = new Jobs(api.services, async (file) => { results.push(file); }, {
         showOpenDialog: async () => [uri('test/fixtures/unr/gate.sv')],
         showInputBox: async () => 'gate',
-        showQuickPick: async (items) => items[preset],
+        showQuickPick: async (items) => {
+          assert.equal(!!items[preset].description, asked);
+          return items[preset];
+        },
         showWarningMessage: async (_message, options) => {
           assert.ok(options.detail?.includes('/waves.' + format));
+          assert.equal(options.detail?.includes('--wave-digest=sha256'), asked);
           return 'Run';
         },
       });
@@ -2196,7 +2202,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         const restored = node();
         assert.ok(restored && sim.state === 'open', sim.note);
         await openWaveform(api.services, api.registry, restored, async (_, preview, origin) => {
-          assert.equal(origin, 'completion');
+          assert.equal(origin, asked ? 'simulator' : 'completion');
           assert.equal(preview.sha256, digest);
           offered = true;
           return true;
@@ -2207,6 +2213,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         await vscode.commands.executeCommand('kirimasim.closeResults', restored);
       } finally {
         jobs.dispose();
+        await config.update('waveformDigest', undefined, vscode.ConfigurationTarget.Global);
       }
     }
   });

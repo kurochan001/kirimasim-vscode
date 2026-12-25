@@ -372,7 +372,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `viewer.preview` | ローカルの `path` と設定した Surfer の実行ファイルを確認。ファイルサイズ、両方のパスとハッシュ、1回限りのトークンを返す |
 | `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` には `signals` と、10進文字列または null の `tick` を指定する。`tick` があれば `signals` は空でもよい。起動と WCP 通信の成否は別々に返す。`focus` を指定した場合は、`focused`、`linked` と、ID が得られなかった信号の一覧 `missing` も返す |
 | `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ3項目を返す。連携していなければ何も送らず `linked=false` を返す |
-| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
+| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage` と `waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
 
@@ -598,7 +598,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 
 波形付きのシミュレーションでは、プロセス終了時に予定した `waves.vcd` または `waves.fst` の1ファイルを分割して読み、拡張機能の `completion.json` に `waveformSha256` を記録します。識別できるのは終了時に読み取った内容で、それ以前の差し替えは検出できません。読取サービスは要求と結果のハッシュ、引数を照合してから波形のハッシュを返します。実行記録が片方だけの場合、ハッシュが null または不正な場合、ビューアーのプレビューと一致しない場合は Runs からの起動を止めます。結果とカバレッジは閲覧できます。エクスプローラーから直接開いた波形には実行との対応付けがありません。
 
-[0.7.1 より後の kirimasim の CLI 仕様](https://github.com/kurochan001/kirimasim/blob/d4de4de403f756c75fce4f5e32e519cc28fcf637/docs/spec/CLI.ja.md)には任意の `--wave-digest=sha256` があります。指定するとシミュレーターの `result.json` に `files.waveforms_sha256` が加わり、`files.waveforms` のパスごとにハッシュまたは `null` が同じ順序で入ります。読取サービスは、どのシミュレーション結果でもこの配列を受け付けます。`results.open` は `waveformDigests` として返します。
+[kirimasim 0.7.2 の CLI 仕様](https://github.com/kurochan001/kirimasim/blob/v0.7.2/docs/spec/CLI.ja.md)には任意の `--wave-digest=sha256` があります。指定するとシミュレーターの `result.json` に `files.waveforms_sha256` が加わり、`files.waveforms` のパスごとにハッシュまたは `null` が同じ順序で入ります。読取サービスは、どのシミュレーション結果でもこの配列を受け付けます。`results.open` は `waveformDigests` として返します。
 
 | `files.waveforms_sha256` | 波形と実行の対応付け |
 |---|---|
@@ -607,7 +607,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 | このパスが `null`（`$dumplimit` で打ち切った場合など） | 「なし」と同じ |
 | 配列でない、長さが違う、`null` でも小文字の16進数64桁でもない値がある | `waveformDigests` を null にし、`WAVEFORM_HASH_INVALID` で警告する。Runs からは開けない。結果とカバレッジは閲覧できる |
 
-実行記録そのものの照合に失敗した場合は、結果に何が書かれていても波形を開きません。拡張機能の[設定 2・3](../service/kirimasim_reader/records.py)はこのオプションを指定しません。kirimasim 0.7.1 は `unknown option` で終了し、その後の開発版も同じ版番号を名乗るため、版番号では対応の有無を判別できません。
+実行記録そのものの照合に失敗した場合は、結果に何が書かれていても波形を開きません。拡張機能の[設定 2・3](../service/kirimasim_reader/records.py)は、`kirimasim.waveformDigest` がオフでない限りこのオプションを指定します。kirimasim 0.7.1 はその場合、`unknown option` を出して終了コード 2 で終わります。実行サービスは `stderr.log` のその行を見つけて `completion.json` に `waveDigestRefused=true` を加え、通知で設定名を案内します。版番号を調べるためだけにツールを起動することはありません。オプションのない記録も従来どおり開けます。
 
 ### Surfer での表示
 
