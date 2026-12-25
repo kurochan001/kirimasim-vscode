@@ -106,16 +106,16 @@ Each run gets a new directory `runs/<id>/` in the workspace folder. `<id>` has 3
 
 ![Files appear in three phases. Before the launch, the runner of the extension creates the new directory and writes request.json with the inputs, their hashes and the arguments. While the tool runs, the runner captures standard output in stdout.log, or in design.json for an inspection, and standard error in stderr.log. The tool writes its own files: a simulation writes result.json, coverage.json and with presets 2 and 3 waves.vcd or waves.fst; a formal run writes report.json into native/ or informal/, with VCD files under informal/work/; a UNR scan writes points.json, report.json, review-candidates.json and last manifest.json into scan/. After the end, the runner writes completion.json with the exit code, the times and the hashes of the result, the logs and the waveform. The extension never deletes any of these files.](diagrams/run-directory.svg)
 
-| File | Inspect | Preset 1 | Preset 2 | Preset 3 | Preset 4 | Formal | UNR scan |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `request.json`, `completion.json`, `stderr.log` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `stdout.log` | — | Yes | Yes | Yes | Yes | Yes | Yes |
-| `design.json` | Yes | — | — | — | — | — | — |
-| `result.json`, `coverage.json` | — | Yes | Yes | Yes | Yes | — | — |
-| `waves.vcd` | — | — | Yes | — | — | — | — |
-| `waves.fst` | — | — | — | Yes | — | — | — |
-| `native/report.json` or `informal/report.json` | — | — | — | — | — | Yes | — |
-| `scan/manifest.json` and three more files | — | — | — | — | — | — | Yes |
+| File | Inspect | Preset 1 | Preset 2 | Preset 3 | Preset 4 | Preset 5 | Formal | UNR scan |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `request.json`, `completion.json`, `stderr.log` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `stdout.log` | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `design.json` | Yes | — | — | — | — | — | — | — |
+| `result.json`, `coverage.json` | — | Yes | Yes | Yes | Yes | Yes | — | — |
+| `waves.vcd` | — | — | Yes | — | — | — | — | — |
+| `waves.fst` | — | — | — | Yes | — | — | — | — |
+| `native/report.json` or `informal/report.json` | — | — | — | — | — | — | Yes | — |
+| `scan/manifest.json` and three more files | — | — | — | — | — | — | — | Yes |
 
 A rerun writes `request.json`, `completion.json` and both logs, and `kirimasim-regress` fills `regression/` with `regression.json`, `results.jsonl`, `plan.json` and the directories of the attempts.
 
@@ -128,6 +128,7 @@ preset 1   --state=4 --top=<top> --result=runs/<id>/result.json --coverage=runs/
 preset 2   … --code-coverage=line,branch --wave=runs/<id>/waves.vcd --wave-digest=sha256 ./<source>…
 preset 3   … --code-coverage=line,branch --wave=runs/<id>/waves.fst --wave-digest=sha256 ./<source>…
 preset 4   … --code-coverage=line,branch,expression,fsm ./<source>…
+preset 5   … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
 rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression

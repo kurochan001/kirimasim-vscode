@@ -32,7 +32,7 @@ Open a trusted folder and click **▶** in the **Runs** title bar of the Kirimas
 
 ### Why is there no waveform after the sample run?
 
-Presets 1 and 4 produce no waveform. Choose the [VCD or FST preset](../README.md#run-options-and-cancellation) for a new run, then open the waveform from its `result.json`. See [the two setup violations](../README.md#reading-the-timing-violations) for the clock edges to check.
+Presets 1, 4 and 5 produce no waveform. Choose the [VCD or FST preset](../README.md#run-options-and-cancellation) for a new run, then open the waveform from its `result.json`. See [the two setup violations](../README.md#reading-the-timing-violations) for the clock edges to check.
 
 ### Which measurement preset should I choose?
 

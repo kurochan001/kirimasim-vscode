@@ -3595,6 +3595,47 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('T14 the preset with toggles leads from a signal to its declaration', async () => {
+    const config = vscode.workspace.getConfiguration('kirimasim');
+    const simulator = process.env.KIRIMASIM_TEST_SIMULATOR;
+    const previous = config.inspect<string>('executablePath')?.globalValue;
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async output => { outputs.push(output); }, {
+      showOpenDialog: async () => [uri('test/fixtures/toggle.sv')],
+      showInputBox: async () => 'toggle_demo',
+      showQuickPick: async items => items.find(i => i.label === 'Line, branch, toggle, expression and FSM coverage'),
+      showWarningMessage: async (_, options, ...buttons) => {
+        assert.match(options.detail ?? '', /--code-coverage=line,branch,toggle,expression,fsm/);
+        assert.doesNotMatch(options.detail ?? '', /--wave=/);
+        return buttons[0];
+      },
+    });
+    try {
+      if (simulator) { await config.update('executablePath', simulator, vscode.ConfigurationTarget.Global); }
+      await jobs.launch('simulation');
+    } finally {
+      jobs.dispose();
+      if (simulator) { await config.update('executablePath', previous, vscode.ConfigurationTarget.Global); }
+    }
+    assert.equal(outputs.length, 1);
+    const entry = await api.open(outputs[0]);
+    const run = (await children(api.coverage)).find(n => n.type === 'run' && n.entry === entry);
+    assert.ok(entry?.opened && run);
+    try {
+      const group = (await children(api.coverage, run)).find(n => api.coverage.getTreeItem(n).label === 'Toggle coverage');
+      assert.ok(group);
+      const rows = await children(api.coverage, group);
+      assert.deepEqual(rows.map(n => api.coverage.getTreeItem(n).label), [3, 4, 5, 6, 7, 8].map(line =>
+        `toggle toggle_demo · test/fixtures/toggle.sv:${line}:${[4, 7].includes(line) ? 15 : line === 8 ? 8 : 9} #0`));
+      await vscode.commands.executeCommand('kirimasim.goToSource', rows[1]);
+      const active = vscode.window.activeTextEditor!;
+      assert.equal(active.document.uri.path, '/test/fixtures/toggle.sv');
+      assert.ok(active.document.getText(new vscode.Range(active.selection.start, active.selection.start.translate(0, 5))) === 'count');
+    } finally {
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    }
+  });
+
   await step('T09, T18 and T32: select coverage RTL by table index and revoke it on an unsaved edit', async () => {
     const source = uri('計測 [1].sv');
     const text = ['module coverage_position;', '  initial begin',

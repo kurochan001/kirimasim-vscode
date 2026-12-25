@@ -78,7 +78,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## V1 と kirimasim 0.7.1
 
-[シミュレーション設定の 4 番目](README.ja.md#式とfsmのカバレッジ)で行・分岐・式・FSM を計測します。U0 には 1 番、VCD・FST には 2・3 番を使います。[保存済みの例](docs/example/control-coverage.json)はオフラインで開けます。拡張機能から実行した結果の **ソースへ移動** は、カバレッジのソース表と選択した入力、ハッシュを照合します。設定変更時は[読取処理](service/kirimasim_reader/measurements.py)、[記録の検査](service/kirimasim_reader/records.py)、[試験](docs/acceptance.ja.md#071-の式と-fsm-のカバレッジ)を一緒に確認してください。
+[シミュレーション設定の 4 番目](README.ja.md#式とfsmのカバレッジ)で行・分岐・式・FSM を計測します。5 番目は[トグル](README.ja.md#トグルカバレッジ)も加えます。U0 には 1 番、VCD・FST には 2・3 番を使います。[保存済みの例](docs/example/control-coverage.json)はオフラインで開けます。拡張機能から実行した結果の **ソースへ移動** は、カバレッジのソース表と選択した入力、ハッシュを照合します。設定変更時は[読取処理](service/kirimasim_reader/measurements.py)、[記録の検査](service/kirimasim_reader/records.py)、[試験](docs/acceptance.ja.md#071-の式と-fsm-のカバレッジ)を一緒に確認してください。
 
 [設計ビュー](README.ja.md#保存した設計階層を表示するv1)は `parentPath` と `valueHex` を保持します。0.7.1 の実行ファイルを `KIRIMASIM` に設定し、`python3 -I -B scripts/check-v1.py "$KIRIMASIM" --check-extended --check-timing --check-toggle --check-stop` を実行してください。階層や文字列の表示を変更したら[バイト列の例](docs/example/byte-demo.json)も確認します。[旧版の例](docs/example/design.json)では親情報のないファイルを引き続き試せます。
 

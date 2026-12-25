@@ -474,13 +474,15 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
         (root / "reports.sv").write_text(
             'module top; initial begin $warning("test"); assert (0); $finish; end endmodule\n', encoding="ascii")
         cases.append(("simulation", "top", "reports.sv", 0, False))
-        (root / "control.sv").write_bytes((ROOT / "test/fixtures/control.sv").read_bytes())
+        for name in ("control.sv", "toggle.sv"):
+            (root / name).write_bytes((ROOT / "test/fixtures" / name).read_bytes())
         for option in ("expression", "expression,fsm"):
             run("--state=4", "--top=control", f"--result=run/{option}.json", f"--coverage={option}.json",
                 "--code-coverage=line,branch,toggle," + option, "control.sv")
             mixed = reader.open({"path": f"run/{option}.json"})
             check_control(reader, mixed, fsm="fsm" in option)
         cases.append(("simulation", "control", "control.sv", 0, True))
+        cases.append(("simulation", "toggle_demo", "toggle.sv", 0, True))
     if check_schematic:
         path = "test/fixtures/schematic.sv"  # The name in the saved example, whose positions repeat it.
         (root / path).parent.mkdir(parents=True)
@@ -490,6 +492,7 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
         job = Execution(reader.root, str(binary))
         try:
             extra = {"extendedCoverage": True} if filename == "control.sv" else {
+                "extendedCoverage": True, "toggleCoverage": True} if filename == "toggle.sv" else {
                 "schematic": True} if top == "accumulator" else {}
             preview = job.preview({"kind": kind, "top": top, "sources": [filename],
                                    "instrument": instrument, "timeoutSeconds": 30, **extra})
@@ -558,6 +561,16 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
                 require(record.get("extendedCoverage") and not reopened["files"]["waveforms"],
                         "unexpected measurement preset on reopen")
                 check_control(reader, reopened, fsm=True, recorded=True)
+            elif filename == "toggle.sv":
+                require(record.get("toggleCoverage") and not reopened["files"]["waveforms"],
+                        "unexpected measurement preset on reopen")
+                rows = reader.list({"runId": reopened["runId"], "view": "toggle"})["items"]
+                require([(row["source"], row.get("both"), row.get("width"), row["status"]) for row in rows] == [
+                    ([0, 3, 9], 1, 1, "covered"), ([0, 4, 15], 2, 4, "partial"), ([0, 5, 9], 1, 1, "covered"),
+                    ([0, 6, 9], 0, 1, "zero"), ([0, 7, 15], None, None, "unmeasured"),
+                    ([0, 8, 8], None, None, "unmeasured")], "wrong signals")
+                require(all(row["coverageSource"]["line"] == str(row["source"][1]) for row in rows), "wrong declarations")
+                print("T14 checked the signals of the preset with toggle coverage")
             elif filename == "reports.sv":
                 for result in (live, reopened):
                     counts = result["reports"]

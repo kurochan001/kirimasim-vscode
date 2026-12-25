@@ -147,7 +147,7 @@ kirimasim --state=4 --top=coverage_demo --result=mixed/result.json --coverage=mi
 kirimasim --state=4 --top=coverage_demo --result=toggle/result.json --coverage=toggle/coverage.json --code-coverage=toggle coverage.sv
 ```
 
-`mixed/result.json` を開き、**Runs** に行・分岐の集計と **ビットの立ち上がりと立ち下がり** が、**Coverage / UNR** に4件の信号を含む **トグルカバレッジ** グループが表示されることを確認します。`toggle/result.json` を開くと同じ信号と機能カバレッジ4件が表示され、行・分岐の集計はありません。続けて[保存済みの例](example/toggle.json)を開き、[説明](../README.ja.md#トグルカバレッジ)と比べます。[デスクトップ試験](../test/vscode/suite.ts)では先頭にトグルの行を2件挿入し、false 側の詳細が元ファイルの `mixed.json#code.points[7]` を示すことを確認します。
+`mixed/result.json` を開き、**Runs** に行・分岐の集計と **ビットの立ち上がりと立ち下がり** が、**Coverage / UNR** に4件の信号を含む **トグルカバレッジ** グループが表示されることを確認します。`toggle/result.json` を開くと同じ信号と機能カバレッジ4件が表示され、行・分岐の集計はありません。続けて[保存済みの例](example/toggle.json)を開き、[説明](../README.ja.md#トグルカバレッジ)と比べます。`toggle.sv` を計測設定 5 番でも実行し、**ソースへ移動** で信号の宣言が開くことを確認します。[デスクトップ試験](../test/vscode/suite.ts)では先頭にトグルの行を2件挿入し、false 側の詳細が元ファイルの `mixed.json#code.points[7]` を示すことを確認します。
 
 #### 0.7.1 の式と FSM のカバレッジ
 

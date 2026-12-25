@@ -224,7 +224,7 @@ async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_regress.py'), regress);
     chmodSync(regress, 0o700);
     cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
-    for (const name of ['design.sv', 'control.sv', 'schematic.sv']) {
+    for (const name of ['design.sv', 'control.sv', 'toggle.sv', 'schematic.sv']) {
       cpSync(path.join(ROOT, 'test', 'fixtures', name), path.join(tmp, 'a', 'test', 'fixtures', name));
     }
     const native = path.join(tmp, 'kirimasim-formal-native');

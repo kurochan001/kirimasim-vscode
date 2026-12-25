@@ -1289,3 +1289,12 @@ V1 checked the toggle rows of a coverage file and left them out. The file has tw
 | A file of 48 MB with 500,000 toggle rows | Opens in 3.6 s of CPU time instead of 3.0 s, with 441 MiB instead of 423 MiB |
 | The toggle, line and branch points of four analyses by kirimasim-unr | Each of the 17 points matches exactly one measurement of its simulation |
 | `./check.sh`, `check-v1.py` with `--check-toggle`, `--check-extended` and `--check-timing`, and the desktop suite | 430 Python and 137 TypeScript tests passed. The check passed with kirimasim 0.7.1 and 0.7.2, and all 93 trusted steps with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+
+### A preset with toggle coverage (RUN-01, T14)
+
+The fifth simulation preset runs with `--code-coverage=line,branch,toggle,expression,fsm` and without a waveform. The first four keep their places and arguments. Toggles are separate because of the size of the file: with 500,000 toggle rows, that is 250,000 bits, it already has 48 MB, and the reader stops at 64 MiB unless `kirimasim.maxFileMegabytes` allows more. A run record is accepted only with exactly this list of kinds.
+
+| Check on macOS, 2026-12-25 | Result |
+|---|---|
+| Twelve benchmarks of kirimasim with presets 4 and 5, one run each on a busy machine | 0.40 to 12.1 s of CPU time with preset 4. Preset 5 needed 24% and 17% more for `comb_chain` and `mem_rw`, and at most 5% more for the others |
+| `./check.sh`, `check-v1.py` and the desktop suite | 430 Python and 137 TypeScript tests passed. The checker ran the preset with kirimasim 0.7.1 and 0.7.2. All 94 trusted steps passed with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |

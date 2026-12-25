@@ -78,7 +78,7 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## V1 with kirimasim 0.7.1
 
-The fourth [simulation preset](README.md#expression-and-fsm-coverage) collects line, branch, expression and FSM counts. Keep preset 1 for U0 and presets 2–3 for VCD/FST. [The saved example](docs/example/control-coverage.json) works offline. From an extension run, **Go to Source** now checks the coverage name table against selected inputs and hashes. Keep the [reader](service/kirimasim_reader/measurements.py), [record validation](service/kirimasim_reader/records.py) and [test cases](docs/acceptance.md#expression-and-fsm-coverage-on-071) together when changing the preset.
+The fourth [simulation preset](README.md#expression-and-fsm-coverage) collects line, branch, expression and FSM counts, and the fifth adds [toggles](README.md#toggle-coverage). Keep preset 1 for U0 and presets 2–3 for VCD/FST. [The saved example](docs/example/control-coverage.json) works offline. From an extension run, **Go to Source** now checks the coverage name table against selected inputs and hashes. Keep the [reader](service/kirimasim_reader/measurements.py), [record validation](service/kirimasim_reader/records.py) and [test cases](docs/acceptance.md#expression-and-fsm-coverage-on-071) together when changing the preset.
 
 [Design](README.md#viewing-a-saved-design-v1) now preserves `parentPath` and `valueHex`. Run `python3 -I -B scripts/check-v1.py "$KIRIMASIM" --check-extended --check-timing --check-toggle --check-stop` against 0.7.1. Include [the byte example](docs/example/byte-demo.json) when checking hierarchy or string rendering. The older [design example](docs/example/design.json) still exercises files without parent links.
 

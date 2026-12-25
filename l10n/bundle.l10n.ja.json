@@ -261,6 +261,8 @@
   "Line points": "行の測定点",
   "Line {0} of results.jsonl was excluded because the item, test and seed did not match the replay selection.": "項目、テスト、seed の組が再実行の対象にないため、results.jsonl の {0} 行目を除外しました。",
   "Line, branch, expression and FSM coverage": "行・分岐・式・FSM カバレッジ",
+  "Line, branch, toggle, expression and FSM coverage": "行・分岐・トグル・式・FSM カバレッジ",
+  "Like the previous one, with two counts for each bit of a signal": "上の項目に加え、信号の 1 ビットにつき 2 つの回数を記録",
   "Lines {0} and {1} of results.jsonl identify the same attempt. Both were excluded.": "results.jsonl の {0} 行目と {1} 行目は同じ試行を指すため、両方を除外しました。",
   "Load more": "続きを読む",
   "Load more ({0} of {1} shown)": "続きを読む（{1} 件中 {0} 件を表示）",

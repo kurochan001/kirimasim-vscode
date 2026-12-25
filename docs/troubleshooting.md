@@ -72,7 +72,7 @@ The extension watches the files of every open result. A result is not marked **c
 | **Failed to start**, and an input or executable changed | A file changed after you confirmed the preview | Start again and check the new preview |
 | **Failed to start**, and the output location is in use | Something else changed or used the new directory | Leave the files there and start again. The next run gets another directory |
 | The dialog offers **Run from Disk** but not **Save and Review Again** | The extension cannot safely save this edit for you | Save the file in the editor yourself, then start again |
-| Exit code 2 with preset 4 | kirimasim is older than 0.7.1 | Read `stderr.log`, then [update the executable](faq.md#why-did-the-expression-and-fsm-run-exit-with-code-2) |
+| Exit code 2 with preset 4 or 5 | kirimasim is older than 0.7.1 | Read `stderr.log`, then [update the executable](faq.md#why-did-the-expression-and-fsm-run-exit-with-code-2) |
 | **Time limit reached** | The run took longer than `kirimasim.runTimeoutSeconds` | Raise the setting, or shorten the simulation |
 | **No readable result. Check stderr.log.** | The tool ended without a result file | Read `stderr.log` for the reason, for example a compile error |
 | **Could not write completion.json** | The record could not be saved, for example because the disk is full | Fix the cause, then run again. This run cannot be verified later |
@@ -88,7 +88,7 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | What you see | Meaning |
 |---|---|
 | **unknown** instead of a number | The tool recorded that it does not know the number. It is not 0 |
-| **No code section in this file** | The simulation ran without code coverage. Use preset 2, 3 or 4 |
+| **No code section in this file** | The simulation ran without code coverage. Use a preset other than 1 |
 | **The simulation result has no coverage hash. The association is unverified.** | The result comes from an older kirimasim. The counts are readable, but nothing proves that they belong to this run |
 
 ## Schematics
@@ -108,7 +108,7 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 
 | What you see | Cause | What to do |
 |---|---|---|
-| The run has no waveform | Presets 1 and 4 write none | Run again with preset 2 (VCD) or 3 (FST) |
+| The run has no waveform | Presets 1, 4 and 5 write none | Run again with preset 2 (VCD) or 3 (FST) |
 | **This kirimasim cannot record the SHA-256 of a waveform…** | Presets 2 and 3 use an option that kirimasim 0.7.1 rejects | Use 0.7.2 or later, or choose **Open Setting** and turn off `kirimasim.waveformDigest` |
 | **Surfer requires a local workspace folder.** | The window is connected to WSL2 or an SSH host | Copy the waveform to your machine yourself and open it there |
 | A message that Surfer cannot be used for the file | Surfer is missing, or the setting is wrong | Set `kirimasim.surferPath` to the absolute path of Surfer |

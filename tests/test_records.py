@@ -902,7 +902,9 @@ class RecordTests(ReaderCase):
         self.simulation_error()
         result = self.root / self.plan["result"]
         selection = "--code-coverage=line,branch,expression,fsm"
-        for options in ([selection], [selection, "--wave=" + self.rel + "/waves.vcd"],
+        toggles = "--code-coverage=line,branch,toggle,expression,fsm"
+        for options in ([selection], [toggles], [toggles, selection], [toggles, "--wave-digest=sha256"],
+                        ["--code-coverage=line,branch,expression,fsm,toggle"], [selection, "--wave=" + self.rel + "/waves.vcd"],
                         ["--code-coverage=line,branch,fsm,expression"], [selection, selection]):
             with self.subTest(options=options):
                 args = self.plan["args"][:-1] + options + self.plan["args"][-1:]
@@ -911,8 +913,9 @@ class RecordTests(ReaderCase):
                 write_json(self.completion, self.status | {"resultSha256": sha(result),
                                                            "requestSha256": sha(self.request)})
                 record = self.open()
-                if options == [selection]:
+                if options in ([selection], [toggles]):
                     self.assertTrue(record["extendedCoverage"])
+                    self.assertEqual(record.get("toggleCoverage", False), options == [toggles])
                     self.assertTrue(record["instrument"])
                     self.assertNotIn("waveFormat", record)
                     self.assertIn("artifact", record)

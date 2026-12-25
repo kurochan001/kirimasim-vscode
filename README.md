@@ -242,6 +242,7 @@ The shaded intervals start at 2 ns and 8 ns. The red dots mark the changes to `d
 | 2 · VCD | Line and branch coverage, `waves.vcd`. kirimasim 0.7.2 or later, [or change a setting](#opening-a-waveform-in-surfer-v2) | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
 | 3 · FST | Line and branch coverage, `waves.fst`. The same versions as for VCD | [Surfer](#opening-a-waveform-in-surfer-v2) or [coverage](#viewing-coverage-v1) |
 | 4 · Line, branch, expression and FSM coverage | kirimasim 0.7.1 or later, no waveform | [Inspect short circuits and state transitions](#expression-and-fsm-coverage). Use preset 1 separately for U0 |
+| 5 · Line, branch, toggle, expression and FSM coverage | As preset 4, with two counts for each bit of a signal | [Find bits that never changed](#toggle-coverage). A large design can exceed [the file limit](docs/reference.md#settings) |
 
 Stop from the progress notification or **Kirimasim: Cancel Run…**. Filter by top, workspace folder or part of the output path. If two runs share a top, check the full output path before choosing one. `kirimasim.runTimeoutSeconds` defaults to 600 seconds (1–86400). At the time limit, the runner starts stopping the process group. The progress notification shows **Time limit reached** while it waits for the group to end. A lost connection can leave the end unconfirmed. The extension never retries a run automatically.
 
@@ -520,6 +521,8 @@ Open [toggle.json](docs/example/toggle.json), a run of [toggle.sv](test/fixtures
 | 7, `memory` | Unmeasured (unpacked) | kirimasim counts packed integral signals only |
 
 The details of `count` list **Never rose: 3** and **Never fell: 3:2**, followed by both counts of each bit. Bit 0 is the least significant bit, so bit 3 is `count[7]` here. Changes from or to X and Z do not count, as in the first change of `odd`.
+
+**Run it from the extension.** Choose [toggle.sv](test/fixtures/toggle.sv), top `toggle_demo` and preset 5. **Go to Source** then leads from a signal to its declaration. In one run each of twelve benchmarks with kirimasim 0.7.2, preset 5 took up to 24% more CPU time than preset 4, and at most 5% more in ten of them.
 
 ### Expression and FSM coverage
 

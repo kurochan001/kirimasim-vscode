@@ -9,7 +9,8 @@ export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
   | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean;
-      waveFormat?: 'vcd' | 'fst'; waveDigest?: boolean; extendedCoverage?: boolean; schematic?: boolean }
+      waveFormat?: 'vcd' | 'fst'; waveDigest?: boolean; extendedCoverage?: boolean; toggleCoverage?: boolean;
+      schematic?: boolean }
   | { kind: 'scan'; plan: string }
   | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number }
   /** Paths are relative to the workspace folder. `root` is where the plan of the regression finds its files. */

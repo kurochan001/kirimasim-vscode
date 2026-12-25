@@ -94,7 +94,7 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 **RUN-01**　Before a V1 run, preview the workspace, the execution host, the resolved executable, the top, the source order, the options and the output location. If target files have unsaved changes, the user chooses between saving and retrying, and running with the version on disk. Nothing is saved without asking.
 
-For kirimasim 0.7.1, a fourth simulation preset requests line, branch, expression and FSM measurements together without a waveform. The first three presets retain their order and options. Use the first for UNR U0. A rejected option ends that attempt. A retry with other options requires a new preview and approval.
+For kirimasim 0.7.1, a fourth simulation preset requests line, branch, expression and FSM measurements together without a waveform. The first three presets retain their order and options. Use the first for UNR U0. A fifth preset adds the toggles, which need two rows for each bit of a signal. A rejected option ends that attempt. A retry with other options requires a new preview and approval.
 
 UI-03 keeps positive, zero and unmeasured rows separate, including short-circuited terms. UI-06 opens a read-only preview on request from an eligible cover, bin or code row. Resolve the file through the [recorded input checks](interfaces.md#5-mapping-sources-signals-and-time). Invalidate the preview on an input change. A coverage count alone never creates a diagnostic.
 

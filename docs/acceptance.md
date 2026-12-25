@@ -147,7 +147,7 @@ kirimasim --state=4 --top=coverage_demo --result=mixed/result.json --coverage=mi
 kirimasim --state=4 --top=coverage_demo --result=toggle/result.json --coverage=toggle/coverage.json --code-coverage=toggle coverage.sv
 ```
 
-Open `mixed/result.json` and check that **Runs** has **Rises and falls of bits** beside the line and branch summaries, and that **Coverage / UNR** has a group **Toggle coverage** with four signals. Open `toggle/result.json` and expect the same signals and four functional rows, with no line or branch summary. Then open [the saved example](example/toggle.json) and compare it with [its description](../README.md#toggle-coverage). The [desktop test](../test/vscode/suite.ts) inserts two toggle rows before the other points. Details of the false arm must still show its original position `mixed.json#code.points[7]`.
+Open `mixed/result.json` and check that **Runs** has **Rises and falls of bits** beside the line and branch summaries, and that **Coverage / UNR** has a group **Toggle coverage** with four signals. Open `toggle/result.json` and expect the same signals and four functional rows, with no line or branch summary. Then open [the saved example](example/toggle.json) and compare it with [its description](../README.md#toggle-coverage). Run `toggle.sv` with preset 5 too, and follow a signal to its declaration with **Go to Source**. The [desktop test](../test/vscode/suite.ts) inserts two toggle rows before the other points. Details of the false arm must still show its original position `mixed.json#code.points[7]`.
 
 #### Expression and FSM coverage on 0.7.1
 

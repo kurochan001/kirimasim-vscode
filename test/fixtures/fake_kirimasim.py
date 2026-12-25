@@ -69,6 +69,11 @@ if option("--top") == "control":
     assert args[4:] == ["--code-coverage=line,branch,expression,fsm", "./test/fixtures/control.sv"]
     shutil.copyfile(example / "control-coverage.json", coverage)
     doc["end"]["time"] = {"steps": "8", "precision": "1ns", "text": "8 ns"}
+elif option("--top") == "toggle_demo":
+    assert args[4:] == ["--code-coverage=line,branch,toggle,expression,fsm", "./test/fixtures/toggle.sv"]
+    data = json.loads((example / "toggle.json").read_bytes())
+    Path(coverage).write_text(json.dumps(data | {"sources": [args[-1][2:]]}))
+    doc["end"]["time"] = {"steps": "50", "precision": "1ns", "text": "50 ns"}
 elif option("--top") == "coverage_position":
     # The first source table entry is outside the coverage root. The only CLI input is entry 1.
     data = json.loads(Path(coverage).read_bytes())
@@ -77,7 +82,7 @@ elif option("--top") == "coverage_position":
                     "points": [{"kind": "line", "instance": "coverage_position", "source": [1, 3, column],
                                 "ordinal": 0, "arm": "", "count": 1} for column in (17, 24)]}
     Path(coverage).write_text(json.dumps(data))
-if option("--top") in ("control", "coverage_position"):
+if option("--top") in ("control", "toggle_demo", "coverage_position"):
     doc["files"]["coverage_sha256"] = [hashlib.sha256(Path(coverage).read_bytes()).hexdigest()]
     doc["tool"] = {"name": "kirimasim", "version": "0.7.1"}
 if option("--top") == "source_table":

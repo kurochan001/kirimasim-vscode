@@ -214,18 +214,20 @@ export class Jobs implements vscode.Disposable {
     }
     const waveDigest = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<boolean>('waveformDigest') ?? true;
     const digest = waveDigest ? t('kirimasim 0.7.2 or later, or turn off kirimasim.waveformDigest') : undefined;
-    const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean }> = [
+    const presets: Array<vscode.QuickPickItem & { waveFormat?: 'vcd' | 'fst'; extendedCoverage?: boolean; toggleCoverage?: boolean }> = [
       { label: t('Four-state simulation and coverage') },
       { label: t('Also collect line and branch coverage and VCD (incompatible with U0 scan)'), waveFormat: 'vcd', description: digest },
       { label: t('Also collect line and branch coverage and FST (incompatible with U0 scan)'), waveFormat: 'fst', description: digest },
       { label: t('Line, branch, expression and FSM coverage'),
         description: t('kirimasim 0.7.1 or later · no waveform · incompatible with U0 scan'), extendedCoverage: true },
+      { label: t('Line, branch, toggle, expression and FSM coverage'),
+        description: t('Like the previous one, with two counts for each bit of a signal'), extendedCoverage: true, toggleCoverage: true },
     ];
     const preset = await this.dialogs.showQuickPick(presets, { title: t('Select measurements') });
     if (preset) {
-      const { waveFormat, extendedCoverage } = preset;
+      const { waveFormat, extendedCoverage, toggleCoverage } = preset;
       await this.execute(folder, { kind, top, sources, instrument: !!waveFormat || !!extendedCoverage,
-        waveFormat, extendedCoverage, ...(waveFormat && waveDigest ? { waveDigest } : {}) }, sources);
+        waveFormat, extendedCoverage, toggleCoverage, ...(waveFormat && waveDigest ? { waveDigest } : {}) }, sources);
     }
   }
 

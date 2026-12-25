@@ -131,6 +131,8 @@ class ExecutionTests(ReaderCase):
                       {"instrument": True, "waveFormat": None}, {"extendedCoverage": True},
                       {"kind": "inspect", "extendedCoverage": True}, {"instrument": True, "extendedCoverage": "fsm"},
                       {"instrument": True, "extendedCoverage": True, "waveFormat": "fst"},
+                      {"instrument": True, "toggleCoverage": True}, {"kind": "inspect", "toggleCoverage": True},
+                      {"instrument": True, "extendedCoverage": True, "toggleCoverage": "toggle"},
                       {"waveDigest": True}, {"instrument": True, "waveDigest": "sha256"},
                       {"kind": "inspect", "waveDigest": True},
                       {"instrument": True, "extendedCoverage": True, "waveDigest": True}):

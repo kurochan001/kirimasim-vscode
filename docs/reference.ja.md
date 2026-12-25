@@ -106,16 +106,16 @@
 
 ![ファイルは3つの段階で増える。起動前に、拡張機能の実行サービスが新しいディレクトリを作り、入力とそのハッシュ、引数を request.json に書く。ツールの実行中は、実行サービスが標準出力を stdout.log（設計の解析では design.json）に、標準エラーを stderr.log に保存する。ツールは自分のファイルを書く。シミュレーションは result.json と coverage.json を書き、計測設定の 2 番と 3 番では waves.vcd か waves.fst も書く。フォーマル検証は native/ か informal/ に report.json を書き、informal/work/ には VCD も置く。UNR のスキャンは scan/ に points.json、report.json、review-candidates.json を書き、最後に manifest.json を書く。終了後に、実行サービスが completion.json を書く。中身は終了コード、時刻と、結果、ログ、波形のハッシュ。拡張機能は、これらのファイルを削除しない。](diagrams/run-directory.ja.svg)
 
-| ファイル | 解析 | 設定 1 | 設定 2 | 設定 3 | 設定 4 | フォーマル | UNR の scan |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `request.json`、`completion.json`、`stderr.log` | あり | あり | あり | あり | あり | あり | あり |
-| `stdout.log` | — | あり | あり | あり | あり | あり | あり |
-| `design.json` | あり | — | — | — | — | — | — |
-| `result.json`、`coverage.json` | — | あり | あり | あり | あり | — | — |
-| `waves.vcd` | — | — | あり | — | — | — | — |
-| `waves.fst` | — | — | — | あり | — | — | — |
-| `native/report.json` または `informal/report.json` | — | — | — | — | — | あり | — |
-| `scan/manifest.json` とほか3ファイル | — | — | — | — | — | — | あり |
+| ファイル | 解析 | 設定 1 | 設定 2 | 設定 3 | 設定 4 | 設定 5 | フォーマル | UNR の scan |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `request.json`、`completion.json`、`stderr.log` | あり | あり | あり | あり | あり | あり | あり | あり |
+| `stdout.log` | — | あり | あり | あり | あり | あり | あり | あり |
+| `design.json` | あり | — | — | — | — | — | — | — |
+| `result.json`、`coverage.json` | — | あり | あり | あり | あり | あり | — | — |
+| `waves.vcd` | — | — | あり | — | — | — | — | — |
+| `waves.fst` | — | — | — | あり | — | — | — | — |
+| `native/report.json` または `informal/report.json` | — | — | — | — | — | — | あり | — |
+| `scan/manifest.json` とほか3ファイル | — | — | — | — | — | — | — | あり |
 
 失敗した試行の再実行では、`request.json`、`completion.json`、2つのログのほかに `regression/` ができます。その中の `regression.json`、`results.jsonl`、`plan.json`、試行ごとのディレクトリは `kirimasim-regress` が書きます。
 
@@ -128,6 +128,7 @@
 設定 2     … --code-coverage=line,branch --wave=runs/<id>/waves.vcd --wave-digest=sha256 ./<source>…
 設定 3     … --code-coverage=line,branch --wave=runs/<id>/waves.fst --wave-digest=sha256 ./<source>…
 設定 4     … --code-coverage=line,branch,expression,fsm ./<source>…
+設定 5     … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 フォーマル <top> <depth> ./<dut> runs/<id>/native        （または runs/<id>/informal）
 UNR scan   scan ./<plan> --out runs/<id>/scan
 再実行     run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression

@@ -75,7 +75,7 @@
   <path d="M684 162 H714" class="arrow"/>
   <rect x="204" y="222" width="246" height="76" rx="10" class="self"/>
   <text x="220" y="250" class="step">Run Simulation…</text>
-  <text x="220" y="272" class="detail">Four presets</text>
+  <text x="220" y="272" class="detail">Five presets</text>
   <rect x="480" y="222" width="202" height="76" rx="10" class="box"/>
   <text x="496" y="248" class="code">result.json</text>
   <text x="496" y="266" class="code">coverage.json</text>
