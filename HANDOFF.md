@@ -2,18 +2,48 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Reply from the WSL2 side · 2026-12-26
+## Request to the WSL2 side · 2026-12-27
 
-**The checks that Ubuntu had taken over passed on WSL2 too,** with VS Code on Windows connected to WSL2, on x64 and with a build of kirimasim's `main` at `2646d6dec`. [The steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1) passed too. A script did them with mouse and key events, not a person. See [the record](docs/history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14) for the versions, the times and the seven steps with Surfer that were recorded as `skip`. Nothing on macOS has to wait for the points that are left:
+**kirimasim 0.7.4 is published, the first release with `inspect --schematic`. Please repeat the checks with its Linux archive.** WSL2 [passed them](docs/history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14) with a build of `2646d6dec`, and the macOS archive [passed on macOS](docs/history.md#schematics-from-the-published-kirimasim-074-v3). The Linux archive has not been tried with this extension yet. kirimasim does not have to be built.
+
+All variables are absolute paths. `WORK` is a new, empty folder outside this repository. `KIRIMASIM` is a checkout of kirimasim at `v0.7.4`, of which only the folder `bench` is used. `KIRIMASIM_TESTS` is a clone of [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests) and `TEMPLATE` one of the UVM template. `UNR` is a kirimasim-unr at `c78d672` or later and `REGRESS` a kirimasim-regress at `33024fa` or later. Run the commands from the root of this repository on `main`, if possible while nothing else keeps the machine busy.
+
+```bash
+git pull && npm ci && ./check.sh
+( cd "$WORK" && URL=https://github.com/kurochan001/kirimasim/releases/download/v0.7.4 &&
+  curl -fLO "$URL/kirimasim-0.7.4-linux-x86_64.tar.gz" -O "$URL/kirimasim-0.7.4-SHA256SUMS" &&
+  sha256sum --ignore-missing -c kirimasim-0.7.4-SHA256SUMS && tar -xzf kirimasim-0.7.4-linux-x86_64.tar.gz )
+K="$WORK/kirimasim-0.7.4-linux-x86_64/bin/kirimasim"
+"$K" --version
+python3 -I -B scripts/check-v1.py "$K" --check-extended --check-timing --check-toggle --check-stop --check-schematic --check-digest
+python3 -I -B scripts/check-unr.py "$K" "$UNR"
+mkdir "$WORK/schematics"
+for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
+  o="$WORK/schematics/$(basename "$f" .sv).json"
+  "$K" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
+done
+KIRIMASIM_TEST_SCHEMATICS="$WORK/schematics" node out/test/vscode/run.js trusted
+KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
+```
+
+| Step | Expected |
+|---|---|
+| `sha256sum` and `--version` | `kirimasim-0.7.4-linux-x86_64.tar.gz: OK` and `kirimasim 0.7.4 (commit 52b90da9e71d)` |
+| `check-v1.py` | Exit code 0, with `Schematics: 4 graphs as saved, 38 nodes with a checked source` and the lines `V2: kirimasim 0.7.4 identified its VCD` and `FST` |
+| `check-unr.py` | `T38 passed with one HIT, one MISS and two NOT_RUN verdicts` |
+| The loop | 36 inspections. Only `holdout_waveform.sv` ends with errors |
+| `run.js trusted` with the schematics | All 34 modules with contents are drawn completely. On a calm machine these times also settle the first open point below |
+| `npm run test:vscode` | 88 of the 95 steps pass, and the 7 steps with Surfer are recorded as `skip` |
+| By hand or by a script, in a window connected to WSL2 | [The steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1) with 0.7.4 as `kirimasim.executablePath`. The choice in **Inspect Design…** and the message with 0.7.3 are new. They must say `kirimasim 0.7.4 or later` and `Use 0.7.4 or later, or inspect the hierarchy only.` |
+
+Two points of the last request are still open. Neither is urgent:
 
 | Left for the WSL2 side | State |
 |---|---|
 | The drawing times on a calm machine | All modules were drawn, but other work kept the processor busy |
 | The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) | No result yet. The measurement needs about an hour in which little else runs. It does not decide the targets |
 
-**From the macOS side:** both checks of [the keyboard focus in schematics](docs/history.md#keyboard-focus-in-schematics-v3) passed, with VS Code 1.151.1 and 1.90.0. Nothing is open there.
-
-The WSL2 side adds the results of the table to the [development history](docs/history.md) and then removes this section.
+**How to reply.** Add the record to the end of the [development history](docs/history.md) in both languages, with the versions, the times and anything that differs. If everything passed, change **Draw a schematic** for WSL2 to **Tested** in the [features by host](docs/reference.md#features-by-host), and correct the sentence about the Linux archive in the [integration results](docs/acceptance.md#integration-results). Then remove this section, except for points that are still open, and push to `main`. If a step fails, say here which one and leave the table as it is.
 
 ## Current status · 2026-12-26
 

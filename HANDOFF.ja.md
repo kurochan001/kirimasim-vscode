@@ -2,18 +2,48 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## WSL2 側からの回答 · 2026年12月26日
+## WSL2 側への依頼 · 2026年12月27日
 
-**Ubuntu で代わりに行った確認は、WSL2 でも合格しました。** Windows の VS Code から WSL2 に接続し、x64 で、kirimasim の `main` の `2646d6dec` のビルドを使っています。[回路図の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)も合格しました。人の手ではなく、スクリプトがマウスとキーの操作を送って確かめています。使った版、時間、`skip` と記録された Surfer の7項目は、[記録](docs/history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)にあります。次の項目が残っていますが、macOS 側で待つ必要はありません。
+**`inspect --schematic` を持つ最初の公開版、kirimasim 0.7.4 が出ました。Linux 用の配布物で、確認をもう一度行ってください。** WSL2 では `2646d6dec` のビルドで[合格](docs/history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)し、macOS では macOS 用の配布物で[合格](docs/history.ja.md#公開版の-kirimasim-074-で作った回路図v3)しています。Linux 用の配布物は、この拡張機能ではまだ試していません。kirimasim をビルドする必要はありません。
+
+変数にはすべて絶対パスを入れます。`WORK` は、このリポジトリの外に作った空のフォルダーです。`KIRIMASIM` は `v0.7.4` を取り出した kirimasim で、使うのは `bench` フォルダーだけです。`KIRIMASIM_TESTS` は [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests) のクローン、`TEMPLATE` は UVM テンプレートのクローンです。`UNR` は `c78d672` 以降の kirimasim-unr、`REGRESS` は `33024fa` 以降の kirimasim-regress です。コマンドは、`main` を取り出したこのリポジトリのルートで、できればほかの作業が動いていないときに実行します。
+
+```bash
+git pull && npm ci && ./check.sh
+( cd "$WORK" && URL=https://github.com/kurochan001/kirimasim/releases/download/v0.7.4 &&
+  curl -fLO "$URL/kirimasim-0.7.4-linux-x86_64.tar.gz" -O "$URL/kirimasim-0.7.4-SHA256SUMS" &&
+  sha256sum --ignore-missing -c kirimasim-0.7.4-SHA256SUMS && tar -xzf kirimasim-0.7.4-linux-x86_64.tar.gz )
+K="$WORK/kirimasim-0.7.4-linux-x86_64/bin/kirimasim"
+"$K" --version
+python3 -I -B scripts/check-v1.py "$K" --check-extended --check-timing --check-toggle --check-stop --check-schematic --check-digest
+python3 -I -B scripts/check-unr.py "$K" "$UNR"
+mkdir "$WORK/schematics"
+for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
+  o="$WORK/schematics/$(basename "$f" .sv).json"
+  "$K" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
+done
+KIRIMASIM_TEST_SCHEMATICS="$WORK/schematics" node out/test/vscode/run.js trusted
+KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
+```
+
+| 手順 | 期待する結果 |
+|---|---|
+| `sha256sum` と `--version` | `kirimasim-0.7.4-linux-x86_64.tar.gz: OK` と `kirimasim 0.7.4 (commit 52b90da9e71d)` |
+| `check-v1.py` | 終了コード 0。`Schematics: 4 graphs as saved, 38 nodes with a checked source` と、`V2: kirimasim 0.7.4 identified its VCD` と `FST` の行が出る |
+| `check-unr.py` | `T38 passed with one HIT, one MISS and two NOT_RUN verdicts` |
+| 繰り返しの部分 | 解析結果のファイルが36個できる。エラーになるのは `holdout_waveform.sv` だけ |
+| 回路図を渡した `run.js trusted` | 中身のある34個のモジュールが、すべて欠けずに描かれる。負荷のない状態で測れれば、下の表の1つ目も済む |
+| `npm run test:vscode` | 95項目のうち88項目が合格し、Surfer を使う7項目は `skip` と記録される |
+| WSL2 に接続したウィンドウでの確認（手作業かスクリプト） | `kirimasim.executablePath` に 0.7.4 を指定し、[回路図の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を行う。**設計を解析…** の選択肢と、0.7.3 で出るメッセージは新しくなった。それぞれ「kirimasim 0.7.4 以降が必要」、「0.7.4 以降を使うか、階層だけを解析してください。」と出る |
+
+前回の依頼のうち、次の2つが残っています。どちらも急ぎません。
 
 | WSL2 側に残っている項目 | 状態 |
 |---|---|
 | 負荷のない状態での描画の時間 | モジュールはすべて描けたが、ほかの作業で CPU の負荷が高かった |
 | [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間 | 結果はまだない。ほかの作業がほとんど動いていない時間が、1時間ほど必要。目標値は左右しない |
 
-**macOS 側からの回答**　[回路図でのキーボードのフォーカス](docs/history.ja.md#回路図でのキーボードのフォーカスv3)の2つの確認は、VS Code 1.151.1 と 1.90.0 の両方で合格しました。macOS 側に残っている確認はありません。
-
-WSL2 側で、表の項目の結果を[開発の履歴](docs/history.ja.md)に加えてから、この節を削除します。
+**返信の方法**　使った版、時間、異なった点を、日英両方の[開発の履歴](docs/history.ja.md)の末尾に記録してください。すべて合格したら、[環境ごとの対応](docs/reference.ja.md#環境ごとの対応)の「回路図の表示」の WSL2 の欄を「確認済み」に変え、[統合試験の結果](docs/acceptance.ja.md#統合試験の結果)にある Linux 用の配布物についての文も直してください。その後、残っている項目を除いてこの節を削除し、`main` にプッシュしてください。不合格の手順があれば、どれかをこの節に書き、対応の表は変えないでください。
 
 ## 現在の状況 · 2026年12月26日
 
