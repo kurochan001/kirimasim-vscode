@@ -1420,8 +1420,34 @@ The rerun of a failed attempt and the coverage views ran on WSL2 for the first t
 
 **The steps by hand** were not done by a person. A script sent mouse and key events through the debugging port of a separate VS Code window that was connected to WSL2, read the page and took screenshots, and Claude checked the main ones. The window had its own profile and server directory, and it used the dialogs of VS Code instead of those of Windows. A click on `held` opened line 48 of `schematic.sv`, the `always_latch`. After an edit on disk the drawing showed the warning, the source preview expired, and neither `held` nor the arrow of `half[0].add` opened anything. **Ctrl+F** opened the search, and four times **Enter** led through the four nodes and back to the first. The high contrast theme showed every node and edge. The published 0.7.3 ended with exit code 2 and the message that it has no schematics.
 
-**Going back with the keyboard** takes longer than going in. After `half[0].add` is drawn, no element of the page has the focus. From there **Shift+Tab** reaches the path in 6 presses. **Tab** alone took 40: 6 for the nodes, 33 for the rest of the VS Code window and one for the path. The frame around the selected step of the path is complete.
+**Going back with the keyboard** takes longer than going in. After `half[0].add` is drawn, no element of the page has the focus. From there **Shift+Tab** reaches the path in 6 presses. **Tab** alone took 40: 6 for the nodes, 33 for the rest of the VS Code window and one for the path. Since then [**Backspace** goes back in one press](#keyboard-focus-in-schematics-v3). The frame around the selected step of the path is complete.
 
 **Not covered yet:** the drawing times on a calm machine and the layout times of P14 M0. VS Code 1.90 was not connected to WSL2.
 
 **A correction.** The [record of `0802ed4`](#wsl2-checks-of-the-regression-views-and-schematics) first gave 80 trusted checks on WSL2. That number included the step in the window of the generated project, so 79 were trusted.
+
+### Keyboard focus in schematics (V3)
+
+On 2026-12-26 the maintainer asked for a shorter way back with the keyboard, after [the check on WSL2](#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14) had needed 40 presses of **Tab**.
+
+**Cause.** Each new level replaces the drawing, and the element with the focus went with it. The extension also revealed its panel again before each level, which took the focus off the page even earlier.
+
+**Change.**
+
+- **Backspace** goes back up one level. In the search field it still edits the text.
+- After going in with the keyboard, the first node has the focus. After going back, the arrow of the instance that was left has it. If the user has moved on while the level is drawn, the focus stays where it is.
+- A key that is held down counts once, so it cannot go through several levels or open the source of the node that gets the focus.
+- After a click with the mouse no node gets the focus, as before.
+- The extension reveals the panel only when the schematic is opened from **Design**.
+
+| Check on WSL2, 2026-12-26 | Result |
+|---|---|
+| A separate VS Code 1.151.1 window with a build of kirimasim `2646d6dec`, driven by a script with mouse and key events | All 18 points passed, among them held keys, the search field, the mouse and moving to the side bar or to **Cancel** while a level is drawn |
+| Unit tests | 435 Python and 141 TypeScript tests passed |
+| Desktop suite with the same kirimasim, kirimasim-regress `33024fa` and UVM template `30ee8b0` | 88 of the 95 steps passed, among them the one in Restricted Mode. The 7 steps with Surfer were recorded as `skip` |
+
+The first version changed only the page. The script showed that the focus was still lost, which led to the reveal in the extension.
+
+**Unchanged.** The path at the top is still 6 presses of **Shift+Tab** away. **Tab** alone still goes through the rest of the VS Code window first.
+
+**Not covered:** macOS and local Linux, where VS Code can report the focus in another order, VS Code 1.90, and a module that is large enough for **Draw Anyway**. The tests of this repository cover only the choice of the node that gets the focus. The rest was checked by the script, which is not part of the repository.

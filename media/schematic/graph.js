@@ -117,6 +117,16 @@
     return [...ranks.keys()].filter((index) => ranks[index] < Infinity).sort((a, b) => ranks[a] - ranks[b] || a - b);
   }
 
-  const api = { convert, find, lines, short, PIN_TEXT: 24 };
+  /**
+   * Where the keyboard goes on after the path of the instance changed. On the way up this is the
+   * arrow of the instance that was left, otherwise the first node.
+   */
+  function arrival(from, to, graph) {
+    const left = to.every((label, index) => label === from[index]) ? from[to.length] : undefined;
+    const node = left === undefined ? -1 : graph.nodes.findIndex((n) => n.itemId && n.name === left);
+    return node < 0 ? { node: 0, arrow: false } : { node, arrow: true };
+  }
+
+  const api = { arrival, convert, find, lines, short, PIN_TEXT: 24 };
   if (typeof module === 'object') { module.exports = api; } else { root.schematicGraph = api; }
 })(typeof self === 'object' ? self : this);

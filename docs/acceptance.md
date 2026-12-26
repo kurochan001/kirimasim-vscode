@@ -18,6 +18,8 @@ V0, V1 and V2 were accepted on 2026-12-23.
 | Desktop suite with VS Code 1.151.1 and 1.90.0 | 95 steps passed with kirimasim 0.7.2 and 0.7.1 | 95 steps passed with a build of `519e542a7` and a real kirimasim-regress | 88 steps passed with VS Code 1.151.1, a build of `2646d6dec` and a real kirimasim-regress. The 7 steps with Surfer were recorded as `skip` |
 | [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a build of `8c3c62e21` | The four graphs and the steps by hand passed with a build of `519e542a7`. All 36 inspections were drawn | The four graphs and the steps by hand, done by a script, passed with a build of `2646d6dec`. All 36 inspections were drawn |
 
+The steps with **Backspace** and the focus are newer than this table. They passed [on WSL2](history.md#keyboard-focus-in-schematics-v3) only.
+
 **Surfer 0.7.0 with hidden windows.** macOS and Ubuntu passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
 
 **Regression views and schematics at `0802ed4`.** These came after V2. The macOS runs used the same code, one commit earlier. See the [macOS record](history.md#schematics-of-single-modules-p14-m1-step-3) and [WSL2 record](history.md#wsl2-checks-of-the-regression-views-and-schematics).
@@ -109,7 +111,7 @@ The [reader tests](../tests/test_reader_design.py) also cover a single parameter
 
 ### Schematics of single modules (P14 M1)
 
-Open [schematic.json](example/schematic.json) and choose **Open Schematic** on `accumulator`. Expect 20 nodes and 24 edges. `clk`, `clear`, `take` and `raw` enter on the left, and `low`, `high`, `held` and `busy` leave on the right. `held` is a latch with a blue frame. Open `half[0].add` with its arrow and go back with the path at the top. Repeat both with **Tab** and **Enter** alone, and look at the drawing in a high contrast theme.
+Open [schematic.json](example/schematic.json) and choose **Open Schematic** on `accumulator`. Expect 20 nodes and 24 edges. `clk`, `clear`, `take` and `raw` enter on the left, and `low`, `high`, `held` and `busy` leave on the right. `held` is a latch with a blue frame. Open `half[0].add` with its arrow and go back with the path at the top. Repeat both with the keyboard: **Tab** to the arrow and **Enter** to go in, where the first node must have the focus, and **Backspace** to go back, where the arrow of `half[0].add` must have it. **Shift+Tab** to the path and **Enter** must go back too. Look at the drawing in a high contrast theme.
 
 Then choose **Inspect Design…** on a copy of [schematic.sv](../test/fixtures/schematic.sv) with top `accumulator` and **Hierarchy and schematics**. A click on `held` must open the `always_latch` line of the recorded source. Edit the file on disk. The drawing must show that the inspection changed, and no node may open a source or another instance. Type `half` into **Find a node**. The count must read `1 / 4`, four nodes are marked, and **Enter** moves to the next one. With kirimasim 0.7.3 or earlier **Inspect Design…** must say that this version has no schematics.
 

@@ -61,7 +61,7 @@ export class SchematicView implements vscode.Disposable {
     await this.show(node.entry, node.runId, node.connection, node.item.itemId);
   }
 
-  private async show(entry: RunEntry, runId: string, connection: number, itemId: string): Promise<void> {
+  private async show(entry: RunEntry, runId: string, connection: number, itemId: string, fromPage = false): Promise<void> {
     const request = ++this.request;
     const client = this.services.current(entry.rootKey);
     const result = entry.opened?.result;
@@ -93,7 +93,9 @@ export class SchematicView implements vscode.Disposable {
     this.stale = false;
     const panel = this.panel ?? this.create();
     panel.title = noLinks(t('Schematic · {0}', data.path[data.path.length - 1].label));
-    panel.reveal(undefined, false);
+    if (!fromPage) { // There the panel is in view, and revealing it would take the focus off the pressed element.
+      panel.reveal(undefined, false);
+    }
     this.post();
   }
 
@@ -226,7 +228,7 @@ export class SchematicView implements vscode.Disposable {
     if (message.type === 'open' || step) {
       const target = step?.itemId ?? node?.itemId;
       if (target) {
-        await this.show(entry, runId, connection, target);
+        await this.show(entry, runId, connection, target, true);
       }
     } else if (message.type === 'source' && node) {
       await this.source(shown, index);

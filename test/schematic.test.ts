@@ -12,7 +12,8 @@ interface Box { id: string; x: number; y: number; width: number; height: number;
 interface Placed { width: number; height: number; children: Box[]; edges: Array<{ id: string; sources: string[]; targets: string[]; sections?: unknown[] }> }
 
 const root = resolve('.');
-const { convert, find, lines, short } = require(join(root, 'media', 'schematic', 'graph.js')) as {
+const { arrival, convert, find, lines, short } = require(join(root, 'media', 'schematic', 'graph.js')) as {
+  arrival(from: string[], to: string[], graph: Graph): { node: number; arrow: boolean };
   convert(graph: Graph): Placed; find(graph: Graph, text: string): number[]; lines(node: Graph['nodes'][number]): string[]; short(text: string, max?: number): string };
 const layouts = require(join(root, 'media', 'schematic', 'layout.js')) as (create: () => unknown, limit: number) => {
   place(graph: string): Promise<string>; stop(word: string): void };
@@ -106,6 +107,18 @@ test('P14 M1 a search finds nodes by name, module, signal and pin, whole names f
   assert.deepEqual([find(graph, 'head'), find(graph, 'tail')], [[1], [2]]); // The pins of both ends.
   assert.deepEqual(find(graph, 'event'), []); // The pin of a clock is not a name of the design.
   assert.deepEqual([find(graph, ''), find(graph, '  '), find(graph, 'none')], [[], [], []]);
+});
+
+test('P14 M1 the keyboard goes on at the instance that was left, otherwise at the first node', () => {
+  const graph: Graph = { definition: 'm', omitted: {}, edges: [], nodes: [{ kind: 'port', name: 'clk' }, { kind: 'register', name: 'u_b' },
+    { kind: 'instance', name: 'u_a', itemId: 'a' }, { kind: 'instance', name: 'u_b', itemId: 'b' }] };
+  const first = { node: 0, arrow: false };
+  assert.deepEqual(arrival(['top', 'u_b'], ['top'], graph), { node: 3, arrow: true }); // Not the register of that name.
+  assert.deepEqual(arrival(['top', 'u_a', 'u_x'], ['top'], graph), { node: 2, arrow: true }); // Two levels at once.
+  assert.deepEqual(arrival(['top'], ['top', 'u_a'], graph), first);
+  assert.deepEqual(arrival(['top'], ['top'], graph), first);
+  assert.deepEqual(arrival(['other', 'u_b'], ['top'], graph), first);
+  assert.deepEqual(arrival(['top', 'u_gone'], ['top'], graph), first);
 });
 
 test('P14 M1 a schematic is shown only when all its blocks match', async () => {

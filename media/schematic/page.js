@@ -18,6 +18,8 @@
   let moved = false; // by the user, since everything was shown
   let spots = []; // of the nodes: where they are, and how to light them
   let found = { nodes: [], at: 0 }; // by the search
+  let keyed = false; // whether the last input was a key and not the pointer
+  let next; // where the focus goes after the drawing, if the keyboard changed the instance
   const view = { x: 0, y: 0, k: 1 };
 
   // A webview starts a worker only from a blob: address, so the unmodified file of elkjs is fetched.
@@ -83,7 +85,7 @@
     visit(0);
   }
 
-  /** A click or Enter. Dragging the drawing over a node is neither. */
+  /** A click or Enter. Dragging the drawing over a node is neither, and a key that is held down counts once. */
   function onPress(element, action) {
     element.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -93,9 +95,19 @@
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         event.stopPropagation();
-        action();
+        if (!event.repeat) { action(); }
       }
     });
+  }
+
+  /** The new drawing took the focus away with the old one. Leave it alone if the user has moved on. */
+  function refocus() {
+    const active = document.activeElement;
+    if (next && document.hasFocus() && (active === document.body || at('notice').contains(active))) {
+      const { g } = spots[next.node];
+      (next.arrow ? g.querySelector('.open') : g).focus({ preventScroll: true });
+    }
+    next = undefined;
   }
 
   function draw(graph, placed, texts) {
@@ -162,6 +174,7 @@
         onPress(button, open);
       }
     }
+    refocus();
     fit();
     at('find').disabled = false;
   }
@@ -217,6 +230,9 @@
 
   function show(message) {
     layouts.stop('replaced');
+    const active = document.activeElement;
+    next = keyed && (svg.contains(active) || at('path').contains(active))
+      ? schematicGraph.arrival(shown.path, message.path, message.graph) : undefined;
     shown = message;
     svg.replaceChildren();
     scene = undefined;
@@ -233,6 +249,10 @@
       step.textContent = label;
       if (last) { step.setAttribute('aria-current', 'page'); } else {
         step.onclick = () => vscode.postMessage({ type: 'up', index });
+        if (index === message.path.length - 2) {
+          step.title = 'Backspace';
+          step.setAttribute('aria-keyshortcuts', 'Backspace');
+        }
       }
       path.append(step);
     });
@@ -240,6 +260,9 @@
     at('counts').title = message.texts.omitted ?? '';
     void run(message, false);
   }
+
+  addEventListener('keydown', () => { keyed = true; }, true);
+  addEventListener('pointerdown', () => { keyed = false; }, true);
 
   let drag;
   svg.addEventListener('pointerdown', (event) => {
@@ -267,7 +290,13 @@
     }
   }, { passive: false });
   addEventListener('keydown', (event) => {
-    if (!scene || event.target === at('find')) { return; }
+    if (event.target === at('find')) { return; }
+    if (event.key === 'Backspace' && !event.ctrlKey && !event.metaKey && !event.altKey && shown?.path.length > 1) {
+      event.preventDefault();
+      if (!event.repeat) { vscode.postMessage({ type: 'up', index: shown.path.length - 2 }); }
+      return;
+    }
+    if (!scene) { return; }
     if (event.key === '/' || (event.ctrlKey || event.metaKey) && event.key === 'f') {
       event.preventDefault();
       at('find').select();

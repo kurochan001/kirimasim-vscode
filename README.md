@@ -474,7 +474,7 @@ For your own design, choose **Kirimasim: Inspect Design…** and then **Hierarch
 | Plain | A continuous assignment, a gate, or a net with several drivers |
 | Dashed | Another kind of process, or a value that nothing in this drawing drives. Also a process that uses class objects, whose inputs can be incomplete |
 
-Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the keyboard, **Tab** goes from node to node, **Enter** opens the source, the arrow keys move and `+`, `-` and `0` zoom.
+Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the keyboard, **Tab** goes from node to node, and **Enter** opens the source, or the instance if its arrow is selected. **Backspace** goes back up one level. The arrow keys move, and `+`, `-` and `0` zoom.
 
 **Finding a node.** Press `/`, **Ctrl+F** or **Cmd+F**, or select **Find a node** at the top. Then type a part of a name, a module, a pin or a signal. The drawing moves to the best match and marks the others in yellow. For a signal it shows the node that drives it. **Enter** goes to the next match and **Shift+Enter** to the previous one. **Escape** ends the search and keeps the node selected, so that **Enter** opens its source.
 
