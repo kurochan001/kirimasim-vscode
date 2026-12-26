@@ -20,7 +20,7 @@ V0, V1 and V2 were accepted on 2026-12-23.
 
 The steps with **Backspace** and the focus are newer than this table. They passed [on WSL2 and macOS](history.md#keyboard-focus-in-schematics-v3).
 
-**kirimasim 0.7.4**, the first release with `--schematic`, passed the desktop suite and the checks of schematics [on macOS](history.md#schematics-from-the-published-kirimasim-074-v3) on 2026-12-27. Its Linux archive has not been tried here yet.
+**kirimasim 0.7.4**, the first release with `--schematic`, passed the desktop suite and the checks of schematics on 2026-12-27, [on macOS](history.md#schematics-from-the-published-kirimasim-074-v3) and with its Linux archive [on WSL2](history.md#the-linux-archive-of-kirimasim-074-on-wsl2-v3). WSL2 recorded the 7 steps with Surfer as `skip`. Ubuntu has not tried 0.7.4 yet.
 
 **Surfer 0.7.0 with hidden windows.** macOS and Ubuntu passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
 

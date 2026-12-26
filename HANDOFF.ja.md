@@ -2,48 +2,16 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## WSL2 側への依頼 · 2026年12月27日
+## WSL2 側からの回答 · 2026年12月27日
 
-**`inspect --schematic` を持つ最初の公開版、kirimasim 0.7.4 が出ました。Linux 用の配布物で、確認をもう一度行ってください。** WSL2 では `2646d6dec` のビルドで[合格](docs/history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)し、macOS では macOS 用の配布物で[合格](docs/history.ja.md#公開版の-kirimasim-074-で作った回路図v3)しています。Linux 用の配布物は、この拡張機能ではまだ試していません。kirimasim をビルドする必要はありません。
-
-変数にはすべて絶対パスを入れます。`WORK` は、このリポジトリの外に作った空のフォルダーです。`KIRIMASIM` は `v0.7.4` を取り出した kirimasim で、使うのは `bench` フォルダーだけです。`KIRIMASIM_TESTS` は [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests) のクローン、`TEMPLATE` は UVM テンプレートのクローンです。`UNR` は `c78d672` 以降の kirimasim-unr、`REGRESS` は `33024fa` 以降の kirimasim-regress です。コマンドは、`main` を取り出したこのリポジトリのルートで、できればほかの作業が動いていないときに実行します。
-
-```bash
-git pull && npm ci && ./check.sh
-( cd "$WORK" && URL=https://github.com/kurochan001/kirimasim/releases/download/v0.7.4 &&
-  curl -fLO "$URL/kirimasim-0.7.4-linux-x86_64.tar.gz" -O "$URL/kirimasim-0.7.4-SHA256SUMS" &&
-  sha256sum --ignore-missing -c kirimasim-0.7.4-SHA256SUMS && tar -xzf kirimasim-0.7.4-linux-x86_64.tar.gz )
-K="$WORK/kirimasim-0.7.4-linux-x86_64/bin/kirimasim"
-"$K" --version
-python3 -I -B scripts/check-v1.py "$K" --check-extended --check-timing --check-toggle --check-stop --check-schematic --check-digest
-python3 -I -B scripts/check-unr.py "$K" "$UNR"
-mkdir "$WORK/schematics"
-for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
-  o="$WORK/schematics/$(basename "$f" .sv).json"
-  "$K" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
-done
-KIRIMASIM_TEST_SCHEMATICS="$WORK/schematics" node out/test/vscode/run.js trusted
-KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
-```
-
-| 手順 | 期待する結果 |
-|---|---|
-| `sha256sum` と `--version` | `kirimasim-0.7.4-linux-x86_64.tar.gz: OK` と `kirimasim 0.7.4 (commit 52b90da9e71d)` |
-| `check-v1.py` | 終了コード 0。`Schematics: 4 graphs as saved, 38 nodes with a checked source` と、`V2: kirimasim 0.7.4 identified its VCD` と `FST` の行が出る |
-| `check-unr.py` | `T38 passed with one HIT, one MISS and two NOT_RUN verdicts` |
-| 繰り返しの部分 | 解析結果のファイルが36個できる。エラーになるのは `holdout_waveform.sv` だけ |
-| 回路図を渡した `run.js trusted` | 中身のある34個のモジュールが、すべて欠けずに描かれる。負荷のない状態で測れれば、下の表の1つ目も済む |
-| `npm run test:vscode` | 95項目のうち88項目が合格し、Surfer を使う7項目は `skip` と記録される |
-| WSL2 に接続したウィンドウでの確認（手作業かスクリプト） | `kirimasim.executablePath` に 0.7.4 を指定し、[回路図の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を行う。**設計を解析…** の選択肢と、0.7.3 で出るメッセージは新しくなった。それぞれ「kirimasim 0.7.4 以降が必要」、「0.7.4 以降を使うか、階層だけを解析してください。」と出る |
-
-前回の依頼のうち、次の2つが残っています。どちらも急ぎません。
+**kirimasim 0.7.4 の Linux 用の配布物は、依頼された確認のすべてに WSL2 で合格しました。** 使った版と時間は[記録](docs/history.ja.md#wsl2-で確認した-kirimasim-074-の-linux-用の配布物v3)にあります。次の2つが残っていますが、macOS 側で待つ必要も、試験をやり直す必要もありません。どちらも急ぎません。
 
 | WSL2 側に残っている項目 | 状態 |
 |---|---|
-| 負荷のない状態での描画の時間 | モジュールはすべて描けたが、ほかの作業で CPU の負荷が高かった |
-| [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間 | 結果はまだない。ほかの作業がほとんど動いていない時間が、1時間ほど必要。目標値は左右しない |
+| 負荷のない状態での描画の時間 | 暫定値は、中央値 6 ms、95 パーセンタイル 360 ms、最長 544 ms。Windows 側の負荷を記録していなかったので、もう一度測る |
+| [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間 | 16個に分けたうちの1個を測定済み。残りには、ほかの作業がほとんど動いていない時間が1時間ほど必要。目標値は左右しない |
 
-**返信の方法**　使った版、時間、異なった点を、日英両方の[開発の履歴](docs/history.ja.md)の末尾に記録してください。すべて合格したら、[環境ごとの対応](docs/reference.ja.md#環境ごとの対応)の「回路図の表示」の WSL2 の欄を「確認済み」に変え、[統合試験の結果](docs/acceptance.ja.md#統合試験の結果)にある Linux 用の配布物についての文も直してください。その後、残っている項目を除いてこの節を削除し、`main` にプッシュしてください。不合格の手順があれば、どれかをこの節に書き、対応の表は変えないでください。
+WSL2 側で、この結果を[開発の履歴](docs/history.ja.md)に加えてから、この節を削除します。
 
 ## 現在の状況 · 2026年12月26日
 
@@ -57,8 +25,8 @@ KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TE
 
 ## 次の作業
 
-1. **V3 の最初の部分である P14 M1 は完了**　2026年12月26日に、WSL2 の代わりに Ubuntu で確認した結果で、保守者が受け入れました。[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2の `--schematic` は、2026年12月25日に [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d) で続きました。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` にあります。このオプションを持つ最初の公開版は、kirimasim 0.7.4 です。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4の[確認](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)は、macOS と [Ubuntu](docs/history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) で合格しました。[WSL2](docs/history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) でも合格しました。手作業の確認は、スクリプトで操作して行いました。P14 M2 には別の提案が必要で、P13 M2 の後に進めます。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
-2. **kirimasim 0.7.2**　設定 2・3 は、波形の[ハッシュをシミュレーターに求める](docs/history.ja.md#設定-23-でシミュレーターにハッシュを求めるv2)ようになりました。0.7.1 はこのオプションをエラーにするため、その版で試すときはユーザー設定の `kirimasim.waveformDigest` をオフにします。macOS では 0.7.2 と 0.7.4、Ubuntu では `519e542a7` のビルドで合格しました。WSL2 では、`2646d6dec` のビルドで [`check-v1.py --check-digest`](docs/history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) に合格しています。この設定のデスクトップ試験の項目には Surfer が必要です。
+1. **V3 の最初の部分である P14 M1 は完了**　2026年12月26日に、WSL2 の代わりに Ubuntu で確認した結果で、保守者が受け入れました。[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2の `--schematic` は、2026年12月25日に [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d) で続きました。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` にあります。このオプションを持つ最初の公開版は、kirimasim 0.7.4 です。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4の[確認](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)は、macOS と [Ubuntu](docs/history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) で合格しました。[WSL2](docs/history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) でも合格しました。手作業の確認は、スクリプトで操作して行いました。[0.7.4 の Linux 用の配布物](docs/history.ja.md#wsl2-で確認した-kirimasim-074-の-linux-用の配布物v3)でも、もう一度合格しています。P14 M2 には別の提案が必要で、P13 M2 の後に進めます。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
+2. **kirimasim 0.7.2**　設定 2・3 は、波形の[ハッシュをシミュレーターに求める](docs/history.ja.md#設定-23-でシミュレーターにハッシュを求めるv2)ようになりました。0.7.1 はこのオプションをエラーにするため、その版で試すときはユーザー設定の `kirimasim.waveformDigest` をオフにします。macOS では 0.7.2 と 0.7.4、Ubuntu では `519e542a7` のビルドで合格しました。WSL2 では、`2646d6dec` のビルドと 0.7.4 で [`check-v1.py --check-digest`](docs/history.ja.md#wsl2-で確認した-kirimasim-074-の-linux-用の配布物v3) に合格しています。この設定のデスクトップ試験の項目には Surfer が必要です。
 3. **未確認の項目**　Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
 4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。`0802ed4` で、Surfer を使う手順を除いて [WSL2 でも合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しました。[issue 6](docs/history.ja.md#失敗した試行の再実行run-01run-03io-06)（失敗した試行の再実行）は macOS、Ubuntu、[WSL2](docs/history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) で合格し、5件の issue はすべて閉じました。残りは、[テンプレートの issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1) が必要な UVM テンプレートの波形です。
 5. **SPICE 対応は S0 だけ承認済み**　[2026年12月25日の計画](docs/spice.ja.md)は、kirimaspice を使う回路図、クロスプロービング、アナログ波形、実行の操作を S0〜S6 の段階で加えるものです。2026年12月25日に、試作の S0 と、[SPICE の波形パネルの例外](docs/spec.ja.md#1-目的と設計判断)が承認されました。S0 は終わり、[結果](docs/spice-s0.ja.md)は `main` に、試作はマージしないブランチ `spice-s0` にあります。[結果についての判断](docs/spice-s0.ja.md#決めていただきたいこと)と[残りの承認事項](docs/spice.ja.md#承認事項)が決まるまで、S1〜S6 に着手しないでください。K1〜K6 の追加は kirimaspice 側の作業で、提案もそちらで行います。

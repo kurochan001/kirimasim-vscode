@@ -283,7 +283,7 @@ They appear under the result in **Runs**. The result stays readable.
 | --- | --- | --- | --- | --- | --- |
 | Open and compare saved results | Tested | Tested | Tested | Earlier | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Earlier | No |
-| Draw a schematic | Tested | Development build only | Development build only | Not tested | No |
+| Draw a schematic | Tested | Development build only | Tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a failed attempt again | Tested | Tested | Tested | Not tested | No |

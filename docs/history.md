@@ -1482,4 +1482,25 @@ kirimasim [0.7.4](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.4),
 
 **Late file notifications.** The desktop suite needed a fourth run. In the first three macOS reported file changes late, in the third by more than 39 seconds, also to a small script without the extension. Steps that wait 15 seconds for a change therefore failed, or the window reached its limit of 180 seconds. The system process `fseventsd` was using a whole processor core. After it was restarted, notifications took at most 17 ms and all steps passed.
 
-**Not covered:** the Linux archive of 0.7.4, and with it Ubuntu and WSL2. Both passed with [earlier](#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) [builds](#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14). The script for the real windows is not part of the repository.
+**Not covered:** the Linux archive of 0.7.4, and with it Ubuntu and WSL2. [WSL2 followed the same day](#the-linux-archive-of-kirimasim-074-on-wsl2-v3). Both had passed with [earlier](#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) [builds](#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14). The script for the real windows is not part of the repository.
+
+### The Linux archive of kirimasim 0.7.4 on WSL2 (V3)
+
+On 2026-12-27 WSL2 repeated the checks of schematics with the published Linux archive of kirimasim 0.7.4, after [macOS had passed them](#schematics-from-the-published-kirimasim-074-v3) with its own archive. VS Code 1.151.1 on Windows 11 was connected with Remote-WSL 1.104.7 to Ubuntu 24.04.4 x64. The extension was at `1a6b6d2`. Every check passed on the first run.
+
+| Check on WSL2, 2026-12-27, with the published archive | Result |
+|---|---|
+| SHA-256 and version of the archive | Equal to the published one, `202fbcab8cb9…`. It reports `kirimasim 0.7.4 (commit 52b90da9e71d)`, built with GNU 13.3.0 |
+| Unit tests | 435 Python tests with Python 3.14.0 and 145 TypeScript tests passed |
+| [`check-v1.py`](../scripts/check-v1.py) with all its options | Passed with Python 3.12.3 and 3.14.0. The 4 graphs equal the saved ones, 38 nodes lead to a checked source, and the simulator identified its VCD and FST |
+| [`check-unr.py`](../scripts/check-unr.py) with kirimasim-unr `cf3d3e5` | Passed with both Python versions: one HIT, one MISS and two NOT_RUN reachability verdicts |
+| Inspections with schematics, with kirimasim-tests `2f12e8b` | 36 succeeded. Only `holdout_waveform.sv` is refused, as expected. Apart from the paths of the files and the version of the tool, the output equals that of the [build of `2646d6dec`](#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14) |
+| Drawing all modules of these inspections | All 34 modules with contents are complete, and 18 are empty |
+| Desktop suite with kirimasim-regress `33024fa` and UVM template `30ee8b0` | 88 of the 95 steps passed, and the 7 steps with Surfer were recorded as `skip` |
+| [The steps for schematics](acceptance.md#schematics-of-single-modules-p14-m1), done by a script in a window connected to WSL2 | As described. In the English display, **Inspect Design…** offers schematics with `kirimasim 0.7.4 or later`, and the published 0.7.3 leads to `Use 0.7.4 or later, or inspect the hierarchy only.` The 18 checks of the keyboard passed too |
+
+The script could not read which line a click on `held` had opened. The screenshot shows line 48, the `always_latch`.
+
+**Drawing times.** Between 72 and 80 % of the processor was in use while these modules were drawn. The median was 12 ms, the 95th percentile 700 ms and the longest 736 ms, for `event_fanout`. Earlier that morning the same graphs, from the inspections of the build of `2646d6dec`, took 6, 360 and 544 ms. WSL2 was idle then, but the load on the Windows side was not recorded. A sample half a minute later showed 5 to 13 % for the whole computer, which includes the next measurement and the sampling itself. That run is therefore preliminary.
+
+**Not covered:** the drawing times with a recorded calm on the Windows side too, Ubuntu with 0.7.4, and VS Code 1.90 connected to WSL2. The script for the real window is not part of the repository.
