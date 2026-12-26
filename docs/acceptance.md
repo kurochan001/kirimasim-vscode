@@ -2,7 +2,7 @@
 
 [日本語](acceptance.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-26
+Draft specification 0.2 · Updated 2026-12-27
 
 For each run record the host, tool versions, commit, input hashes, expected and observed results, and reasons for skipping any steps. The test IDs in section 2 identify requirements. One requirement can have several automated checks.
 
@@ -20,6 +20,8 @@ V0, V1 and V2 were accepted on 2026-12-23.
 
 The steps with **Backspace** and the focus are newer than this table. They passed [on WSL2 and macOS](history.md#keyboard-focus-in-schematics-v3).
 
+**kirimasim 0.7.4**, the first release with `--schematic`, passed the desktop suite and the checks of schematics [on macOS](history.md#schematics-from-the-published-kirimasim-074-v3) on 2026-12-27. Its Linux archive has not been tried here yet.
+
 **Surfer 0.7.0 with hidden windows.** macOS and Ubuntu passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
 
 **Regression views and schematics at `0802ed4`.** These came after V2. The macOS runs used the same code, one commit earlier. See the [macOS record](history.md#schematics-of-single-modules-p14-m1-step-3) and [WSL2 record](history.md#wsl2-checks-of-the-regression-views-and-schematics).
@@ -28,7 +30,7 @@ The steps with **Backspace** and the focus are newer than this table. They passe
 |---|---|---|
 | `./check.sh` | 400 Python and 129 TypeScript tests | Same counts with Python 3.14, and the Python tests also with 3.12. 678 messages and 53 package keys |
 | VS Code 1.151.1 with kirimasim 0.7.1 | 87 steps and Restricted Mode passed, also with VS Code 1.90.0 | 79 trusted checks, the generated UVM project and Restricted Mode passed. The seven viewer steps were recorded as `skip` |
-| [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a development build | Not run, because no release has `--schematic` |
+| [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a development build | Not run, because no release had `--schematic` then |
 | [V1](../scripts/check-v1.py) and [U0](#reproducing-t38) with kirimasim 0.7.1 | Not repeated at this commit | Passed, U0 with kirimasim-unr `cf3d3e5` |
 | [T21](#t21-on-the-workspace-host) | Not repeated | Passed on the `wsl` host |
 

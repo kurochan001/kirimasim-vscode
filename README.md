@@ -55,7 +55,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 | V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
 | V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). Added later: [run a failed attempt again](#running-a-failed-attempt-again). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
 | V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Accepted for local folders. Tested with Surfer on macOS and [Ubuntu](docs/history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04). A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
-| V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | In progress. [Schematics of single modules](#drawing-a-schematic-v3) need a kirimasim newer than 0.7.3. Links to waveforms are not started |
+| V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | In progress. [Schematics of single modules](#drawing-a-schematic-v3) need kirimasim 0.7.4 or later. Links to waveforms are not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
@@ -205,7 +205,7 @@ What moves an opened run between open, changed, disconnected and quarantined is 
 
 ## Running kirimasim (V1)
 
-Use **kirimasim 0.7.1** on the extension host to try every simulation preset. Open a trusted workspace. Set `kirimasim.executablePath` in that host’s user settings to the absolute path of a trusted executable. Leave it empty to search absolute directories on `PATH`. We also checked [earlier presets with 0.6.2 and 0.7.0](docs/history.md#compatibility-checks-and-repeated-paging-on-2026-12-22). Opening saved files requires no CLI.
+Use **kirimasim 0.7.4 or later** on the extension host to try every simulation preset and [schematics](#drawing-a-schematic-v3). Open a trusted workspace. Set `kirimasim.executablePath` in that host’s user settings to the absolute path of a trusted executable. Leave it empty to search absolute directories on `PATH`. We also checked [earlier presets with 0.6.2 and 0.7.0](docs/history.md#compatibility-checks-and-repeated-paging-on-2026-12-22). Opening saved files requires no CLI.
 
 ### Run the sample simulation
 
@@ -480,7 +480,7 @@ Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the 
 
 **Large modules.** Above 500 nodes or 1,200 edges the extension asks before it draws. **Cancel** ends the placement at any time, and it stops by itself after 60 seconds.
 
-**What it needs.** The `kirimasim inspect` of 0.7.3 and earlier writes no schematics. A design that kirimasim cannot simulate has no graph either, so choose **Hierarchy, ports and parameters** for it. Following a signal across modules and links to waveforms belong to later parts of V3.
+**What it needs.** kirimasim 0.7.4 or later. The `kirimasim inspect` of earlier versions writes no schematics. A design that kirimasim cannot simulate has no graph either, so choose **Hierarchy, ports and parameters** for it. Following a signal across modules and links to waveforms belong to later parts of V3.
 
 ## Viewing coverage (V1)
 

@@ -207,7 +207,7 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 
 | Message | Cause | Next step |
 | --- | --- | --- |
-| This kirimasim has no schematics… | kirimasim 0.7.3 or earlier | Use a newer version, or inspect the hierarchy only |
+| This kirimasim has no schematics… | kirimasim is older than 0.7.4 | Use 0.7.4 or later, or inspect the hierarchy only |
 | kirimasim could not prepare the design for schematics… | kirimasim cannot simulate the design, or the RTL has an error | Read `stderr.log`, or inspect the hierarchy only |
 | This module has … nodes and … edges… | More than 500 nodes or 1,200 edges | Choose **Draw Anyway**, or open one of its instances instead |
 | The layout took longer than 60 seconds and was stopped. | The module is too large to place | Open one of its instances instead |
@@ -283,7 +283,7 @@ They appear under the result in **Runs**. The result stays readable.
 | --- | --- | --- | --- | --- | --- |
 | Open and compare saved results | Tested | Tested | Tested | Earlier | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Earlier | No |
-| Draw a schematic | Development build only | Development build only | Development build only | Not tested | No |
+| Draw a schematic | Tested | Development build only | Development build only | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a failed attempt again | Tested | Tested | Tested | Not tested | No |

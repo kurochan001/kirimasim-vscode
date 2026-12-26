@@ -643,7 +643,7 @@ if __name__ == "__main__":
     parser.add_argument("--check-toggle", action="store_true", help="also read a file with toggle counts (code-2)")
     parser.add_argument("--check-timing", action="store_true", help="also check timing violations at exit zero")
     parser.add_argument("--check-extended", action="store_true", help="test inspect metadata, reports and expression/FSM coverage (kirimasim 0.7.1+)")
-    parser.add_argument("--check-schematic", action="store_true", help="also check schematics (kirimasim after 0.7.3)")
+    parser.add_argument("--check-schematic", action="store_true", help="also check schematics (kirimasim 0.7.4+)")
     parser.add_argument("--check-digest", action="store_true", help="also check the digests of waveforms (kirimasim 0.7.2+)")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:

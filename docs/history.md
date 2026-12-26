@@ -1462,3 +1462,24 @@ The first version changed only the page. The script showed that the focus was st
 | Unit tests | 435 Python and 145 TypeScript tests passed |
 
 Four of the TypeScript tests are new. They run the real page with [a stand-in for the document](../test/page.test.ts), and three of them fail with the page before the correction.
+
+### Schematics from the published kirimasim 0.7.4 (V3)
+
+kirimasim [0.7.4](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.4), published on 2026-12-27 from commit `52b90da9e`, is the first release with `inspect --schematic`. Until then schematics from a real kirimasim had only been checked with development builds.
+
+**Change.** The choice in **Inspect Design…**, the message for an older kirimasim and the documents asked for a version newer than 0.7.3. They now ask for 0.7.4 or later. The README also names 0.7.4 for trying every simulation preset. It had named 0.7.1, which rejects the digest option of presets 2 and 3.
+
+| Check on macOS 27.3 arm64, 2026-12-27, with the published archive | Result |
+|---|---|
+| SHA-256 of the archive | Equal to the published one, `a440bfe0eb2d…` |
+| [`check-v1.py`](../scripts/check-v1.py) with all its options | Passed. The four graphs of the example equal the saved ones, and 38 nodes lead to the right source |
+| Inspections with schematics of the benchmark circuits | 36 succeeded. Only `holdout_waveform.sv` is refused, as expected. Apart from the paths of the files and the version of the tool, the output equals that of the earlier development build |
+| Drawing all modules of these inspections in VS Code 1.151.1 | 34 graphs drawn, and 18 modules are empty. Median 4 ms, 95th percentile 247 ms, longest 370 ms |
+| Real windows of VS Code 1.151.1 and 1.90.0, driven by a script | **Inspect Design…** led to the schematic with 20 nodes and 24 edges, and `held` to its `always_latch`. After an edit on disk the schematic was withdrawn. The published 0.7.3 led to the new message |
+| Desktop suite with UVM template `30ee8b0` | All 95 steps passed with VS Code 1.151.1 and with 1.90.0 |
+| [`check-unr.py`](../scripts/check-unr.py) with kirimasim-unr `d7987d8` | Passed with one HIT, one MISS and two NOT_RUN reachability verdicts |
+| Unit tests | 435 Python and 145 TypeScript tests passed |
+
+**Late file notifications.** The desktop suite needed a fourth run. In the first three macOS reported file changes late, in the third by more than 39 seconds, also to a small script without the extension. Steps that wait 15 seconds for a change therefore failed, or the window reached its limit of 180 seconds. The system process `fseventsd` was using a whole processor core. After it was restarted, notifications took at most 17 ms and all steps passed.
+
+**Not covered:** the Linux archive of 0.7.4, and with it Ubuntu and WSL2. Both passed with [earlier](#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) [builds](#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14). The script for the real windows is not part of the repository.

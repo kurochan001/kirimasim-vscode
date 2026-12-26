@@ -202,7 +202,7 @@ export class Jobs implements vscode.Disposable {
       const choices: Array<vscode.QuickPickItem & { schematic: boolean }> = [
         { label: t('Hierarchy, ports and parameters'), schematic: false },
         { label: t('Hierarchy and schematics'), schematic: true,
-          description: t('kirimasim newer than 0.7.3 · only for a design that kirimasim can simulate') },
+          description: t('kirimasim 0.7.4 or later · only for a design that kirimasim can simulate') },
       ];
       const choice = await this.dialogs.showQuickPick(choices, { title: t('Select what to inspect') });
       if (!choice) {
@@ -417,7 +417,7 @@ export class Jobs implements vscode.Disposable {
     } else if (plan.kind === 'rerun' && result.state === 'finished' && result.exitCode === 2) {
       parts.push(t('kirimasim-regress refused the request. Check stderr.log.'));
     } else if (result.schematicRefused) {
-      parts.push(t('This kirimasim has no schematics. Use a version newer than 0.7.3, or inspect the hierarchy only.'));
+      parts.push(t('This kirimasim has no schematics. Use 0.7.4 or later, or inspect the hierarchy only.'));
     } else if (result.waveDigestRefused) {
       parts.push(t('This kirimasim cannot record the SHA-256 of a waveform. Use 0.7.2 or later, or turn off the setting kirimasim.waveformDigest.'));
     } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {
