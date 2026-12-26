@@ -2,34 +2,17 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Request to the WSL2 side · 2026-12-26
+## Reply from the WSL2 side · 2026-12-26
 
-**WSL2 runs again. Please repeat the checks that Ubuntu had taken over.** They [passed on Ubuntu 24.04 arm64](docs/history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14), and P14 M1 is accepted with that result. What Ubuntu could not show is VS Code on Windows connected to WSL2, and x64.
+**The checks that Ubuntu had taken over passed on WSL2 too,** with VS Code on Windows connected to WSL2, on x64 and with a build of kirimasim's `main` at `2646d6dec`. See [the record](docs/history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14) for the versions, the times and the seven steps with Surfer that were recorded as `skip`. Nothing on macOS has to wait for the points that are left:
 
-Build kirimasim's `main` at `519e542a7` or later with its `release` preset. Several commits before `c65e4384d` do not build on Linux. `KIRIMASIM` is that checkout and `KIRIMASIM_DEV` the executable built from it. `KIRIMASIM_TESTS` is a clone of [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests) and `TEMPLATE` one of the UVM template. `REGRESS` is the absolute path of a kirimasim-regress at `33024fa` or later. Run the commands from the root of this repository on `main`, without a build or another suite at the same time.
-
-```bash
-git pull && npm ci && npm test
-python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic --check-digest
-mkdir ../schematics-wsl2
-for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
-  o="../schematics-wsl2/$(basename "$f" .sv).json"
-  "$KIRIMASIM_DEV" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
-done
-KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/run.js trusted
-KIRIMASIM_TEST_SIMULATOR="$KIRIMASIM_DEV" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
-```
-
-| Step | Expected |
+| Left for the WSL2 side | State |
 |---|---|
-| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source`, and at the end two lines `V2: kirimasim … identified its VCD` and `FST` |
-| The loop | 36 inspections. Only `holdout_waveform.sv` ends with errors, because it needs a macro and another module |
-| `run.js trusted` with the schematics | Every module is drawn completely, and the output lists the times |
-| `npm run test:vscode` | The whole suite passes. Ubuntu had 95 steps. It covers the rerun of a failed attempt and the coverage views, neither of which has run on WSL2. Name every step that is recorded as `skip` |
-| By hand, in a window connected to WSL2 | [The steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1) with `KIRIMASIM_DEV` as `kirimasim.executablePath` |
-| Last, if there is time | The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host). They do not decide the targets |
+| [The steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1) by hand, in a window connected to WSL2 | The maintainer does them there with a real kirimasim |
+| The drawing times on a calm machine | All modules were drawn, but other work kept the processor busy |
+| The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) | No result yet. The measurement needs about an hour in which little else runs. It does not decide the targets |
 
-**How to reply.** Add the record to the end of the [development history](docs/history.md) in both languages, with the versions, the times and anything that differs. Then remove this section and push to `main`.
+The WSL2 side adds these results to the [development history](docs/history.md) and then removes this section.
 
 ## Current status · 2026-12-26
 
@@ -43,10 +26,10 @@ KIRIMASIM_TEST_SIMULATOR="$KIRIMASIM_DEV" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRI
 
 ## Next work
 
-1. **The first part of V3, P14 M1, is complete.** The maintainer accepted it on 2026-12-26, with Ubuntu in place of WSL2. Its [proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) was approved on 2026-12-24. Step 1, the positions of ports and instances in `inspect`, is on kirimasim's `main` since [`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480). Step 2, `--schematic`, followed on 2026-12-25 with [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d). The [schematic view](README.md#drawing-a-schematic-v3) (step 3) is on `main` here. No release has the option, and 0.7.3 rejects it. After a change of the format, regenerate [schematic.json](docs/example/schematic.json) and run `scripts/check-v1.py` with `--check-schematic`. [The checks](docs/acceptance.md#schematics-of-single-modules-p14-m1) of step 4 passed on macOS and [on Ubuntu](docs/history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14). On WSL2 itself the view has [passed with the test simulator only](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics). P14 M2 needs its own proposal and comes after P13 M2. The rest of V3 and V4 wait for [their contracts](docs/spec.md#7-implementation-order-and-completion-criteria).
-2. **kirimasim 0.7.2.** Presets 2 and 3 now [ask the simulator for the digest](docs/history.md#presets-2-and-3-ask-for-the-digest-of-the-simulator-v2) of its waveform. 0.7.1 rejects that option, so turn off `kirimasim.waveformDigest` in the user settings when you try these presets with it. macOS passed with 0.7.2, and Ubuntu with a build of `519e542a7`. WSL2 is open.
+1. **The first part of V3, P14 M1, is complete.** The maintainer accepted it on 2026-12-26, with Ubuntu in place of WSL2. Its [proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) was approved on 2026-12-24. Step 1, the positions of ports and instances in `inspect`, is on kirimasim's `main` since [`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480). Step 2, `--schematic`, followed on 2026-12-25 with [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d). The [schematic view](README.md#drawing-a-schematic-v3) (step 3) is on `main` here. No release has the option, and 0.7.3 rejects it. After a change of the format, regenerate [schematic.json](docs/example/schematic.json) and run `scripts/check-v1.py` with `--check-schematic`. [The checks](docs/acceptance.md#schematics-of-single-modules-p14-m1) of step 4 passed on macOS and [on Ubuntu](docs/history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14). [WSL2](docs/history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14) passed too, except for the steps by hand, which are open. P14 M2 needs its own proposal and comes after P13 M2. The rest of V3 and V4 wait for [their contracts](docs/spec.md#7-implementation-order-and-completion-criteria).
+2. **kirimasim 0.7.2.** Presets 2 and 3 now [ask the simulator for the digest](docs/history.md#presets-2-and-3-ask-for-the-digest-of-the-simulator-v2) of its waveform. 0.7.1 rejects that option, so turn off `kirimasim.waveformDigest` in the user settings when you try these presets with it. macOS passed with 0.7.2, and Ubuntu with a build of `519e542a7`. On WSL2 [`check-v1.py --check-digest`](docs/history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14) passed with a build of `2646d6dec`. The steps of the desktop suite for these presets need Surfer.
 3. **Checks still open.** V2 over Remote SSH, and opening the generated UVM specification in Word.
-4. **Saved regressions.** [Issue 7](docs/history.md#measurements-and-formal-checks-of-an-attempt-io-06), [issue 3](docs/history.md#regressions-of-the-uvm-template-io-06-u9), [issue 5](docs/history.md#failure-groups-comparisons-and-bisections-io-06) and [issue 4](docs/history.md#logs-results-waveforms-and-sources-of-an-attempt-io-06) are implemented. They [passed on WSL2](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics) at `0802ed4`, except for the steps with Surfer. [Issue 6](docs/history.md#running-a-failed-attempt-again-run-01run-03-io-06), the rerun of a failed attempt, passed on macOS and Ubuntu, and all five issues are closed. Open are WSL2 for issue 6, and waveforms of the UVM template, which need [its issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1).
+4. **Saved regressions.** [Issue 7](docs/history.md#measurements-and-formal-checks-of-an-attempt-io-06), [issue 3](docs/history.md#regressions-of-the-uvm-template-io-06-u9), [issue 5](docs/history.md#failure-groups-comparisons-and-bisections-io-06) and [issue 4](docs/history.md#logs-results-waveforms-and-sources-of-an-attempt-io-06) are implemented. They [passed on WSL2](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics) at `0802ed4`, except for the steps with Surfer. [Issue 6](docs/history.md#running-a-failed-attempt-again-run-01run-03-io-06), the rerun of a failed attempt, passed on macOS, Ubuntu and [WSL2](docs/history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14), and all five issues are closed. Open are waveforms of the UVM template, which need [its issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1).
 5. **SPICE support: only S0 is approved.** The [plan of 2026-12-25](docs/spice.md) adds schematics, cross-probing, analog waveforms and run control with kirimaspice, in the stages S0–S6. On 2026-12-25 the maintainer approved the prototype S0 and the [exception for a panel with SPICE waveforms](docs/spec.md#1-purpose-and-design-decisions). S0 is done, with its [result](docs/spice-s0.md) on `main` and the prototype on the branch `spice-s0`, which is not merged. Do not start S1 to S6 before [the decisions on that result](docs/spice-s0.md#decisions-needed) and [the open approvals](docs/spice.md#approvals) are settled. The additions K1–K6 belong in kirimaspice, with proposals there.
 
 **Test saves on Linux too.** After a change to `editorChanged` in [the extension](src/extension.ts), run the desktop suite on WSL2 or Ubuntu as well. macOS [does not reveal](docs/history.md#wsl2-checks-of-the-v2-features) a save through a hard link that the extension ignores.

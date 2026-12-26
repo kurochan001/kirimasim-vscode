@@ -1124,7 +1124,7 @@ On 2026-12-24 `0802ed4` was tested from Windows 11 (build 26300) with VS Code 1.
 |---|---|
 | `./check.sh` with Python 3.14.0 and Node.js 25.2.1 | 400 Python tests, 129 TypeScript tests, 678 messages and 53 package keys passed |
 | The Python tests with 3.12.3 | 400 tests passed |
-| [Desktop suite](../test/vscode/suite.ts) with kirimasim 0.7.1 for preset 4 and the UVM template `35cda4d` | 80 trusted checks, the generated project in a new window and Restricted Mode passed. The suite recorded seven viewer steps as `skip` |
+| [Desktop suite](../test/vscode/suite.ts) with kirimasim 0.7.1 for preset 4 and the UVM template `35cda4d` | 79 trusted checks, the generated project in a new window and Restricted Mode passed. The suite recorded seven viewer steps as `skip` |
 | [T21 probe](acceptance.md#t21-on-the-workspace-host) | Passed on the `wsl` host |
 | [V1 script](../scripts/check-v1.py) with Python 3.12 and 3.14 | Passed with the extended, timing, toggle and stop checks |
 | [U0 script](../scripts/check-unr.py) with kirimasim-unr `cf3d3e5` | One HIT, one MISS and two NOT_RUN verdicts |
@@ -1389,3 +1389,34 @@ Surfer had never been tried with this extension on Linux. Homebrew's build of Su
 The stand-in can now hide its window, and the suite found two mistakes in the first version of the correction. A selection that was cancelled just before the window was shown still took effect. The service now looks before every message whether the extension is still there. The other mistake opened a new window when two dialogs asked for the linked one at the same moment.
 
 With both suites on Ubuntu at once and a load above 60 on the Mac, one step of T16 with VS Code 1.90.0 once ran into its time limit. On its own the suite passed.
+
+### Schematics, reruns and coverage views on WSL2 (V3, RUN-01–RUN-03, T14)
+
+On 2026-12-26 the WSL2 machine ran again and repeated the checks that [Ubuntu had taken over](#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14). VS Code 1.151.1 on Windows 11 (build 26300) was connected with Remote-WSL 1.104.7 to Ubuntu 24.04.4 x64 under WSL2, with kernel 6.18.58.1, Python 3.12.3 and 3.14.0 and Node.js 25.2.1. Clang 20.1.8 built kirimasim's `main` at `2646d6dec` there with the `release` preset. The extension was at `d6e101d`.
+
+| Check, 2026-12-26 | Result |
+|---|---|
+| Unit tests | 435 Python tests with each Python version, 140 TypeScript tests, 752 messages and 56 package keys passed |
+| `check-v1.py` with `--check-schematic` and `--check-digest`, and with `--check-extended`, `--check-timing`, `--check-toggle` and `--check-stop` | Passed with each Python version. The 4 graphs equal the saved ones, all 38 nodes lead to a checked source, and the simulator identified its VCD and FST |
+| Inspections with schematics, with kirimasim-tests `31fe0bc3b` | 36 succeeded. Only `holdout_waveform.sv` is refused, as expected |
+| Drawing them | All 34 modules with contents are complete. The median is 11 ms, the 95th percentile 0.72 s and the longest 0.99 s, for `event_fanout` |
+| Desktop suite with this kirimasim, kirimasim-regress `33024fa` and UVM template `30ee8b0` | 88 of the 95 steps passed: 86 trusted ones, the one that opens the generated project in its own window and the one in Restricted Mode. The other 7 were recorded as `skip` |
+| [T21 probe](acceptance.md#t21-on-the-workspace-host) | Passed on the `wsl` host |
+
+The rerun of a failed attempt and the coverage views ran on WSL2 for the first time. Everything passed on the first run.
+
+**The skipped steps** all need Surfer, which opens only from a local folder:
+
+- V2 open only the confirmed simulation file or formal VCD in a separate viewer
+- V2 verify both waveform presets before offering Surfer
+- V2 a waveform digest from the simulator identifies a standalone result
+- T17 and T39 reuse only the linked window of the same folder and file
+- T16 review a replay at the tick of its last sample
+- IO-06 the trace of a formal check opens as unverified evidence of its attempt
+- IO-06 a failed attempt offers the waveform of its rerun at the first error
+
+**The times are not those of a calm machine.** Other work used about two thirds of the processor while the modules were drawn, and nearly all of it during the desktop suite. The suite still stayed within its limits.
+
+**Not covered yet:** [the steps by hand](acceptance.md#schematics-of-single-modules-p14-m1), the drawing times on a calm machine and the layout times of P14 M0. VS Code 1.90 was not connected to WSL2.
+
+**A correction.** The [record of `0802ed4`](#wsl2-checks-of-the-regression-views-and-schematics) first gave 80 trusted checks on WSL2. That number included the step in the window of the generated project, so 79 were trusted.

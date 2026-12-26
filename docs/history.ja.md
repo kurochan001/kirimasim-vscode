@@ -1124,7 +1124,7 @@ WSL2 では未確認です。独自の単位で時刻を表示し、単位の文
 |---|---|
 | Python 3.14.0 と Node.js 25.2.1 での `./check.sh` | Python 400 件、TypeScript 129 件、メッセージ 678 件、パッケージキー 53 件が合格 |
 | Python 3.12.3 での Python の試験 | 400 件が合格 |
-| 設定 4 に kirimasim 0.7.1、U3 に UVM テンプレート `35cda4d` を使った[デスクトップ試験](../test/vscode/suite.ts) | 信頼済み 80 件、新しいウィンドウでの生成した案件の表示、制限モードが合格。ビューアの7手順は、試験が `skip` と記録 |
+| 設定 4 に kirimasim 0.7.1、U3 に UVM テンプレート `35cda4d` を使った[デスクトップ試験](../test/vscode/suite.ts) | 信頼済み 79 件、新しいウィンドウでの生成した案件の表示、制限モードが合格。ビューアの7手順は、試験が `skip` と記録 |
 | [T21 の専用試験](acceptance.ja.md#ワークスペースホストでの-t21) | `wsl` のホストで合格 |
 | Python 3.12 と 3.14 での [V1 のスクリプト](../scripts/check-v1.py) | 式と FSM、タイミング、トグル、停止の確認を含めて合格 |
 | kirimasim-unr `cf3d3e5` での [U0 のスクリプト](../scripts/check-unr.py) | HIT 1 件、MISS 1 件、NOT_RUN 2 件 |
@@ -1389,3 +1389,34 @@ Linux の Surfer は、この拡張機能ではまだ試していませんでし
 代役のビューアーもウィンドウを隠せるようにしました。その結果、修正の最初の版にあった誤りが2件見つかりました。1件目は、ウィンドウが見える直前に取り消した指定が、そのまま反映されることです。サービスは、メッセージを送るたびに、拡張機能がまだ待っているかを確かめるようにしました。2件目は、2つのダイアログが同時に連携中のウィンドウを尋ねると、新しいウィンドウを開いてしまうことです。
 
 Ubuntu で2つの版の試験を同時に実行し、Mac の負荷も60を超えていたとき、VS Code 1.90.0 で T16 の1項目が一度だけ時間切れになりました。単独で実行すると合格します。
+
+### WSL2 で確認した回路図、再実行、カバレッジの表示（V3、RUN-01〜RUN-03、T14）
+
+2026年12月26日に WSL2 のマシンが復旧したので、[Ubuntu で代わりに行った確認](#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)をやり直しました。Windows 11（ビルド 26300）の VS Code 1.151.1 から、Remote-WSL 1.104.7 で WSL2 上の Ubuntu 24.04.4 x64 に接続しています。カーネルは 6.18.58.1、Python は 3.12.3 と 3.14.0、Node.js は 25.2.1 です。kirimasim は `main` の `2646d6dec` を、このマシンの Clang 20.1.8 と `release` プリセットでビルドしました。拡張機能は `d6e101d` です。
+
+| 2026-12-26 の確認 | 結果 |
+|---|---|
+| 単体試験 | 各版の Python で 435 件、TypeScript 140 件、メッセージ 752 件とパッケージキー 56 件が合格 |
+| `--check-schematic` と `--check-digest` を付けた `check-v1.py`、`--check-extended`・`--check-timing`・`--check-toggle`・`--check-stop` を付けた `check-v1.py` | 各版の Python で合格。4個のグラフは保存した例と同じで、38 個のノードすべてから照合済みのソースを開けた。シミュレーターが VCD と FST のハッシュを記録 |
+| kirimasim-tests `31fe0bc3b` を使った、回路図付きの解析 | 36個が成功。想定どおり `holdout_waveform.sv` だけがエラー |
+| その描画 | 中身のある34モジュールが、すべて欠けずに描かれた。中央値は 11 ms、95 パーセンタイルは 0.72 秒、最長は `event_fanout` の 0.99 秒 |
+| この kirimasim、kirimasim-regress `33024fa`、UVM テンプレート `30ee8b0` を使うデスクトップ試験 | 95項目のうち88項目が合格。内訳は、信頼済み86項目、生成したプロジェクトを新しいウィンドウで開く1項目、制限モードの1項目。残りの7項目は `skip` と記録 |
+| [T21 の専用試験](acceptance.ja.md#ワークスペースホストでの-t21) | `wsl` のホストで合格 |
+
+失敗した試行の再実行とカバレッジの表示は、WSL2 では初めての試験です。すべて1回目で合格しました。
+
+**`skip` の7項目**は、どれも Surfer を使います。Surfer はローカルのフォルダーからしか開けません。項目名は試験の表示のままです。
+
+- V2 open only the confirmed simulation file or formal VCD in a separate viewer
+- V2 verify both waveform presets before offering Surfer
+- V2 a waveform digest from the simulator identifies a standalone result
+- T17 and T39 reuse only the linked window of the same folder and file
+- T16 review a replay at the tick of its last sample
+- IO-06 the trace of a formal check opens as unverified evidence of its attempt
+- IO-06 a failed attempt offers the waveform of its rerun at the first error
+
+**時間は、負荷のない状態の値ではありません。** ほかの作業が、描画の間は CPU の約3分の2を、デスクトップ試験の間はほぼすべてを使っていました。それでも、試験は制限時間内に終わりました。
+
+**まだ確認していないこと**　[手作業の確認](acceptance.ja.md#モジュール単位の回路図p14-m1)、負荷のない状態での描画の時間、P14 M0 の配置時間です。VS Code 1.90 から WSL2 への接続は試していません。
+
+**訂正**　[`0802ed4` の記録](#回帰テストの画面と回路図の-wsl2-での試験)では、はじめ WSL2 の信頼済みの試験を 80 件としていました。生成した案件のウィンドウでの1件を含めた数で、信頼済みは 79 件です。

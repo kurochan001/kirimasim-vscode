@@ -10,22 +10,22 @@ For each run record the host, tool versions, commit, input hashes, expected and 
 
 V0, V1 and V2 were accepted on 2026-12-23.
 
-**Schematics from a real kirimasim, reruns and coverage views at `a87ab79`.** Ubuntu replaced WSL2, whose machine was broken. See the [record](history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14).
+**Schematics from a real kirimasim, reruns and coverage views.** macOS and Ubuntu ran them at `a87ab79`, and WSL2 at `d6e101d`. Ubuntu first replaced WSL2, whose machine was broken. See the records of [Ubuntu](history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) and [WSL2](history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14).
 
-| Check | macOS 27.3 arm64 | Ubuntu 24.04.5 arm64 in a virtual machine |
-|---|---|---|
-| `./check.sh` | 433 Python and 140 TypeScript tests | Same counts in CI on x64 |
-| Desktop suite with VS Code 1.151.1 and 1.90.0 | 95 steps passed with kirimasim 0.7.2 and 0.7.1 | 95 steps passed with a build of `519e542a7` and a real kirimasim-regress |
-| [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a build of `8c3c62e21` | The four graphs and the steps by hand passed with a build of `519e542a7`. All 36 inspections were drawn |
+| Check | macOS 27.3 arm64 | Ubuntu 24.04.5 arm64 in a virtual machine | Windows 11 with WSL2, Ubuntu 24.04.4 x64 |
+|---|---|---|---|
+| `./check.sh` | 433 Python and 140 TypeScript tests | Same counts in CI on x64 | 435 Python and 140 TypeScript tests |
+| Desktop suite with VS Code 1.151.1 and 1.90.0 | 95 steps passed with kirimasim 0.7.2 and 0.7.1 | 95 steps passed with a build of `519e542a7` and a real kirimasim-regress | 88 steps passed with VS Code 1.151.1, a build of `2646d6dec` and a real kirimasim-regress. The 7 steps with Surfer were recorded as `skip` |
+| [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a build of `8c3c62e21` | The four graphs and the steps by hand passed with a build of `519e542a7`. All 36 inspections were drawn | The four graphs passed with a build of `2646d6dec`, and all 36 inspections were drawn. The steps by hand are open |
 
-**Surfer 0.7.0 with hidden windows.** Both hosts passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
+**Surfer 0.7.0 with hidden windows.** macOS and Ubuntu passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
 
 **Regression views and schematics at `0802ed4`.** These came after V2. The macOS runs used the same code, one commit earlier. See the [macOS record](history.md#schematics-of-single-modules-p14-m1-step-3) and [WSL2 record](history.md#wsl2-checks-of-the-regression-views-and-schematics).
 
 | Check | macOS | Windows 11 with WSL2, Ubuntu 24.04.4 x64 |
 |---|---|---|
 | `./check.sh` | 400 Python and 129 TypeScript tests | Same counts with Python 3.14, and the Python tests also with 3.12. 678 messages and 53 package keys |
-| VS Code 1.151.1 with kirimasim 0.7.1 | 87 trusted checks and Restricted Mode passed, also with VS Code 1.90.0 | 80 trusted checks, the generated UVM project and Restricted Mode passed. The seven viewer steps were recorded as `skip` |
+| VS Code 1.151.1 with kirimasim 0.7.1 | 87 steps and Restricted Mode passed, also with VS Code 1.90.0 | 79 trusted checks, the generated UVM project and Restricted Mode passed. The seven viewer steps were recorded as `skip` |
 | [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a development build | Not run, because no release has `--schematic` |
 | [V1](../scripts/check-v1.py) and [U0](#reproducing-t38) with kirimasim 0.7.1 | Not repeated at this commit | Passed, U0 with kirimasim-unr `cf3d3e5` |
 | [T21](#t21-on-the-workspace-host) | Not repeated | Passed on the `wsl` host |
