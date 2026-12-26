@@ -2,11 +2,34 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## WSL2 は使用不可 · 2026年12月26日
+## WSL2 側への依頼 · 2026年12月26日
 
-**WSL2 のマシンが故障しているため、WSL2 からの返信を待っている作業はありません。** 残っていた確認は、代わりに Mac の仮想マシンで動く [Ubuntu 24.04 arm64 で合格](docs/history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)しました。本物の kirimasim と、VS Code 1.151.1 と 1.90.0 を使っています。コンテナーに必要な設定も、この記録にあります。
+**WSL2 が復旧したので、Ubuntu で代わりに行った確認を WSL2 でも行ってください。** [Ubuntu 24.04 arm64 では合格](docs/history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)し、P14 M1 はその結果で受け入れ済みです。Ubuntu で確かめられなかったのは、Windows の VS Code から WSL2 に接続した場合と、x64 です。
 
-マシンが直ったら、WSL2 に接続したウィンドウで[回路図の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を繰り返してください。続けて、`KIRIMASIM_TEST_REGRESS` に `33024fa` 以降の kirimasim-regress の絶対パスを指定し、デスクトップ試験の全体を実行します。kirimasim は `main` の `c65e4384d` 以降をビルドします。それより前には、Linux でビルドできないコミットがあるためです。[P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間の測定も残っていますが、目標値は左右しません。
+kirimasim は `main` の `519e542a7` 以降を `release` プリセットでビルドします。`c65e4384d` より前には、Linux でビルドできないコミットがあります。`KIRIMASIM` はそのチェックアウト、`KIRIMASIM_DEV` はそこから作った実行ファイルです。`KIRIMASIM_TESTS` は [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests) のクローン、`TEMPLATE` は UVM テンプレートのクローン、`REGRESS` は `33024fa` 以降の kirimasim-regress の絶対パスです。コマンドは、`main` を取り出したこのリポジトリのルートで実行します。実行中は、ビルドやほかの試験を動かさないでください。
+
+```bash
+git pull && npm ci && npm test
+python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic --check-digest
+mkdir ../schematics-wsl2
+for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
+  o="../schematics-wsl2/$(basename "$f" .sv).json"
+  "$KIRIMASIM_DEV" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
+done
+KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/run.js trusted
+KIRIMASIM_TEST_SIMULATOR="$KIRIMASIM_DEV" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
+```
+
+| 手順 | 期待する結果 |
+|---|---|
+| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source`、最後に `V2: kirimasim … identified its VCD` と `FST` の 2 行 |
+| 繰り返しの部分 | 解析結果のファイルが36個できる。エラーになるのは、マクロと別のモジュールが必要な `holdout_waveform.sv` だけ |
+| 回路図を渡した `run.js trusted` | すべてのモジュールが欠けずに描かれ、時間が表示される |
+| `npm run test:vscode` | 試験全体が合格する。Ubuntu では95項目。WSL2 で未確認の、失敗した試行の再実行とカバレッジの表示を含む。`skip` になった項目があれば、すべて記録する |
+| WSL2 に接続したウィンドウでの手作業 | `kirimasim.executablePath` に `KIRIMASIM_DEV` を指定し、[回路図の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を行う |
+| 時間があれば最後に | [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間を測る。目標値は左右しない |
+
+**返信の方法**　使った版、時間、異なった点を、日英両方の[開発の履歴](docs/history.ja.md)の末尾に記録してください。その後、この節を削除して `main` にプッシュしてください。
 
 ## 現在の状況 · 2026年12月26日
 

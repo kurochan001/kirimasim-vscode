@@ -2,11 +2,34 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## WSL2 is out of service · 2026-12-26
+## Request to the WSL2 side · 2026-12-26
 
-**The WSL2 machine is broken, so nothing waits for a reply from it.** Its open checks [passed on Ubuntu 24.04 arm64](docs/history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) in a virtual machine on the Mac instead, with a real kirimasim, VS Code 1.151.1 and 1.90.0. That record has the settings that a container needs.
+**WSL2 runs again. Please repeat the checks that Ubuntu had taken over.** They [passed on Ubuntu 24.04 arm64](docs/history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14), and P14 M1 is accepted with that result. What Ubuntu could not show is VS Code on Windows connected to WSL2, and x64.
 
-When the machine works again, open a window connected to WSL2 there and repeat [the steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1). Then run the whole desktop suite with `KIRIMASIM_TEST_REGRESS` set to the absolute path of a kirimasim-regress at `33024fa` or later. Build kirimasim's `main` at `c65e4384d` or later, because several earlier commits do not build on Linux. The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) are open too. They do not decide the targets.
+Build kirimasim's `main` at `519e542a7` or later with its `release` preset. Several commits before `c65e4384d` do not build on Linux. `KIRIMASIM` is that checkout and `KIRIMASIM_DEV` the executable built from it. `KIRIMASIM_TESTS` is a clone of [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests) and `TEMPLATE` one of the UVM template. `REGRESS` is the absolute path of a kirimasim-regress at `33024fa` or later. Run the commands from the root of this repository on `main`, without a build or another suite at the same time.
+
+```bash
+git pull && npm ci && npm test
+python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic --check-digest
+mkdir ../schematics-wsl2
+for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
+  o="../schematics-wsl2/$(basename "$f" .sv).json"
+  "$KIRIMASIM_DEV" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
+done
+KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/run.js trusted
+KIRIMASIM_TEST_SIMULATOR="$KIRIMASIM_DEV" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
+```
+
+| Step | Expected |
+|---|---|
+| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source`, and at the end two lines `V2: kirimasim … identified its VCD` and `FST` |
+| The loop | 36 inspections. Only `holdout_waveform.sv` ends with errors, because it needs a macro and another module |
+| `run.js trusted` with the schematics | Every module is drawn completely, and the output lists the times |
+| `npm run test:vscode` | The whole suite passes. Ubuntu had 95 steps. It covers the rerun of a failed attempt and the coverage views, neither of which has run on WSL2. Name every step that is recorded as `skip` |
+| By hand, in a window connected to WSL2 | [The steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1) with `KIRIMASIM_DEV` as `kirimasim.executablePath` |
+| Last, if there is time | The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host). They do not decide the targets |
+
+**How to reply.** Add the record to the end of the [development history](docs/history.md) in both languages, with the versions, the times and anything that differs. Then remove this section and push to `main`.
 
 ## Current status · 2026-12-26
 
