@@ -11,7 +11,7 @@
 | The drawing times on a calm machine | All modules were drawn, but other work kept the processor busy |
 | The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) | No result yet. The measurement needs about an hour in which little else runs. It does not decide the targets |
 
-**For the macOS side:** pull `main` and repeat two checks there, because [the keyboard focus in schematics](docs/history.md#keyboard-focus-in-schematics-v3) was corrected on WSL2 and has not run on macOS: the desktop suite, and [the steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1) with **Tab**, **Enter** and **Backspace**, which is the **delete** key of a Mac. Nothing else has to be repeated.
+**From the macOS side:** both checks of [the keyboard focus in schematics](docs/history.md#keyboard-focus-in-schematics-v3) passed, with VS Code 1.151.1 and 1.90.0. Nothing is open there.
 
 The WSL2 side adds the results of the table to the [development history](docs/history.md) and then removes this section.
 

@@ -18,7 +18,7 @@ V0, V1 and V2 were accepted on 2026-12-23.
 | Desktop suite with VS Code 1.151.1 and 1.90.0 | 95 steps passed with kirimasim 0.7.2 and 0.7.1 | 95 steps passed with a build of `519e542a7` and a real kirimasim-regress | 88 steps passed with VS Code 1.151.1, a build of `2646d6dec` and a real kirimasim-regress. The 7 steps with Surfer were recorded as `skip` |
 | [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a build of `8c3c62e21` | The four graphs and the steps by hand passed with a build of `519e542a7`. All 36 inspections were drawn | The four graphs and the steps by hand, done by a script, passed with a build of `2646d6dec`. All 36 inspections were drawn |
 
-The steps with **Backspace** and the focus are newer than this table. They passed [on WSL2](history.md#keyboard-focus-in-schematics-v3) only.
+The steps with **Backspace** and the focus are newer than this table. They passed [on WSL2 and macOS](history.md#keyboard-focus-in-schematics-v3).
 
 **Surfer 0.7.0 with hidden windows.** macOS and Ubuntu passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
 
@@ -119,6 +119,7 @@ Then choose **Inspect Design…** on a copy of [schematic.sv](../test/fixtures/s
 | --- | --- |
 | Fields, indices and types of a graph, transfer in blocks, sources and changed inputs | [Reader tests](../tests/test_reader_schematic.py) |
 | Every edge is drawn, no node covers another, the same graph gives the same drawing | [Extension tests](../test/schematic.test.ts) |
+| Where the focus goes after each level, after **Draw Anyway** and after a click, and keys that are held down | [Page tests](../test/page.test.ts) with a stand-in for the document |
 | The real page draws, one level down and up, a node opens its source, a changed input, invalid messages of the page | [Desktop suite](../test/vscode/suite.ts) |
 | Every module of a directory of inspections is drawn completely, with the times | `KIRIMASIM_TEST_SCHEMATICS=<directory> node out/test/vscode/run.js trusted` after `npm test` |
 | The graphs of a real kirimasim equal the saved example, and all nodes lead to a source | [CLI check](../scripts/check-v1.py) with `--check-schematic` |

@@ -283,10 +283,10 @@ They appear under the result in **Runs**. The result stays readable.
 | --- | --- | --- | --- | --- | --- |
 | Open and compare saved results | Tested | Tested | Tested | Earlier | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Earlier | No |
-| Draw a schematic | Development build only | Development build only | Not tested | Not tested | No |
+| Draw a schematic | Development build only | Development build only | Development build only | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
-| Run a failed attempt again | Tested | Tested | Not tested | Not tested | No |
+| Run a failed attempt again | Tested | Tested | Tested | Not tested | No |
 | Create a UVM project | Tested | Tested | Tested | Earlier | No |
 | Open a waveform in Surfer | Tested | Tested | Not available | Not available | No |
 | Open a file as text | Yes | Yes | Yes | Yes | Yes |

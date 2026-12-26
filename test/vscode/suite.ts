@@ -1911,11 +1911,22 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(editor.document.getText(), Buffer.from(original).toString());
       assert.match(editor.document.lineAt(editor.selection.start.line).text, /always_latch/);
 
+      // Revealing the panel again would take the focus from the element that has it in the page.
+      const { panel } = api.schematic as unknown as { panel: vscode.WebviewPanel };
+      const reveal = panel.reveal;
+      let reveals = 0;
+      panel.reveal = (...where) => {
+        reveals++;
+        reveal.apply(panel, where);
+      };
       const second = await drawn(() => api.schematic.receive({ type: 'open', node: index('half[0].add') }));
       assert.equal(second.type, 'drawn');
       assert.deepEqual(api.schematic.current?.data.path.map((s) => s.label), ['accumulator', 'half[0].add']);
       const back = await drawn(() => api.schematic.receive({ type: 'up', index: 0 }));
       assert.deepEqual([back.type, back.itemId], ['drawn', first.itemId]);
+      assert.equal(reveals, 0);
+      await drawn(() => vscode.commands.executeCommand('kirimasim.openSchematic', root));
+      assert.equal(reveals, 1);
       // Whatever the page sends, only nodes and steps of the drawing lead anywhere.
       for (const message of [undefined, 'open', { type: 'open', node: 999 }, { type: 'open', node: index('clk') },
         { type: 'up', index: -1 }, { type: 'source', node: 'clk' }, { type: 'drawn', request: -1 }]) {

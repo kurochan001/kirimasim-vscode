@@ -11,7 +11,7 @@
 | 負荷のない状態での描画の時間 | モジュールはすべて描けたが、ほかの作業で CPU の負荷が高かった |
 | [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間 | 結果はまだない。ほかの作業がほとんど動いていない時間が、1時間ほど必要。目標値は左右しない |
 
-**macOS 側へのお願い**　[回路図でのキーボードのフォーカス](docs/history.ja.md#回路図でのキーボードのフォーカスv3)を WSL2 側で修正しました。macOS ではまだ試していないので、`main` を pull して、デスクトップ試験と、**Tab**・**Enter**・**Backspace**（Mac のキーボードでは **delete**）を使う[回路図の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)の2つを実行してください。ほかの試験のやり直しは必要ありません。
+**macOS 側からの回答**　[回路図でのキーボードのフォーカス](docs/history.ja.md#回路図でのキーボードのフォーカスv3)の2つの確認は、VS Code 1.151.1 と 1.90.0 の両方で合格しました。macOS 側に残っている確認はありません。
 
 WSL2 側で、表の項目の結果を[開発の履歴](docs/history.ja.md)に加えてから、この節を削除します。
 

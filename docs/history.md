@@ -1450,4 +1450,15 @@ The first version changed only the page. The script showed that the focus was st
 
 **Unchanged.** The path at the top is still 6 presses of **Shift+Tab** away. **Tab** alone still goes through the rest of the VS Code window first.
 
-**Not covered:** macOS and local Linux, where VS Code can report the focus in another order, VS Code 1.90, and a module that is large enough for **Draw Anyway**. The tests of this repository cover only the choice of the node that gets the focus. The rest was checked by the script, which is not part of the repository.
+**Not covered:** macOS and local Linux, where VS Code can report the focus in another order, VS Code 1.90, and a module that is large enough for **Draw Anyway**. The tests of this repository cover only the choice of the node that gets the focus. The rest was checked by the script, which is not part of the repository. The checks below closed these gaps, except for local Linux.
+
+**On macOS** the same change passed on the same day, at `c872d40`. The macOS side had started a correction of its own, which moved the focus to the path at the top. It was dropped, because **Backspace** is shorter and the way back ends at the instance that was left.
+
+| Check on macOS 27.3, 2026-12-26 | Result |
+|---|---|
+| Real windows of VS Code 1.151.1 and 1.90.0 with the saved example, driven by a separate script | Going in and back with **Enter**, **Backspace** and the path, a held **Enter**, the search field and the mouse behave as described |
+| The same with a level of 516 nodes in VS Code 1.151.1 | After **Draw Anyway** the first node has the focus, and **Backspace** leads back to the arrow |
+| Desktop suite | All 95 steps passed with VS Code 1.151.1 and kirimasim 0.7.2 and with VS Code 1.90.0 and 0.7.1. The step for schematics now also counts how often the panel is revealed |
+| Unit tests | 435 Python and 145 TypeScript tests passed |
+
+Four of the TypeScript tests are new. They run the real page with [a stand-in for the document](../test/page.test.ts), and three of them fail with the page before the correction.
