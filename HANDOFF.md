@@ -11,7 +11,11 @@
 | The drawing times on a calm machine | All modules were drawn, but other work kept the processor busy |
 | The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) | No result yet. The measurement needs about an hour in which little else runs. It does not decide the targets |
 
-The WSL2 side adds these results to the [development history](docs/history.md) and then removes this section.
+**For the macOS side:** pull `main`. Nothing has to be repeated or answered.
+
+**One finding is undecided.** After an instance is opened with the keyboard, no element of the schematic page has the focus. **Shift+Tab** then reaches the path at the top in 6 presses, but **Tab** alone took 40. See the end of [the record](docs/history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14). The maintainer decides whether to change this, so leave [the page](media/schematic/page.js) as it is until then.
+
+The WSL2 side adds the results of the table to the [development history](docs/history.md) and then removes this section.
 
 ## Current status · 2026-12-26
 
