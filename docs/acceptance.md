@@ -16,7 +16,7 @@ V0, V1 and V2 were accepted on 2026-12-23.
 |---|---|---|---|
 | `./check.sh` | 433 Python and 140 TypeScript tests | Same counts in CI on x64 | 435 Python and 140 TypeScript tests |
 | Desktop suite with VS Code 1.151.1 and 1.90.0 | 95 steps passed with kirimasim 0.7.2 and 0.7.1 | 95 steps passed with a build of `519e542a7` and a real kirimasim-regress | 88 steps passed with VS Code 1.151.1, a build of `2646d6dec` and a real kirimasim-regress. The 7 steps with Surfer were recorded as `skip` |
-| [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a build of `8c3c62e21` | The four graphs and the steps by hand passed with a build of `519e542a7`. All 36 inspections were drawn | The four graphs passed with a build of `2646d6dec`, and all 36 inspections were drawn. The steps by hand are open |
+| [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a build of `8c3c62e21` | The four graphs and the steps by hand passed with a build of `519e542a7`. All 36 inspections were drawn | The four graphs and the steps by hand, done by a script, passed with a build of `2646d6dec`. All 36 inspections were drawn |
 
 **Surfer 0.7.0 with hidden windows.** macOS and Ubuntu passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
 

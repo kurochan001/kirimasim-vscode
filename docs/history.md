@@ -1402,6 +1402,7 @@ On 2026-12-26 the WSL2 machine ran again and repeated the checks that [Ubuntu ha
 | Drawing them | All 34 modules with contents are complete. The median is 11 ms, the 95th percentile 0.72 s and the longest 0.99 s, for `event_fanout` |
 | Desktop suite with this kirimasim, kirimasim-regress `33024fa` and UVM template `30ee8b0` | 88 of the 95 steps passed: 86 trusted ones, the one that opens the generated project in its own window and the one in Restricted Mode. The other 7 were recorded as `skip` |
 | [T21 probe](acceptance.md#t21-on-the-workspace-host) | Passed on the `wsl` host |
+| [The steps by hand](acceptance.md#schematics-of-single-modules-p14-m1), done by a script | As described, with the saved example, this kirimasim and the published 0.7.3. The way back with the keyboard is long, as noted below |
 
 The rerun of a failed attempt and the coverage views ran on WSL2 for the first time. Everything passed on the first run.
 
@@ -1417,6 +1418,10 @@ The rerun of a failed attempt and the coverage views ran on WSL2 for the first t
 
 **The times are not those of a calm machine.** Other work used about two thirds of the processor while the modules were drawn, and nearly all of it during the desktop suite. The suite still stayed within its limits.
 
-**Not covered yet:** [the steps by hand](acceptance.md#schematics-of-single-modules-p14-m1), the drawing times on a calm machine and the layout times of P14 M0. VS Code 1.90 was not connected to WSL2.
+**The steps by hand** were not done by a person. A script sent mouse and key events through the debugging port of a separate VS Code window that was connected to WSL2, read the page and took screenshots, and Claude checked the main ones. The window had its own profile and server directory, and it used the dialogs of VS Code instead of those of Windows. A click on `held` opened line 48 of `schematic.sv`, the `always_latch`. After an edit on disk the drawing showed the warning, the source preview expired, and neither `held` nor the arrow of `half[0].add` opened anything. **Ctrl+F** opened the search, and four times **Enter** led through the four nodes and back to the first. The high contrast theme showed every node and edge. The published 0.7.3 ended with exit code 2 and the message that it has no schematics.
+
+**Going back with the keyboard** takes longer than going in. After `half[0].add` is drawn, no element of the page has the focus. From there **Shift+Tab** reaches the path in 6 presses. **Tab** alone took 40: 6 for the nodes, 33 for the rest of the VS Code window and one for the path. The frame around the selected step of the path is complete.
+
+**Not covered yet:** the drawing times on a calm machine and the layout times of P14 M0. VS Code 1.90 was not connected to WSL2.
 
 **A correction.** The [record of `0802ed4`](#wsl2-checks-of-the-regression-views-and-schematics) first gave 80 trusted checks on WSL2. That number included the step in the window of the generated project, so 79 were trusted.
