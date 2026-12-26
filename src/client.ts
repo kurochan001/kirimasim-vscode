@@ -183,7 +183,8 @@ export class ServiceClient {
     return hello;
   }
 
-  private deadline(): number {
+  /** The time limit of a request without one of its own. */
+  deadline(): number {
     const { timeoutMs } = this.options;
     return typeof timeoutMs === 'function' ? timeoutMs() : timeoutMs;
   }
@@ -294,6 +295,11 @@ export class ServiceClient {
       listener(reason);
     }
     return reason;
+  }
+
+  /** Whether a request of this method still has no reply. */
+  awaits(method: string): boolean {
+    return [...this.pending.values()].some((entry) => entry.method === method);
   }
 
   get pendingCount(): number {

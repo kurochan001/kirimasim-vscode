@@ -2,56 +2,13 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## WSL2 側への依頼 · 2026年12月25日
+## WSL2 は使用不可 · 2026年12月26日
 
-**P14 M1 を、実物の kirimasim を使って WSL2 で確認してください。** 下の測定とは別の時間に実行します。`--schematic` を持つリリースがないため、kirimasim の `main` の `138dbb2fa` 以降を `release` プリセットでビルドします。`KIRIMASIM` はそのチェックアウト、`KIRIMASIM_DEV` はそこから作った実行ファイル、`KIRIMASIM_TESTS` は [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests) のクローンです。コマンドは、`main` を取り出したこのリポジトリのルートで実行します。
+**WSL2 のマシンが故障しているため、WSL2 からの返信を待っている作業はありません。** 残っていた確認は、代わりに Mac の仮想マシンで動く [Ubuntu 24.04 arm64 で合格](docs/history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)しました。本物の kirimasim と、VS Code 1.151.1 と 1.90.0 を使っています。コンテナーに必要な設定も、この記録にあります。
 
-```bash
-git pull && npm ci && npm test
-python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic --check-digest
-mkdir ../schematics-wsl2
-for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
-  o="../schematics-wsl2/$(basename "$f" .sv).json"
-  "$KIRIMASIM_DEV" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
-done
-KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/run.js trusted
-```
+マシンが直ったら、WSL2 に接続したウィンドウで[回路図の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を繰り返してください。続けて、`KIRIMASIM_TEST_REGRESS` に `33024fa` 以降の kirimasim-regress の絶対パスを指定し、デスクトップ試験の全体を実行します。kirimasim は `main` の `c65e4384d` 以降をビルドします。それより前には、Linux でビルドできないコミットがあるためです。[P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間の測定も残っていますが、目標値は左右しません。
 
-| 手順 | 期待する結果 |
-|---|---|
-| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source`、最後に `V2: kirimasim … identified its VCD` と `FST` の 2 行 |
-| 繰り返しの部分 | 解析結果のファイルが36個できる。エラーになるのは、マクロと別のモジュールが必要な `holdout_waveform.sv` だけ |
-| 最後のコマンド | すべてのモジュールが欠けずに描かれ、時間が表示される。実行中はビルドや試験を動かさない。デスクトップの試験のほかの部分は、やり直さなくてよい |
-| 手作業 | `kirimasim.executablePath` に `KIRIMASIM_DEV` を指定し、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を行う。検索は **Ctrl+F** で開く |
-| 後から追加：`KIRIMASIM_TEST_REGRESS=<ファイル> node out/test/vscode/run.js trusted` | `33024fa` 以降の kirimasim-regress の絶対パスを指定し、デスクトップ試験全体が合格する。[失敗した試行の再実行](docs/acceptance.ja.md#回帰テストの試行t15t36)と、2026-12-25 に加えたカバレッジの表示（トグル、インスタンスごとの集計、状態での絞り込み、ソースの行ごとの回数）を含む。どれも Linux の VS Code では未確認 |
-
-**返信の方法**　使った版、時間、異なった点を、日英両方の[開発の履歴](docs/history.ja.md)の末尾に記録してください。その後、`main` のこの節を削除してください。
-
-## WSL2 側への前回の依頼 · 2026年12月23日
-
-**P14 M0 の配置時間を WSL2 で計測してください。** Mac は速いので、[承認済みの提案](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.ja.md)では WSL2 の値も載せることにしています。目標の合否には使わず、V0〜V2 の再試験も不要です。ブランチ `p14-m0` の `68d136c` 以降を使います。この版は 1 回の配置を 60 秒で打ち切ります。Node.js 21 以降と Python 3.12 以降があればよく、kirimasim、RTL、Surfer は要りません。各部分の説明は[試作の README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.ja.md) にあります。
-
-```bash
-git fetch origin
-git worktree add -b p14-m0 ../kirimasim-vscode-p14-m0 origin/p14-m0
-cd ../kirimasim-vscode-p14-m0/prototype/p14-m0
-npm ci --ignore-scripts
-python3 -I tests/test_exporter.py
-node --test tests/test_elkgraph.js
-node measure/node.js measure/layout-jobs.json.br wsl2.jsonl 10 5
-python3 -I measure/times.py wsl2.jsonl
-node --version; uname -r; lscpu | grep 'Model name'
-```
-
-| 手順 | 期待する結果 |
-|---|---|
-| 2 つのテスト | 書き出しの 12 件と配置の 1 件が合格 |
-| `node.js` | 何も表示しません。5 件に 1 件のグラフを計測し、Mac で約 30 分の見込みなので、それより長くかかると考えてください。その間はビルドや試験を動かさないでください |
-| `times.py` | 最後の行に `876 results` と失敗の数が出る表。network simplex（`ns`）では、大きなグラフの一部が制限時間か `Maximum call stack size exceeded` で失敗します。その場合の終了コード 1 は正常です |
-
-**回答の方法**　`wsl2.jsonl` を、ブランチ `p14-m0` に `prototype/p14-m0/results/wsl2.jsonl` としてコミットしてください。`main` では、この節を日英の回答に置き換え、最後の行を含む表、3 つの版、気付いた点（`bk` の失敗など）を書いてください。ブランチはマージしません。時間がかかりすぎる場合は、途中で止めて、そこまでの結果を報告してください。書き終えた行はファイルに残ります。
-
-## 現在の状況 · 2026年12月25日
+## 現在の状況 · 2026年12月26日
 
 **V0・V1・V2 は受け入れ済みです。再開地点は `main` です。** 根拠にした試験は [V2 の受け入れの記録](docs/history.ja.md#v2-の受け入れ)にあり、macOS と WSL2 で必要な再試験はありません。V2 では、波形を Surfer で開き、2回目以降の指定を[同じウィンドウ](docs/history.ja.md#surfer-のウィンドウとの連携t17t39)に送れます。[確認できた UNR の再生](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)からはフォーマルのサンプルの時刻が分かり、[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
 
@@ -63,19 +20,19 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## 次の作業
 
-1. **V3 の最初の部分は P14 M1 で作成**　[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2の `--schematic` は、2026年12月25日に [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d) で続きました。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` にあります。このオプションを持つリリースはまだなく、0.7.3 では使えません。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4では、[確認の手順](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)を macOS、WSL2、VS Code 1.90 で繰り返し、負荷のない状態で時間を測ります。WSL2 での画面の試験は、[試験用のシミュレーターだけで合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しています。`--check-schematic` と時間の測定は、WSL2 ではこれからです。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
-2. **kirimasim 0.7.2**　設定 2・3 は、波形の[ハッシュをシミュレーターに求める](docs/history.ja.md#設定-23-でシミュレーターにハッシュを求めるv2)ようになりました。0.7.1 はこのオプションをエラーにするため、その版で試すときはユーザー設定の `kirimasim.waveformDigest` をオフにします。macOS では 0.7.2 で合格しました。WSL2 は未確認です。
-3. **未確認の項目**　Linux の Surfer、Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
-4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。`0802ed4` で、Surfer を使う手順を除いて [WSL2 でも合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しました。[issue 6](docs/history.ja.md#失敗した試行の再実行run-01run-03io-06)（失敗した試行の再実行）は macOS で合格しました。残りは WSL2 での試験と、[テンプレートの issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1) が必要な UVM テンプレートの波形です。
+1. **V3 の最初の部分である P14 M1 は完了**　2026年12月26日に、WSL2 の代わりに Ubuntu で確認した結果で、保守者が受け入れました。[提案書](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.ja.md)は 2026年12月24日に承認されました。手順1は、`inspect` にポートとインスタンスの位置を加えるもので、[`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480) で kirimasim の `main` に入りました。手順2の `--schematic` は、2026年12月25日に [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d) で続きました。[回路図の画面](README.ja.md#回路図を表示するv3)（手順3）はこのリポジトリの `main` にあります。このオプションを持つリリースはまだなく、0.7.3 では使えません。形式が変わったら [schematic.json](docs/example/schematic.json) を作り直し、`scripts/check-v1.py` を `--check-schematic` 付きで実行します。手順4の[確認](docs/acceptance.ja.md#モジュール単位の回路図p14-m1)は、macOS と [Ubuntu](docs/history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) で合格しました。WSL2 での画面の試験は、[試験用のシミュレーターだけで合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しています。P14 M2 には別の提案が必要で、P13 M2 の後に進めます。V3 の残りと V4 は[それぞれの前提](docs/spec.ja.md#7-実装順と完了条件)を待ちます。
+2. **kirimasim 0.7.2**　設定 2・3 は、波形の[ハッシュをシミュレーターに求める](docs/history.ja.md#設定-23-でシミュレーターにハッシュを求めるv2)ようになりました。0.7.1 はこのオプションをエラーにするため、その版で試すときはユーザー設定の `kirimasim.waveformDigest` をオフにします。macOS では 0.7.2、Ubuntu では `519e542a7` のビルドで合格しました。WSL2 は未確認です。
+3. **未確認の項目**　Remote SSH での V2、生成した UVM の仕様書を Word で開く操作。
+4. **保存した回帰テスト**　[issue 7](docs/history.ja.md#試行の測定値とフォーマル検査io-06)、[issue 3](docs/history.ja.md#uvm-テンプレートの回帰テストio-06u9)、[issue 5](docs/history.ja.md#失敗のグループ比較二分探索io-06)、[issue 4](docs/history.ja.md#試行のログ結果波形ソースio-06) は実装済みです。`0802ed4` で、Surfer を使う手順を除いて [WSL2 でも合格](docs/history.ja.md#回帰テストの画面と回路図の-wsl2-での試験)しました。[issue 6](docs/history.ja.md#失敗した試行の再実行run-01run-03io-06)（失敗した試行の再実行）は macOS と Ubuntu で合格し、5件の issue はすべて閉じました。残りは issue 6 の WSL2 での試験と、[テンプレートの issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1) が必要な UVM テンプレートの波形です。
 5. **SPICE 対応は S0 だけ承認済み**　[2026年12月25日の計画](docs/spice.ja.md)は、kirimaspice を使う回路図、クロスプロービング、アナログ波形、実行の操作を S0〜S6 の段階で加えるものです。2026年12月25日に、試作の S0 と、[SPICE の波形パネルの例外](docs/spec.ja.md#1-目的と設計判断)が承認されました。S0 は終わり、[結果](docs/spice-s0.ja.md)は `main` に、試作はマージしないブランチ `spice-s0` にあります。[結果についての判断](docs/spice-s0.ja.md#決めていただきたいこと)と[残りの承認事項](docs/spice.ja.md#承認事項)が決まるまで、S1〜S6 に着手しないでください。K1〜K6 の追加は kirimaspice 側の作業で、提案もそちらで行います。
 
-**保存の処理は WSL2 でも試験してください。** [拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 でもデスクトップ試験を実行します。ハードリンク経由の保存を無視してしまう欠陥は、[macOS の試験では見つかりません](docs/history.ja.md#v2-の機能の-wsl2-での試験)。
+**保存の処理は Linux でも試験してください。** [拡張機能](src/extension.ts)の `editorChanged` を変えたときは、WSL2 か Ubuntu でもデスクトップ試験を実行します。ハードリンク経由の保存を無視してしまう欠陥は、[macOS の試験では見つかりません](docs/history.ja.md#v2-の機能の-wsl2-での試験)。
 
 **ファイル通知だけでは、結果を変更ありにしません。** 先に[読み取りサービスが内容を比べます](docs/history.ja.md#通知だけでは変更ありにしないrun-05t32)。監視するファイルを増やすときは、読み取りサービスの入力か、[記録の処理](service/kirimasim_reader/records.py)の `shown_file` にも加えてください。加えないと、そのファイルの通知が届くたびに変更ありになります。
 
 **T16 は完了し、制限は残します。** サンプルに時刻を付けてよいのは[再生の検査](service/kirimasim_reader/replay.py)だけです。単独のフォーマル結果には付けません。読取サービスは、[行・分岐・トグルの点を含むもの](docs/history.ja.md#unr-計画の行分岐トグルio-04ui-09)も含めて、保存済みの `analyze` の出力を開きますが、`analyze` は起動しません。拡張機能のスキャンは、これまでどおりコードカバレッジ付きの実行を断ります。`UNREACHABLE` の点とレビュー候補は、V4 で条件と根拠を表示できるようになるまで拒否します。[同梱の出力](README.ja.md#保存した-unr-の解析を確認するv2)で試せます。
 
-**T17・T39 は、拡張機能が独自に持つ WCP クライアントで完了しました。** P13 の M2 にある `kirimasim.viewer` クライアントは未着手です。利用できるようになったら、置き換える前に[現在のクライアント](service/kirimasim_reader/wcp.py)と比べてください。[連携中のウィンドウの規則](docs/interfaces.ja.md#surfer-での表示)は維持します。対象は1つのフォルダーと1つのファイルだけで、別の読込の後は使わず、ユーザーの Surfer の設定は変更しません。デスクトップ試験とは別に、実物の Surfer で[ビューアの試験](docs/acceptance.ja.md#surfer-でのローカル波形の表示t16t17t39)を実施します。Linux の Surfer では試験していません。
+**T17・T39 は、拡張機能が独自に持つ WCP クライアントで完了しました。** P13 の M2 にある `kirimasim.viewer` クライアントは未着手です。利用できるようになったら、置き換える前に[現在のクライアント](service/kirimasim_reader/wcp.py)と比べてください。[連携中のウィンドウの規則](docs/interfaces.ja.md#surfer-での表示)は維持します。対象は1つのフォルダーと1つのファイルだけで、別の読込の後は使わず、ユーザーの Surfer の設定は変更しません。デスクトップ試験とは別に、実物の Surfer で[ビューアの試験](docs/acceptance.ja.md#surfer-でのローカル波形の表示t16t17t39)を実施します。完全に隠れた、または最小化した Surfer は[応答しない](docs/history.ja.md#隠れた-surfer-のウィンドウと-linux-での-surfert17map-04)ため、この試験ではどのウィンドウも一部が見えるようにします。
 
 ## V1 と kirimasim 0.7.1
 

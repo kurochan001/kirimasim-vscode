@@ -218,10 +218,10 @@ V0 は開いた時点の内容を保ちます。証拠や RTL を開く直前に
 
 デスクトップ版 VS Code 1.90 以降を使い、ワークスペース側に Python 3.12 以降を用意してください。[`e305ac5` の試験](acceptance.ja.md#統合試験の結果)は macOS と WSL2 で実施しました。フォーマル検証器の最後の試験は、macOS での `4f28c43` です。Ubuntu のローカル環境と Remote SSH は、それより前の版の記録です。
 
-| 環境 | 2026年12月23日までの確認内容 |
+| 環境 | 2026年12月26日までの確認内容 |
 |---|---|
 | macOS 27.3 arm64 | [VS Code 1.151.1](history.ja.md#v2-の受け入れ) で UVM 作成と Surfer での波形表示を確認。[フォーマル検証 2 方式](history.ja.md#macos-での統合試験)はそれ以前に確認 |
-| Linux ローカル | [Ubuntu 24.04.5 arm64](history.ja.md#kirimasim-071-とカバレッジからのソース移動) で Xvfb 上の VS Code 1.90.0 を使用。設定 4 と UVM 作成を確認 |
+| Linux ローカル | [Ubuntu 24.04.5 arm64](history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) で Xvfb 上の VS Code 1.151.1 と 1.90.0 を使用。設定 4、UVM 作成、回路図、[Surfer での波形表示](history.ja.md#隠れた-surfer-のウィンドウと-linux-での-surfert17map-04)を確認 |
 | Windows 11＋WSL2 | Ubuntu 24.04.4 x64 に [VS Code 1.151.1 と Remote-WSL](history.ja.md#v2-の機能の-wsl2-での試験) で接続。複数ルート、UVM、V1、U0 を確認。フォーマル検証器は動かしていない |
 | Remote SSH | [macOS の VS Code 1.151.1 から Ubuntu に接続](history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート)。複数ルート、カバレッジからのソース移動、UVM 作成、制限モードを確認 |
 | 下限とした VS Code 1.90 | Ubuntu で 1.90.0 を確認済み |

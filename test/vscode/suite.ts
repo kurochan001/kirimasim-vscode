@@ -332,8 +332,29 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await send(['top.clk'], '2');
     const third = shown().pid;
     assert.equal(await review(file), true);
+
+    // Like Surfer, a hidden window answers nothing until the user shows it.
+    const show = async (word: 'hide' | 'show') => {
+      writeFileSync(action(third), word);
+      await until('the window to ' + word, () => existsSync(action(third)) ? undefined : true);
+    };
+    await show('hide');
+    let sent = send(['top.data'], '3');
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    assert.equal(shown().cursor, 2);
+    assert.equal(await review(file), false, 'a window that still waits for a selection is not offered');
+    await show('show');
+    await sent;
+    assert.deepEqual(shown(), { ...shown(), pid: third, items: ['top.clk', 'top.data'], cursor: 3 });
+    assert.equal(await review(file), true, 'a hidden window keeps its link');
+    await show('hide');
+    sent = send(['top.clk'], '4');
+    await until('the selection for the hidden window', async () => await review(file) === false || undefined);
     api.services.release(vscode.workspace.workspaceFolders![0].uri.toString());
+    await sent;
+    await show('show');
     await ended(third);
+    assert.equal(shown().cursor, 3, 'a selection that has ended is not sent later');
     assert.equal(await review(file), false, 'removing the folder ends its links');
     assert.equal(launched(), 3);
   });

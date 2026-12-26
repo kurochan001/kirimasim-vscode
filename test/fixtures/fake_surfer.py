@@ -2,7 +2,8 @@
 """A controlled window for tests. It answers like Surfer 0.7.0 and records only disposable inputs.
 
 As a program it logs the opened bytes to viewer.log and its state to viewer.state, both beside
-itself. Writing "close" or "load" to viewer.<pid> there stands in for the user at that window.
+itself. Writing "close", "load", "hide" or "show" to viewer.<pid> there stands in for the user at
+that window. A hidden window leaves every message unread, as Surfer does.
 """
 
 import json
@@ -10,6 +11,7 @@ import os
 import select
 import socket
 import sys
+import time
 from pathlib import Path
 
 SIGNALS = ("top.clk", "top.data")
@@ -104,6 +106,10 @@ def main():
                 return True
             chosen = action.read_text()
             action.unlink()
+            while chosen == "hide" and here.exists() and not action.exists():
+                time.sleep(0.02)
+            if chosen == "hide":
+                return user()
             if chosen == "load":
                 window.load(wave.with_name("other.vcd"))
             return chosen != "close"

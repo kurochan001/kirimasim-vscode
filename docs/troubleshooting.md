@@ -117,8 +117,10 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | **The waveform differs from the completion record. Restore the original file or run the simulation again.** | The waveform was overwritten or edited | Restore it, or simulate again |
 | The hash is shown, but the association is unverified | No record says which bytes the simulation wrote | See [the FAQ](faq.md#surfer-opens-my-waveform-but-its-contents-are-unverified-can-i-fix-that) |
 | A message that Surfer did not find a signal | The path is misspelled or incomplete | Enter the full path, such as `top.clk`. The cursor has not moved |
+| **Waiting for Surfer. It answers only while its window is visible…** | Another window covers Surfer completely, or it is minimized | Bring the Surfer window to the front. The selection then takes effect |
+| **Surfer did not answer in time…** | The window stayed hidden for a minute | Open the waveform again and leave part of the Surfer window in view |
 | Surfer started, but the selection is not confirmed | Surfer did not answer the extension | Check the signals and the cursor in Surfer, or open the file without selecting signals |
-| **Use the Open Window** is not offered | The window was opened without signals, was closed or shows another file | Choose **Open in New Window** |
+| **Use the Open Window** is not offered | The window was opened without signals, was closed, shows another file, did not answer in time or still waits for an earlier selection | Choose **Open in New Window** |
 | The values at the sample look one step ahead | The waveform changes at the clock edge itself | Place the cursor [one tick earlier](faq.md#why-does-surfer-show-different-values-at-the-time-of-the-sample) |
 
 ## Formal verification and UNR

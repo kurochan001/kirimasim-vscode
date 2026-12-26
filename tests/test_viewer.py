@@ -7,6 +7,7 @@ import stat
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 from support import ROOT, ReaderCase, run_service, sha, write_json
@@ -369,13 +370,13 @@ class LinkedWindowTests(ReaderCase):
         self.assertFalse((self.root / ".surfer").exists())
 
     def test_t17_the_helper_ends_with_its_window_or_its_client(self):
-        for ending in ("window", "client"):
+        for ending in ("window", "client", "client of a hidden window"):
             binary = self.binary(ending)
             child = subprocess.Popen([sys.executable, "-I", "-B", str(ROOT / "service/main.py"), "--root", str(self.root),
                                       "--viewer", str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL)
-            with child:
-                self.addCleanup(child.kill)
+            with child, ExitStack() as cleanup:
+                cleanup.callback(child.kill)  # A window that stays hidden would keep the helper forever.
 
                 def request(method, **params):
                     child.stdin.write(json.dumps({"v": 1, "id": method, "method": method, "params": params}).encode() + b"\n")
@@ -391,9 +392,23 @@ class LinkedWindowTests(ReaderCase):
                 self.assertEqual(self.state(binary)["items"], ["top.clk", "top.data"])
                 snapshot = Path(self.state(binary)["cwd"])
                 self.assertTrue((snapshot / "wave.vcd").exists())
-                if ending == "window":
+                if ending == "client of a hidden window":
+                    action = binary.with_name(f"viewer.{self.state(binary)['pid']}")
+                    action.write_text("hide")
+                    self.until(lambda: not action.exists())
+                    for method in ("viewer.focus", "viewer.status"):  # The second request has to wait for its turn.
+                        params = {"signals": ["top.clk"], "tick": "12000"} if method == "viewer.focus" else {}
+                        child.stdin.write(json.dumps({"v": 1, "id": "last " + method, "method": method, "params": params}).encode() + b"\n")
+                    child.stdin.close()
+                    # Both replies come while the window is still hidden. The snapshot stays until it closes.
+                    replies = [json.loads(child.stdout.readline())["result"] for _ in range(2)]
+                    self.assertEqual(replies, [{"focused": False, "linked": False, "missing": []}, {"linked": False}])
+                    self.assertTrue((snapshot / "wave.vcd").exists())
+                    action.write_text("show")
+                elif ending == "window":
                     binary.with_name(f"viewer.{self.state(binary)['pid']}").write_text("close")
                 else:
                     child.stdin.close()
                 self.assertEqual(child.wait(timeout=10), 0)
                 self.assertFalse(snapshot.exists())
+                self.assertEqual(self.state(binary)["cursor"], 11000, "a selection was applied after its end")

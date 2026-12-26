@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 from contextlib import contextmanager
+from unittest import mock
 
 import support  # set up the service import path
 from kirimasim_reader import wcp
@@ -181,15 +182,50 @@ class WcpTests(unittest.TestCase):
                 if self.cursor is None:
                     super().answer(message)
 
-        limit, wcp.TIMEOUT = wcp.TIMEOUT, 0.2
-        try:
-            with self.window(Silent) as (window, channel):
-                start = time.monotonic()
-                self.assertTrue(channel.poll())
-                self.assertEqual(channel.focus(["top.clk"], 1), LOST)
-                self.assertLess(time.monotonic() - start, 2)
-        finally:
-            wcp.TIMEOUT = limit
+        with mock.patch.object(wcp, "ANSWER", 0.2), self.window(Silent) as (window, channel):
+            start = time.monotonic()
+            self.assertTrue(channel.poll())
+            self.assertEqual(channel.focus(["top.clk"], 1), LOST | {"timedOut": True})
+            self.assertLess(time.monotonic() - start, 2)
+            self.assertEqual(channel.focus(["top.clk"], 1), LOST, "nothing waits for a window that was given up")
+
+    def test_t17_a_hidden_window_answers_once_it_is_shown(self):
+        # Surfer 0.7.0 leaves every message unread while its window is covered or minimized.
+        class Hidden(fake_surfer.Window):
+            shown = threading.Event()
+
+            def answer(self, message):
+                if self.cursor is not None:
+                    self.shown.wait(5)
+                super().answer(message)
+
+        with mock.patch.object(wcp, "TIMEOUT", 0.2), self.window(Hidden) as (window, channel):
+            threading.Timer(0.6, window.shown.set).start()
+            self.assertEqual(channel.focus(["top.data"], 11000), SHOWN)
+            self.assertEqual((list(window.items.values()), window.cursor), (["top.clk", "top.data"], 11000))
+            self.assertTrue(channel.poll())
+
+    def test_t17_a_wait_ends_with_the_extension(self):
+        class Silent(fake_surfer.Window):
+            def answer(self, message):
+                if self.cursor is None:
+                    super().answer(message)
+
+        with self.window(Silent) as (window, channel):
+            left = threading.Event()
+            channel.abandoned = left.is_set
+            threading.Timer(0.3, left.set).start()
+            start = time.monotonic()
+            self.assertEqual(channel.focus(["top.data"], 1), LOST)
+            self.assertLess(time.monotonic() - start, 2)
+            self.assertEqual(window.cursor, 5000)
+        # The window is shown just after the extension left. Nothing of the selection may reach it.
+        with self.window() as (window, channel):
+            left = threading.Event()
+            channel.abandoned = left.is_set
+            window.changed = left.set
+            self.assertEqual(channel.focus(["top.data"], 1), LOST)
+            self.assertEqual((list(window.items.values()), window.cursor), (["top.clk"], 5000))
 
     def test_only_explicit_signals_and_integer_ticks(self):
         selection = {"signals": ["top.clk"], "tick": "0"}

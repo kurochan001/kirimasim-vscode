@@ -7,6 +7,7 @@ header { display: flex; gap: 12px; align-items: center; padding: 6px 12px; borde
 #path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
 #path > * + *::before { content: "›"; padding: 0 6px; color: var(--vscode-descriptionForeground); }
 #path button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
+#path button:focus-visible { outline-offset: -1px; } /* #path cuts off everything outside its box. */
 #path span { font-weight: 600; }
 #counts { color: var(--vscode-descriptionForeground); white-space: nowrap; }
 #find { font: inherit; width: 11em; min-width: 4em; padding: 2px 6px; border-radius: 2px; color: var(--vscode-input-foreground); background: var(--vscode-input-background);

@@ -172,6 +172,9 @@ export class Services implements vscode.Disposable {
   async linkedViewer(folder: vscode.WorkspaceFolder, path: string, sha256: string): Promise<ServiceClient | undefined> {
     const key = rootKey(folder);
     for (const { client } of this.windows.filter((w) => w.rootKey === key && w.path === path && w.sha256 === sha256).reverse()) {
+      if (client.awaits('viewer.focus')) {
+        continue; // An earlier selection still waits for this window to be shown.
+      }
       // Ask every time. The user may have closed the window or loaded another file in it.
       const state = await client.request<{ linked?: boolean }>('viewer.status', {}).catch(() => undefined);
       if (state?.linked === true && !client.closed) {

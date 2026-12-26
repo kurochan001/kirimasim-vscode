@@ -2,56 +2,13 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Request to the WSL2 side · 2026-12-25
+## WSL2 is out of service · 2026-12-26
 
-**Please check P14 M1 with a real kirimasim on WSL2.** Do not run it together with the measurement below. No release has `--schematic`, so build kirimasim's `main` at `138dbb2fa` or later with its `release` preset. `KIRIMASIM` is that checkout, `KIRIMASIM_DEV` the executable built from it and `KIRIMASIM_TESTS` a clone of [kirimasim-tests](https://github.com/kurochan001/kirimasim-tests). Run the commands from the root of this repository on `main`.
+**The WSL2 machine is broken, so nothing waits for a reply from it.** Its open checks [passed on Ubuntu 24.04 arm64](docs/history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) in a virtual machine on the Mac instead, with a real kirimasim, VS Code 1.151.1 and 1.90.0. That record has the settings that a container needs.
 
-```bash
-git pull && npm ci && npm test
-python3 -I -B scripts/check-v1.py "$KIRIMASIM_DEV" --check-schematic --check-digest
-mkdir ../schematics-wsl2
-for f in "$KIRIMASIM"/bench/*.sv "$KIRIMASIM_TESTS"/bench/*.sv; do
-  o="../schematics-wsl2/$(basename "$f" .sv).json"
-  "$KIRIMASIM_DEV" inspect --schematic --depth=all --format=json "$f" > "$o" || rm "$o"
-done
-KIRIMASIM_TEST_SCHEMATICS="$(realpath ../schematics-wsl2)" node out/test/vscode/run.js trusted
-```
+When the machine works again, open a window connected to WSL2 there and repeat [the steps for schematics](docs/acceptance.md#schematics-of-single-modules-p14-m1). Then run the whole desktop suite with `KIRIMASIM_TEST_REGRESS` set to the absolute path of a kirimasim-regress at `33024fa` or later. Build kirimasim's `main` at `c65e4384d` or later, because several earlier commits do not build on Linux. The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) are open too. They do not decide the targets.
 
-| Step | Expected |
-|---|---|
-| `check-v1.py` | `Schematics: 4 graphs as saved, 38 nodes with a checked source`, and at the end two lines `V2: kirimasim … identified its VCD` and `FST` |
-| The loop | 36 inspections. Only `holdout_waveform.sv` ends with errors, because it needs a macro and another module |
-| The last command | Every module is drawn completely, and the output lists the times. Run no builds or test suites meanwhile. The rest of the desktop suite needs no repeat |
-| By hand | [The steps](docs/acceptance.md#schematics-of-single-modules-p14-m1) with `KIRIMASIM_DEV` as `kirimasim.executablePath`. Open the search with **Ctrl+F** |
-| Added later: `KIRIMASIM_TEST_REGRESS=<file> node out/test/vscode/run.js trusted` | With the absolute path of a kirimasim-regress at `33024fa` or later, the whole suite passes. It covers the [rerun of a failed attempt](docs/acceptance.md#regression-attempts-t15-and-t36) and the coverage views of 2026-12-25: toggles, sums of each instance, the filter by state and the counts beside source lines. None of them has run in VS Code on Linux |
-
-**How to reply.** Add the record to the end of the [development history](docs/history.md) in both languages, with the versions, the times and anything that differs. Then remove this section on `main`.
-
-## Earlier request to the WSL2 side · 2026-12-23
-
-**Please measure the layout times of P14 M0 on WSL2.** The [approved proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-proposal.md) wants them because the Mac is fast. They do not decide the targets, and V0–V2 need no retest. Use the branch `p14-m0` at `68d136c` or later, which stops a layout after 60 seconds. Node.js 21+ and Python 3.12+ are enough, without kirimasim, RTL or Surfer. The [prototype's README](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md) explains the parts.
-
-```bash
-git fetch origin
-git worktree add -b p14-m0 ../kirimasim-vscode-p14-m0 origin/p14-m0
-cd ../kirimasim-vscode-p14-m0/prototype/p14-m0
-npm ci --ignore-scripts
-python3 -I tests/test_exporter.py
-node --test tests/test_elkgraph.js
-node measure/node.js measure/layout-jobs.json.br wsl2.jsonl 10 5
-python3 -I measure/times.py wsl2.jsonl
-node --version; uname -r; lscpu | grep 'Model name'
-```
-
-| Step | Expected |
-|---|---|
-| The two tests | 12 exporter tests and one layout test pass |
-| `node.js` | No output. It takes every fifth graph and should need about 30 minutes on the Mac, so allow more. Run no builds or test suites meanwhile |
-| `times.py` | A table that ends with `876 results` and the number of failures. Some large graphs fail with network simplex (`ns`), at the limit or with `Maximum call stack size exceeded`. Exit code 1 is then normal |
-
-**How to reply.** Commit `wsl2.jsonl` to the branch `p14-m0` as `prototype/p14-m0/results/wsl2.jsonl`. Replace this section on `main` with a reply in both languages that holds the table with its last line, the three versions and anything unusual, such as a failure with `bk`. Do not merge the branch. If the run takes far too long, stop it and report the rows written so far, which stay in the file.
-
-## Current status · 2026-12-25
+## Current status · 2026-12-26
 
 **V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
 
@@ -63,19 +20,19 @@ node --version; uname -r; lscpu | grep 'Model name'
 
 ## Next work
 
-1. **The first part of V3 comes with P14 M1.** Its [proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) was approved on 2026-12-24. Step 1, the positions of ports and instances in `inspect`, is on kirimasim's `main` since [`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480). Step 2, `--schematic`, followed on 2026-12-25 with [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d). The [schematic view](README.md#drawing-a-schematic-v3) (step 3) is on `main` here. No release has the option, and 0.7.3 rejects it. After a change of the format, regenerate [schematic.json](docs/example/schematic.json) and run `scripts/check-v1.py` with `--check-schematic`. Step 4 repeats [the checks](docs/acceptance.md#schematics-of-single-modules-p14-m1) on macOS, WSL2 and VS Code 1.90, and measures the times on a calm machine. On WSL2 the view has [passed with the test simulator only](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics), so `--check-schematic` and the times are open there. The rest of V3 and V4 wait for [their contracts](docs/spec.md#7-implementation-order-and-completion-criteria).
-2. **kirimasim 0.7.2.** Presets 2 and 3 now [ask the simulator for the digest](docs/history.md#presets-2-and-3-ask-for-the-digest-of-the-simulator-v2) of its waveform. 0.7.1 rejects that option, so turn off `kirimasim.waveformDigest` in the user settings when you try these presets with it. macOS passed with 0.7.2. WSL2 is open.
-3. **Checks still open.** Surfer on Linux, V2 over Remote SSH, and opening the generated UVM specification in Word.
-4. **Saved regressions.** [Issue 7](docs/history.md#measurements-and-formal-checks-of-an-attempt-io-06), [issue 3](docs/history.md#regressions-of-the-uvm-template-io-06-u9), [issue 5](docs/history.md#failure-groups-comparisons-and-bisections-io-06) and [issue 4](docs/history.md#logs-results-waveforms-and-sources-of-an-attempt-io-06) are implemented. They [passed on WSL2](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics) at `0802ed4`, except for the steps with Surfer. [Issue 6](docs/history.md#running-a-failed-attempt-again-run-01run-03-io-06), the rerun of a failed attempt, passed on macOS. Open are WSL2, and waveforms of the UVM template, which need [its issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1).
+1. **The first part of V3, P14 M1, is complete.** The maintainer accepted it on 2026-12-26, with Ubuntu in place of WSL2. Its [proposal](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m1-proposal.md) was approved on 2026-12-24. Step 1, the positions of ports and instances in `inspect`, is on kirimasim's `main` since [`081b89723`](https://github.com/kurochan001/kirimasim/commit/081b89723522cd43ee29433fe58b6d82e68ce480). Step 2, `--schematic`, followed on 2026-12-25 with [`138dbb2fa`](https://github.com/kurochan001/kirimasim/commit/138dbb2fac58c2066e3db9e6a9ae463952d52f7d). The [schematic view](README.md#drawing-a-schematic-v3) (step 3) is on `main` here. No release has the option, and 0.7.3 rejects it. After a change of the format, regenerate [schematic.json](docs/example/schematic.json) and run `scripts/check-v1.py` with `--check-schematic`. [The checks](docs/acceptance.md#schematics-of-single-modules-p14-m1) of step 4 passed on macOS and [on Ubuntu](docs/history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14). On WSL2 itself the view has [passed with the test simulator only](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics). P14 M2 needs its own proposal and comes after P13 M2. The rest of V3 and V4 wait for [their contracts](docs/spec.md#7-implementation-order-and-completion-criteria).
+2. **kirimasim 0.7.2.** Presets 2 and 3 now [ask the simulator for the digest](docs/history.md#presets-2-and-3-ask-for-the-digest-of-the-simulator-v2) of its waveform. 0.7.1 rejects that option, so turn off `kirimasim.waveformDigest` in the user settings when you try these presets with it. macOS passed with 0.7.2, and Ubuntu with a build of `519e542a7`. WSL2 is open.
+3. **Checks still open.** V2 over Remote SSH, and opening the generated UVM specification in Word.
+4. **Saved regressions.** [Issue 7](docs/history.md#measurements-and-formal-checks-of-an-attempt-io-06), [issue 3](docs/history.md#regressions-of-the-uvm-template-io-06-u9), [issue 5](docs/history.md#failure-groups-comparisons-and-bisections-io-06) and [issue 4](docs/history.md#logs-results-waveforms-and-sources-of-an-attempt-io-06) are implemented. They [passed on WSL2](docs/history.md#wsl2-checks-of-the-regression-views-and-schematics) at `0802ed4`, except for the steps with Surfer. [Issue 6](docs/history.md#running-a-failed-attempt-again-run-01run-03-io-06), the rerun of a failed attempt, passed on macOS and Ubuntu, and all five issues are closed. Open are WSL2 for issue 6, and waveforms of the UVM template, which need [its issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1).
 5. **SPICE support: only S0 is approved.** The [plan of 2026-12-25](docs/spice.md) adds schematics, cross-probing, analog waveforms and run control with kirimaspice, in the stages S0–S6. On 2026-12-25 the maintainer approved the prototype S0 and the [exception for a panel with SPICE waveforms](docs/spec.md#1-purpose-and-design-decisions). S0 is done, with its [result](docs/spice-s0.md) on `main` and the prototype on the branch `spice-s0`, which is not merged. Do not start S1 to S6 before [the decisions on that result](docs/spice-s0.md#decisions-needed) and [the open approvals](docs/spice.md#approvals) are settled. The additions K1–K6 belong in kirimaspice, with proposals there.
 
-**Test saves on WSL2 too.** After a change to `editorChanged` in [the extension](src/extension.ts), run the desktop suite on WSL2 as well. macOS [does not reveal](docs/history.md#wsl2-checks-of-the-v2-features) a save through a hard link that the extension ignores.
+**Test saves on Linux too.** After a change to `editorChanged` in [the extension](src/extension.ts), run the desktop suite on WSL2 or Ubuntu as well. macOS [does not reveal](docs/history.md#wsl2-checks-of-the-v2-features) a save through a hard link that the extension ignores.
 
 **A file notification no longer marks a result by itself.** The [reader compares the content](docs/history.md#file-notifications-are-checked-before-a-result-counts-as-changed-run-05-t32) first. When a view watches another file, add it to the reader's inputs or to `shown_file` in the [records](service/kirimasim_reader/records.py). Otherwise every notification for it marks the result as changed.
 
 **T16 is done, and its limits stay.** Only [the replay checks](service/kirimasim_reader/replay.py) may give a sample a time. A plain formal report never gets one. The reader opens saved `analyze` outputs, also [with lines, branches and toggles](docs/history.md#lines-branches-and-toggles-of-unr-plans-io-04-ui-09), and does not start `analyze`. The scan of the extension still refuses runs with code coverage. It refuses `UNREACHABLE` points and review candidates until V4 can show their conditions and grounds. Try [the bundled output](README.md#reviewing-a-saved-unr-analysis-v2).
 
-**T17 and T39 are done with the extension's own WCP client.** The `kirimasim.viewer` client of P13 M2 has not been started. When it exists, compare it with [the current client](service/kirimasim_reader/wcp.py) before replacing anything. Keep [the rules of a linked window](docs/interfaces.md#surfer-viewer): one folder, one file, no reuse after another load, and no change to the user's Surfer settings. [Test the viewer](docs/acceptance.md#local-waveforms-in-surfer-t16-t17-t39) with a real Surfer, separately from the desktop suite. Surfer on Linux is untested.
+**T17 and T39 are done with the extension's own WCP client.** The `kirimasim.viewer` client of P13 M2 has not been started. When it exists, compare it with [the current client](service/kirimasim_reader/wcp.py) before replacing anything. Keep [the rules of a linked window](docs/interfaces.md#surfer-viewer): one folder, one file, no reuse after another load, and no change to the user's Surfer settings. [Test the viewer](docs/acceptance.md#local-waveforms-in-surfer-t16-t17-t39) with a real Surfer, separately from the desktop suite. A Surfer window that is covered or minimized [does not answer](docs/history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04), so keep every window of that check partly in view.
 
 ## V1 with kirimasim 0.7.1
 

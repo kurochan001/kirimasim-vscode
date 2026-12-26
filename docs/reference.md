@@ -281,14 +281,14 @@ They appear under the result in **Runs**. The result stays readable.
 
 | Feature | macOS | Linux | Windows 11 with WSL2 | Remote SSH to Linux | Restricted Mode |
 | --- | --- | --- | --- | --- | --- |
-| Open and compare saved results | Tested | Earlier | Tested | Earlier | No |
-| Simulate, inspect and open RTL from coverage | Tested | Earlier | Tested | Earlier | No |
-| Draw a schematic | Development build only | Not tested | Not tested | Not tested | No |
+| Open and compare saved results | Tested | Tested | Tested | Earlier | No |
+| Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Earlier | No |
+| Draw a schematic | Development build only | Development build only | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
-| Run a failed attempt again | Tested | Not tested | Not tested | Not tested | No |
-| Create a UVM project | Tested | Earlier | Tested | Earlier | No |
-| Open a waveform in Surfer | Tested | Not tested | Not available | Not available | No |
+| Run a failed attempt again | Tested | Tested | Not tested | Not tested | No |
+| Create a UVM project | Tested | Tested | Tested | Earlier | No |
+| Open a waveform in Surfer | Tested | Tested | Not available | Not available | No |
 | Open a file as text | Yes | Yes | Yes | Yes | Yes |
 
 Native Windows, the browser version of VS Code and virtual workspaces are [not supported](faq.md#where-can-i-use-it).

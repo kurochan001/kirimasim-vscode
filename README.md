@@ -54,7 +54,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 | --- | --- | --- |
 | V0 | Open and compare saved simulation, formal and UNR U0 results | Accepted. [Try the bundled example](#what-the-bundled-example-shows) without running a checker |
 | V1 | [Run and stop simulations](#running-kirimasim-v1), [inspect designs](#viewing-a-saved-design-v1), [run formal verification](#running-formal-verification-v1) and [scan UNR plans](#scanning-a-unr-plan-v1) | Accepted. Review [coverage](#viewing-coverage-v1), [saved regressions](#viewing-a-saved-regression-v1) and [run records](#reviewing-a-run-v1). Added later: [run a failed attempt again](#running-a-failed-attempt-again). With 0.7.1, try [expression and FSM coverage](#expression-and-fsm-coverage) |
-| V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Accepted for local folders. Tested with Surfer on macOS, not yet on Linux. A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
+| V2 | [Open VCD or FST in Surfer](#opening-a-waveform-in-surfer-v2) and optionally select signals and a cursor position | Accepted for local folders. Tested with Surfer on macOS and [Ubuntu](docs/history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04). A confirmed [UNR replay](#reviewing-a-saved-unr-analysis-v2) gives formal samples a time. Later selections can use the [same window](#using-the-same-window-again). P13 integration remains open |
 | V3 | Schematics based on P14 of the main project, and their correspondence with RTL and waveforms | In progress. [Schematics of single modules](#drawing-a-schematic-v3) need a kirimasim newer than 0.7.3. Links to waveforms are not started |
 | V4 | Values of a paused run and tracing over time, display of UNR proofs | Not started |
 
@@ -325,7 +325,7 @@ You can also use the action on a verified InFormal VCD in **Formal**, right-clic
 
 Results without either hash and files opened directly from Explorer show the current file hash with an unverified association. Use a fresh directory per run. The [reference](docs/reference.md#checks-around-a-run) explains each line that the dialog can show.
 
-**Signal control.** Tested with Surfer 0.7.0 on macOS. Use full paths without spaces or embedded commas. The Waveform Control Protocol (WCP) exchange uses a loopback connection between the new window and this extension only. It takes place when you select signals, and when the waveform of a failed attempt opens at its first error. It never attaches to a window that someone else opened. If your Surfer settings start a shared WCP port with `autostart`, the windows opened here leave that port free for other tools. Your settings file is not changed. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
+**Signal control.** Tested with Surfer 0.7.0 on macOS and Ubuntu 24.04. Use full paths without spaces or embedded commas. The Waveform Control Protocol (WCP) exchange uses a loopback connection between the new window and this extension only. It takes place when you select signals, and when the waveform of a failed attempt opens at its first error. It never attaches to a window that someone else opened. If your Surfer settings start a shared WCP port with `autostart`, the windows opened here leave that port free for other tools. Your settings file is not changed. If the selection fails, check the displayed signals and cursor in Surfer. You can reopen the file without selecting signals. Remote SSH and WSL workspaces do not transfer waveforms to the desktop.
 
 ### Using the same window again
 
@@ -338,6 +338,7 @@ A window that took a selection stays linked. To look at another point, open the 
 | Open the file without selecting signals | The window is never linked |
 | Reload the file in Surfer | The link stays. The next selection adds its signals again |
 | Mistype a signal | The extension names it. The cursor and the link stay, so you can correct it in the same window |
+| Cover the window completely or minimize it | The link stays, but Surfer answers only while its window is visible. After a moment a notification asks you to bring the window to the front. Then the selection takes effect. **Cancel** or a minute without an answer ends the link |
 | Close the window or load another file in it | The link ends and the window is no longer offered. If this happens while the last dialog is open, a warning appears and nothing opens by itself |
 | Simulate again | The new waveform is another file and gets its own window |
 | Remove the workspace folder or close VS Code | The link ends. The window stays open |

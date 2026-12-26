@@ -1,6 +1,7 @@
 // V2 file handoff. Neither a report nor an external command argument can approve a launch.
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { ServiceClient } from './client';
 import { DetailResult, isObject, Json, ServiceError } from './protocol';
 import { RunRegistry, waveformNames } from './runs';
 import { matchEditor, rootKey, Services, surferPath } from './services';
@@ -147,6 +148,44 @@ interface Focused {
   /** The window still answers and shows the approved file. */
   linked?: boolean;
   missing?: string[];
+  /** The window did not answer, which it never does while it is hidden. */
+  timedOut?: boolean;
+}
+
+/** The service waits up to 60 s for a hidden window (ANSWER in wcp.py) and then says so itself. */
+const HIDDEN_MS = 70_000;
+
+/**
+ * Send a selection. Surfer 0.7.0 answers only while its window is visible, so say after a moment
+ * what to do. Cancelling ends the link and gives no result.
+ */
+async function sendFocus(client: ServiceClient, method: 'viewer.open' | 'viewer.focus',
+  params: { [key: string]: Json }): Promise<Focused | undefined> {
+  const reply = client.request<Focused>(method, params, client.deadline() + HIDDEN_MS);
+  let timer: NodeJS.Timeout | undefined;
+  const slow = new Promise<true>((resolve) => { timer = setTimeout(() => resolve(true), 1500); });
+  try {
+    if (await Promise.race([reply, slow]) !== true) {
+      return await reply;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
+    title: t('Waiting for Surfer. It answers only while its window is visible. Bring the window to the front.') },
+  async (_, cancel) => {
+    const listener = cancel.onCancellationRequested(() => client.dispose());
+    try {
+      return await reply;
+    } catch (error) {
+      if (cancel.isCancellationRequested) {
+        return undefined;
+      }
+      throw error;
+    } finally {
+      listener.dispose();
+    }
+  });
 }
 
 function selectable(signals: string[]): boolean {
@@ -244,6 +283,9 @@ function report(result: Focused, reused: boolean): void {
     return warn(t('Surfer did not find {0}. The cursor was not moved. Check the signal paths.',
       result.missing.map(quote).join(', ')));
   }
+  if (result.timedOut) {
+    return warn(t('Surfer did not answer in time. It answers only while its window is visible. Open the waveform again and keep the window in view.'));
+  }
   warn(reused
     ? t('The linked Surfer window was closed or shows another file. Open the waveform in a new window.')
     : t('Surfer started, but WCP could not confirm the selection. Check the file, signal paths and cursor in Surfer.'));
@@ -308,10 +350,13 @@ export async function openWaveform(services: Services, registry: RunRegistry, ta
       const focus = { signals: choice.signals, tick: choice.tick };
       if (choice.linked) {
         // A lost window is reported, not replaced. Another launch needs its own confirmation.
-        const result = await linked?.request<Focused>('viewer.focus', focus).catch(() => undefined);
-        return report(result ?? {}, true);
+        const result = linked ? await sendFocus(linked, 'viewer.focus', focus).catch(() => ({})) : {};
+        return result && report(result, true);
       }
-      const result = await viewer.request<Focused>('viewer.open', { token: plan.token, focus });
+      const result = await sendFocus(viewer, 'viewer.open', { token: plan.token, focus });
+      if (!result) {
+        return;
+      }
       if (result.linked && current()) {
         services.linkViewer(folder, source, plan.sha256, viewer);
         keep = true;

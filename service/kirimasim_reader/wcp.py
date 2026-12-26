@@ -7,13 +7,15 @@ import re
 import select
 import socket
 import time
-from typing import Any
+from typing import Any, Callable
 
 from . import strictjson
 from .errors import INVALID_INPUT, ReaderError
 
 MAX_FRAME = 16 * 1024
 TIMEOUT = 5.0
+# Surfer 0.7.0 handles no message while its window is covered or minimized. The user has to show it.
+ANSWER = 60.0
 MAX_EVENTS = 64
 ACK = {"type": "response", "command": "ack"}
 UNLINKED = {"focused": False, "linked": False, "missing": []}
@@ -39,9 +41,10 @@ def selection(value: Any) -> tuple[list[str], int | None]:
 class Channel:
     """The only client of one window. Nothing here can attach to a window that is already open."""
 
-    def __init__(self, connection: socket.socket, source: str) -> None:
+    def __init__(self, connection: socket.socket, source: str, abandoned: Callable[[], bool] = lambda: False) -> None:
         self.connection: socket.socket | None = connection
         self.source = source
+        self.abandoned = abandoned  # Whether the extension has left while this waits for the window.
         self.deadline = 0.0
         self.pending = bytearray()
         # Items this client added and their IDs. An ID is only valid until the next load.
@@ -58,6 +61,8 @@ class Channel:
         remaining = self.deadline - time.monotonic()
         if remaining <= 0 or not self.connection:
             raise TimeoutError
+        if self.abandoned():
+            raise ConnectionAbortedError
         self.connection.settimeout(remaining)
 
     def send(self, **message: Any) -> None:
@@ -67,6 +72,8 @@ class Channel:
     def receive(self) -> dict[str, Any]:
         while b"\0" not in self.pending:
             self._timeout()
+            while not select.select([self.connection], [], [], 0.1)[0]:
+                self._timeout()
             chunk = self.connection.recv(min(4096, MAX_FRAME + 1 - len(self.pending)))
             if not chunk:
                 raise ValueError("missing or oversized WCP message")
@@ -152,24 +159,27 @@ class Channel:
 
     def focus(self, signals: list[str], tick: int | None, *, greet: bool = False) -> dict[str, Any]:
         """One bounded exchange. Any surprise ends the link, so that a later selection cannot trust it."""
+        lost = dict(UNLINKED)
         if greet or self.poll():
-            self.deadline = time.monotonic() + TIMEOUT
+            self.deadline = time.monotonic() + ANSWER
             try:
                 if not greet or self.greet(tick):
                     missing = self._select(signals, tick)
                     return {"focused": not missing, "linked": True, "missing": missing}
+            except TimeoutError:
+                lost["timedOut"] = True
             except (OSError, ValueError, ReaderError):
                 pass
         self.close()
-        return dict(UNLINKED)
+        return lost
 
 
-def accept(listener: socket.socket, source: str) -> Channel | None:
+def accept(listener: socket.socket, source: str, abandoned: Callable[[], bool] = lambda: False) -> Channel | None:
     """Take the first connection only. No later client can reach this port."""
     try:
         listener.settimeout(TIMEOUT)
         connection, _ = listener.accept()
-        return Channel(connection, source)
+        return Channel(connection, source, abandoned)
     except OSError:
         return None
     finally:

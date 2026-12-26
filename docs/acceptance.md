@@ -2,13 +2,23 @@
 
 [日本語](acceptance.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-25
+Draft specification 0.2 · Updated 2026-12-26
 
 For each run record the host, tool versions, commit, input hashes, expected and observed results, and reasons for skipping any steps. The test IDs in section 2 identify requirements. One requirement can have several automated checks.
 
 ## Integration results
 
 V0, V1 and V2 were accepted on 2026-12-23.
+
+**Schematics from a real kirimasim, reruns and coverage views at `a87ab79`.** Ubuntu replaced WSL2, whose machine was broken. See the [record](history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14).
+
+| Check | macOS 27.3 arm64 | Ubuntu 24.04.5 arm64 in a virtual machine |
+|---|---|---|
+| `./check.sh` | 433 Python and 140 TypeScript tests | Same counts in CI on x64 |
+| Desktop suite with VS Code 1.151.1 and 1.90.0 | 95 steps passed with kirimasim 0.7.2 and 0.7.1 | 95 steps passed with a build of `519e542a7` and a real kirimasim-regress |
+| [Schematics](#schematics-of-single-modules-p14-m1) from a real kirimasim | The four graphs of the example passed with a build of `8c3c62e21` | The four graphs and the steps by hand passed with a build of `519e542a7`. All 36 inspections were drawn |
+
+**Surfer 0.7.0 with hidden windows.** Both hosts passed [the waveform check](#local-waveforms-in-surfer-t16-t17-t39). Step 6 there passed on Ubuntu, and on macOS without the dialogs. All of this needs a [correction](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) that is newer than `a87ab79`.
 
 **Regression views and schematics at `0802ed4`.** These came after V2. The macOS runs used the same code, one commit earlier. See the [macOS record](history.md#schematics-of-single-modules-p14-m1-step-3) and [WSL2 record](history.md#wsl2-checks-of-the-regression-views-and-schematics).
 
@@ -454,7 +464,7 @@ Reopen the scan through its [run record](../README.md#reviewing-a-run-v1). Check
 
 ### Local waveforms in Surfer (T16, T17, T39)
 
-Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts eight temporary Surfer windows, two of them for the replays of T16 and one with only a cursor at the first error of an attempt. It checks the WCP responses and that the first process stays alive. It sends a second selection to a linked window, loads another file there, closes another window and starts one with a shared port in disposable settings. It then closes its own viewers. Check the displayed cursor and the contents of the first window separately.
+Run `python3 -I -B scripts/check-waveforms.py /path/to/kirimasim /path/to/surfer` on a trusted local desktop. This [opt-in check](../scripts/check-waveforms.py) creates VCD and FST runs, checks the original hashes on three opening paths and starts eight temporary Surfer windows, two of them for the replays of T16 and one with only a cursor at the first error of an attempt. It checks the WCP responses and that the first process stays alive. It sends a second selection to a linked window, loads another file there, closes another window and starts one with a shared port in disposable settings. It then closes its own viewers. Check the displayed cursor and the contents of the first window separately. No window may be covered completely, because [Surfer then does not answer](interfaces.md#surfer-viewer). Under Xvfb a screen of 8000 by 5000 pixels leaves room for all of them.
 
 In a disposable workspace, replace each waveform before opening its result. **Open Waveform in Surfer…** must warn without launching. Restore the original bytes and retry. A null or malformed digest in the completion record blocks the action. Older runs with no digest field still offer an unverified preview.
 
@@ -465,6 +475,7 @@ With a kirimasim that has `--wave-digest`, the check also runs the simulator alo
 3. Leave a VCD window open with only `top.data` at tick 10000. Repeat the two-signal selection at tick 5000 with FST from the third preset. Use **Shift+F** in Surfer 0.7.0 to fit the time range if needed. Expect the first rising clock edge with both signals high in the FST window and no change to the VCD window. The [WCP tests](../tests/test_wcp.py) cover a different file in the load event, a disconnected peer, missing IDs, oversized replies and a fresh selection. [Viewer tests](../tests/test_viewer.py) check file limits, links, cancellation and snapshot cleanup. No test requires a shared endpoint.
 4. Reopen the Native `cp_10` evidence. Expect sample 2 and no derived time. The user-entered tick in step 1 is independent of that sample. The replayed case is [below](#a-formal-sample-and-its-replay-t16). The extension does not implement shared connections or automatic reconnection.
 5. Open the VCD with `top.clk` at tick 5000, then open it again and choose **Select Signals…** with `top.clk, top.data` at tick 11000. Choose **Use the Open Window**. Expect one window with two signals and the cursor on the second edge. Repeat with `top.dat`. Expect a warning that names it and an unchanged cursor. While the last dialog is open again, close the window or load another VCD in it, then choose **Use the Open Window**. Expect a warning and no new window. The next time, only **Open in Surfer** is offered. Open the same file from a second workspace folder. Expect no offer of the first window.
+6. Open the VCD with `top.clk` at tick 5000 and cover the Surfer window completely with VS Code. Open the VCD again, choose **Select Signals…** with `top.clk, top.data` at tick 11000 and then **Use the Open Window**. Expect a notification that asks for the window. Bring Surfer to the front. Expect both signals, the cursor at the new place and no more notification. Repeat with the window hidden and choose **Cancel**. Expect no change when the window is shown, and no offer of it the next time.
 
 | Case | Automated check |
 |---|---|

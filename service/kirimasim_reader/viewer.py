@@ -36,6 +36,7 @@ class Viewer:
         self.directory: tempfile.TemporaryDirectory | None = None
         self.child: subprocess.Popen | None = None
         self.channel: wcp.Channel | None = None
+        self.abandoned = lambda: False
 
     def _read(self, rel: str) -> FileBytes:
         if not is_child_path(rel) or Path(rel).suffix.lower() not in (".vcd", ".fst", ".ghw"):
@@ -92,7 +93,7 @@ class Viewer:
                 self.child = subprocess.Popen([*args, str(snapshot)], cwd=directory, shell=False, start_new_session=True,
                                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if focus:
-                    self.channel = wcp.accept(listener, str(snapshot))
+                    self.channel = wcp.accept(listener, str(snapshot), self.abandoned)
                     result = self.channel.focus(*focus, greet=True) if self.channel else wcp.UNLINKED
                     return {"started": True, **result}
                 try:
@@ -137,6 +138,15 @@ class Requests:
         self.viewer = viewer
         self.fd = stream.fileno()
         self.buffer = bytearray()
+        viewer.abandoned = self.ended
+
+    def ended(self) -> bool:
+        """Whether the extension left during a request. Requests that arrive meanwhile stay in the buffer."""
+        if len(self.buffer) >= 1 << 16 or not select.select([self.fd], [], [], 0)[0]:
+            return False
+        chunk = os.read(self.fd, 1 << 16)
+        self.buffer.extend(chunk)
+        return not chunk
 
     def readline(self, limit: int) -> bytes:
         while (end := self.buffer.find(b"\n", 0, limit) + 1) == 0 and len(self.buffer) < limit:

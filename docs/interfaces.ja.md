@@ -395,8 +395,8 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `results.waveform` | 指定した `runId` 内のシミュレーションの `index`、フォーマルの `itemId`、UNR の `itemId` と確認済みの再生の `index`、または試行の `itemId` と[一覧にある波形](#試行のファイル)の `path` から波形を特定。再生では `focus` も返し、サンプル、立ち上がりの `tick` と `time`、その直前の tick（`before`）、信号のパスを含める（[MAP-03](#5-ソース信号時間の対応)）。試行では、最初のエラーの時刻が分かれば `focus` に入れて返す。シミュレーションの基準が不明な場合だけユーザー指定の `cwd` を受け付ける。ルートからの相対パスと、シミュレーション結果、その完了記録、またはフォーマルレポート読込時の SHA-256 を返す。シミュレーション結果に記録されたハッシュなら `recordedBy="simulator"` を付ける。試行と、記録のないシミュレーション結果は null。確認の前後に開いている結果を再検査 |
 | `results.check` | `runId` と、ファイル通知に含まれていた `paths` を受け取る。その表示の入力と、`paths` に含まれるログと RTL を、開いた時点で分かっているハッシュと比べる。`results.detail` と同じ `changed` か、ハッシュが分からないパスの一覧 `unchecked` を返す。パスは、この表示で使うファイルを選ぶためだけに使う。それ以外のパスは開かずに `unchecked` で返す |
 | `viewer.preview` | ローカルの `path` と設定した Surfer の実行ファイルを確認。ファイルサイズ、両方のパスとハッシュ、1回限りのトークンを返す |
-| `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` には `signals` と、10進文字列または null の `tick` を指定する。`tick` があれば `signals` は空でもよい。起動と WCP 通信の成否は別々に返す。`focus` を指定した場合は、`focused`、`linked` と、ID が得られなかった信号の一覧 `missing` も返す |
-| `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ3項目を返す。連携していなければ何も送らず `linked=false` を返す |
+| `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` には `signals` と、10進文字列または null の `tick` を指定する。`tick` があれば `signals` は空でもよい。起動と WCP 通信の成否は別々に返す。`focus` を指定した場合は、`focused`、`linked` と、ID が得られなかった信号の一覧 `missing` も返す。時間内に応答がなければ `timedOut=true` を加える |
+| `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ項目を返す。連携していなければ何も送らず `linked=false` を返す |
 | `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
@@ -647,7 +647,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 
 ### Surfer での表示
 
-[V2](../README.ja.md#surfer-で波形を開くv2) は、[ビューアー専用のサービス](../service/kirimasim_reader/viewer.py)を使います。P13 の `kirimasim.viewer` クライアントはまだありません。ファイルだけを開く場合はソケットを使いません。信号か、最初のエラーの tick を指定した場合は IPv4 のループバックに一時ポートを割り当て、`--wcp-initiate` で新しいプロセスを起動します。1接続だけ受け付けて待受を閉じます。ほかのルートやクライアントは、この接続に加われません。接続と1回ごとの通信は、それぞれ5秒以内に終えます。認証はなく、接続先を共有しません。信頼できるローカルマシンでのみ使用してください。
+[V2](../README.ja.md#surfer-で波形を開くv2) は、[ビューアー専用のサービス](../service/kirimasim_reader/viewer.py)を使います。P13 の `kirimasim.viewer` クライアントはまだありません。ファイルだけを開く場合はソケットを使いません。信号か、最初のエラーの tick を指定した場合は IPv4 のループバックに一時ポートを割り当て、`--wcp-initiate` で新しいプロセスを起動します。1接続だけ受け付けて待受を閉じます。ほかのルートやクライアントは、この接続に加われません。接続は5秒以内、1回ごとの通信は60秒以内に終えます。認証はなく、接続先を共有しません。信頼できるローカルマシンでのみ使用してください。
 
 [一方向の通信処理](../service/kirimasim_reader/wcp.py)は、[WCP のバイトストリーム形式](https://gitlab.com/waveform-control-protocol/wcp/-/blob/main/README.md)と [Surfer 0.7.0 のメッセージ定義](https://docs.surfer-project.org/surfer_wcp/proto/index.html)に従います。バージョン 0 の初期応答の後に再読込を要求し、読込イベントにあるパスが専用の一時コピーと一致することを確認してから、信号のフルパスを1つずつ送ります。ID のない応答から、見つからなかった信号が分かります。1つでも見つからなければカーソル移動を要求しません。実機で確認した版は `cursor_set` を告知し、`set_cursor` を受け付けました。tick 数はファイルの時間単位での符号なし64ビット整数です。信号値の保持や自動再送は行いません。応答だけでは画面上の最終位置は確認できません。
 
@@ -659,6 +659,8 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 | 別のファイルの同じイベント、要求していないほかのメッセージ、時間切れ、不正な応答 | 接続を閉じる。ウィンドウは開いたまま残り、以後は使わない |
 | ウィンドウが閉じた | 補助プロセスが一時コピーを削除して終了する |
 | ルートが外された、または拡張機能が停止した | 接続を閉じる。一時コピーは、ウィンドウが閉じたときに補助プロセスが削除する |
+
+**隠れたウィンドウ**　Surfer 0.7.0 は、ウィンドウが最小化されているか完全に隠れている間、届いたメッセージを読みません。macOS と X11 で確認しました。サービスからは、反応しなくなったウィンドウと区別できません。そのため応答を待ち、拡張機能は 1.5 秒後に、ウィンドウを前面に出すよう通知します。メッセージは送信済みで、送り直しはしません。指定が待っている間、そのウィンドウは次の指定の候補になりません。ユーザーがキャンセルするか拡張機能が終了すると、サービスはすぐに気付き、後でウィンドウが見えるようになっても何も送りません。
 
 **共有ポート**　ユーザーの設定の `[wcp]` に `autostart = true` があると、Surfer 0.7.0 は `--wcp-initiate` を無視し、どのウィンドウも同じアドレスで待ち受けようとします。そこでサービスは、`autostart = false` と書いた `.surfer/config.toml` を一時コピーの隣に置きます。Surfer は最も近い `.surfer` ディレクトリを最後に適用するので、影響するのはこのウィンドウだけです。ユーザーの設定は読み書きしません。
 

@@ -1288,7 +1288,7 @@ V1 checked the toggle rows of a coverage file and left them out. The file has tw
 | 2,237 designs of kirimasim's own tests and benchmarks with all kinds of code coverage, kirimasim 0.7.2 | 1,697 wrote a coverage file, and all of them open. The 404,546 toggle rows became 16,802 signals, and each row can be rebuilt from its signal |
 | A file of 48 MB with 500,000 toggle rows | Opens in 3.6 s of CPU time instead of 3.0 s, with 441 MiB instead of 423 MiB |
 | The toggle, line and branch points of four analyses by kirimasim-unr | Each of the 17 points matches exactly one measurement of its simulation |
-| `./check.sh`, `check-v1.py` with `--check-toggle`, `--check-extended` and `--check-timing`, and the desktop suite | 430 Python and 137 TypeScript tests passed. The check passed with kirimasim 0.7.1 and 0.7.2, and all 93 trusted steps with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+| `./check.sh`, `check-v1.py` with `--check-toggle`, `--check-extended` and `--check-timing`, and the desktop suite | 430 Python and 137 TypeScript tests passed. The check passed with kirimasim 0.7.1 and 0.7.2, and all 93 steps with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
 
 ### A preset with toggle coverage (RUN-01, T14)
 
@@ -1297,7 +1297,7 @@ The fifth simulation preset runs with `--code-coverage=line,branch,toggle,expres
 | Check on macOS, 2026-12-25 | Result |
 |---|---|
 | Twelve benchmarks of kirimasim with presets 4 and 5, one run each on a busy machine | 0.40 to 12.1 s of CPU time with preset 4. Preset 5 needed 24% and 17% more for `comb_chain` and `mem_rw`, and at most 5% more for the others |
-| `./check.sh`, `check-v1.py` and the desktop suite | 430 Python and 137 TypeScript tests passed. The checker ran the preset with kirimasim 0.7.1 and 0.7.2. All 94 trusted steps passed with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+| `./check.sh`, `check-v1.py` and the desktop suite | 430 Python and 137 TypeScript tests passed. The checker ran the preset with kirimasim 0.7.1 and 0.7.2. All 94 steps passed with VS Code 1.90.0 and 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
 
 ### Counts beside the lines of a covered source (UI-06, T09)
 
@@ -1313,7 +1313,7 @@ The fifth simulation preset runs with `--code-coverage=line,branch,toggle,expres
 |---|---|
 | Two instances of a module with different parameters, one with the escaped name `\b.x`, kirimasim 0.7.2 | The rows of each instance opened the same file with its own counts |
 | A source with 12,000 statements and 24,002 measurements | Opened with counts on 5,000 lines in 0.3 s, with the message about the limit |
-| `./check.sh` and the desktop suite | 430 Python and 139 TypeScript tests passed. All 94 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+| `./check.sh` and the desktop suite | 430 Python and 139 TypeScript tests passed. All 94 steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
 
 kirimasim 0.7.2 also counts a line for each concurrent assertion and cover property, always with 0, so their declarations look unreached. Its `main` no longer does at `98338a64a`.
 
@@ -1327,7 +1327,7 @@ A design with many instances has far too many code points for one flat list. **C
 | 500,000 line points in 500 instances | The sums take 0.15 s of CPU time |
 | README pictures of the coverage view | Retaken in both languages with VS Code 1.151.1 and kirimasim 0.7.2 |
 | One instance in several coverage files | Each file has its own row, and opening it lists the measurements of that file only |
-| `./check.sh`, `check-v1.py` and the desktop suite | 431 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+| `./check.sh`, `check-v1.py` and the desktop suite | 431 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
 | A cover statement of an unknown kind beside code coverage | At first the sums stopped such a file from opening. No released kirimasim writes one. It now counts as unmeasured, as its counts are not read |
 
 ### Filtering coverage by what was reached (UI-03)
@@ -1337,7 +1337,7 @@ After the sums of the instances, the next question is what is missing. **Filter�
 | Check on macOS, 2026-12-25 | Result |
 |---|---|
 | 1,697 coverage files from kirimasim's own tests | Each of the 108,402 rows has exactly one state, except default bins. The states of the code points add up to the sums of the instances |
-| `./check.sh`, `check-v1.py` and the desktop suite | 432 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 trusted steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
+| `./check.sh`, `check-v1.py` and the desktop suite | 432 Python and 140 TypeScript tests passed, and the CLI check with kirimasim 0.7.1 and 0.7.2. All 95 steps passed with VS Code 1.90.0 and kirimasim 0.7.1 and with VS Code 1.151.1 and 0.7.2 |
 
 ### Every place of the examples damaged once (T08)
 
@@ -1349,3 +1349,43 @@ The first version of the sums above had a defect that no test noticed, because n
 | Random damage of several places, with 1.18 million requests over the examples and 15 real run records | No internal error with the corrected reader |
 | 14,900 calls of the formatting code with answers for damaged files | No exception |
 | `./check.sh` and the desktop suite | 433 Python and 140 TypeScript tests passed, and all 93 trusted steps without a UVM template, with VS Code 1.151.1 and kirimasim 0.7.2 |
+
+### Schematics, reruns and coverage views on Ubuntu instead of WSL2 (V3, RUN-01–RUN-03, T14)
+
+The WSL2 machine broke down on 2026-12-26, before it had answered the request in the handoff. The steps of the request ran in a container with Ubuntu 24.04.5 arm64 instead, in a virtual machine on the Mac with 6 processors, under Xvfb. The kernel was 6.8.0, with Python 3.12.3 and Node.js 24.12.0. GCC 13.3 built kirimasim's `main` at `519e542a7` there with the `release` preset. The extension was at `4236fe6`, whose code is that of `a87ab79`.
+
+| Check, 2026-12-26 | Result |
+|---|---|
+| `check-v1.py` with `--check-schematic` and `--check-digest`, and with `--check-extended`, `--check-timing`, `--check-toggle` and `--check-stop` | Passed. The 4 graphs equal the saved ones, and the simulator identified its VCD and FST |
+| 36 inspections with schematics | Only `holdout_waveform.sv` is refused, as expected. Apart from the paths of the files and the version of the tool, the output equals that of a macOS build at `8c3c62e21` |
+| Drawing them with VS Code 1.151.1 and 1.90.0 | All 34 modules with contents are complete. The 95th percentile is 0.37 and 0.38 s, the longest 0.66 and 0.57 s |
+| Desktop suite with this kirimasim, kirimasim-regress `33024fa` and UVM template `30ee8b0` | All 95 steps passed with each version. Of these, 93 are trusted, one opens the generated project in its own window and one is in Restricted Mode |
+| [The steps by hand](acceptance.md#schematics-of-single-modules-p14-m1) in VS Code 1.151.1 | As described, from **Inspect Design…** to the warning after an edit on disk. **Ctrl+F** opens the search. **Tab** and **Enter** alone lead into `half[0].add` and back, and the high contrast theme shows every node and edge. Only the frame around the selected step of the path was cut off, which is corrected |
+
+A container needs `seccomp=unconfined`, `apparmor=unconfined` and, on the host, `kernel.apparmor_restrict_unprivileged_userns=0` for the sandbox of VS Code. A build of kirimasim at the same time slowed the suite beyond its limit of 180 seconds. On its own it took about a minute.
+
+**Not covered:** a VS Code on Windows that is connected to WSL2, and the view on x64. CI runs `./check.sh` here and all tests of kirimasim on Ubuntu 24.04 x64.
+
+**kirimasim on Linux.** The request allowed any `main` from `138dbb2fa`. That commit needs a newer C++ library than Ubuntu 24.04 has, and several others after it do not build on Linux either. Use `c65e4384d` or later.
+
+**On macOS.** `8c3c62e21` passed `check-v1.py --check-schematic --check-digest`, and its 36 graphs equal those of `98338a64a`, which VS Code had drawn. At `a87ab79` all 95 steps of the desktop suite passed with VS Code 1.151.1 and kirimasim 0.7.2 and with VS Code 1.90.0 and 0.7.1. The five records above that give 93 to 95 steps first called all of them trusted. That was corrected.
+
+### Hidden Surfer windows, and Surfer on Linux (T17, MAP-04)
+
+Surfer had never been tried with this extension on Linux. Homebrew's build of Surfer 0.7.0 for Linux arm64 now ran in the container of the previous record, with its loader path changed for Ubuntu and OpenGL in software. The first waveform check there failed at the second selection for one window. The cause affects macOS too.
+
+**The defect.** Surfer 0.7.0 handles no message while its window is minimized or completely covered. The service gave up after five seconds, ended the link and said that the window was closed or showed another file. This happened with **Use the Open Window** whenever VS Code covered the whole Surfer window. The tests missed it, because their stand-in always answered and the windows of the waveform check did not cover each other completely on macOS.
+
+**The correction.** The service waits for up to 60 seconds, and the extension asks after 1.5 seconds to [bring the window to the front](../README.md#using-the-same-window-again). The selection then takes effect and the link stays. Without an answer the message now gives the real reason. The [interfaces](interfaces.md#surfer-viewer) describe the rules.
+
+| Check, 2026-12-26 | Result |
+|---|---|
+| [Waveform check](../scripts/check-waveforms.py) with Surfer 0.7.0 | Passed on macOS with kirimasim 0.7.2 and on Ubuntu with a build of `519e542a7`. The windows on Ubuntu had a screen of 8000 by 5000 pixels under Xvfb |
+| A real Surfer hidden for about seven seconds during a second selection, without VS Code | Covered on macOS, and covered and minimized on Ubuntu. Before, the link ended after five seconds. Now the selection took effect as soon as the window was shown |
+| [Step 6 by hand](acceptance.md#local-waveforms-in-surfer-t16-t17-t39) in VS Code 1.151.1 on Ubuntu | The notification, the selection and **Cancel** work as described |
+| Desktop suite with real tools | All 95 steps passed on macOS with VS Code 1.151.1 and kirimasim 0.7.2 and with 1.90.0 and 0.7.1, and on Ubuntu with both versions and a build of `519e542a7` |
+| `./check.sh` | 435 Python and 140 TypeScript tests, 752 messages and 56 package keys |
+
+The stand-in can now hide its window, and the suite found two mistakes in the first version of the correction. A selection that was cancelled just before the window was shown still took effect. The service now looks before every message whether the extension is still there. The other mistake opened a new window when two dialogs asked for the linked one at the same moment.
+
+With both suites on Ubuntu at once and a load above 60 on the Mac, one step of T16 with VS Code 1.90.0 once ran into its time limit. On its own the suite passed.
