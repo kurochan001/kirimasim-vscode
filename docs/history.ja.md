@@ -1628,4 +1628,4 @@ VS Code の既定の設定でも、WSL2 に接続したウィンドウには、*
 
 このうち Ibex の7モジュールは、採用している Brandes–Köpf で、どれも 151 ミリ秒以内に配置できました。失敗した23個のうち、22個は60秒の制限時間に達し、1個はコールスタックの上限を超えました。両方のホストで対応が取れたグラフで比べると、WSL2 の時間は、Apple M5 Max の Chrome の約1.8倍です。M0 の目標は macOS の値で判定済みなので、この結果では変わりません。
 
-グラフは16個に分けて測り、ほかの作業の影響で測り直したものはありません。パソコン全体の負荷は最大 13.9% でした。この値には、計測そのものと、計測の前から Windows 側のプログラムが使っていた約 6% を含みます。[表と条件](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.ja.md#wsl2-での結果2026-12-27)、元の数値は、このブランチにあります。
+グラフは16個に分けて測り、ほかの作業の影響で測り直したものはありません。パソコン全体の負荷は最大 13.9% でした。この値には、計測そのものと、計測の前から Windows 側のプログラムが使っていた約 6% を含みます。[表と条件](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.ja.md#wsl2-での結果2026-12-27)、元の数値は、このブランチにあります。まとめは、[`a6631cf26`](https://github.com/kurochan001/kirimasim/commit/a6631cf26429c9c03a4b57982497c934baa89bfd) で [kirimasim の資料](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md#wsl2-での時間)にも加えました。

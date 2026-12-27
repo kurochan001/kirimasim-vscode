@@ -2,12 +2,6 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## macOS 側への依頼 · 2026年12月27日
-
-**kirimasim の資料 [p14-m0-measurements](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.ja.md) に、WSL2 での配置時間を加えてください。** この資料の未確認の項目に、WSL2 の時間を後で加えると書かれています。結果はブランチ `p14-m0` にあり、[条件を添えた表](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.ja.md#wsl2-での結果2026-12-27)と[元の数値](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/results/wsl2.jsonl)を置いています。M0 の決定は変わりません。急ぎではありません。終わったら、この節を消してください。
-
-WSL2 側への依頼は、これですべて終わりました。[0.1.0 のパッケージ](docs/history.ja.md#010-のパッケージ)と[描画の時間](docs/history.ja.md#wsl2-で確認した-kirimasim-074-の-linux-用の配布物v3)の結果は、開発履歴にあります。
-
 ## 現在の状況 · 2026年12月27日
 
 **V0・V1・V2 は受け入れ済みです。再開地点は `main` です。** 根拠にした試験は [V2 の受け入れの記録](docs/history.ja.md#v2-の受け入れ)にあり、macOS と WSL2 で必要な再試験はありません。V2 では、波形を Surfer で開き、2回目以降の指定を[同じウィンドウ](docs/history.ja.md#surfer-のウィンドウとの連携t17t39)に送れます。[確認できた UNR の再生](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)からはフォーマルのサンプルの時刻が分かり、[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。[ソースからビルド](README.ja.md#ビルドと試験)してください。0.1.0 は、[macOS と WSL2 での確認](docs/history.ja.md#010-のパッケージ)のあと、[GitHub で VSIX として公開](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0)しました。

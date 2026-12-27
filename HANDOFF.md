@@ -2,12 +2,6 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Request to the macOS side · 2026-12-27
-
-**Please add the layout times of WSL2 to the note [p14-m0-measurements](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md) of kirimasim.** Its section "Not confirmed" still announces them. They are now on the branch `p14-m0`, as [a table with the conditions](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#result-on-wsl2-2026-12-27) and as [raw numbers](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/results/wsl2.jsonl). They do not change the decisions of M0. This is not urgent. Remove this section afterwards.
-
-Nothing else that was asked of the WSL2 side is open. The [package of 0.1.0](docs/history.md#the-package-of-010) and the [drawing times](docs/history.md#the-linux-archive-of-kirimasim-074-on-wsl2-v3) are in the history.
-
 ## Current status · 2026-12-27
 
 **V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). Version 0.1.0 is [published as a VSIX on GitHub](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0), after [checks on macOS and WSL2](docs/history.md#the-package-of-010).
