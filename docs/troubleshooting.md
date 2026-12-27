@@ -114,7 +114,9 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | No button **Open SPICE Schematic** in the editor | The workspace is not trusted, or the file has another ending than `.sp`, `.cir`, `.ckt` and `.spice` | Trust the workspace, or set the language of the file to **SPICE netlist** |
 | **This kirimaspice cannot report the circuit…** | Version 0.0.3 and older have no command `inspect` | Build kirimaspice 0.0.4 or later |
 | The drawing shows an old state | The netlist has unsaved edits, or kirimaspice cannot read it | Save it, or correct the line named in **Problems** |
-| A net has no wire, only its name at several places | It has more than eight pins | Select the name to mark all of them |
+| A net has no wire, only its name at several places | It has more than eight pins, or no wire fits between the symbols that you moved | Select the name to mark all of them, or move the symbols apart |
+| A symbol cannot be dragged, and the view moves instead | The file with the places has an error, which the bar at the top names | Correct or delete `<netlist>.layout.json` |
+| **Undo** is disabled although you moved a symbol | Another program wrote the file, or the panel was closed since then | Move the symbol back, or choose **Auto** |
 | The bulk of a MOSFET is missing | It is tied to the source or to the rail that you expect | Select the transistor. The line at the bottom names all its nets |
 | A net has another name in the results than in the drawing | It belongs to a subcircuit. The drawing uses the names of the body | Read **Name in the results** in **Connections** |
 | **Show in Netlist** refuses a library | The file is outside the workspace folder | Add its folder to `kirimasim.spiceLibraryFolders` |

@@ -696,6 +696,40 @@ Each entry of `files` gets `rel` if it is inside the root, or `library` if it is
 
 **SPICE-02**　The page places the circuit and then reads its own drawing back: from the end points of the wires, the pins of the symbols and the labels it derives which terminals are connected, and compares that with the circuit. It reports `drawn` only if both agree. Otherwise it reports `different` with the terminals and nets concerned. The rules for names and the content security policy are those of the RTL schematic above.
 
+**SPICE-12**　The places of the symbols are kept in `<netlist>.layout.json`, in UTF-8 and up to 4 MiB. The extension reads and writes this file itself, and the service does not know it.
+
+```json
+{
+  "schema": "kirimasim.spice-layout/1",
+  "circuits": {
+    "": {
+      "elements": {
+        "M1": {"x": 12, "y": 20},
+        "M2": {"x": 24, "y": 20, "mirror": true},
+        "Rz": {"x": 38, "y": 14, "turn": 90}
+      },
+      "ports": {}
+    },
+    "buf": {
+      "elements": {"R1": {"x": 0, "y": 0}},
+      "ports": {"a": {"x": -10, "y": -4}}
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `circuits` | One entry for each circuit with places, by the name of the subcircuit. The top level has the empty name |
+| `elements`, `ports` | One entry for each symbol, by its name in the netlist. Upper and lower case are the same |
+| `x`, `y` | The middle of the symbol, in whole steps of the grid from −100,000 to 100,000. `y` grows downwards |
+| `mirror` | `true` if left and right are swapped. Left out if not |
+| `turn` | 90, 180 or 270 degrees clockwise, after the mirroring. Left out if 0 |
+
+- **Reading.** A file of another form is refused as a whole: another schema, an unknown field, a value out of range or a name that is there twice. So is a link or anything else that is not a regular file. A name that the netlist does not have is ignored, and an element without a place gets one near its connections.
+- **Writing.** The extension reads the file again before each change and writes only if the text is still the one that it knows. The next change of a circuit drops names that its netlist no longer has. Without any place left, the file is deleted.
+- **Messages.** The page sends the places of the whole sheet with a step number. The extension takes only whole numbers in range and exactly one entry for each symbol of the sheet that it has sent.
+
 ## 6. VS Code references
 
 The implementation refers to [Tree View](https://code.visualstudio.com/api/extension-guides/tree-view), [Webview](https://code.visualstudio.com/api/extension-guides/webview), [Workspace Trust](https://code.visualstudio.com/api/extension-guides/workspace-trust), [remote development](https://code.visualstudio.com/api/advanced-topics/remote-extensions) and [virtual workspaces](https://code.visualstudio.com/api/extension-guides/virtual-workspaces).

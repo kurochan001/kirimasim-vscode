@@ -2,7 +2,7 @@
 
 [日本語](spice.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [UVM plan](uvm.md#uvm-integration-plan) · [Glossary](glossary.md)
 
-Proposal of 2026-12-25, with the order of the stages decided on 2026-12-27 · **S2 is implemented: the extension [draws the circuit of a netlist](../README.md#drawing-a-spice-netlist-s2).** The prototype S0 and the addition K1 are done as well. The [result of S0](spice-s0.md) supports decisions 3, 5 and 6 and proposes four changes. This text contains the two that concern K1 and S2. S7 comes [next](#stages), and nothing else here is implemented. [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
+Proposal of 2026-12-25, with the order of the stages decided on 2026-12-27 · **S2 and the first part of S7 are implemented: the extension [draws the circuit of a netlist](../README.md#drawing-a-spice-netlist-s2) and lets you [move its symbols](../README.md#moving-the-symbols-s7a).** The prototype S0 and the addition K1 are done as well. The [result of S0](spice-s0.md) supports decisions 3, 5 and 6 and proposes four changes. This text contains the two that concern K1 and S2. The rest of S7 comes [next](#stages), and nothing else here is implemented. [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
 
 The extension should also serve [kirimaspice](https://github.com/kurochan001/kirimaspice), the SPICE simulator of the series: draw the circuit of a netlist, link netlist, schematic and waveform, let the user draw a circuit, and start, pause, stop and reconfigure a running transient. The stages S0–S7 below are a track of their own. V0–V4, U0–U9 and the UNR stages do not change.
 
@@ -122,13 +122,25 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 
 ### Drawing a circuit
 
-**SPICE-12 Editing in the schematic (S7)**　The points below give the direction. The proposal for S7 settles the details once S2 works.
+**SPICE-12 Editing in the schematic (S7)**　The maintainer approved this specification on 2026-12-28. S7a is implemented, S7b comes after K7.
 
-- Symbols can be placed, wired, moved, rotated and deleted, and their values edited.
-- Each step changes only the lines concerned, at the places that `inspect` reported. Comments, the order of the lines and their layout stay. It is an edit of the open document, so undo and save are those of the editor.
-- After each step kirimaspice inspects the netlist again, and the read-back of SPICE-02 applies to the new drawing. The extension still parses no netlist.
-- Moving or rotating a symbol changes only the file with the positions. Without that file, the circuit is placed automatically as in S2.
-- Open: the form and name of that file, the names of new nets, a subcircuit used several times, how to inspect a text that is not saved yet, and whether K1 also has to report the place of each value.
+**S7a, moving symbols.** It never changes the netlist.
+
+- Elements and ports are dragged, moved by a key, turned by quarters and mirrored. They stand on a grid and never cover each other.
+- The places are kept in [`<netlist>.layout.json`](interfaces.md#spice-netlists) beside the netlist, by the names of the circuits, elements and ports. The extension asks before it creates the file and then saves each step at once.
+- Without places for a circuit, it is placed automatically as in S2. With them, a router of our own draws the wires, always in the same way for the same places. A net for which it finds no wire is named at its pins.
+- Every drawing passes the read-back of SPICE-02 before it is shown.
+- Each step can be undone. A file changed by another program is never overwritten.
+
+**S7b, editing the netlist.**
+
+- Elements can be added, connected, disconnected and deleted, and their values edited.
+- Each step changes only the lines concerned, at the places that `inspect` reported. Comments, the order of the lines and their layout stay. It is an edit of the open document, which you save yourself. Undo in the schematic covers moves and edits in one order.
+- Connecting a terminal writes the name of the other net at its place. If that joins two nets which both have more terminals, the extension asks first and then writes one name everywhere. Ground comes first, then a port, a supply, a name from the netlist and a generated one. Disconnecting writes a new name, `n1`, `n2` and so on.
+- A new element becomes one line after the last element of the circuit. A new transistor needs a model card: you choose one of the netlist, or a new one is written.
+- Lines such as `.print v(mid)` are not changed. If they name a net that no longer exists, the extension says so.
+- **kirimaspice reads the changed text before it is applied.** The edit is made only if the circuit then differs in exactly the intended way. The extension still parses no netlist.
+- Only circuits written in the opened netlist can be edited, not those of an included file. Before a subcircuit is edited, the extension says how often it is used.
 
 ### Waveforms
 
@@ -179,6 +191,7 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 | Kirimasim: Open SPICE Waveform | S1 | Opens the raw file or AC table of a run, or a selected file |
 | Kirimasim: Open SPICE Schematic | S2, implemented | Inspects the netlist and draws it. Also in the title bar of the editor and in Explorer |
 | Show in Netlist | S2, implemented | A button of the schematic. Goes to the selection in the file |
+| Rotate, Mirror, Undo, Redo, Auto | S7a, implemented | Buttons of the schematic. [Move the symbols](../README.md#moving-the-symbols-s7a) |
 | Show in Schematic, Show in Waveform | S1 | Goes to the selection in another view |
 | Start Paused, Pause, Resume, Step, Run Until…, Pace… | S3 | Control of the run in the waveform panel. **Stop** is the existing `kirimasim.cancelRun` |
 | Change Settings…, Run Again from the Start, Copy as .OPTIONS | S4 | [SPICE-08 and SPICE-09](#running) |
@@ -197,6 +210,7 @@ These are requests to the [kirimaspice repository](https://github.com/kurochan00
 | K4 | One function of the transient solver that changes settings at an accepted point, used by `set` and later by the C interface | S4 |
 | K5 | `--result=<file>` with the version, arguments, exit code, hashes of the files read, measures and the reason of a failure | S5, useful from S1 |
 | K6 | `--probe=<signal>` to record further voltages, currents and operating values without editing the netlist | S5 |
+| K7 | `inspect --stdin`, which reads the text of a netlist that is not saved yet, and a list of the model cards with their places | S7b |
 
 K1 came with [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) and is in version 0.0.4 of kirimaspice. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines the format. Shortened, with one element of [cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp), it looks as follows. Every element of the circuit appears, and `files` lists what was read. Lines and columns count from 1, and columns count bytes, as in kirimasim.
 
@@ -249,19 +263,20 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | S4 | K4, settings during a run, `changes.jsonl` | For every setting of SPICE-08, the points before the change are identical to those of the unchanged run, and the error against an exact solution stays within the limit set in the proposal. Refused values change nothing |
 | S5 | K5, K6, operating values and cursor values on the schematic, marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point |
 | S6 | Later, each with its own decision: comparing two methods from the same pause, mixed-signal runs through [kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) | Set in its proposal |
-| S7 | [Drawing a circuit](#drawing-a-circuit): placing, wiring, moving, rotating and deleting symbols, editing values, the file with the positions | Set in its proposal. At least: every step passes the read-back and leaves all other lines of the netlist as they were, and a drawn circuit gives the same result as the same netlist written by hand |
+| S7a, implemented | [Moving symbols](#drawing-a-circuit): drag, rotate, mirror, the file with the places | Every drawing from places passes the read-back, whatever was moved. The netlist never changes. [Checked so far](history.md#moving-the-symbols-of-a-spice-schematic-s7a): macOS |
+| S7b | K7, [editing the netlist](#drawing-a-circuit): adding, connecting and deleting elements, editing values | Every step passes the read-back and leaves all other lines of the netlist as they were. A drawn circuit gives the same result as the same netlist written by hand |
 
 **Order, decided on 2026-12-27: K1, then S2, then S7.** The numbers are names and not the order.
 
 1. **K1**, done, is work in kirimaspice. Showing a circuit and drawing one both need it.
 2. **S2**, implemented, shows the circuit of a netlist, placed as [S0](spice-s0.md#schematics) tried it. Until S1 is there, the schematic is linked to the netlist only.
-3. **S7** adds drawing to the page of S2. Its proposal comes next.
+3. **S7** adds drawing to the page of S2. **S7a**, implemented, moves the symbols. **K7** in kirimaspice and then **S7b**, which edits the netlist, follow.
 
 The other stages follow. S1 needs nothing from kirimaspice and none of these three, so it can be moved forward at any time. S3 needs nothing from S2. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
 
 ## Tests
 
-The numbers continue those of the [acceptance tests](acceptance.md) and move there with each stage. T43–T45 and the part of T51 for S2 are [there](acceptance.md#schematics-of-spice-netlists-s2).
+The numbers continue those of the [acceptance tests](acceptance.md) and move there with each stage. T43–T45 and the parts of T51 for S2 and of T52 for S7a are [there](acceptance.md#schematics-of-spice-netlists-s2).
 
 | ID | Stage | Case | Expected |
 | --- | --- | --- | --- |
@@ -273,11 +288,11 @@ The numbers continue those of the [acceptance tests](acceptance.md) and move the
 | T49 | S4 | `TSTOP` extended with a `PULSE` source that has no width or period | The source keeps its waveform |
 | T50 | S5 | A step that does not converge | The run pauses, the nodes are marked, and a second try after a change is possible |
 | T51 | All | Restricted Mode, a library outside the folder, control messages of the wrong form | Nothing starts, nothing outside is opened, and the message is refused |
-| T52 | S7 | Place, wire, move, delete and undo in a netlist with comments, continuation lines and a subcircuit used twice | Only the lines concerned change, each step passes the read-back, and undoing everything restores the text byte for byte |
+| T52 | S7b | Place, wire, move, delete and undo in a netlist with comments, continuation lines and a subcircuit used twice | Only the lines concerned change, each step passes the read-back, and undoing everything restores the text byte for byte |
 
 ## Risks
 
-- **Large analog blocks may stay hard to read.** The Weave paper reports that deep cascades become long chains. The hierarchy of subcircuits limits the size of one drawing, and S7 allows moving symbols.
+- **Large analog blocks may stay hard to read.** The Weave paper reports that deep cascades become long chains. The hierarchy of subcircuits limits the size of one drawing, and [moving the symbols](../README.md#moving-the-symbols-s7a) helps where the automatic placement does not.
 - **A change of method can make a result worse.** Backward Euler raised the error about a hundredfold in the measurement above. This is why such runs are marked and can be repeated from the start.
 - **A long step delays a pause.** In [S0](spice-s0.md#live-waveforms-and-pauses), a step took 67 ms in a mesh of 40,000 circuit nodes, and the longest pause 139 ms. Whether to interrupt Newton iterations is a question for K3.
 - **kirimaspice is at an early stage.** Its [known issues](https://github.com/kurochan001/kirimaspice/blob/main/KNOWN_ISSUES.md) apply to every result shown here.
@@ -289,15 +304,16 @@ Running other SPICE simulators, language features such as completion, and digita
 
 ## Approvals
 
-The maintainer decided the first two on 2026-12-25 and numbers 4, 5 and 7 on 2026-12-27. The others are open. Of the four changes proposed by the [result of S0](spice-s0.md#what-should-change-in-the-plan), K1 contains the third and S2 the first. S1 needs the second and K3 the fourth.
+The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-12-27 and number 8 on 2026-12-28. The others are open. Of the four changes proposed by the [result of S0](spice-s0.md#what-should-change-in-the-plan), K1 contains the third and S2 the first. S1 needs the second and K3 the fourth.
 
-1. This plan and the names S0–S7 and K1–K6. **S0, K1 and S2 were approved.** Every other stage and addition starts after its own approval.
+1. This plan and the names S0–S7 and K1–K7. **S0, K1, S2, S7 and K7 were approved.** Every other stage and addition starts after its own approval.
 2. An exception for SPICE results to the exclusion of a waveform viewer in the specification. **Approved.** [Section 1](spec.md#1-purpose-and-design-decisions) names it.
 3. Control through standard input and output with the form of P9. **Recommended: yes.** Its proposal belongs in kirimaspice. K3 needs this decision.
 4. `nlohmann/json`, which kirimaspice today uses in its tests only, or a small reader of its own for K1 and K3. **Decided on 2026-12-27: `nlohmann/json`**, under kirimaspice's rules for dependencies.
 5. Fewer confirmations: after the first confirmation of a netlist, inspecting it again when it is saved needs no further one while the executable and its hash stay the same. **Decided on 2026-12-27: yes, for `inspect` only.** Runs keep their confirmation.
 6. The drawing of waveforms with our own Canvas code. **Recommended: yes.** No chart library was examined, and one would be a second runtime dependency. S1 needs this decision.
-7. The order K1, S2, S7, and with it drawing a circuit, which this plan had left out of scope. **Decided on 2026-12-27.** The proposal for S7 settles its details.
+7. The order K1, S2, S7, and with it drawing a circuit, which this plan had left out of scope. **Decided on 2026-12-27.**
+8. The specification of S7 as [SPICE-12](#drawing-a-circuit) states it, in the order S7a, K7, S7b. **Approved on 2026-12-28.** The page asks once per netlist before it creates the file with the places.
 
 ## Sources
 

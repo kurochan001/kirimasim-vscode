@@ -100,6 +100,7 @@ An example for the host's user settings. Replace the paths with your own.
 | **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
 | **Open SPICE Schematic**, and later each save of a drawn netlist | One Python process, and in it `kirimaspice inspect`, once. It writes no file | Host, executable, netlist and arguments, the first time for each program and folder |
+| Move, rotate or mirror a symbol of a SPICE schematic | None. The extension writes [`<netlist>.layout.json`](interfaces.md#spice-netlists) itself | Netlist and file, before the file is created |
 | Anything in Restricted Mode | None | — |
 
 Programs start without a shell, from a list of arguments that the extension builds. The extension never runs a command line or a path found in a result file. In a rerun, `kirimasim-regress` itself follows the saved plan.
@@ -233,6 +234,10 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | … has unsaved edits… | The drawing shows the saved netlist | Save it |
 | … changed on disk… | Another program wrote the file | Choose **Open SPICE Schematic** |
 | … is outside the workspace folder… | A library that only the netlist names | Add its folder to `kirimasim.spiceLibraryFolders` in the user settings |
+| … cannot be used, so the symbols are placed automatically… | The [file with the places](interfaces.md#spice-netlists) has an error or is a link | Correct what the message names, or delete the file |
+| Another program changed …. The drawing now shows the places in it… | The file was written between two steps, for example by Git | Repeat your last step if you still want it |
+| … could not be written… | The folder or the file is write-protected, or the disk is full | Remove the cause and repeat the step |
+| No wire fits: … | The symbols leave no way for a wire, so the net is named at its pins | Move the symbols apart |
 
 ### Error codes
 

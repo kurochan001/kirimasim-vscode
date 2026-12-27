@@ -1661,3 +1661,22 @@ On 2026-12-27 the maintainer approved the specification of [S2](spice.md#stages)
 **Two defects were found and corrected.** The header of the page did not wrap, so in a panel of 545 pixels or less buttons lay outside it. The schematic of RTL had the same defect at 290 pixels, but not at 390. And a click on the drawing put a frame around it. Every button can now be reached from 1,090 down to 290 pixels.
 
 **Not run:** the desktop suite on Linux and WSL2 and over Remote SSH, and other SPICE extensions beside this one.
+
+### Moving the symbols of a SPICE schematic (S7a)
+
+On 2026-12-28 the maintainer approved the specification of [S7](spice.md#drawing-a-circuit). Its first part lets you [move, rotate and mirror the symbols](../README.md#moving-the-symbols-s7a) of a schematic. The places are in [a file beside the netlist](interfaces.md#spice-netlists).
+
+**The wires come from a router of our own.** elkjs places symbols and wires together and cannot route around symbols that have to stay where they are. The [new router](../media/spice/route.js) looks for the shortest way on the grid and counts bends, crossings and closeness to other wires as extra length. It stops after a fixed amount of work and not after a time, so the same places always give the same drawing. The automatic drawing still comes from elkjs.
+
+| Check on macOS 27.3, Apple M5 Max | Result |
+|---|---|
+| `npm test` with Node.js 26.13.1 | 191 tests passed, 21 of them new |
+| Python tests with Python 3.14.7 | 449 passed |
+| The 91 levels of the check of [S2](#the-schematic-of-a-spice-netlist-s2), drawn from the places of the automatic drawing | All agree with their netlists, and nothing covers a symbol. 834 crossings, against 782 of elkjs. 14 of 1,443 nets are named instead of wired |
+| The same levels after 910 random moves, turns and mirrorings | All agree with their netlists, and nothing covers a symbol. 166 of 14,430 nets are named, and wires strike through 6 of 14,156 names. The time was 1 ms in the median and 2.4 s at most, for a mesh of 182 elements |
+| The page in Chrome 159 without a window, with the real service and kirimaspice 0.0.4 | Dragging, the keys, undo and redo, a refused and an accepted question, subcircuits, ports, a new element, a file that cannot be written and one replaced by a link behaved as specified. With 482 elements, a step took 0.16 to 0.27 s. All buttons can be reached from 1,090 down to 290 pixels |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 96 steps passed, among them the new one for moving, and Restricted Mode |
+
+**One existing test was changed.** The placement test of S2 read the position of a symbol from its corner. A symbol is now described from its middle, so that it can be turned, and the test reads that. What it expects is the same.
+
+**Not run:** the [steps for moving](acceptance.md#schematics-of-spice-netlists-s2) by hand inside VS Code, VS Code 1.90, Linux, WSL2 and Remote SSH.

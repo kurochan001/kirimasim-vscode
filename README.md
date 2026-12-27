@@ -70,7 +70,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) is implemented after 0.1.0. Drawing a circuit comes next.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) and [moving its symbols](#moving-the-symbols-s7a) (S7a) are implemented after 0.1.0. Editing the netlist from the schematic comes next.
 
 ## New UVM Project
 
@@ -514,7 +514,7 @@ Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the 
 | Double-click an `X` block, or select its arrow | Opens the body of that subcircuit. The path at the top leads back |
 | Choose **Connections** | Shows a table of every terminal with its net and the name of the net in the results |
 
-The keyboard works as in the [RTL schematic](#drawing-a-schematic-v3): **Tab**, **Enter**, **Backspace**, the arrow keys, `+`, `-`, `0` and `/` for the search. **Escape** ends the selection.
+The keyboard works as in the [RTL schematic](#drawing-a-schematic-v3): **Tab**, **Enter**, **Backspace**, the arrow keys, `+`, `-`, `0` and `/` for the search. **Escape** ends the selection. More keys [move the symbols](#moving-the-symbols-s7a).
 
 **Reading the drawing.** Current flows from top to bottom. A net that a constant voltage source holds against ground gets a supply symbol, whatever its name. A net with many pins is named at each pin instead of wired. The model, `W=` and `L=` stand as the netlist writes them. The bulk of a MOSFET is left out where you expect it: at the source, or at the lowest voltage of the drawing for the n-type and the highest for the p-type. A bulk at the wrong rail is drawn.
 
@@ -526,7 +526,32 @@ The keyboard works as in the [RTL schematic](#drawing-a-schematic-v3): **Tab**, 
 
 **Libraries outside the workspace** are named but not opened. To let **Show in Netlist** open them, add their folder to `kirimasim.spiceLibraryFolders` in the user settings.
 
-Not yet possible: drawing or changing the circuit, waveforms and operating points. The [SPICE support plan](docs/spice.md#stages) names their stages.
+### Moving the symbols (S7a)
+
+**Put the symbols where you want them.** The netlist stays as it is. The places are kept in a file beside it, and the extension draws the wires again after each step.
+
+![The amplifier while the capacitor CC is dragged up and to the right. Dashed lines lead from its two pins to RZ and to M7, which it is connected to. The wires of these two nets are dimmed, and everything else stays as it was.](docs/images/spice-move.png)
+
+*Captured in a browser, like the picture above.*
+
+| Do this | Result |
+| --- | --- |
+| Drag an element or a port | It moves on a grid, and nothing else does. While you hold it, dashed lines show what it is connected to. **Escape** puts it back |
+| **R**, or **Rotate** | Turns what you selected clockwise by a quarter |
+| **X**, or **Mirror** | Swaps left and right |
+| **Alt** and an arrow key | Moves it by one step of the grid |
+| **Ctrl+Z** or **Cmd+Z**, or **Undo** | Takes back the last step, also one in another subcircuit. **Redo**, **Ctrl+Y** or **Shift** with the same keys repeats it |
+| **Auto** | Forgets the places of the shown circuit and places it automatically again |
+
+**One file per netlist.** Before the first move, the extension asks whether it may create `<netlist>.layout.json` beside the netlist. From then on, each step is saved at once. The file has one line for each symbol, so it can be kept under version control. When no place is left in it, it is deleted.
+
+- **The places belong to the names of the elements.** They stay when you edit the netlist or change the order of its lines. A new element appears near what it is connected to. After you rename an element, it counts as a new one.
+- **A subcircuit has its places once.** All of its instances show them.
+- **Symbols never cover each other.** A symbol goes to the free place nearest to the pointer.
+- **If no wire fits**, the net is named at each of its pins instead, and the line at the bottom says so. The [check against the netlist](#drawing-a-spice-netlist-s2) applies to these drawings too.
+- **Another program may write the file.** The drawing follows it, and the steps before that can no longer be undone here. A file that the extension cannot read is never overwritten. A bar names the error, and the circuit is placed automatically until the file is correct.
+
+Not yet possible: adding, connecting and deleting elements in the schematic, waveforms and operating points. The [SPICE support plan](docs/spice.md#stages) names their stages.
 
 ## Viewing coverage (V1)
 

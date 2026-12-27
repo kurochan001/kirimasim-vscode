@@ -136,13 +136,24 @@ This needs a kirimaspice with the command `inspect`. Copy [the netlists of the f
 4. Write `M9 a b` on a line of its own and save. **Problems** must name that line, and the drawing must stay. Remove the line and save.
 5. Open `devices.sp`, enter `X1` with its arrow and come back with **Backspace**. **Show in Netlist** on an element of the body must open `lib/stages.inc`.
 
+For moving symbols (S7a), go on with `opamp_two_stage.sp`:
+
+1. Drag `M5` to the right. Dashed lines must lead to its connections. After you let it go, a question must name `opamp_two_stage.sp.layout.json`. Cancel it. `M5` must go back, and no file may appear.
+2. Drag `M5` again and choose **Create File**. Only `M5` and its wires may change. The netlist must not be marked as edited.
+3. Press **R**, **X** and **Alt+→**. `M5` must turn clockwise, swap left and right and move by one step. Its name must stay level.
+4. Press **Ctrl+Z**, on macOS **Cmd+Z**, four times. The automatic drawing must be back, and the file must be gone. Press **Ctrl+Shift+Z**, on macOS **Cmd+Shift+Z**, once. `M5` must be moved again.
+5. Add `R9 out x1 1k` to the netlist and save. `R9` must appear near `out` or `x1`, and nothing else may move.
+6. Write a letter in front of the first brace of the layout file and save. A bar must name the file and the error, and the drawing must be the automatic one. Remove the letter and save. The places must be back.
+
 | ID | Case | Where |
 | --- | --- | --- |
 | T43 | A drawing with a wire moved or left out is refused | [Extension tests](../test/spice.test.ts) and [page tests](../test/spice-page.test.ts) |
 | T44 | A subcircuit used twice, nested instances, continuation lines, `.INCLUDE`, CR LF, tabs and names in Japanese lead to the right place | [Extension tests](../test/spice.test.ts). kirimaspice tests the places that `inspect` reports |
 | T45 | A netlist edited, saved or replaced while the schematic is open loses its marks until the next inspection | [Desktop suite](../test/vscode/suite.ts) |
 | T51 | Restricted Mode starts nothing, a library outside the folder is not opened, and a message of the wrong form is refused | [Service tests](../tests/test_spice.py), [desktop suite](../test/vscode/suite.ts) |
+| T52, for S7a | Move, turn, mirror and undo, in a subcircuit too. The file changes, breaks or goes away meanwhile. The netlist never changes | [Desktop suite](../test/vscode/suite.ts), [page tests](../test/spice-page.test.ts) and [tests of the file](../test/places.test.ts) |
 | — | Every drawing of the five fixtures agrees with its netlist, and nothing covers a symbol or a name | [Extension tests](../test/spice.test.ts) |
+| — | The same after random moves, turns and mirrorings | [Placement tests](../test/spice-place.test.ts) |
 | — | The fixtures equal the output of a real kirimaspice | `python3 scripts/check-spice.py --kirimaspice <path>` |
 
 The desktop suite uses [a stand-in](../test/fixtures/fake_kirimaspice.py) for kirimaspice. [What has been checked so far](history.md#the-schematic-of-a-spice-netlist-s2) is in the history.
@@ -340,6 +351,7 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | V3 | T19, T25 | 2 |
 | V4 | T20 | 1 |
 | S2 | T43–T45, T51 | 4, [listed separately](#schematics-of-spice-netlists-s2) |
+| S7a | T52, without the edits of the netlist | [Listed there too](#schematics-of-spice-netlists-s2) |
 
 | ID | Stage and requirement | Input or operation | Expected result |
 |---|---|---|---|

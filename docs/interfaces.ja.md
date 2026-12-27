@@ -696,6 +696,40 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 
 **SPICE-02**　ページは回路を配置した後、自分の図を読み戻します。配線の端、記号のピン、ラベルから、どの端子がつながっているかを求め、回路と比べます。一致したときだけ `drawn` を報告し、違うときは、関係する端子とネットを付けて `different` を報告します。名前の扱いとコンテンツセキュリティポリシーは、上の RTL の回路図と同じです。
 
+**SPICE-12**　記号の位置は `<ネットリスト>.layout.json` に保存します。UTF-8 で、上限は 4 MiB です。このファイルは拡張機能が直接読み書きし、サービスは扱いません。
+
+```json
+{
+  "schema": "kirimasim.spice-layout/1",
+  "circuits": {
+    "": {
+      "elements": {
+        "M1": {"x": 12, "y": 20},
+        "M2": {"x": 24, "y": 20, "mirror": true},
+        "Rz": {"x": 38, "y": 14, "turn": 90}
+      },
+      "ports": {}
+    },
+    "buf": {
+      "elements": {"R1": {"x": 0, "y": 0}},
+      "ports": {"a": {"x": -10, "y": -4}}
+    }
+  }
+}
+```
+
+| 項目 | 意味 |
+|---|---|
+| `circuits` | 位置のある回路ごとに1つ。キーはサブサーキットの名前で、最上位の回路は空の名前 |
+| `elements`、`ports` | 記号ごとに1つ。キーはネットリストでの名前。大文字と小文字は区別しない |
+| `x`、`y` | 記号の中心。格子の目盛りを単位とする −100,000〜100,000 の整数。`y` は下向きに増える |
+| `mirror` | 左右を入れ替えたとき `true`。それ以外は省略 |
+| `turn` | 反転の後に時計回りに回す角度。90、180、270。0 のときは省略 |
+
+- **読み取り**　形式の違うファイルは、全体を拒否します。別のスキーマ、知らない項目、範囲外の値、重複した名前が当てはまります。リンクなど、通常のファイルではないものも拒否します。ネットリストにない名前は無視します。位置のない素子は、つながる相手の近くに置きます。
+- **書き込み**　変更のたびにファイルを読み直し、内容が前に読んだものと同じときだけ書きます。回路を次に変更したとき、ネットリストからなくなった名前を消します。位置が1つも残らなければ、ファイルを削除します。
+- **メッセージ**　ページは、シート全体の位置を、操作の番号とともに送ります。拡張機能が受け取るのは、範囲内の整数で、送ったシートの記号とちょうど1対1に対応するものだけです。
+
 ## 6. VS Code 側の参照資料
 
 [Tree View](https://code.visualstudio.com/api/extension-guides/tree-view)、[Webview](https://code.visualstudio.com/api/extension-guides/webview)、[ワークスペースの信頼](https://code.visualstudio.com/api/extension-guides/workspace-trust)、[リモート開発](https://code.visualstudio.com/api/advanced-topics/remote-extensions)、[仮想ワークスペース](https://code.visualstudio.com/api/extension-guides/virtual-workspaces) を実装の参照先とします。

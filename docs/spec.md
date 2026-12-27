@@ -92,13 +92,15 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 ### SPICE netlists
 
-Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) follows the [SPICE support plan](spice.md), with the stages S0–S7. S2 is implemented and shows the circuit of a netlist, as [SPICE-01 to SPICE-03](spice.md#schematic-and-cross-probing) require. S7, [drawing a circuit](spice.md#drawing-a-circuit), comes next and needs its own approval, as does every other stage. The exception in [section 1](#1-purpose-and-design-decisions) is approved too.
+Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) follows the [SPICE support plan](spice.md), with the stages S0–S7. S2 is implemented and shows the circuit of a netlist, as [SPICE-01 to SPICE-03](spice.md#schematic-and-cross-probing) require. S7a is implemented and moves its symbols, as [SPICE-12](spice.md#drawing-a-circuit) requires. S7b, which edits the netlist, comes next. Every stage needs its own approval. The exception in [section 1](#1-purpose-and-design-decisions) is approved too.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
 | `kirimasim.openSpiceSchematic` | S2 | Asks once for each program and workspace folder, runs `kirimaspice inspect` on a netlist and [draws its circuit](../README.md#drawing-a-spice-netlist-s2). Draws it again when one of its files is saved, as long as the executable has the same path and SHA-256. Refuses to show a drawing whose connections differ from the netlist |
 
 This one confirmation is an exception to RUN-01, which asks before every run. It covers `inspect` only, which solves nothing and writes no file. No run record is made, and the answer stays in memory.
+
+Moving a symbol writes one file, `<netlist>.layout.json`, beside the netlist. The extension asks before it creates that file, and writes it only over the text that it has read itself. It never writes the netlist.
 
 ## 5. Running and storing
 
