@@ -1,18 +1,21 @@
-// The schematic of a SPICE netlist (S2, S7a). kirimaspice reads the netlist, the page draws what it reported,
-// and one selection is shown in both. The netlist stays in the user's editor and is never changed. Where the
-// user put the symbols is kept in a file beside it.
+// The schematic of a SPICE netlist (S2, S7). kirimaspice reads the netlist, the page draws what it reported,
+// and one selection is shown in both. An edit in the schematic changes the document of the user's editor, but
+// only after kirimaspice has read the changed text and found the circuit that was meant. Where the user put
+// the symbols is kept in a file beside the netlist.
 
 import { createHash, randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { ServiceClient } from './client';
-import { LayoutFile, watchFile } from './layoutFile';
+import { apply, difference, Edit, editable, Editor, inverse, leftovers, Refusal, Target } from './edit';
+import { Change, LayoutFile, watchFile } from './layoutFile';
 import { choose, follow, Level, library, Netlist, NetlistError, Place, Selection, SourceFile, Step, top } from './netlist';
 import { checked, ENDING, Places, placed, placesFor } from './places';
 import { DetailResult, isObject, ServiceError } from './protocol';
 import { utf16Column, verifiedBytes } from './records';
 import { LIMIT } from './schematic';
-import { folderPath, matchEditor, rootKey, Services } from './services';
+import { folderPath, matchEditor, MAX_FRAME_BYTES, rootKey, Services } from './services';
+import { asks, OPS, planned, refused, Wish } from './spiceAsk';
 import { noLinks, quote } from './text';
 
 const t = vscode.l10n.t;
@@ -41,6 +44,10 @@ interface Shown {
   selection?: Selection;
   /** Of the last thing sent to the page. An answer to another one is ignored. */
   request: number;
+  /** The netlist as kirimaspice read it, with `\n` between its lines. Unknown if it is not UTF-8. */
+  text?: string;
+  /** Whether that is what the editor held, and not the file. */
+  live?: boolean;
 }
 
 const ENDS = ['drawn', 'different', 'failed', 'timeout', 'cancelled', 'empty', 'asked', 'said'] as const;
@@ -68,6 +75,7 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Plan): Promise<bool
     t('Arguments  {0}', 'inspect --format=json'),
     '',
     t('This reads the netlist and the files that it includes. It simulates nothing and writes no file.'),
+    t('If you edit the netlist in the schematic, it also reads the text of each edit before that is made (--stdin).'),
     t('The answer is kept for this workspace folder and this program. From then on, the schematic follows each save without asking.'),
   ].join('\n');
   return await vscode.window.showWarningMessage(t('Run kirimaspice to read this netlist?'), { modal: true, detail: noLinks(detail) }, run) === run;
@@ -100,6 +108,11 @@ export class SpiceView implements vscode.Disposable {
   /** The places of the symbols of the netlist that is shown. */
   private layout?: LayoutFile;
   private moving: Promise<void> = Promise.resolve();
+  /** Texts of the netlist that this view has shown, and the subcircuits for which it told how often they are used. */
+  private readonly known = new Set<string>();
+  private readonly told = new Set<string>();
+  /** While an edit of this view changes the document. */
+  private writing = false;
   /** The number of the last step that the page sent, and the last one that was given up. */
   private step = 0;
   private dropped = 0;
@@ -115,6 +128,8 @@ export class SpiceView implements vscode.Disposable {
   approve = confirm;
   /** Asks before the file with the places is created. */
   approveFile = confirmFile;
+  /** Asks what an edit needs. */
+  ask = asks;
   private readonly ended = new vscode.EventEmitter<SpiceDrawn>();
   readonly onDidEnd = this.ended.event;
 
@@ -122,7 +137,7 @@ export class SpiceView implements vscode.Disposable {
     private readonly memory: vscode.Memento) {
     this.subscriptions.push(this.problems, this.mark, this.ended,
       vscode.workspace.onDidSaveTextDocument((doc) => this.saved(doc)),
-      vscode.workspace.onDidChangeTextDocument((event) => this.edited(event.document)),
+      vscode.workspace.onDidChangeTextDocument((event) => this.edited(event.document, event.reason)),
       vscode.workspace.onDidCloseTextDocument((doc) => this.edited(doc)),
       vscode.window.onDidChangeVisibleTextEditors(() => void this.compareEditors()),
       vscode.window.onDidChangeTextEditorSelection((event) => this.cursor(event.textEditor)));
@@ -151,7 +166,28 @@ export class SpiceView implements vscode.Disposable {
   }
 
   /** Let kirimaspice read the netlist. An update keeps the level, the selection and the view. */
-  private async inspect(folder: vscode.WorkspaceFolder, file: string, update: boolean): Promise<void> {
+  private async inspect(folder: vscode.WorkspaceFolder, file: string, update: boolean, given?: string): Promise<void> {
+    const { answer, reason, request } = await this.answer(folder, file, update, given);
+    const current = () => request === this.request && vscode.workspace.isTrusted;
+    if (reason !== undefined && current()) {
+      if (update) { this.tell(reason); } else { warn(reason); }
+    }
+    if (answer && current()) {
+      const layout = await this.layoutOf(folder, file);
+      const text = given ?? await this.textOf(vscode.Uri.joinPath(folder.uri, file), answer.files[0].sha256);
+      if (current()) {
+        this.layout = layout;
+        if (this.shown?.text !== text) { layout.forgetEdits(); }
+        this.take(folder, file, answer, update, text, given !== undefined);
+      } else if (layout !== this.layout) {
+        layout.dispose();
+      }
+    }
+  }
+
+  /** The circuit of the netlist, or of the text given in its place. Another call ends this one without an answer. */
+  private async answer(folder: vscode.WorkspaceFolder, file: string, update: boolean, given?: string):
+  Promise<{ request: number; answer?: Netlist | NetlistError; reason?: string }> {
     clearTimeout(this.timer);
     this.timer = undefined;
     const request = ++this.request;
@@ -159,43 +195,29 @@ export class SpiceView implements vscode.Disposable {
     this.running = undefined;
     const current = () => request === this.request && vscode.workspace.isTrusted;
     let client: ServiceClient | undefined;
-    let answer: Netlist | NetlistError | undefined;
     try {
       client = this.running = this.services.spice(folder);
       await client.start();
       const plan = await client.request<Plan & { [key: string]: string }>('spice.preview', { path: file });
       if (!current()) {
-        return;
+        return { request };
       }
       if (!this.approved(folder, plan)) {
         if (update) {
-          return this.tell(t('kirimaspice is another program than the one that you confirmed. Choose Open SPICE Schematic to confirm it.'));
+          return { request, reason: t('kirimaspice is another program than the one that you confirmed. Choose Open SPICE Schematic to confirm it.') };
         }
         if (!await this.approve(folder, plan) || !current()) {
-          return;
+          return { request };
         }
         await this.memory.update(APPROVED, { ...this.memory.get<Record<string, string>>(APPROVED), [this.approval(folder, plan)]: plan.executableSha256 });
       }
-      answer = await this.read(client, plan, current);
+      return { request, answer: await this.read(client, plan, current, given) };
     } catch (error) {
-      if (current()) {
-        const text = this.reason(error);
-        if (update) { this.tell(text); } else { warn(text); }
-      }
-      return;
+      return { request, reason: this.reason(error) };
     } finally {
       client?.dispose();
       if (this.running === client) {
         this.running = undefined;
-      }
-    }
-    if (answer && current()) {
-      const layout = await this.layoutOf(folder, file);
-      if (current()) {
-        this.layout = layout;
-        this.take(folder, file, answer, update);
-      } else if (layout !== this.layout) {
-        layout.dispose();
       }
     }
   }
@@ -225,8 +247,8 @@ export class SpiceView implements vscode.Disposable {
     return this.memory.get<Record<string, string>>(APPROVED)?.[this.approval(folder, plan)] === plan.executableSha256;
   }
 
-  private async read(client: ServiceClient, { token, path: file }: Plan, current: () => boolean): Promise<Netlist | NetlistError | undefined> {
-    const first = await client.request<DetailResult>('spice.inspect', { token }, RUN_MS);
+  private async read(client: ServiceClient, { token, path: file }: Plan, current: () => boolean, text?: string): Promise<Netlist | NetlistError | undefined> {
+    const first = await client.request<DetailResult>('spice.inspect', { token, ...(text === undefined ? {} : { text }) }, RUN_MS);
     const block = first.document;
     if (!isObject(block) || typeof block.size !== 'number' || typeof block.sha256 !== 'string') {
       return undefined;
@@ -248,8 +270,14 @@ export class SpiceView implements vscode.Disposable {
       : t('The netlist could not be read: {0}', `${code}: ${message}`);
   }
 
-  private take(folder: vscode.WorkspaceFolder, file: string, answer: Netlist | NetlistError, update: boolean): void {
+  /** Show an answer. `added` is the name of an element that is new and gets the selection. */
+  private take(folder: vscode.WorkspaceFolder, file: string, answer: Netlist | NetlistError, update: boolean, text?: string, live = false, added?: string): void {
     const before = update ? this.shown : undefined;
+    if (!before) {
+      this.known.clear();
+      this.told.clear();
+    }
+    if (text !== undefined) { this.known.add(digest(text)); }
     const name = path.posix.basename(file);
     const last = before?.level && before.request; // An error after an update leaves the last good drawing, with a note.
     this.same.clear();
@@ -257,14 +285,15 @@ export class SpiceView implements vscode.Disposable {
     if ('error' in answer) {
       this.report(folder, answer);
       this.shown = { folder, path: file, files: answer.files, error: answer.error, level: before?.level, selection: before?.selection,
-        request: last ?? this.request };
+        request: last ?? this.request, text, live };
       this.note = last ? t('The netlist cannot be read, so the drawing shows the state before: {0}', this.errorText(answer)) : undefined;
     } else {
       this.problems.clear();
       const level = before?.level ? follow(answer, before.level.trail) : new Level(answer, top(name));
       const { selection } = before ?? {};
-      this.shown = { folder, path: file, files: answer.files, level, request: this.request,
-        selection: selection && before?.level ? this.again(before.level, level, selection) : undefined };
+      const element = added === undefined ? -1 : level.circuit.elements.findIndex((e) => e.name === added);
+      this.shown = { folder, path: file, files: answer.files, level, request: this.request, text, live,
+        selection: element >= 0 ? { element } : selection && before?.level ? this.again(before.level, level, selection) : undefined };
     }
     this.stale = this.note ?? this.unsaved() ?? this.layout?.trouble();
     this.watch();
@@ -276,7 +305,7 @@ export class SpiceView implements vscode.Disposable {
     if ('error' in answer && last) {
       this.send({ type: 'stale', text: this.stale });
     } else {
-      this.post(!!before?.level);
+      this.post(!!before?.level, added !== undefined);
     }
     void this.compareEditors();
   }
@@ -342,8 +371,11 @@ export class SpiceView implements vscode.Disposable {
 <body data-worker="${uri('node_modules', 'elkjs', 'lib', 'elk-worker.min.js')}">
 <header><nav id="path" aria-label="${text(t('Path of the instance'))}"></nav><span id="counts"></span>
 <input id="find" type="search" spellcheck="false" disabled placeholder="${text(t('Find an element or net'))}" aria-label="${text(t('Find an element or net'))}"><span id="found" role="status"></span>
+<div class="tools">${button('add', t('Add an Element (A)'), t('Add…'), ' disabled')}${button('connect', t('Connect a Terminal (C)'), t('Connect…'), ' disabled')}${
+      button('disconnect', t('Disconnect a Terminal (D)'), t('Disconnect'), ' disabled')}${button('value', t('Edit the Value (V)'), t('Value…'), ' disabled')}${
+      button('delete', t('Delete the Element (Delete)'), t('Delete'), ' disabled')}</div>
 <div class="tools">${button('turn', t('Rotate (R)'), t('Rotate'), ' disabled')}${button('mirror', t('Mirror (X)'), t('Mirror'), ' disabled')}${
-      button('undo', t('Undo Move'), t('Undo'), ' disabled')}${button('redo', t('Redo Move'), t('Redo'), ' disabled')}${
+      button('undo', t('Undo'), undefined, ' disabled')}${button('redo', t('Redo'), undefined, ' disabled')}${
       button('automatic', t('Place Automatically'), t('Auto'), ' disabled')}</div>
 <div class="tools">${button('goto', t('Show in Netlist'), undefined, ' disabled')}${button('connections', t('Connections'), undefined, ' aria-pressed="false" disabled')}${
       button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
@@ -354,7 +386,7 @@ export class SpiceView implements vscode.Disposable {
 <footer id="selected" role="status"></footer>
 ${['elk-api.js'].map((name) => script('node_modules', 'elkjs', 'lib', name)).join('\n')}
 ${['layout.js', 'canvas.js'].map((name) => script('media', 'schematic', name)).join('\n')}
-${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js', 'page.js'].map((name) => script('media', 'spice', name)).join('\n')}
+${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js', 'wire.js', 'page.js'].map((name) => script('media', 'spice', name)).join('\n')}
 </body></html>`;
     webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
     panel.onDidDispose(() => this.close());
@@ -385,7 +417,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
   }
 
   /** Send what is shown, as soon as the page can receive it. */
-  private post(keep = false): void {
+  private post(keep = false, reveal = false): void {
     const { shown } = this;
     if (!shown || !this.ready) {
       return;
@@ -404,7 +436,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       this.ended.fire({ type: 'said' });
     } else {
       const { sheet } = level;
-      this.send({ type: 'show', request, keep, path: names, sheet, selection: selection ?? null, limit: LIMIT, places: this.places(level), ...this.steps(), texts: {
+      this.send({ type: 'show', request, keep, reveal, path: names, sheet, selection: selection ?? null, limit: LIMIT, places: this.places(level), ...this.steps(),
+        edits: this.edits(level), texts: {
         counts: t('{0} elements · {1} nets', sheet.elements.length, new Set(sheet.elements.flatMap((e) => e.terminals.map((p) => p.net))).size),
         large: t('This circuit has {0} elements and {1} wires. The drawing can take a minute and be hard to read.', '{0}', '{1}'),
         empty: t('Nothing to draw. This circuit has no elements.'), placing: t('Placing the elements…'), cancel: t('Cancel'),
@@ -455,6 +488,11 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       this.go(level.trail.slice(0, message.index + 1));
     } else if (message.type === 'goto') {
       await this.goto();
+    } else if (message.type === 'edit') {
+      const wish = this.wish(level, message);
+      if (wish) {
+        await this.inOrder(() => this.edit(level, wish, checked(message.places, level.sheet)));
+      }
     } else if (typeof message.step === 'number' && Number.isSafeInteger(message.step)) {
       const { step } = message;
       this.step = step;
@@ -503,8 +541,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       this.dropped = this.step; // Also what was moved while the question was open
       return this.showPlaces();
     }
-    const reason = this.layout === layout ? await layout.make({ circuit: level.circuit.name, trail: level.trail, before,
-      after: places && placed(level.circuit, level.sheet, places, before) }) : undefined;
+    const reason = this.layout === layout ? await layout.move({ circuit: level.circuit.name, trail: level.trail,
+      places: { before, after: places && placed(level.circuit, level.sheet, places, before) } }) : undefined;
     if (reason !== undefined) {
       this.dropped = this.step;
       warn(reason);
@@ -516,13 +554,195 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     }
   }
 
+  // Edits of the netlist
+
+  /** Whether the circuit that is shown can be edited, or why not. */
+  private edits({ netlist, circuit, trail }: Level): true | string {
+    const { text, files } = this.shown!;
+    return !editable(netlist) ? t('Editing needs a kirimaspice after version 0.0.4, with inspect --stdin.')
+      : text === undefined ? t('Only a netlist in UTF-8 can be edited here.')
+      : trail[trail.length - 1].circuit && circuit.location?.file !== 0
+        ? t('This subcircuit is defined in {0}. Open that file to edit it.', circuit.location ? files[circuit.location.file].path : '?')
+      : true;
+  }
+
+  private wish(level: Level, { op, element, terminal, to }: Record<string, unknown>): Wish | undefined {
+    const has = (e: unknown, k?: unknown): e is number => typeof e === 'number' && !!this.selection(level, { element: e, terminal: k });
+    const known = OPS.find((name) => name === op);
+    if (known === 'add') {
+      return { op: known, element: -1 };
+    }
+    if (!known || !has(element, terminal)) {
+      return undefined;
+    }
+    const target = !isObject(to) ? undefined : typeof to.net === 'string' ? this.selection(level, { net: to.net }) as Target | undefined
+      : has(to.element, to.terminal) && typeof to.terminal === 'number' ? { element: to.element, terminal: to.terminal } : undefined;
+    return isObject(to) && !target ? undefined : { op: known, element, to: target, terminal: typeof terminal === 'number' ? terminal : undefined };
+  }
+
+  /** Make an edit that the page asked for. Without one, the page can go on as before. */
+  private async edit(level: Level, wish: Wish, places?: Places): Promise<void> {
+    if (this.shown?.level !== level) {
+      return; // The drawing has changed since.
+    }
+    const reason = await this.change(level, wish, places).catch((error) => error instanceof Refusal ? refused(error) : String(error));
+    if (reason) {
+      warn(reason);
+    }
+    if (this.shown?.level === level) {
+      this.send({ type: 'edited', request: this.shown.request });
+    }
+  }
+
+  private async change(level: Level, wish: Wish, places?: Places): Promise<string | undefined> {
+    const { shown, layout } = this;
+    const can = shown && this.edits(level);
+    if (!shown || !layout || !vscode.workspace.isTrusted) {
+      return undefined;
+    }
+    if (can !== true || shown.text === undefined) {
+      return String(can);
+    }
+    const { text } = shown;
+    const stale = await this.unread(shown);
+    if (stale) {
+      return stale;
+    }
+    const { name } = level.circuit;
+    const { circuit: number } = level.trail[level.trail.length - 1];
+    const plan = await planned(this.ask, level, new Editor(level, text), wish);
+    if (!plan?.edits.length) {
+      return undefined;
+    }
+    const uses = level.netlist.instances.filter((i) => i.circuit === number).length;
+    if (number && uses > 1 && !this.told.has(name)) {
+      if (!await this.ask.body(name, uses)) {
+        return undefined;
+      }
+      this.told.add(name);
+    }
+    const next = apply(text, plan.edits);
+    const { answer, reason, stopped } = await this.propose(shown, next);
+    if (!answer) {
+      return stopped ? undefined : reason;
+    }
+    if ('error' in answer) {
+      return t('Nothing was changed, because kirimaspice could not read the netlist after this edit: {0}', this.errorText(answer));
+    }
+    const other = difference(plan, answer);
+    if (other !== undefined) {
+      return t('Nothing was changed, because the circuit would differ from what you asked for at {0}. Edit the netlist instead.', other || shown.path);
+    }
+    const failed = await this.write(shown, plan.edits);
+    if (failed) {
+      return failed;
+    }
+    // What the page drew stays where it is, also what had no place in the file yet.
+    const before = layout.layout.get(name.toLowerCase())?.value;
+    const after = places && placed(level.circuit, level.sheet, places, before);
+    const same = !after || !layout.exists || JSON.stringify([...after.elements, ...after.ports]) === JSON.stringify([...before?.elements ?? [], ...before?.ports ?? []]);
+    const step: Change = { circuit: name, trail: level.trail, text: { again: plan.edits, back: inverse(text, plan.edits) }, ...(same ? {} : { places: { before, after } }) };
+    const lost = await layout.edited(step);
+    this.take(shown.folder, shown.path, answer, true, next, true, plan.name);
+    this.mention(level.netlist, answer, name, next);
+    return lost;
+  }
+
+  /** Why the netlist cannot be edited just now: it holds something that the drawing does not show. */
+  private async unread(shown: Shown): Promise<string | undefined> {
+    const doc = await vscode.workspace.openTextDocument(this.uriOf(shown.folder, shown.files[0])!);
+    return shown.error ? t('The netlist cannot be read, so it cannot be edited here. Correct it first.')
+      : plainText(doc.getText()) !== shown.text ? t('The netlist has changes that the drawing does not show. Save it first, or choose Open SPICE Schematic again.')
+      : undefined;
+  }
+
+  /** Let kirimaspice read a text before it is used. */
+  private async propose(shown: Shown, text: string): Promise<{ answer?: Netlist | NetlistError; reason?: string; stopped?: boolean }> {
+    if (Buffer.byteLength(JSON.stringify(text)) > MAX_FRAME_BYTES - 1000) {
+      return { reason: t('The netlist is too large to be edited here.') };
+    }
+    const { answer, reason, request } = await this.answer(shown.folder, shown.path, true, text);
+    return request === this.request && this.shown === shown ? { answer, reason: reason ?? t('kirimaspice gave no answer, so nothing was changed.') } : { stopped: true };
+  }
+
+  /** Change the document. The user saves it. Gives the reason if it was not changed. */
+  private async write(shown: Shown, edits: Edit[]): Promise<string | undefined> {
+    const stale = await this.unread(shown);
+    if (stale) {
+      return stale;
+    }
+    const uri = this.uriOf(shown.folder, shown.files[0])!;
+    const lines = shown.text!.split('\n');
+    const starts: number[] = [];
+    lines.reduce((at, line) => { starts.push(at); return at + line.length + 1; }, 0);
+    const position = (offset: number) => {
+      let [low, high] = [0, starts.length - 1];
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (starts[middle] <= offset) { low = middle; } else { high = middle - 1; }
+      }
+      return new vscode.Position(low, offset - starts[low]);
+    };
+    const change = new vscode.WorkspaceEdit();
+    change.set(uri, edits.map(({ start, end, text }) => vscode.TextEdit.replace(new vscode.Range(position(start), position(end)), text)));
+    this.writing = true;
+    try {
+      return await vscode.workspace.applyEdit(change) ? undefined : t('VS Code did not change the netlist.');
+    } finally {
+      this.writing = false;
+    }
+  }
+
+  /** Undo or repeat an edit. The text was read before, so what it means needs no comparison. */
+  private async rewrite(edits: Edit[]): Promise<string | undefined> {
+    const { shown } = this;
+    if (!shown || shown.text === undefined) {
+      return undefined;
+    }
+    const stale = await this.unread(shown);
+    if (stale) {
+      return stale;
+    }
+    const next = apply(shown.text, edits);
+    const { answer, reason, stopped } = await this.propose(shown, next);
+    if (!answer) {
+      return stopped ? t('The netlist was read again meanwhile, so nothing was undone.') : reason;
+    }
+    const failed = await this.write(shown, edits);
+    if (!failed) {
+      this.take(shown.folder, shown.path, answer, true, next, true);
+    }
+    return failed;
+  }
+
+  /** Lines that still name something that is gone are not changed, but the user hears of them. */
+  private mention(before: Netlist, after: Netlist, circuit: string, text: string): void {
+    const left = leftovers(before, after, circuit, text);
+    if (left.length) {
+      const names = [...new Set(left.map(({ name }) => name))].join(', ');
+      const lines = [...new Set(left.map(({ line }) => line))];
+      this.ask.leftovers(t('{0} no longer exists here, but the netlist still names it in line {1}. That line was not changed.', names,
+        lines.slice(0, 5).join(', ') + (lines.length > 5 ? '…' : '')), () => void this.reveal(lines[0]));
+    }
+  }
+
+  private async reveal(line: number): Promise<void> {
+    const { shown } = this;
+    if (shown) {
+      const editor = await this.openBeside(this.uriOf(shown.folder, shown.files[0])!);
+      const at = new vscode.Position(Math.min(line, editor.document.lineCount) - 1, 0);
+      editor.selection = new vscode.Selection(at, at);
+      editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    }
+  }
+
   /** Undo or repeat a step, on the sheet where it was made. */
   private async retrace(back: boolean): Promise<void> {
     const { layout } = this;
     if (!layout || !vscode.workspace.isTrusted) {
       return;
     }
-    const { change, reason } = await layout.step(back);
+    const { change, reason } = await layout.step(back, (edits) => this.rewrite(edits));
     if (reason !== undefined) {
       this.dropped = this.step;
       warn(reason);
@@ -535,7 +755,11 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
         return this.go(there.trail);
       }
     }
-    this.showPlaces();
+    if (change?.text && !change.places && reason === undefined) {
+      this.send({ type: 'placed', request: this.shown?.request, ...this.steps() }); // The edit was drawn already.
+    } else {
+      this.showPlaces();
+    }
   }
 
   private selection(level: Level, value: unknown): Selection | undefined {
@@ -560,7 +784,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
 
   /** The number of the file that a document holds, if its text is the one that kirimaspice read. */
   private fileOf(doc: vscode.TextDocument): number | undefined {
-    if (this.shown?.error || doc.isDirty || this.same.get(doc.uri.toString()) !== doc.version) {
+    if (this.shown?.error || this.same.get(doc.uri.toString()) !== doc.version) {
       return undefined;
     }
     return this.fileNumber(doc);
@@ -588,8 +812,9 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     for (const { document } of vscode.window.visibleTextEditors) {
       const index = this.fileNumber(document);
       const { version } = document;
-      if (index !== undefined && !document.isDirty && this.same.get(document.uri.toString()) !== version) {
-        const text = await this.textOf(document.uri, shown.files[index].sha256);
+      const live = index === 0 && shown.live;
+      if (index !== undefined && (live || !document.isDirty) && this.same.get(document.uri.toString()) !== version) {
+        const text = live ? shown.text : await this.textOf(document.uri, shown.files[index].sha256);
         if (this.shown === shown && text === plainText(document.getText()) && document.version === version) {
           this.same.set(document.uri.toString(), version);
         }
@@ -688,10 +913,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       return warn(t('{0} is outside the workspace folder. To open it, add its folder to kirimasim.spiceLibraryFolders in the user settings.', file.path));
     }
     try {
-      const doc = await vscode.workspace.openTextDocument(uri);
-      const column = vscode.window.visibleTextEditors.find((e) => e.document === doc)?.viewColumn
-        ?? vscode.window.visibleTextEditors.find((e) => e.viewColumn !== this.panel?.viewColumn)?.viewColumn ?? vscode.ViewColumn.Beside;
-      const editor = await vscode.window.showTextDocument(doc, { viewColumn: column, preview: true });
+      const editor = await this.openBeside(uri);
+      const doc = editor.document;
       await this.compareEditors();
       const range = this.shown?.files === shown.files && this.fileOf(doc) !== undefined ? this.rangeOf(doc, place) : undefined;
       if (range) {
@@ -703,6 +926,13 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     } catch (error) {
       warn(t('{0} cannot be opened: {1}', file.path, error instanceof Error ? error.message : String(error)));
     }
+  }
+
+  private async openBeside(uri: vscode.Uri): Promise<vscode.TextEditor> {
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const column = vscode.window.visibleTextEditors.find((e) => e.document === doc)?.viewColumn
+      ?? vscode.window.visibleTextEditors.find((e) => e.viewColumn !== this.panel?.viewColumn)?.viewColumn ?? vscode.ViewColumn.Beside;
+    return vscode.window.showTextDocument(doc, { viewColumn: column, preview: true });
   }
 
   // Changes
@@ -717,15 +947,40 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
   }
 
   private saved(doc: vscode.TextDocument): void {
-    const { shown } = this;
-    if (shown && vscode.workspace.isTrusted && this.fileNumber(doc) !== undefined) {
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => void this.inspect(shown.folder, shown.path, true), SETTLE_MS);
+    if (this.fileNumber(doc) !== undefined) {
+      this.update();
     }
   }
 
-  private edited(doc: vscode.TextDocument): void {
-    if (!this.shown || this.shown.error || this.fileNumber(doc) === undefined) {
+  /** Read the netlist again: the file, or what an editor holds. */
+  private update(doc?: vscode.TextDocument): void {
+    const { shown } = this;
+    if (shown && vscode.workspace.isTrusted) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => void this.inspect(shown.folder, shown.path, true, doc?.isDirty ? plainText(doc.getText()) : undefined), SETTLE_MS);
+    }
+  }
+
+  private edited(doc: vscode.TextDocument, reason?: vscode.TextDocumentChangeReason): void {
+    const index = this.shown && !this.writing ? this.fileNumber(doc) : undefined;
+    if (!this.shown || index === undefined) {
+      return;
+    }
+    // After an edit in the schematic, the drawing shows what the editor holds. It then follows an undo there,
+    // and the file if the edits are given up.
+    if (index === 0 && this.shown.live) {
+      const text = plainText(doc.getText());
+      if (doc.isClosed || !doc.isDirty && text !== this.shown.text) {
+        return this.update();
+      }
+    }
+    if (index === 0 && reason !== undefined && this.known.size > 1) {
+      const text = plainText(doc.getText());
+      if (text !== this.shown.text && this.known.has(digest(text))) {
+        return this.update(doc);
+      }
+    }
+    if (this.shown.error) {
       return;
     }
     this.tell();
@@ -737,9 +992,14 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
   }
 
   private unsaved(): string | undefined {
-    const file = vscode.workspace.textDocuments.filter((doc) => doc.isDirty).map((doc) => this.fileNumber(doc)).find((n) => n !== undefined);
+    const { shown } = this;
+    const file = vscode.workspace.textDocuments.filter((doc) => doc.isDirty).map((doc) => {
+      const index = this.fileNumber(doc);
+      return index === 0 && shown?.live && plainText(doc.getText()) === shown.text ? undefined : index;
+    }).find((n) => n !== undefined);
     return file === undefined ? undefined
-      : t('{0} has unsaved edits. The drawing shows the saved netlist and follows when you save.', this.shown!.files[file].path);
+      : file === 0 && shown?.live ? t('{0} has edits that the drawing does not show. It follows when you save.', shown.files[file].path)
+      : t('{0} has unsaved edits. The drawing shows the saved netlist and follows when you save.', shown!.files[file].path);
   }
 
   /** A change on disk that no editor made, such as a checkout. It starts no program by itself. */
@@ -775,6 +1035,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     this.subscriptions.forEach((s) => s.dispose());
   }
 }
+
+const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** VS Code gives all lines of a document the same end. */
 function plainText(text: string): string {

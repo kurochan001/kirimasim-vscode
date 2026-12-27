@@ -43,6 +43,7 @@ function openPage() {
       if (name === 'class') { String(value).split(' ').forEach((c) => this.classes.add(c)); }
     }
     getAttribute(name: string) { return this.attributes.get(name); }
+    get parentNode() { return this.parent; }
     removeAttribute(name: string) { this.attributes.delete(name); }
     toggleAttribute(name: string, on: boolean) { if (on) { this.attributes.set(name, ''); } else { this.attributes.delete(name); } }
     append(child: Element) { child.parent = this; this.children.push(child); }
@@ -86,6 +87,7 @@ function openPage() {
     }
     return parts.get(id)!;
   };
+  let under: Element | undefined; // what the pointer is on
   const posted: Message[] = [];
   let hear: () => void = () => undefined;
   const create = () => new Element();
@@ -97,13 +99,13 @@ function openPage() {
       layout(graph: object) { return this.engine.layout(structuredClone(graph)); }
     },
     Worker, URL: { createObjectURL: () => 'blob:' }, fetch: async () => ({ blob: async () => undefined }),
-    document: { body, getElementById: part, createElement: create, createElementNS: create, get activeElement() { return focused ?? body; }, hasFocus: () => true },
+    document: { body, getElementById: part, createElement: create, createElementNS: create, elementFromPoint: () => under, get activeElement() { return focused ?? body; }, hasFocus: () => true },
     addEventListener: (type: string, listener: Listener, capture = false) => (capture ? early : late).addEventListener(type, listener),
     ResizeObserver: class { observe() {} }, performance, setTimeout, clearTimeout,
   });
   const load = (...file: string[]) => runInContext(readFileSync(join(media, ...file), 'utf8'), context);
   for (const name of ['layout.js', 'canvas.js']) { load('schematic', name); }
-  for (const name of ['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js']) { load('spice', name); }
+  for (const name of ['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js', 'wire.js']) { load('spice', name); }
   load('spice', 'page.js');
   const send = (data: object) => late.send('message', { data });
   let request = 0;
@@ -141,6 +143,14 @@ function openPage() {
       late.send('pointerup');
       element.send('click');
     },
+    /** Pulls a wire from a terminal to a part of the drawing. */
+    async pull(name: string, to: Element | undefined, before?: () => void) {
+      under = to;
+      await this.drag(this.terminal(name), 50, 0, before);
+      under = undefined;
+    },
+    terminal: (name: string) => part('drawing').all().find((e) => e.classes.has('terminal') && e.textContent.startsWith(`${name} `))!,
+    net: (name: string) => part('drawing').all().find((e) => e.classes.has('wire') && e.textContent.split('.').at(-1) === name)!,
     key(key: string, more: object = {}) { (focused ?? body).send('keydown', { key, repeat: false, ...more }); },
     port: (name: string) => part('drawing').all().find((e) => e.classes.has('port') && e.textContent.startsWith(name))!,
     lit: () => body.all().filter((e) => e.classes.has('lit')).length,
@@ -427,4 +437,131 @@ test('SPICE-12 a large circuit with places is drawn without a question, and auto
   page.part('automatic').onclick!();
   await asked;
   assert.equal(page.posted.at(-2)!.type, 'automatic');
+});
+
+const edits = (page: ReturnType<typeof openPage>) => page.posted.filter(({ type }) => type === 'edit').map(({ type, request, ...more }) => more);
+
+test('SPICE-12 a wire from a terminal ends at a terminal, a wire or a port, and over nothing it is given up', async () => {
+  const page = openPage();
+  const body = inside('X1');
+  await page.show(body, 'drawn', { edits: true });
+  const from = { element: 0, terminal: body.sheet.elements[0].terminals.findIndex((t) => t.name === 'out') };
+  const name = `${body.sheet.elements[0].name}:out`;
+  const next = () => page.send({ type: 'edited', request: 1 });
+  const count = page.posted.length;
+  await page.pull(name, page.part('drawing'));
+  await page.pull(name, page.terminal(name));
+  assert.equal(page.posted.length, count, 'nothing was chosen either');
+  await page.pull(name, page.terminal('Rb:+'), () => {
+    assert.ok(page.part('drawing').querySelector('.pulled'));
+    assert.ok(page.terminal('Rb:+').classes.has('aim'), 'the terminal under the pointer shows it');
+  });
+  assert.equal(page.part('drawing').querySelector('.pulled'), undefined);
+  assert.ok(!page.terminal('Rb:+').classes.has('aim'));
+  const rb = index(body, 'Rb');
+  assert.deepEqual(edits(page), [{ op: 'connect', ...from, to: { element: rb, terminal: 0 }, places: null }]);
+  await page.pull(name, page.port('in').children[0]);
+  await page.drag(page.element('Rb'), 200, 0);
+  assert.deepEqual([edits(page).length, moved(page).length], [1, 0], 'one edit after another, and no symbol moves meanwhile');
+  next();
+  await page.pull(name, page.port('in').children[0]);
+  next();
+  assert.deepEqual(edits(page).at(-1)!.to, { net: 'in' });
+  await page.pull('Rb:+', page.net('mid').children[0], () => page.key('Escape'));
+  assert.equal(edits(page).length, 2, 'Escape gives it up');
+  await page.pull('Rb:+', page.net('mid').children[0]);
+  assert.deepEqual(edits(page).at(-1)!.to, { net: 'mid' });
+  assert.deepEqual(moved(page), [], 'the symbol stays');
+});
+
+test('SPICE-12 a sign at a terminal stands for that terminal, since a port can be ground outside', async () => {
+  const page = openPage();
+  const body = inside('X1');
+  await page.show(body, 'drawn', { edits: true });
+  const vbias = index(body, 'Vbias');
+  assert.equal(body.sheet.elements[vbias].terminals[1].net, '0');
+  assert.equal(body.circuit.elements[vbias].terminals[1].net, 'low');
+  const ground = page.element('Vbias').all().find((e) => e.classes.has('ground'))!;
+  await page.pull('Rb:+', ground);
+  assert.deepEqual(edits(page).at(-1)!.to, { element: vbias, terminal: 1 });
+});
+
+test('SPICE-12 buttons and keys edit what is selected', async () => {
+  const page = openPage();
+  await page.show(whole, 'drawn', { edits: true });
+  const names = ['add', 'connect', 'disconnect', 'value', 'delete'];
+  const on = () => names.filter((id) => !page.part(id).disabled);
+  const last = () => {
+    const { places, ...edit } = edits(page).at(-1)!;
+    page.send({ type: 'edited', request: 1 });
+    return edit;
+  };
+  assert.deepEqual(on(), ['add'], 'nothing is selected');
+  page.key('v');
+  page.key('Delete');
+  assert.deepEqual(edits(page), []);
+  page.key('a');
+  assert.deepEqual(on(), [], 'until the extension answers');
+  assert.deepEqual(last(), { op: 'add' });
+  const m1 = index(whole, 'M1');
+  page.click(page.element('M1'));
+  assert.deepEqual(on(), names);
+  for (const [key, op] of [['c', 'connect'], ['d', 'disconnect'], ['v', 'value'], ['Delete', 'delete']]) {
+    page.key(key);
+    assert.deepEqual(last(), { op, element: m1 });
+    page.click(page.part(op));
+    assert.deepEqual(last(), { op, element: m1 });
+  }
+  page.element('M1').send('dblclick');
+  assert.deepEqual(last(), { op: 'value', element: m1 });
+  page.click(page.terminal('M1:g'));
+  assert.deepEqual(on(), ['add', 'connect', 'disconnect', 'value'], 'a terminal cannot be deleted');
+  page.key('d');
+  assert.deepEqual(last(), { op: 'disconnect', element: m1, terminal: 1 });
+  const count = edits(page).length;
+  page.key('c', { ctrlKey: true });
+  page.key('d', { shiftKey: true });
+  page.key('v', { repeat: true });
+  assert.equal(edits(page).length, count);
+  page.click(page.net('b').children[0]);
+  assert.deepEqual(on(), ['add'], 'nor a net');
+});
+
+test('SPICE-12 where nothing can be edited, the buttons say why, and a terminal moves its symbol', async () => {
+  const page = openPage();
+  page.part('add').setAttribute('title', 'Add');
+  await page.show(whole, 'drawn', { edits: 'Too old' });
+  assert.ok(['add', 'connect', 'value', 'delete'].every((id) => page.part(id).disabled && (page.part(id) as unknown as { title: string }).title === 'Too old'));
+  const drawn = page.wait('drawn');
+  await page.drag(page.terminal('M1:g'), 200, 0);
+  await drawn;
+  assert.equal(moved(page).length, 1);
+});
+
+test('SPICE-12 an edit takes the places along, and what is new comes into view and stays', async () => {
+  const page = openPage();
+  await page.show(whole, 'drawn', { edits: true });
+  let drawn = page.wait('drawn');
+  await page.drag(page.element('M1'), 200, 0);
+  await drawn;
+  const [{ places }] = moved(page);
+  page.key('a');
+  assert.deepEqual(edits(page).at(-1)!.places, places);
+  const more = structuredClone(devices);
+  more.circuits[0].elements.splice(3, 0, { name: 'R99', kind: 'resistor', location: null, terminals: [{ name: '+', net: 'n1', location: null }, { name: '-', net: 'n2', location: null }] });
+  const level = new Level(more, top('devices.sp'));
+  const known = { elements: [...places.elements.slice(0, 3), null, ...places.elements.slice(3)], ports: places.ports };
+  await page.show(level, 'drawn', { edits: true, keep: true, reveal: true, selection: { element: 3 }, places: known });
+  assert.equal(page.focused(), page.element('R99'), 'the keyboard goes on there');
+  assert.deepEqual(['add', 'delete'].map((id) => page.part(id).disabled), [false, false]);
+  page.key('v');
+  const { elements } = edits(page).at(-1)!.places as Places;
+  assert.ok(elements[3]);
+  assert.deepEqual(elements.filter((_, i) => i !== 3), places.elements, 'nothing else moves');
+  // The view moves, and the netlist is saved: the new symbol has no place in the file yet.
+  page.key('ArrowLeft');
+  page.key('ArrowLeft');
+  await page.show(level, 'drawn', { edits: true, keep: true, selection: { element: 3 }, places: { ...known, elements: [...known.elements] } });
+  page.key('v');
+  assert.deepEqual((edits(page).at(-1)!.places as Places).elements[3], elements[3]);
 });

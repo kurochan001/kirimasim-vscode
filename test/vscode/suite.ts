@@ -2169,6 +2169,130 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(spice.current, undefined);
   });
 
+  await step('SPICE-12 and T52 edit a netlist from its drawing, change only the lines concerned and undo every byte', async () => {
+    const { spice } = api;
+    const [netlist, file] = [uri('spice/edit.sp'), uri('spice/edit.sp.layout.json')];
+    const original = 'Edits: 例\n* mid is the net between the inverters\n.include lib/buf.inc\nV1 in 0 5 ; supply\nM1 out in 0 0 NCH W=2u\n* between\n+ L=1u ; length\nX1 in mid inv\nX2 mid out inv\n'
+      + 'R1 out 0 1k\n* the end\n.subckt inv a y\nR1 a y 1k ; body\nC1 y 0 1p\n.ends\n.model NCH NMOS(LEVEL=1)\n.print v(mid)\n.end\n';
+    const drawn = (work: () => unknown) => new Promise<SpiceDrawn>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('the netlist was not drawn')), 30_000);
+      const done = spice.onDidEnd((result) => {
+        clearTimeout(timer);
+        done.dispose();
+        resolve(result);
+      });
+      void work();
+    });
+    const exists = () => Promise.resolve(vscode.workspace.fs.stat(file)).then(() => true, () => false);
+    const send = (message: object) => spice.receive({ request: spice.current?.request, ...message });
+    const index = (name: string) => spice.current!.level!.circuit.elements.findIndex((e) => e.name === name);
+    let step = 0;
+    const { approve, approveFile, ask } = spice;
+    const asked: string[] = [];
+    let used = false;
+    Object.assign(spice, { approve: async () => true, approveFile: async () => true, ask: { ...ask,
+      element: async () => ({ kind: 'resistor', value: '2k' }), value: async () => value, net: async () => ({ net: 'mid' }),
+      join: async (_element: unknown, _terminal: string, question: { kept: string }) => { asked.push(`join ${question.kept}`); return 'join'; },
+      body: async (name: string, uses: number) => { asked.push(`${name} ${uses}`); return used; },
+      leftovers: (text: string) => { asked.push(text); } } });
+    let value = '';
+    await vscode.workspace.fs.writeFile(netlist, Buffer.from(original));
+    try {
+      const doc = await vscode.workspace.openTextDocument(netlist);
+      await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
+      await drawn(() => vscode.commands.executeCommand('kirimasim.openSpiceSchematic', netlist));
+      const texts = [original];
+      /** The whole text after an edit, so that nothing else can have changed. */
+      const becomes = (from: string, to: string) => {
+        assert.equal(texts.at(-1)!.split(from).length, 2, from);
+        texts.push(texts.at(-1)!.replace(from, () => to));
+        assert.equal(doc.getText(), texts.at(-1));
+      };
+      const edit = (op: string, more: object = {}) => drawn(() => send({ type: 'edit', op, ...more }));
+
+      await edit('add');
+      becomes('R1 out 0 1k\n', 'R1 out 0 1k\nR2 n1 n2 2k\n');
+      assert.deepEqual(spice.current?.selection, { element: index('R2') }, 'what was added is selected');
+      await edit('connect', { element: index('R2'), terminal: 0, to: { element: index('M1'), terminal: 0 } });
+      becomes('R2 n1', 'R2 out');
+      await edit('connect', { element: index('R2'), terminal: 1 });
+      becomes('n2 2k', 'mid 2k');
+      value = 'W=2u L=3u';
+      await edit('value', { element: index('M1') });
+      becomes('+ L=1u ;', '+ L=3u ;');
+
+      // A move and an edit are undone in one order. The page before this one ended with a move that was not saved,
+      // and the steps of this page count from the start.
+      const { sheet } = spice.current!.level!;
+      const places = { elements: sheet.elements.map((_, i) => ({ x: 20 * i, y: 0, turn: 0, mirror: false })), ports: [] };
+      assert.equal(await exists(), false);
+      await send({ type: 'moved', step: ++step, places });
+      assert.equal(await exists(), true);
+      const placed = await edit('delete', { element: index('X2'), places });
+      assert.equal(placed.placed, true, 'the others stay where they are');
+      becomes('X2 mid out inv\n', '');
+
+      // A body that is used twice. X2 is back for this.
+      await drawn(() => send({ type: 'undo', step: ++step }));
+      texts.pop();
+      assert.equal(doc.getText(), texts.at(-1));
+      await drawn(() => send({ type: 'open', element: index('X1') }));
+      value = '5k';
+      await send({ type: 'edit', op: 'value', element: 0 });
+      assert.deepEqual([asked.splice(0), doc.getText()], [['inv 2'], texts.at(-1)]);
+      used = true;
+      await edit('value', { element: 0 });
+      becomes('R1 a y 1k ; body', 'R1 a y 5k ; body');
+      await edit('disconnect', { element: index('C1'), terminal: 0 });
+      becomes('C1 y 0', 'C1 n1 0');
+      assert.deepEqual(asked.splice(0), ['inv 2'], 'the answer holds for the next edits');
+
+      // What kirimaspice cannot read is not made, and neither is an edit over a text that is not drawn.
+      value = '';
+      await send({ type: 'edit', op: 'value', element: 0 });
+      assert.equal(doc.getText(), texts.at(-1));
+      await drawn(() => send({ type: 'up', index: 0 }));
+      const typed = new vscode.WorkspaceEdit();
+      typed.insert(netlist, new vscode.Position(1, 0), '* typed\n');
+      assert.ok(await vscode.workspace.applyEdit(typed));
+      await send({ type: 'edit', op: 'delete', element: 0 });
+      assert.equal(doc.getText(), texts.at(-1)!.replace('* mid', '* typed\n* mid'));
+      await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
+      await vscode.commands.executeCommand('undo');
+      await until('the text without what was typed', () => doc.getText() === texts.at(-1));
+
+      // Two nets become one, and a line that is not an element still names the other.
+      await edit('connect', { element: index('X1'), terminal: 1, to: { net: 'out' } });
+      assert.equal(asked[0], 'join out');
+      assert.match(asked[1], /^mid .* 18\b/);
+      texts.push(texts.at(-1)!.replace('X1 in mid', 'X1 in out').replace('X2 mid', 'X2 out').replace('out mid 2k', 'out out 2k'));
+      assert.equal(doc.getText(), texts.at(-1));
+
+      assert.ok(doc.isDirty);
+      assert.equal(Buffer.from(await vscode.workspace.fs.readFile(netlist)).toString(), original, 'the user saves the file');
+      assert.ok(await doc.save());
+      const back = texts.slice(0, -1).reverse();
+      while (back.length) {
+        const before = doc.getText();
+        await send({ type: 'undo', step: ++step });
+        if (doc.getText() !== before) { assert.equal(doc.getText(), back.shift()); }
+      }
+      assert.deepEqual([doc.getText(), await exists()], [original, false]);
+      await send({ type: 'undo', step: ++step });
+      assert.equal(doc.getText(), original, 'there is nothing left');
+      for (let i = 0; i < texts.length; i++) { await send({ type: 'redo', step: ++step }); }
+      assert.deepEqual([doc.getText(), await exists()], [texts.at(-1), true], 'with the move, one step more than there are texts after the first');
+      const end = await drawn(() => vscode.commands.executeCommand('kirimasim.openSpiceSchematic', netlist));
+      assert.deepEqual([end.type, end.placed], ['drawn', true], end.reason);
+    } finally {
+      Object.assign(spice, { approve, approveFile, ask });
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      for (const target of [netlist, file]) { await Promise.resolve(vscode.workspace.fs.delete(target)).catch(() => undefined); }
+    }
+    assert.equal(spice.current, undefined);
+  });
+
   await step('T13 keep a generate scope, escaped name and raw string bytes in 0.7.1', async () => {
     const entry = await api.open(uri('docs/example/byte-demo.json'));
     const run = (await children(api.design)).find(n => n.type === 'run' && n.entry === entry);

@@ -28,6 +28,7 @@ footer { min-height: 1.4em; padding: 4px 12px; overflow: hidden; text-overflow: 
 .terminal { fill: transparent; cursor: pointer; }
 .terminal:hover { fill: var(--vscode-focusBorder); fill-opacity: 0.4; }
 .terminal.lit { fill: var(--vscode-focusBorder); }
+.wirable { cursor: crosshair; }
 #drawing .wire:hover polyline:not(.touch), #drawing .net.lit polyline:not(.touch), #drawing .net.lit path, #drawing .element.lit .body, #drawing .element:focus-visible .body {
   stroke: var(--vscode-focusBorder); stroke-width: 3; }
 .dot.lit { fill: var(--vscode-focusBorder); }
@@ -41,6 +42,12 @@ footer { min-height: 1.4em; padding: 4px 12px; overflow: hidden; text-overflow: 
 .held { cursor: grabbing; }
 #drawing .guides path { stroke: var(--vscode-focusBorder); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
 .waiting { opacity: 0.3; }
+
+/* A wire that the pointer pulls from a terminal, and what it would be connected to */
+#drawing .pulled { stroke: var(--vscode-focusBorder); stroke-width: 2; pointer-events: none; }
+.terminal.aim, .dot.aim { fill: var(--vscode-focusBorder); }
+#drawing .aim path, #drawing .aim polyline:not(.touch) { stroke: var(--vscode-focusBorder); stroke-width: 3; }
+#drawing text.aim, #drawing .aim text { text-decoration: underline; }
 
 #table { position: absolute; inset: 0; overflow: auto; padding: 0 12px 12px; }
 #problems { margin: 12px 0; padding: 4px 12px; border: 1px solid var(--vscode-inputValidation-errorBorder); background: var(--vscode-inputValidation-errorBackground); }

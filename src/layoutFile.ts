@@ -1,8 +1,10 @@
-// Reads and writes the file with the places of the symbols of one netlist, and undoes what was moved. The
-// file is written only over the text that this class knows, so a change of another program is never lost.
+// Reads and writes the file with the places of the symbols of one netlist, and undoes what was moved and
+// edited. The file is written only over the text that this class knows, so a change of another program is
+// never lost.
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { Edit } from './edit';
 import type { Step } from './netlist';
 import { changed, CircuitPlaces, ENDING, Layout, MAX_BYTES, parse, print } from './places';
 
@@ -17,13 +19,17 @@ export function watchFile(target: vscode.Uri, act: () => void): vscode.Disposabl
   return vscode.Disposable.from(watcher, watcher.onDidChange(check), watcher.onDidCreate(check), watcher.onDidDelete(check));
 }
 
-/** One step that can be undone: the places of a circuit before and after it. Without places it is placed automatically. */
+/** One step that can be undone: an edit of the netlist, other places of the symbols of a circuit, or both. */
 export interface Change {
   circuit: string;
   trail: Step[];
-  before?: CircuitPlaces;
-  after?: CircuitPlaces;
+  /** Without places a circuit is placed automatically. */
+  places?: { before?: CircuitPlaces; after?: CircuitPlaces };
+  text?: { back: Edit[]; again: Edit[] };
 }
+
+/** Edits the netlist. Gives the reason if it did not. */
+export type Rewrite = (edits: Edit[]) => Promise<string | undefined>;
 
 interface Found {
   /** Undefined if there is no file. */
@@ -78,33 +84,64 @@ export class LayoutFile implements vscode.Disposable {
     return this.queue(async () => void this.adopt(await this.read()));
   }
 
-  /** Make a change and keep it for undo. Gives the reason if the file could not be written. */
-  make(change: Change): Promise<string | undefined> {
+  /** Save other places of a circuit and keep the step for undo. Gives the reason if the file could not be written. */
+  move(change: Change): Promise<string | undefined> {
     return this.queue(async () => {
-      const reason = await this.write(change.circuit, change.after);
+      const reason = await this.write(change.circuit, change.places?.after);
       if (reason === undefined) {
-        this.past.push(change);
-        this.future = [];
+        this.keep(change);
       }
       return reason;
     });
   }
 
-  /** Undo or repeat the last change. */
-  step(back: boolean): Promise<{ change?: Change; reason?: string }> {
+  /**
+   * Keep an edit of the netlist, which is made already. The places that the symbols had on the sheet are saved
+   * with it, so that they stay there. If that fails, only the edit is kept, and the reason is given.
+   */
+  edited(change: Change): Promise<string | undefined> {
     return this.queue(async () => {
-      const [from, to] = back ? [this.past, this.future] : [this.future, this.past];
-      const change = from[from.length - 1];
+      const reason = change.places && await this.write(change.circuit, change.places.after);
+      this.keep(reason === undefined ? change : { ...change, places: undefined });
+      return reason;
+    });
+  }
+
+  private keep(change: Change): void {
+    this.past.push(change);
+    this.future = [];
+  }
+
+  /** Undo or repeat the last step. */
+  step(back: boolean, rewrite: Rewrite): Promise<{ change?: Change; reason?: string }> {
+    return this.queue(async () => {
+      const [from, to] = back ? ['past', 'future'] as const : ['future', 'past'] as const;
+      const change = this[from].pop();
       if (!change) {
         return {};
       }
-      const reason = await this.write(change.circuit, back ? change.before : change.after);
+      let reason = change.text && await rewrite(back ? change.text.back : change.text.again);
+      if (reason !== undefined) {
+        this[from].push(change);
+        return { change, reason };
+      }
+      const { found } = this;
+      reason = change.places && await this.write(change.circuit, back ? change.places.before : change.places.after);
       if (reason === undefined) {
-        from.pop();
-        to.push(change);
+        this[to].push(change);
+      } else if (change.text) {
+        this[to].push({ ...change, places: undefined });
+      } else if (this.found === found) {
+        this[from].push(change); // The file could not be written. If another program changed it, the step is void.
       }
       return { change, reason };
     });
+  }
+
+  /** The netlist was changed elsewhere. The places can still be undone, but edits no longer fit. */
+  forgetEdits(): void {
+    this.past = this.past.filter((change) => !change.text);
+    this.future = this.future.filter((change) => !change.text);
   }
 
   private queue<T>(act: () => Promise<T>): Promise<T> {
@@ -132,13 +169,14 @@ export class LayoutFile implements vscode.Disposable {
     }
   }
 
-  /** Take what was found. Places from elsewhere cannot be undone here. */
+  /** Take what was found. Places from elsewhere cannot be undone here, but edits of the netlist can. */
   private adopt(found: Found): boolean {
     const other = found.text !== this.found.text || found.problem !== this.found.problem;
     if (other) {
       this.found = found;
-      this.past = [];
-      this.future = [];
+      const edits = (steps: Change[]) => steps.filter((step) => step.text).map((step) => ({ ...step, places: undefined }));
+      this.past = edits(this.past);
+      this.future = edits(this.future);
     }
     return other;
   }

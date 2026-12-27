@@ -3,22 +3,28 @@
 
 // The page of a SPICE schematic: elkjs in a worker, an SVG drawing with the symbols of the elements, and
 // the table of connections. A drawing whose connections differ from the netlist is never shown (SPICE-02).
-// Once the user moved a symbol, all places are given, and elkjs is not asked (SPICE-12).
+// Once the user moved a symbol, all places are given, and elkjs is not asked. An edit of the netlist is only
+// asked for here. The drawing changes when the extension sends the edited circuit (SPICE-12).
 // Every name comes from the netlist. It is only ever set as text.
 'use strict';
-/* global acquireVsCodeApi, ELK, schematicCanvas, schematicLayouts, spiceArrange, spiceCheck, spiceLayout, spiceMover, spicePlace, spiceSheet */
+/* global acquireVsCodeApi, ELK, schematicCanvas, schematicLayouts, spiceArrange, spiceCheck, spiceLayout, spiceMover, spicePlace, spiceSheet, spiceWirer */
 (() => {
   const vscode = acquireVsCodeApi();
   const NS = 'http://www.w3.org/2000/svg';
   const TIME_LIMIT = 60_000;
+  const KEYS = { a: 'add', c: 'connect', d: 'disconnect', v: 'value', Delete: 'delete' };
   const { GROUND } = spiceSheet;
+  const EDITS = ['add', 'connect', 'disconnect', 'value', 'delete'];
   const at = (id) => document.getElementById(id);
   const svg = at('drawing');
   const canvas = schematicCanvas(svg);
   const mover = spiceMover({ canvas, make, put: putDown });
+  const wirer = spiceWirer({ canvas, make, connect: (pin, to) => edit('connect', { ...pin, to }) });
   let workerUrl;
   let shown; // the last sheet of the extension
-  let drawn = false; // whether its drawing is on the page
+  let drawn = false; // whether a drawing is on the page: of that sheet, or of the one before until the new one is ready
+  let drawing; // the one of that sheet, as soon as it is on the page
+  let spots = new Map(); // where the elements stand by their names, if the user placed the symbols
   let ending; // stops the present layout with a word
   let agreed = false; // to draw a large circuit
   let keyed = false; // whether the keyboard was used last, and not the pointer
@@ -27,11 +33,14 @@
   let held; // the number of the symbol that the keys and buttons move: an element or, after the elements, a port
   let runs = 0; // counts the drawings that were begun
   let step = 0; // counts what the user moved, turned or undid
+  let busy = false; // while the extension makes an edit: nothing else is edited, moved or undone
+  let reveal = false; // whether the selection of the next drawing is brought into view
   let lit = []; // the parts of the drawing and the table that show the selection
   let parts = { elements: [], nets: new Map(), pins: new Map() }; // of the drawing, by what they stand for
   let rows = new Map(); // of the table, by net
   let cells = new Map(); // of the table, by terminal
   let found = { spots: [], at: 0 }; // by the search
+  const labels = {}; // of the buttons for edits
 
   // A webview starts a worker only from a blob: address, so the unmodified file of elkjs is fetched.
   async function load() {
@@ -114,9 +123,17 @@
 
   function buttons() {
     const fixed = !shown || shown.fixed;
-    const none = fixed || !drawn || !mover.has(held);
-    for (const [id, off] of Object.entries({ turn: none, mirror: none, undo: fixed || !shown.undo, redo: fixed || !shown.redo, automatic: fixed || !shown.places })) {
+    const none = fixed || busy || !drawing || !mover.has(held);
+    const whole = !editing() || busy;
+    const element = whole || selected?.element === undefined;
+    for (const [id, off] of Object.entries({ turn: none, mirror: none, undo: !shown?.undo || busy, redo: !shown?.redo || busy, automatic: fixed || busy || !shown.places,
+      add: whole, connect: element, disconnect: element, value: element, delete: element || selected.terminal !== undefined })) {
       at(id).disabled = off;
+    }
+    // Why nothing can be edited here
+    for (const id of EDITS) {
+      labels[id] ??= at(id).title;
+      at(id).title = typeof shown?.edits === 'string' ? shown.edits : labels[id];
     }
   }
 
@@ -126,12 +143,14 @@
     post('select', { selection: selection ?? null });
   }
 
+  const dragged = () => canvas.dragged() || mover.dragged() || wirer.dragged();
+
   /** A click, Enter or the space bar. Dragging is none of them, and a key that is held down counts once. */
   function onPress(element, action, keys = false) {
     const sheet = shown; // While an update is placed, the old drawing stays without effect.
     element.addEventListener('click', (event) => {
       event.stopPropagation();
-      if (!canvas.dragged() && !mover.dragged() && shown === sheet) { action(); }
+      if (!dragged() && shown === sheet) { action(); }
     });
     if (keys) {
       element.addEventListener('keydown', (event) => {
@@ -172,15 +191,20 @@
     return g;
   }
 
-  function draw(drawing, keep, still) {
+  function draw(next, keep, still) {
+    drawing = next;
     const { sheet, texts } = shown;
+    const { elements } = spicePlace.placesOf(drawing, sheet);
+    spots = new Map(shown.places ? sheet.elements.map(({ name }, i) => [name.toLowerCase(), elements[i]]) : []);
     svg.replaceChildren();
     parts = { elements: [], nets: new Map(), pins: new Map() };
     const scene = make('g', { class: 'scene' }, svg);
     const wires = make('g', {}, scene);
-    /** Everything that shows a net can be chosen for it. */
-    const belongs = (element, net, spot, then) => {
+    wirer.take(scene);
+    /** Everything that shows a net can be chosen for it, and a wire can end there. */
+    const belongs = (element, net, spot, then, pin) => {
       element.spot = spot;
+      wirer.stands(element, pin ?? { net });
       if (!parts.nets.has(net)) { parts.nets.set(net, []); }
       parts.nets.get(net).push(element);
       make('title', {}, element, net === GROUND ? texts.ground : fullName(net));
@@ -218,7 +242,7 @@
         const [tx, ty] = [x + text.at[0], y + text.at[1]];
         const written = make('text', { ...(text.tall ? { transform: `translate(${tx} ${ty}) rotate(-90)` } : { x: tx, y: ty }),
           class: [text.net !== undefined && element ? 'net' : '', ...['name', 'pin', 'end', 'middle'].filter((name) => text[name])].join(' ') }, body, text.text);
-        if (text.net !== undefined && element) { belongs(written, text.net, spot); }
+        if (text.net !== undefined && element) { belongs(written, text.net, spot, undefined, text.index === undefined ? undefined : { element: symbol.element, terminal: text.index }); }
       }
       if (element) {
         onPress(g, () => { g.focus(); choose({ element: symbol.element }); }, true);
@@ -232,16 +256,21 @@
           make('rect', { width: 16, height: 16, rx: 2 }, button);
           make('path', { d: 'M5,11L11,5M6,5H11V10' }, button);
           onPress(button, open, true);
+        } else {
+          g.addEventListener('dblclick', () => { if (shown?.sheet === sheet) { act('value'); } });
         }
       } else {
         belongs(body, symbol.port, spot, () => hold(number));
       }
-      if (!shown.fixed) { g.addEventListener('pointerdown', (event) => { if (shown?.sheet === sheet) { mover.press(event, number, g, symbol); } }); }
+      if (!shown.fixed) { g.addEventListener('pointerdown', (event) => { if (shown?.sheet === sheet && !busy && !event.defaultPrevented) { mover.press(event, number, g, symbol); } }); }
       for (const pin of symbol.pins) {
-        if (pin.flag && element) { belongs(flag(pin, g), pin.net, { x: pin.at[0], y: pin.at[1], width: 1, height: 1 }); }
-        if (!element) { continue; }
         const { index } = pin;
-        const dot = make('circle', { class: 'terminal', cx: pin.at[0], cy: pin.at[1], r: 5 }, g);
+        const terminal = { element: symbol.element, terminal: index };
+        if (pin.flag && element) { belongs(flag(pin, g), pin.net, { x: pin.at[0], y: pin.at[1], width: 1, height: 1 }, undefined, terminal); }
+        if (!element) { continue; }
+        const dot = make('circle', { class: editing() ? 'terminal wirable' : 'terminal', cx: pin.at[0], cy: pin.at[1], r: 5 }, g);
+        wirer.stands(dot, terminal);
+        if (editing()) { dot.addEventListener('pointerdown', (event) => { if (shown?.sheet === sheet && !busy) { wirer.press(event, terminal, pin.at); } }); }
         make('title', {}, dot, describe({ element: symbol.element, terminal: index }));
         onPress(dot, () => choose({ element: symbol.element, terminal: index }));
         parts.pins.set(`${symbol.element}:${index}`, dot);
@@ -264,6 +293,12 @@
     light();
     buttons();
     refocus();
+    const part = reveal && selected && parts.elements[selected.element];
+    if (part) {
+      canvas.reveal(part);
+      if (document.hasFocus()) { part.g.focus({ preventScroll: true }); } // The keyboard goes on at what was added.
+    }
+    reveal = false;
   }
 
   /** Where the keyboard goes on: at the same element after an update, at the first one in a body that was
@@ -397,7 +432,10 @@
     svg.replaceChildren();
     canvas.clear();
     mover.take(undefined);
+    wirer.take(undefined);
     drawn = false;
+    drawing = undefined;
+    spots = new Map();
     lit = [];
     parts = { elements: [], nets: new Map(), pins: new Map() };
     at('find').disabled = true;
@@ -444,12 +482,12 @@
       await new Promise((done) => { setTimeout(done); });
       if (!current()) { throw new Error('replaced'); }
     };
-    let drawing;
+    let result;
     let problems;
     try {
-      drawing = await (places ? spicePlace.draw(sheet, places, { pause }) : place(sheet));
+      result = await (places ? spicePlace.draw(sheet, places, { pause, near: drawn ? canvas.middle() : undefined }) : place(sheet));
       if (!current()) { return; }
-      if (typeof drawing !== 'string') { problems = spiceCheck.compare(drawing, sheet); }
+      if (typeof result !== 'string') { problems = spiceCheck.compare(result, sheet); }
     } catch (error) {
       if (current()) {
         clear();
@@ -458,10 +496,10 @@
       }
       return;
     }
-    if (typeof drawing === 'string') {
+    if (typeof result === 'string') {
       clear();
-      notice(texts[drawing], texts.drawAgain, () => run(message, true));
-      post(drawing);
+      notice(texts[result], texts.drawAgain, () => run(message, true));
+      post(result);
       return;
     }
     notice();
@@ -471,9 +509,9 @@
       post('different', { problems: problems.length });
       return;
     }
-    draw(drawing, message.keep, still);
-    post('drawn', { symbols: drawing.symbols.length, wires: drawing.wires.length, ms: Math.round(performance.now() - begin),
-      ...(places ? { placed: true, named: drawing.lost.length } : {}) });
+    draw(result, message.keep, still);
+    post('drawn', { symbols: result.symbols.length, wires: result.wires.length, ms: Math.round(performance.now() - begin),
+      ...(places ? { placed: true, named: result.lost.length } : {}) });
   }
 
   // What the user moves. The extension keeps the places and what can be undone.
@@ -498,7 +536,28 @@
     rearrange('moved', places);
   }
 
-  const trace = (type) => { if (!at(type).disabled) { post(type, { step: ++step }); } };
+  // What the user edits. The drawing stays as it is until the extension sends the edited circuit.
+
+  const editing = () => shown?.edits === true;
+
+  /** The places of the drawing go along, so that everything stays where it is. */
+  function edit(op, more) {
+    if (busy || !editing()) { return; }
+    busy = true;
+    buttons();
+    post('edit', { op, ...more, places: shown.places && drawing ? spicePlace.placesOf(drawing, shown.sheet) : null });
+  }
+
+  /** A button or its key: an edit of what is selected. */
+  function act(op) {
+    if (at(op).disabled) { return; }
+    edit(op, op === 'add' ? {} : { element: selected.element, ...(selected.terminal === undefined || op === 'value' ? {} : { terminal: selected.terminal }) });
+  }
+
+  const trace = (type) => {
+    if (at(type).disabled) { return; }
+    post(type, { step: ++step });
+  };
   const turn = (id) => { if (!at(id).disabled) { mover.turn(held, id === 'mirror'); } };
 
   function crumbs(names) {
@@ -517,6 +576,11 @@
     });
   }
 
+  /** A symbol that was only just added has no saved place yet. It stays where the last drawing had it. */
+  function remember({ sheet, places }) {
+    sheet.elements.forEach(({ name }, i) => { places.elements[i] ??= spots.get(name.toLowerCase()) ?? null; });
+  }
+
   function show(message) {
     ending?.('replaced');
     const names = new Map(message.sheet.names);
@@ -532,6 +596,10 @@
       clear();
       agreed = false;
     }
+    if (message.keep && message.places) { remember(message); }
+    drawing = undefined;
+    busy = false;
+    reveal = message.reveal === true;
     shown = Object.assign(message, { names, pins, rails: new Map(message.sheet.rails) });
     selected = message.selection ?? undefined;
     rows = new Map();
@@ -541,6 +609,7 @@
     at('counts').textContent = message.texts.counts;
     showTable(tabular);
     light();
+    buttons();
     void run(message, agreed);
   }
 
@@ -563,8 +632,8 @@
 
   addEventListener('keydown', () => { keyed = true; }, true);
   addEventListener('pointerdown', () => { keyed = false; }, true);
-  svg.addEventListener('pointerdown', () => mover.rest(), true);
-  svg.addEventListener('click', () => { if (shown && !canvas.dragged() && !mover.dragged()) { choose(undefined); } });
+  svg.addEventListener('pointerdown', () => { mover.rest(); wirer.rest(); }, true);
+  svg.addEventListener('click', () => { if (shown && !dragged()) { choose(undefined); } });
   addEventListener('keydown', (event) => {
     if (event.target === at('find')) { return; }
     const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey;
@@ -572,14 +641,16 @@
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[letter];
     if (event.key === 'Backspace' && plainKey && shown?.path.length > 1) {
       if (!event.repeat) { post('up', { index: shown.path.length - 2 }); }
-    } else if (event.key === 'Escape' && plainKey && mover.cancel()) {
-      // The symbol is back at its place.
+    } else if (event.key === 'Escape' && plainKey && (mover.cancel() || wirer.cancel())) {
+      // The symbol is back at its place, or the wire is gone.
     } else if (event.key === 'Escape' && plainKey && selected) {
       choose(undefined);
     } else if ((event.ctrlKey || event.metaKey) && !event.altKey && (letter === 'z' || letter === 'y')) {
       trace(letter === 'y' || event.shiftKey ? 'redo' : 'undo');
     } else if (plainKey && !event.repeat && (letter === 'r' || letter === 'x') && at('table').hidden) {
       turn(letter === 'r' ? 'turn' : 'mirror');
+    } else if (plainKey && !event.shiftKey && !event.repeat && KEYS[letter]) {
+      act(KEYS[letter]);
     } else if (arrow && event.altKey && !event.ctrlKey && !event.metaKey && at('table').hidden) {
       if (!at('turn').disabled) { mover.nudge(held, ...arrow); }
     } else if (drawn && (event.key === '/' || (event.ctrlKey || event.metaKey) && event.key === 'f')) {
@@ -602,6 +673,7 @@
   at('out').onclick = () => canvas.zoom(0.8);
   at('fit').onclick = () => canvas.fit();
   at('goto').onclick = () => post('goto');
+  for (const id of EDITS) { at(id).onclick = () => act(id); }
   for (const id of ['turn', 'mirror']) { at(id).onclick = () => turn(id); }
   for (const id of ['undo', 'redo']) { at(id).onclick = () => trace(id); }
   at('automatic').onclick = () => rearrange('automatic');
@@ -616,6 +688,12 @@
       Object.assign(shown, { fixed: data.fixed, undo: data.undo, redo: data.redo });
       if (data.places !== undefined) { redraw(data.places); }
       buttons();
+    } else if (data.type === 'edited') {
+      // Nothing was edited, or the edited circuit is on its way.
+      if (shown?.request === data.request) {
+        busy = false;
+        buttons();
+      }
     } else if (data.type === 'stale') {
       at('stale').hidden = !data.text;
       at('stale').textContent = data.text ?? '';

@@ -101,9 +101,10 @@
       if (!scene || !event.target.matches(':focus-visible')) { return; }
       const box = svg.getBoundingClientRect();
       const node = event.target.getBoundingClientRect();
-      if (node.left < box.left || node.right > box.right) { view.x += box.left + box.width / 2 - node.left; }
-      if (node.top < box.top || node.bottom > box.bottom) { view.y += box.top + box.height / 2 - node.top; }
-      apply();
+      const [aside, above] = [node.left < box.left || node.right > box.right, node.top < box.top || node.bottom > box.bottom];
+      if (aside) { view.x += box.left + box.width / 2 - node.left; }
+      if (above) { view.y += box.top + box.height / 2 - node.top; }
+      if (aside || above) { apply(); }
     });
     // Opening a source beside the drawing changes its width.
     new ResizeObserver(() => { if (scene && !moved) { fit(); } }).observe(svg);
@@ -117,6 +118,11 @@
       point: ({ clientX, clientY }) => {
         const box = svg.getBoundingClientRect();
         return [(clientX - box.left - view.x) / view.k, (clientY - box.top - view.y) / view.k];
+      },
+      /** The middle of what the user sees, in the drawing. */
+      middle: () => {
+        const box = svg.getBoundingClientRect();
+        return [(box.width / 2 - view.x) / view.k, (box.height / 2 - view.y) / view.k];
       },
       /** Whether the pointer has moved the drawing since it was pressed. Then a click is none. */
       dragged: () => drag?.moved === true,

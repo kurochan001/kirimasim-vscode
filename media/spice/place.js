@@ -68,9 +68,9 @@
   /**
    * A place for every symbol. The places of a file can lie on top of each other, for example after a change
    * of the netlist gave an element another symbol: then the later one moves aside. An element without a
-   * place goes near what it is connected to.
+   * place goes near what it is connected to, or without a connection near the point `near` in px, if given.
    */
-  function settle(all, places) {
+  function settle(all, places, near) {
     const wanted = [...places.elements, ...places.ports];
     const settled = new Array(all.length).fill(null);
     const others = [];
@@ -95,7 +95,7 @@
       const mean = (k) => Math.round(spots.reduce((sum, s) => sum + s[k], 0) / spots.length);
       const bottom = Math.max(0, ...others.map((o) => moved(o.shape.body, o.place)[3])) / GRID;
       const left = Math.min(...others.map((o) => moved(o.shape.body, o.place)[0])) / GRID;
-      const at = spots.length ? { x: mean(0), y: mean(1) }
+      const at = spots.length ? { x: mean(0), y: mean(1) } : near ? { x: Math.round(near[0] / GRID), y: Math.round(near[1] / GRID) }
         : { x: Math.ceil((others.length ? left : 0) - all[i].body[0] / GRID), y: Math.ceil(bottom - all[i].body[1] / GRID) + 4 }; // below everything
       take(i, nearest(all[i], { ...at, ...all[i].way }, others));
       join(i);
@@ -166,7 +166,7 @@
   async function draw(sheet, places, options = {}) {
     const planned = plan(sheet, options.labels);
     const { parts, wired: { shown, net: isWired } } = planned;
-    const settled = settle(shapes(sheet, places, planned), places);
+    const settled = settle(shapes(sheet, places, planned), places, options.near);
     const at = { elements: settled.slice(0, parts.length), ports: settled.slice(parts.length) };
     const lost = new Set();
     let all;
