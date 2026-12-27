@@ -1562,7 +1562,20 @@ Such a window can also open a terminal of Windows, marked **Local**. The `code` 
 | The downloaded package installed in VS Code 1.151.1 and 1.90.0 and driven by a script with kirimasim 0.7.4 | **Inspect Design…** led to the schematic and to its source in both |
 | The 20 addresses in the extension page, the changelog and the release notes | All of them answer. The picture of the extension page is there now |
 
-**Not covered yet:** the downloaded file on WSL2 or an SSH host, and an SSH host on another computer.
+**The published file on WSL2 and over Remote SSH.** On the same afternoon the downloaded VSIX was installed from Windows 11 in a window connected to WSL2 and in one over Remote SSH. VS Code, both extensions for the connection and the SSH host on the same computer were those named above. Each window had a profile and server data of its own, and a script did the steps with kirimasim 0.7.4. All of them passed in both windows.
+
+| Check of the published file from Windows 11, over WSL2 and over Remote SSH | Result |
+|---|---|
+| Download with `curl`, once on Windows and once in WSL2, without signing in | Both copies match `kirimasim-vscode-0.1.0-SHA256SUMS`. The copy on Windows then got the mark `ZoneId=3`, which browsers leave on a download |
+| Comparison with the package built on WSL2 | All 74 files in it are the same. Only the compressed size differs |
+| **Install from VSIX…**, then **Show Local** and the copy on Windows | The extension was installed on the side of WSL2 or SSH and not on Windows. **Kirimasim** appeared without a reload |
+| Use of the installed extension | `report.json` opened. **Inspect Design…** led to the schematic with 20 nodes and 24 edges, and a click on `held` to line 48 of `schematic.sv` |
+| Uninstalling, then a reload | **Kirimasim** was gone |
+| `code --install-extension` with the other copy, in the terminal of WSL2 or of the SSH host | The extension worked at once and opened `report.json`. The installed files equal those of the package, except for the entry `__metadata` that VS Code adds to `package.json` |
+
+As before, `files.simpleDialog.enable` let the script select the file on Windows.
+
+**Not covered yet:** a download with a browser, the file dialog of Windows, and an SSH host on another computer.
 
 ### The Word specification and Remote SSH from Windows 11 (V2, V3 and U3)
 

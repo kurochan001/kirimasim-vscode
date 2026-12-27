@@ -6,7 +6,7 @@
 
 **The package of 0.1.0 passed every step of the request on WSL2.** In the desktop suite the trusted part first ran out of its 180 s, with no step failed, and then passed twice. The cause was not found. See [the record](docs/history.md#the-package-of-010). The contents have the same SHA-256 as on macOS. WSL2 created neither the tag nor the release.
 
-**The package also passed over Remote SSH**, installed from Windows with **Show Local** and from the terminal of the host. The README now names both ways. The file downloaded from the release [passed on macOS](docs/history.md#the-package-of-010). Still open are that file on WSL2 or an SSH host, and an SSH host on another computer.
+**The package also passed over Remote SSH**, installed from Windows with **Show Local** and from the terminal of the host. The README now names both ways. The file downloaded from the release [passed on macOS, on WSL2 and over Remote SSH](docs/history.md#the-package-of-010). Still open are a download with a browser, the file dialog of Windows and an SSH host on another computer.
 
 Two points of an earlier request are still open. Neither is urgent, and the release does not wait for them:
 
