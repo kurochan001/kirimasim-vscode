@@ -77,7 +77,7 @@ function openPage() {
   const early = new Element(); // The listeners of the window that hear an event before the elements do,
   const late = new Element(); // and those that hear it afterwards.
   const create = () => new Element();
-  runInNewContext(readFileSync(join(folder, 'page.js'), 'utf8'), {
+  runInNewContext(['canvas.js', 'page.js'].map((name) => readFileSync(join(folder, name), 'utf8')).join('\n'), {
     acquireVsCodeApi: () => ({ postMessage: (message: Record<string, unknown>) => {
       posted.push(message);
       hear();

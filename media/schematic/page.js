@@ -4,23 +4,21 @@
 // The schematic page: elkjs in a worker, and an SVG drawing with pan and zoom.
 // Every name comes from the design. It is only ever set as text.
 'use strict';
-/* global acquireVsCodeApi, ELK, schematicGraph, schematicLayouts */
+/* global acquireVsCodeApi, ELK, schematicCanvas, schematicGraph, schematicLayouts */
 (() => {
   const vscode = acquireVsCodeApi();
   const NS = 'http://www.w3.org/2000/svg';
   const TIME_LIMIT = 60_000;
   const at = (id) => document.getElementById(id);
   const svg = at('drawing');
+  const canvas = schematicCanvas(svg);
   let workerUrl;
   let shown; // the last message of the extension
   let scene;
-  let size = { width: 1, height: 1 };
-  let moved = false; // by the user, since everything was shown
   let spots = []; // of the nodes: where they are, and how to light them
   let found = { nodes: [], at: 0 }; // by the search
   let keyed = false; // whether the last input was a key and not the pointer
   let next; // where the focus goes after the drawing, if the keyboard changed the instance
-  const view = { x: 0, y: 0, k: 1 };
 
   // A webview starts a worker only from a blob: address, so the unmodified file of elkjs is fetched.
   async function load() {
@@ -36,27 +34,6 @@
     return element;
   }
 
-  function apply(byUser = true) {
-    moved = byUser;
-    scene.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
-  }
-
-  function fit() {
-    const box = svg.getBoundingClientRect();
-    view.k = Math.min(1, (box.width - 24) / size.width, (box.height - 24) / size.height);
-    view.x = Math.max(12, (box.width - size.width * view.k) / 2);
-    view.y = Math.max(12, (box.height - size.height * view.k) / 2);
-    apply(false);
-  }
-
-  function zoom(factor, x = svg.clientWidth / 2, y = svg.clientHeight / 2) {
-    const k = Math.min(8, Math.max(0.02, view.k * factor));
-    view.x = x - (x - view.x) * k / view.k;
-    view.y = y - (y - view.y) * k / view.k;
-    view.k = k;
-    apply();
-  }
-
   /** Show the node `step` further among those that were found. */
   function visit(step) {
     const { nodes } = found;
@@ -66,15 +43,7 @@
     at('found').textContent = spot ? `${found.at + 1} / ${nodes.length}` : at('find').value.trim() ? shown.texts.noMatch : '';
     if (!spot) { return; }
     spot.light(true);
-    const box = spot.g.querySelector('.body').getBoundingClientRect();
-    const area = svg.getBoundingClientRect();
-    if (view.k >= 0.8 && box.left >= area.left && box.right <= area.right && box.top >= area.top && box.bottom <= area.bottom) { return; }
-    const { x, y, width, height } = spot;
-    view.k = Math.max(view.k, 1);
-    // In the middle, or from its name on when it is larger than the panel.
-    view.x = Math.max(12, (area.width - width * view.k) / 2) - x * view.k;
-    view.y = Math.max(12, (area.height - height * view.k) / 2) - y * view.k;
-    apply();
+    canvas.reveal(spot);
   }
 
   function search() {
@@ -89,7 +58,7 @@
   function onPress(element, action) {
     element.addEventListener('click', (event) => {
       event.stopPropagation();
-      if (!drag?.moved) { action(); }
+      if (!canvas.dragged()) { action(); }
     });
     element.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -114,7 +83,6 @@
     svg.replaceChildren();
     spots = [];
     scene = make('g', { class: 'scene' }, svg);
-    size = { width: placed.width || 1, height: placed.height || 1 };
     const wires = make('g', { class: 'wires' }, scene);
     const near = graph.nodes.map(() => []);
     placed.edges.forEach((edge, index) => {
@@ -175,7 +143,7 @@
       }
     }
     refocus();
-    fit();
+    canvas.show(scene, { width: placed.width || 1, height: placed.height || 1 });
     at('find').disabled = false;
   }
 
@@ -236,6 +204,7 @@
     shown = message;
     svg.replaceChildren();
     scene = undefined;
+    canvas.clear();
     at('find').value = '';
     at('find').disabled = true;
     search();
@@ -264,31 +233,6 @@
   addEventListener('keydown', () => { keyed = true; }, true);
   addEventListener('pointerdown', () => { keyed = false; }, true);
 
-  let drag;
-  svg.addEventListener('pointerdown', (event) => {
-    if (event.button === 0) { drag = { x: event.clientX, y: event.clientY, moved: false }; }
-  });
-  addEventListener('pointermove', (event) => {
-    if (!drag || !event.buttons || !scene) { return; }
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) { return; }
-    drag = { x: event.clientX, y: event.clientY, moved: true };
-    view.x += dx;
-    view.y += dy;
-    apply();
-  });
-  svg.addEventListener('wheel', (event) => {
-    if (!scene) { return; }
-    event.preventDefault();
-    if (event.ctrlKey || event.metaKey) {
-      zoom(Math.exp(-event.deltaY / 200), event.offsetX, event.offsetY);
-    } else {
-      view.x -= event.deltaX;
-      view.y -= event.deltaY;
-      apply();
-    }
-  }, { passive: false });
   addEventListener('keydown', (event) => {
     if (event.target === at('find')) { return; }
     if (event.key === 'Backspace' && !event.ctrlKey && !event.metaKey && !event.altKey && shown?.path.length > 1) {
@@ -302,26 +246,8 @@
       at('find').select();
       return;
     }
-    if (event.ctrlKey || event.metaKey || event.altKey) { return; }
-    const step = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[event.key];
-    if (step) {
-      view.x += step[0];
-      view.y += step[1];
-      apply();
-    } else if (event.key === '+' || event.key === '=') { zoom(1.25); } else if (event.key === '-') { zoom(0.8); } else if (event.key === '0') { fit(); } else { return; }
-    event.preventDefault();
+    if (canvas.key(event)) { event.preventDefault(); }
   });
-  // Bring a node into view when Tab moves to it.
-  svg.addEventListener('focusin', (event) => {
-    if (!event.target.matches(':focus-visible')) { return; }
-    const box = svg.getBoundingClientRect();
-    const node = event.target.getBoundingClientRect();
-    if (node.left < box.left || node.right > box.right) { view.x += box.left + box.width / 2 - node.left; }
-    if (node.top < box.top || node.bottom > box.bottom) { view.y += box.top + box.height / 2 - node.top; }
-    apply();
-  });
-  // Opening a source beside the drawing changes its width.
-  new ResizeObserver(() => { if (scene && !moved) { fit(); } }).observe(svg);
   at('find').addEventListener('input', search);
   at('find').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) { visit(event.shiftKey ? -1 : 1); } else if (event.key === 'Escape') {
@@ -333,9 +259,9 @@
     } else { return; }
     event.preventDefault();
   });
-  at('in').onclick = () => scene && zoom(1.25);
-  at('out').onclick = () => scene && zoom(0.8);
-  at('fit').onclick = () => scene && fit();
+  at('in').onclick = () => canvas.zoom(1.25);
+  at('out').onclick = () => canvas.zoom(0.8);
+  at('fit').onclick = () => canvas.fit();
 
   addEventListener('message', ({ data }) => {
     if (data.type === 'show') { show(data); } else if (data.type === 'notice') { notice(data.text); } else if (data.type === 'stale') {

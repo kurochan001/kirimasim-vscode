@@ -140,6 +140,7 @@ export class SchematicView implements vscode.Disposable {
 <script nonce="${nonce}" src="${uri('node_modules', 'elkjs', 'lib', 'elk-api.js')}"></script>
 <script nonce="${nonce}" src="${uri('media', 'schematic', 'graph.js')}"></script>
 <script nonce="${nonce}" src="${uri('media', 'schematic', 'layout.js')}"></script>
+<script nonce="${nonce}" src="${uri('media', 'schematic', 'canvas.js')}"></script>
 <script nonce="${nonce}" src="${uri('media', 'schematic', 'page.js')}"></script>
 </body></html>`;
     webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
