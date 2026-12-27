@@ -2,6 +2,7 @@
 
 import base64
 import copy
+import hashlib
 import json
 import os
 import shutil
@@ -42,9 +43,9 @@ class SpiceCase(unittest.TestCase):
     def inspector(self, libraries=(), limit=1 << 20):
         return spice.Inspector(Root(str(self.root), max_file_bytes=limit), str(self.program), list(libraries))
 
-    def inspect(self, path="top.sp", **options):
+    def inspect(self, path="top.sp", text=None, **options):
         inspector = self.inspector(**options)
-        first = inspector.inspect({"token": inspector.preview({"path": path})["token"]})
+        first = inspector.inspect({"token": inspector.preview({"path": path})["token"], **({} if text is None else {"text": text})})
         return json.loads(base64.b64decode(first["document"]["base64"]))
 
     def fails(self, code, call, field=None):
@@ -73,6 +74,21 @@ class InspectTests(SpiceCase):
         self.assertEqual(doc["instances"][1], {"path": "x2", "circuit": 1, "nets": ["mid", "out"]})
         self.assertEqual(doc["supplies"], [{"net": "in", "source": "V1", "volts": 5.0}])
         self.assertNotIn("unused", doc, "a field that nothing uses is not passed on")
+
+    def test_a_text_in_place_of_the_file(self):
+        saved = self.inspect()
+        self.assertEqual(self.inspect(text=TOP), saved)
+        text = TOP.replace("R1 out 0 1k", "R1 out 0 2k ; 二\nC1 out 0 1p")
+        doc = self.inspect(text=text)
+        self.assertEqual([(e["name"], e.get("value", {}).get("text")) for e in doc["circuits"][0]["elements"][3:]], [("R1", "2k"), ("C1", "1p")])
+        self.assertEqual(doc["files"], [{**saved["files"][0], "sha256": hashlib.sha256(text.encode()).hexdigest()}, saved["files"][1]])
+        self.assertEqual((self.root / "top.sp").read_text(), TOP, "nothing is written")
+        self.assertEqual(self.inspect(text="")["circuits"][0]["elements"], [])
+        self.assertEqual(self.inspect(text=TOP + "Z1 a b\n")["error"]["message"], "cannot read 'Z1'")
+        self.fails("INVALID_INPUT", lambda: self.inspect(text=5), "text")
+        # The program may end without reading a long text.
+        self.script("exit 1\n")
+        self.fails("UNAVAILABLE", lambda: self.inspect(text="*" * 900_000), "exitCode")
 
     def test_a_netlist_that_the_program_cannot_read_names_its_place(self):
         (self.root / "lib/buf.inc").write_text(BUF.replace("C1", "Z1"))
@@ -120,6 +136,8 @@ class InspectTests(SpiceCase):
         self.script(f'pwd > "{self.base}/seen"\nprintf "%s|" "$@" >> "{self.base}/seen"\nexit 1\n')
         self.fails("UNAVAILABLE", lambda: self.inspect("lib/--help $(x).sp"), "exitCode")
         self.assertEqual((self.base / "seen").read_text(), f"{odd.parent}\ninspect|--format=json|{odd}|")
+        self.fails("UNAVAILABLE", lambda: self.inspect("lib/--help $(x).sp", text=""), "exitCode")
+        self.assertEqual((self.base / "seen").read_text(), f"{odd.parent}\ninspect|--format=json|--stdin|{odd}|")
 
     def test_what_a_program_can_do_wrong(self):
         for text, code, field in [
@@ -170,6 +188,21 @@ class DocumentTests(SpiceCase):
             item["later"] = {"name": 1}
         self.assertEqual(self.read(doc), self.read(self.doc))
 
+    def test_what_only_an_edit_needs_may_be_missing(self):
+        # Releases of kirimaspice up to 0.0.4 give the end of a value only, and no models.
+        doc = copy.deepcopy(self.doc)
+        doc["circuits"][0]["models"] = [{"name": "DX", "kind": "diode", "location": None, "end": None, "later": 1}]
+        new = self.read(doc)
+        self.assertEqual(new["circuits"][0]["models"], [{"name": "DX", "kind": "diode", "location": None, "end": None}])
+        self.assertEqual(new["circuits"][0]["elements"][3]["end"], {"file": 0, "line": 6, "column": 12})
+        self.assertEqual(new["circuits"][1]["end"], {"file": 1, "line": 1, "column": 16})
+        for circuit in doc["circuits"]:
+            for item in (circuit, *circuit["elements"]):
+                item.pop("end", None)
+            del circuit["models"]
+        old = self.read(doc)
+        self.assertTrue(all("models" not in c and "end" not in c and "end" not in e for c in old["circuits"] for e in c["elements"]))
+
     def test_a_word_without_a_place(self):
         doc = copy.deepcopy(self.doc)
         doc["circuits"][0]["elements"][0]["location"] = None
@@ -191,6 +224,9 @@ class DocumentTests(SpiceCase):
             "circuits[0].elements[1].terminals[0].net": lambda d: element(d)["terminals"][0].update(net=""),
             "circuits[0].elements[1].terminals[0].location": lambda d: element(d)["terminals"][0]["location"].update(line=0),
             "circuits[0].elements[3].value.end": lambda d: d["circuits"][0]["elements"][3]["value"].pop("end"),
+            "circuits[0].elements[1].end.column": lambda d: element(d)["end"].pop("column"),
+            "circuits[1].models[0].kind": lambda d: d["circuits"][1].update(models=[{"name": "DX", "location": None}]),
+            "circuits[1].end.file": lambda d: d["circuits"][1]["end"].update(file=9),
             "circuits[1].ports[0]": lambda d: d["circuits"][1].update(ports=[1, "b"]),
             "instances[1].path": lambda d: d["instances"][1].update(path="x1"),
             "instances[1].nets": lambda d: d["instances"][1].update(nets=["mid"]),

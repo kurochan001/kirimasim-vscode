@@ -27,6 +27,14 @@ export interface Element extends Word {
   value?: { text: string; location: Place | null; end: Place | null };
   /** Of an X element: an index into `circuits`. */
   circuit?: number;
+  /** Behind its last character, also in continuation lines. kirimaspice reports it from the release after 0.0.4 on. */
+  end?: Place | null;
+}
+
+/** A model that the elements of a kind can name. */
+export interface Model extends Word {
+  kind: string;
+  end?: Place | null;
 }
 
 export interface Circuit {
@@ -34,6 +42,10 @@ export interface Circuit {
   ports: string[];
   elements: Element[];
   location?: Place | null;
+  /** Behind the last character of its `.subckt`. */
+  end?: Place | null;
+  /** From the release after 0.0.4 on. */
+  models?: Model[];
 }
 
 export interface SourceFile {

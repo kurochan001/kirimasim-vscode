@@ -13,6 +13,7 @@ import os
 import secrets
 import signal
 import subprocess
+import tempfile
 from collections.abc import Callable
 from typing import Any
 
@@ -104,6 +105,20 @@ class Circuit:
                             for i, e in enumerate(check.array(item, "elements", field))]}
         if item.get("location") is not None:
             out["location"] = self.place(item["location"], f"{field}.location", column="column" in item["location"])
+        # Releases up to 0.0.4 have neither these ends nor the models. A netlist can be edited only with them.
+        self.end(item, out, field)
+        if "models" in item:
+            out["models"] = [self.model(m, f"{field}.models[{i}]") for i, m in enumerate(check.array(item, "models", field))]
+        return out
+
+    def end(self, item: Record, out: Record, field: str) -> None:
+        if "end" in item:
+            out["end"] = self.place(item["end"], f"{field}.end")
+
+    def model(self, value: Any, field: str) -> Record:
+        item = check.obj(value, field)
+        out = {**self.word(item, field), "kind": check.text(item, "kind", field)}
+        self.end(item, out, field)
         return out
 
     def element(self, value: Any, field: str) -> Record:
@@ -125,6 +140,7 @@ class Circuit:
                                for key in ("location", "end")}}
         if "circuit" in item:
             out["circuit"] = self.number(item, field)
+        self.end(item, out, field)
         return out
 
     def number(self, item: Record, field: str) -> int:
@@ -189,15 +205,17 @@ class Inspector:
         return dict(self.pending)
 
     def inspect(self, params: Record) -> Record:
+        """With ``text`` the program reads that in place of the file: what an editor holds, or what an edit would give."""
         plan, self.pending = self.pending, None
-        if not plan or params.keys() != {"token"} or params["token"] != plan["token"]:
+        if not plan or params.keys() - {"text"} != {"token"} or params["token"] != plan["token"]:
             raise ReaderError(STALE_REFERENCE, "preview the netlist first")
+        text = check.text(params, "text", empty=True).encode() if "text" in params else None
         root = self.inputs.root
         real = root.resolve(plan["path"], field="path")
         binary, digest = resolve_executable(self.inputs, self.configured, "kirimaspice")
         if (binary, digest) != (plan["executable"], plan["executableSha256"]) or not self.inputs.tools_current():
             raise ReaderError(STALE_REFERENCE, "kirimaspice changed after preview", field="executable")
-        output = self._run(binary, real)
+        output = self._run(binary, real, text)
         try:
             doc = strictjson.loads(output, max_depth=self.max_json_depth)
         except ReaderError as exc:
@@ -207,7 +225,7 @@ class Inspector:
         self.answer = plan, data, hashlib.sha256(data).hexdigest()
         return self._block(0)
 
-    def _run(self, binary: str, real: str) -> bytes:
+    def _run(self, binary: str, real: str, text: bytes | None = None) -> bytes:
         output = bytearray()
         limit = self.inputs.root.max_file_bytes
 
@@ -219,12 +237,17 @@ class Inspector:
         def stop(expired: bool) -> str | None:
             return "timeout" if expired else "limit" if len(output) > limit else "requested" if self.abandoned() else None
 
-        try:
-            process = subprocess.Popen([binary, "inspect", "--format=json", real], cwd=os.path.dirname(real), shell=False,
-                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       start_new_session=True)
-        except OSError:
-            raise ReaderError(UNAVAILABLE, "kirimaspice cannot be started", field="executable") from None
+        # A file without a name takes the text, so that no pipe can fill up while the program writes.
+        with tempfile.TemporaryFile() if text is not None else open(os.devnull, "rb") as source:
+            if text is not None:
+                source.write(text)
+                source.seek(0)
+            try:
+                process = subprocess.Popen([binary, "inspect", "--format=json", *(["--stdin"] if text is not None else []), real],
+                                           cwd=os.path.dirname(real), shell=False, stdin=source, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, start_new_session=True)
+            except OSError:
+                raise ReaderError(UNAVAILABLE, "kirimaspice cannot be started", field="executable") from None
         try:
             end = monitor_process(process, stop, TIME_LIMIT, receive)
         except OSError:
