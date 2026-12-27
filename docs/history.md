@@ -1647,4 +1647,17 @@ On 2026-12-27 the maintainer approved the specification of [S2](spice.md#stages)
 | Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice, on 2026-12-28 | All 95 steps passed, among them the new step for SPICE netlists and Restricted Mode |
 | The highlighting, with the tokenizer of VS Code | A netlist with quoted expressions, comments, continuation lines and a `.control` block is colored as intended |
 
-**Not run:** the desktop suite on Linux, WSL2, over Remote SSH and with VS Code 1.90, a real kirimaspice inside VS Code, and other SPICE extensions beside this one.
+**A real kirimaspice inside VS Code, on 2026-12-28.** The program was version 0.0.4, built from its tag. A script worked with the mouse and the keyboard in ordinary windows of VS Code 1.151.1 and 1.90.0 on the same Mac, in a folder with a blank and Japanese letters in its name.
+
+| Check in both versions of VS Code | Result |
+|---|---|
+| [The five steps](acceptance.md#schematics-of-spice-netlists-s2) | Passed. After a save the new drawing was there within 0.8 s |
+| The question before the first start | It names the folder, the netlist, the program, its SHA-256 and the arguments. **Cancel** draws nothing. Later netlists and saves of the same folder ask no more |
+| `kirimasim.spicePath` | An empty setting finds the program in `PATH`. Without one there, with a wrong path and with version 0.0.3, a message says what to do |
+| Libraries | A `.lib` inside the folder opens. One outside is only named, and opens after its folder is in `kirimasim.spiceLibraryFolders` |
+| Circuits with 294, 494 and 604 elements | Drawn 0.8 to 2.2 s after the command. The extension asks before the last one. While zooming and moving, the median frame took 16.7 ms |
+| Desktop suite with the stand-in | All 95 steps and Restricted Mode passed |
+
+**Two defects were found and corrected.** The header of the page did not wrap, so in a panel of 545 pixels or less buttons lay outside it. The schematic of RTL had the same defect at 290 pixels, but not at 390. And a click on the drawing put a frame around it. Every button can now be reached from 1,090 down to 290 pixels.
+
+**Not run:** the desktop suite on Linux and WSL2 and over Remote SSH, and other SPICE extensions beside this one.
