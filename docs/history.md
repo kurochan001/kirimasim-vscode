@@ -1422,7 +1422,7 @@ The rerun of a failed attempt and the coverage views ran on WSL2 for the first t
 
 **Going back with the keyboard** takes longer than going in. After `half[0].add` is drawn, no element of the page has the focus. From there **Shift+Tab** reaches the path in 6 presses. **Tab** alone took 40: 6 for the nodes, 33 for the rest of the VS Code window and one for the path. Since then [**Backspace** goes back in one press](#keyboard-focus-in-schematics-v3). The frame around the selected step of the path is complete.
 
-**Not covered yet:** the drawing times on a calm machine and the layout times of P14 M0. VS Code 1.90 was not connected to WSL2.
+**Not covered yet:** the layout times of P14 M0. The drawing times on a calm machine [followed on 2026-12-27](#the-linux-archive-of-kirimasim-074-on-wsl2-v3). VS Code 1.90 was not connected to WSL2.
 
 **A correction.** The [record of `0802ed4`](#wsl2-checks-of-the-regression-views-and-schematics) first gave 80 trusted checks on WSL2. That number included the step in the window of the generated project, so 79 were trusted.
 
@@ -1503,7 +1503,18 @@ The script could not read which line a click on `held` had opened. The screensho
 
 **Drawing times.** Between 72 and 80 % of the processor was in use while these modules were drawn. The median was 12 ms, the 95th percentile 700 ms and the longest 736 ms, for `event_fanout`. Earlier that morning the same graphs, from the inspections of the build of `2646d6dec`, took 6, 360 and 544 ms. WSL2 was idle then, but the load on the Windows side was not recorded. A sample half a minute later showed 5 to 13 % for the whole computer, which includes the next measurement and the sampling itself. That run is therefore preliminary.
 
-**Not covered:** the drawing times with a recorded calm on the Windows side too, Ubuntu with 0.7.4, and VS Code 1.90 connected to WSL2. The script for the real window is not part of the repository.
+**Drawing times on a calm machine.** On the afternoon of 2026-12-27 the graphs of 0.7.4 were drawn four more times, with the extension at `93bfc29`. The load of the whole computer, an AMD Ryzen 9 7950X with 32 logical processors, was sampled every second. Before each run it was about 6 %, nearly all of it from programs on the Windows side. Each run drew all 34 modules, and `event_fanout` took longest.
+
+| Run | Highest load in one second | Median | 95th percentile | Longest |
+|---|---|---|---|---|
+| 1 | 30.5 % | 7 ms | 355 ms | 567 ms |
+| 2 | 33.5 % | 6 ms | 345 ms | 550 ms |
+| 3 | 26.0 % | 6 ms | 336 ms | 557 ms |
+| 4 | 26.1 % | 7 ms | 345 ms | 558 ms |
+
+The four runs agree with each other and with the preliminary one. A limit of 30 %, set beforehand to detect other work, was exceeded in runs 1 and 2. In every run the highest load came six to seven seconds after the start, so it very likely comes from the test window itself. All four are therefore given here.
+
+**Not covered:** Ubuntu with 0.7.4, and VS Code 1.90 connected to WSL2. The script for the real window is not part of the repository.
 
 ### The package of 0.1.0
 

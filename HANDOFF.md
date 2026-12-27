@@ -8,14 +8,9 @@
 
 **The package also passed over Remote SSH**, installed from Windows with **Show Local** and from the terminal of the host. The README now names both ways. The file downloaded from the release [passed on macOS, on WSL2 and over Remote SSH](docs/history.md#the-package-of-010). Still open are a download with a browser, the file dialog of Windows and an SSH host on another computer.
 
-Two points of an earlier request are still open. Neither is urgent, and the release does not wait for them:
+**The drawing times on a calm machine are [measured](docs/history.md#the-linux-archive-of-kirimasim-074-on-wsl2-v3).** Four runs gave a median of 6 to 7 ms, a 95th percentile of 336 to 355 ms and at most 567 ms, which agrees with the preliminary values.
 
-| Left for the WSL2 side | State |
-|---|---|
-| The drawing times on a calm machine | Preliminary: a median of 6 ms, a 95th percentile of 360 ms and at most 544 ms. The load on the Windows side was not recorded, so the run will be repeated |
-| The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) | One of 16 parts is measured. The rest needs about an hour in which little else runs. It does not decide the targets |
-
-The WSL2 side adds these results to the [development history](docs/history.md) and then removes this section.
+One point of an earlier request is still open: the layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host). All 16 parts are measured from the afternoon of 2026-12-27, which needs about an hour in which little else runs. They do not decide the targets. The WSL2 side adds the result to the branch `p14-m0` and to the [development history](docs/history.md), and then removes this section.
 
 ## Current status · 2026-12-27
 
