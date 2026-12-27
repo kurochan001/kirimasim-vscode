@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) · [README](README.ja.md) · [開発履歴](docs/history.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
+## 未リリース
+
+- **SPICE のネットリスト（S2）:** **SPICE 回路図を開く** で、ネットリストの横に回路図を表示します。選んだものには両方で印が付き、保存のたびに図が更新されます。表示の前に、図の接続をネットリストと照合します。0.0.3 より新しい [kirimaspice](https://github.com/kurochan001/kirimaspice) が必要です。
+- `.sp`、`.cir`、`.ckt`、`.spice` のファイルを、SPICE のネットリストとして色分けします。
+
 ## 0.1.0（2026-12-27）
 
 最初のリリースです。GitHub で VSIX を配布します。V0〜V2 の段階と、V3 の最初の部分を含みます。

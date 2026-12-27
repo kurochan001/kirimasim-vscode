@@ -70,7 +70,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice is [proposed as S0–S7](docs/spice.md). The [prototype S0](docs/spice-s0.md) is done. Showing the schematic of a netlist comes next, then drawing one.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) is implemented after 0.1.0. Drawing a circuit comes next.
 
 ## New UVM Project
 
@@ -170,10 +170,11 @@ The diagram shows which process runs each source file. The table lists the direc
 | [`tests/`](tests) | Python tests of the fixed data, the readers and the protocol |
 | [`test/`](test) | TypeScript tests of the client, the comparison, the displayed text and the manifest, and the suite that runs inside VS Code |
 | [`l10n/`](l10n), `package.nls*.json` | Japanese translations of the messages and of the contributions |
-| [`scripts/`](scripts) | The translation check that `npm test` runs, the [packaging](scripts/package.py), the opt-in checks with real tools (`check-v1.py`, `check-formal.py`, `check-unr.py`, `check-waveforms.py` and [`check-uvm.py`](scripts/check-uvm.py)) and the reader benchmark |
+| [`scripts/`](scripts) | The translation check that `npm test` runs, the [packaging](scripts/package.py), the opt-in checks with real tools (`check-v1.py`, `check-formal.py`, `check-unr.py`, `check-waveforms.py`, `check-spice.py` and [`check-uvm.py`](scripts/check-uvm.py)) and the reader benchmark |
 | [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
 | [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md), the screenshots in [`docs/images/`](docs/images) and the [bundled example](docs/example) |
-| [`media/`](media) | The page of [schematics](media/schematic) and the activity bar icon, which is provisional |
+| [`media/`](media) | The pages of [RTL](media/schematic) and [SPICE](media/spice) schematics and the activity bar icon, which is provisional |
+| [`syntaxes/`](syntaxes) | The highlighting of SPICE netlists |
 
 ## Using V0
 
@@ -493,6 +494,40 @@ Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the 
 
 **What it needs.** kirimasim 0.7.4 or later. The `kirimasim inspect` of earlier versions writes no schematics. A design that kirimasim cannot simulate has no graph either, so choose **Hierarchy, ports and parameters** for it. Following a signal across modules and links to waveforms belong to later parts of V3.
 
+## Drawing a SPICE netlist (S2)
+
+**The schematic of a netlist**, drawn from the circuit that [kirimaspice](https://github.com/kurochan001/kirimaspice) read, beside the text. The extension places the symbols and wires. It does not interpret the netlist itself.
+
+1. Set `kirimasim.spicePath` in the user settings to the absolute path of a trusted kirimaspice, or leave it empty to search `PATH`. It needs the command `inspect`, which came after version 0.0.3. Until the next release, [build kirimaspice from its source](https://github.com/kurochan001/kirimaspice#readme).
+2. Open a netlist with `.sp`, `.cir`, `.ckt` or `.spice` in a trusted workspace, for example a copy of [opamp_two_stage.sp](test/fixtures/spice/opamp_two_stage.sp). Choose **Open SPICE Schematic** at the top right of the editor.
+3. Confirm the program once. From then on the drawing follows each save, as long as the program stays the same.
+
+![The schematic of opamp_two_stage.sp with 15 elements and 10 nets. The load M3 and M4 stands above the input pair M1 and M2, and the tail current source M5 below them. M3 is selected and drawn in bold blue. The line at the bottom reads M3, pmos, PCH, W=10u L=1u, d=x1 g=x1 s=vdd b=vdd.](docs/images/spice-schematic.png)
+
+*The page of the extension with the output of kirimaspice, captured in a browser and not in VS Code.*
+
+| Do this | Result |
+| --- | --- |
+| Select an element, a wire or a terminal | Its place is marked in the open netlist, and the line at the bottom describes it. For a net, every terminal is marked |
+| Put the cursor on a line of the netlist | The element or terminal is selected in the drawing, if the shown level holds it |
+| Choose **Show in Netlist** | Opens the file at the selection, also an included one |
+| Double-click an `X` block, or select its arrow | Opens the body of that subcircuit. The path at the top leads back |
+| Choose **Connections** | Shows a table of every terminal with its net and the name of the net in the results |
+
+The keyboard works as in the [RTL schematic](#drawing-a-schematic-v3): **Tab**, **Enter**, **Backspace**, the arrow keys, `+`, `-`, `0` and `/` for the search. **Escape** ends the selection.
+
+**Reading the drawing.** Current flows from top to bottom. A net that a constant voltage source holds against ground gets a supply symbol, whatever its name. A net with many pins is named at each pin instead of wired. The model, `W=` and `L=` stand as the netlist writes them. The bulk of a MOSFET is left out where you expect it: at the source, or at the lowest voltage of the drawing for the n-type and the highest for the p-type. A bulk at the wrong rail is drawn.
+
+**The drawing is checked before you see it.** The extension reads the connections back from the finished wires, symbols and labels and compares them with the netlist. If they differ, it shows the differences and the table instead.
+
+**While you edit**, the marks disappear and a bar says that the drawing shows the saved netlist. If kirimaspice cannot read the saved file, **Problems** names the file and line, and the last drawing stays.
+
+**Large circuits.** Above 500 elements or 1,200 wires the extension asks first. **Cancel** ends the placement at any time, and it stops by itself after 60 seconds.
+
+**Libraries outside the workspace** are named but not opened. To let **Show in Netlist** open them, add their folder to `kirimasim.spiceLibraryFolders` in the user settings.
+
+Not yet possible: drawing or changing the circuit, waveforms and operating points. The [SPICE support plan](docs/spice.md#stages) names their stages.
+
 ## Viewing coverage (V1)
 
 Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
@@ -683,7 +718,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Changelog](CHANGELOG.md) | What each release contains |
 | [Page in VS Code](docs/extension-page.md) | The short description that the installed extension shows |
 | [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
-| [SPICE support plan](docs/spice.md) | Proposal for analog schematics, cross-probing, drawing, waveforms and run control with kirimaspice, in the stages S0–S7 |
+| [SPICE support plan](docs/spice.md) | Analog schematics, cross-probing, drawing, waveforms and run control with kirimaspice, in the stages S0–S7, and which of them are done |
 | [Result of S0](docs/spice-s0.md) | What the SPICE prototype measured: drawings, live waveforms and pauses |
 | [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |
 | [Interfaces and integration specification](docs/interfaces.md) | Versions referred to, how to read the JSON, the protocol with the Python service, mapping of signals and time |
@@ -709,7 +744,7 @@ The extension uses the files and commands published by each project. Each projec
 | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | Classifies missed coverage points. The extension opens saved U0 scans and runs [`scan` on a matching plan](#scanning-a-unr-plan-v1) |
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | Owns `dv.py create` and the `create/1` contract for [New UVM Project](#new-uvm-project) |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | The regression tool. From V1 the extension reads saved regression results |
-| [kirimaspice](https://github.com/kurochan001/kirimaspice) | The SPICE simulator. Not supported yet. The [SPICE support plan](docs/spice.md) proposes how |
+| [kirimaspice](https://github.com/kurochan001/kirimaspice) | The SPICE simulator. Its command `inspect` reports the circuit for the [schematic of a netlist](#drawing-a-spice-netlist-s2). The [SPICE support plan](docs/spice.md) covers the rest |
 
 The documents refer to the [P13 waveform integration plan](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.md) and the [P14 integrated debugging plan](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.md) of the main project. The versions referred to for each repository are listed in [section 1 of the interfaces](docs/interfaces.md#1-versions-referred-to).
 

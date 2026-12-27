@@ -8,7 +8,7 @@ Find the text you see on the screen, then follow the last column. Nothing here r
 
 The reference explains the messages in capital letters and those of **Go to Source**: [error codes](reference.md#error-codes), [warnings on a simulation](reference.md#warnings-on-a-simulation) and [when the RTL does not open](reference.md#when-the-rtl-does-not-open).
 
-[Three things to try first](#three-things-to-try-first) · [Results do not open](#results-do-not-open) · [Marks in Runs](#marks-in-runs) · [After a file changed](#after-a-file-changed) · [Runs do not start or end as expected](#runs-do-not-start-or-end-as-expected) · [Counts are missing](#counts-are-missing) · [Schematics](#schematics) · [Waveforms and Surfer](#waveforms-and-surfer) · [Formal verification and UNR](#formal-verification-and-unr) · [Regressions](#regressions) · [UVM projects](#uvm-projects) · [Reporting a problem](#reporting-a-problem)
+[Three things to try first](#three-things-to-try-first) · [Results do not open](#results-do-not-open) · [Marks in Runs](#marks-in-runs) · [After a file changed](#after-a-file-changed) · [Runs do not start or end as expected](#runs-do-not-start-or-end-as-expected) · [Counts are missing](#counts-are-missing) · [Schematics](#schematics) · [SPICE schematics](#spice-schematics) · [Waveforms and Surfer](#waveforms-and-surfer) · [Formal verification and UNR](#formal-verification-and-unr) · [Regressions](#regressions) · [UVM projects](#uvm-projects) · [Reporting a problem](#reporting-a-problem)
 
 ## Three things to try first
 
@@ -106,6 +106,20 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | An `initial` block or a `$display` process is missing | Processes without an effect on the drawing are only counted | Point at **Not drawn** at the top right to see the reasons |
 | Two signals joined by a `tran` have no line between them | A switch that passes signals both ways has no direction to draw. **Not drawn** counts it as `switch` | Open the source of the module |
 | A click opens no source | The file is not a recorded input of the inspection | Inspect the design yourself. See [the messages](reference.md#when-a-schematic-is-not-drawn) |
+
+## SPICE schematics
+
+| What you see | Cause | What to do |
+|---|---|---|
+| No button **Open SPICE Schematic** in the editor | The workspace is not trusted, or the file has another ending than `.sp`, `.cir`, `.ckt` and `.spice` | Trust the workspace, or set the language of the file to **SPICE netlist** |
+| **This kirimaspice cannot report the circuit…** | Version 0.0.3 and older have no command `inspect` | Build kirimaspice from its `main` |
+| The drawing shows an old state | The netlist has unsaved edits, or kirimaspice cannot read it | Save it, or correct the line named in **Problems** |
+| A net has no wire, only its name at several places | It has more than eight pins | Select the name to mark all of them |
+| The bulk of a MOSFET is missing | It is tied to the source or to the rail that you expect | Select the transistor. The line at the bottom names all its nets |
+| A net has another name in the results than in the drawing | It belongs to a subcircuit. The drawing uses the names of the body | Read **Name in the results** in **Connections** |
+| **Show in Netlist** refuses a library | The file is outside the workspace folder | Add its folder to `kirimasim.spiceLibraryFolders` |
+
+More messages are in the [reference](reference.md#when-a-spice-netlist-is-not-drawn).
 
 ## Waveforms and Surfer
 

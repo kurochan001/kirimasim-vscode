@@ -70,7 +70,7 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 
 ![左から順に、V0 は保存済みのシミュレーション・フォーマル・UNR U0 の結果を閲覧・比較。V1 は実行と停止、設計階層、行・分岐・式・FSM の計測と回帰結果の閲覧。V2 はローカルの VCD・FST を Surfer で開き、信号と tick を指定できる。ここまでの3段階は受け入れ済み。P13 連携は今後の作業。V3 は RTL・回路図・波形の対応、V4 は一時停止した値の追跡と UNR の証明表示を計画。](docs/diagrams/roadmap.ja.svg)
 
-[完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。kirimaspice を使う SPICE ネットリストへの対応は、[S0〜S7 として提案中](docs/spice.ja.md)です。[試作の S0](docs/spice-s0.ja.md) は終わり、次はネットリストの回路図の表示、その後に作図を進めます。
+[完了条件](docs/spec.ja.md#7-実装順と完了条件)と[試験した環境](docs/faq.ja.md#どの環境で使えますか)を参照してください。[UVM 連携計画](docs/uvm.ja.md#uvm-連携計画)は V0〜V4 と分けて進めます。kirimaspice を使う SPICE ネットリストへの対応は、[独立した段階 S0〜S7](docs/spice.ja.md) で進めます。0.1.0 の後に、[ネットリストの回路図の表示](#spice-のネットリストを図で表示するs2)（S2）を実装しました。次は作図です。
 
 ## New UVM Project
 
@@ -170,10 +170,11 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
 | [`tests/`](tests) | 固定データ、読み取り、通信の Python の試験 |
 | [`test/`](test) | クライアント、比較、表示する文、マニフェストの TypeScript の試験と、VS Code の中で動く試験 |
 | [`l10n/`](l10n)、`package.nls*.json` | メッセージと拡張機能の登録項目の日本語訳 |
-| [`scripts/`](scripts) | `npm test` が実行する翻訳の検査、[パッケージの作成](scripts/package.py)、実際のツールを使う任意の試験（`check-v1.py`、`check-formal.py`、`check-unr.py`、`check-waveforms.py`、[`check-uvm.py`](scripts/check-uvm.py)）、読取サービスの性能測定 |
+| [`scripts/`](scripts) | `npm test` が実行する翻訳の検査、[パッケージの作成](scripts/package.py)、実際のツールを使う任意の試験（`check-v1.py`、`check-formal.py`、`check-unr.py`、`check-waveforms.py`、`check-spice.py`、[`check-uvm.py`](scripts/check-uvm.py)）、読取サービスの性能測定 |
 | [`check.sh`](check.sh)、[`.github/workflows/`](.github/workflows) | push の前に実行する検査と CI |
 | [`docs/`](docs) | 資料、[図](docs/diagrams/README.ja.md)、[`docs/images/`](docs/images) の画面写真、[同梱の例](docs/example) |
-| [`media/`](media) | [回路図](media/schematic)のページと、アクティビティバーのアイコン（仮） |
+| [`media/`](media) | [RTL](media/schematic) と [SPICE](media/spice) の回路図のページと、アクティビティバーのアイコン（仮） |
+| [`syntaxes/`](syntaxes) | SPICE ネットリストの色分け |
 
 ## V0 の使い方
 
@@ -493,6 +494,40 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 
 **必要なもの**　kirimasim 0.7.4 以降が必要です。それより前の `kirimasim inspect` は、回路図を出力しません。kirimasim でシミュレーションできない設計にもグラフがないので、**階層、ポート、パラメータ** を選んでください。モジュールをまたぐ信号の追跡と波形との対応は、V3 の後の段階で扱います。
 
+## SPICE のネットリストを図で表示する（S2）
+
+[kirimaspice](https://github.com/kurochan001/kirimaspice) が読み取った回路を、**ネットリストの横に回路図で** 表示します。拡張機能は記号と配線を並べるだけで、ネットリストの意味は解釈しません。
+
+1. ユーザー設定 `kirimasim.spicePath` に、信頼できる kirimaspice の絶対パスを指定します。空なら `PATH` から探します。コマンド `inspect` が必要です。これはバージョン 0.0.3 より後に追加されたので、次のリリースまでは [kirimaspice をソースからビルド](https://github.com/kurochan001/kirimaspice/blob/main/README.ja.md)してください。
+2. 信頼済みのワークスペースで、`.sp`、`.cir`、`.ckt`、`.spice` のネットリストを開きます。[opamp_two_stage.sp](test/fixtures/spice/opamp_two_stage.sp) の写しで試せます。エディターの右上の **SPICE 回路図を開く** を押します。
+3. 最初に一度だけ、プログラムを確認します。その後は、同じプログラムである限り、保存のたびに図が更新されます。
+
+![opamp_two_stage.sp の回路図。素子 15 個、ネット 10 個。入力の差動対 M1・M2 の上に負荷の M3・M4、下にテール電流源の M5 がある。選択した M3 は青い太線で描かれ、下端に「M3 · pmos · PCH · W=10u L=1u · d=x1 g=x1 s=vdd b=vdd」と表示されている。](docs/images/spice-schematic.ja.png)
+
+*kirimaspice の出力を拡張機能のページで表示したものです。VS Code ではなく、ブラウザーで撮影しました。*
+
+| 操作 | 結果 |
+| --- | --- |
+| 素子、配線、端子を選ぶ | 開いているネットリストの該当箇所に印が付き、下端に説明が出る。ネットでは、すべての端子に印が付く |
+| ネットリストの行にカーソルを置く | 表示中の階層にあれば、その素子か端子が図の中で選ばれる |
+| **ネットリストで表示** を押す | 選んだものの位置を開く。取り込まれたファイルも開ける |
+| `X` のブロックをダブルクリックするか、矢印を選ぶ | そのサブサーキットの中身を開く。上端のパスで戻る |
+| **接続表** を押す | 全端子について、ネットと、結果でのネットの名前を表で示す |
+
+キーボードの操作は [RTL の回路図](#回路図を表示するv3)と同じです。**Tab**、**Enter**、**Backspace**、矢印キー、`+`、`-`、`0`、検索の `/` を使えます。**Escape** で選択を解除します。
+
+**図の見方**　電流は上から下へ流れます。一定値の電圧源がグラウンドとの間に入っているネットは、名前に関係なく電源の記号で描きます。ピンの多いネットは、線を引かずに各ピンに名前を書きます。モデル名、`W=`、`L=` は、ネットリストに書かれたとおりです。MOSFET のバルクは、予想できるつなぎ方のときに省きます。ソースにつながっているとき、n 型で図の中の最も低い電圧、p 型で最も高い電圧につながっているときです。逆の電源につながったバルクは描きます。
+
+**表示の前に、図を照合します。** 完成した配線、記号、ラベルから接続を読み戻し、ネットリストと比べます。違いがあれば、図の代わりに、その違いと接続表を示します。
+
+**編集中** は印が消え、図が保存済みのネットリストのものであることを示す帯が出ます。保存したファイルを kirimaspice が読めないときは、**問題** パネルにファイルと行が出て、前の図が残ります。
+
+**大きな回路**　素子が 500 個、または配線が 1,200 本を超えるときは、描く前に確認します。配置は **キャンセル** でいつでも止められ、60 秒たつと自動で止まります。
+
+**ワークスペースの外にあるライブラリ** は、名前だけを示し、開きません。**ネットリストで表示** で開けるようにするには、ユーザー設定 `kirimasim.spiceLibraryFolders` にフォルダーを加えます。
+
+作図や回路の変更、波形、動作点の表示はまだできません。[SPICE 対応計画](docs/spice.ja.md#段階)に、それぞれの段階があります。
+
 ## カバレッジを表示する（V1）
 
 「結果を開く」で [coverage.json](docs/example/coverage.json) を開きます。**Coverage / UNR** で **機能カバレッジの bin** を展開すると、`value` の2個の bin それぞれのヒット数としきい値2を比較できます。default bin のヒット数は表示し、達成率からは除きます。`unused` には通常の bin がありません。**コードカバレッジ** で種別を `branch`、インスタンスを `coverage_demo` に絞ると、24行目の分岐の両側を確認できます。false 側の実行回数は0です。6行目の連続代入は未計測です。
@@ -683,7 +718,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [変更履歴](CHANGELOG.ja.md) | リリースごとの内容 |
 | [VS Code に出るページ](docs/extension-page.ja.md) | インストールした拡張機能に表示される短い説明。VS Code に出るのは英語版 |
 | [UVM プロジェクトの操作手順](docs/uvm.ja.md) | フォルダーの選択、プレビュー、作成、開き直し、独立した U0〜U9 計画 |
-| [SPICE 対応計画](docs/spice.ja.md) | kirimaspice を使うアナログ回路図、クロスプロービング、作図、波形、実行の操作の提案（段階 S0〜S7） |
+| [SPICE 対応計画](docs/spice.ja.md) | kirimaspice を使うアナログ回路図、クロスプロービング、作図、波形、実行の操作の計画（段階 S0〜S7）と、実装の状況 |
 | [S0 の結果](docs/spice-s0.ja.md) | SPICE の試作で測った、回路図、実行中の波形、一時停止 |
 | [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |
 | [入出力・連携仕様](docs/interfaces.ja.md) | 参照した版、JSON の読み方、Python サービスとの通信、信号と時刻の対応 |
@@ -709,7 +744,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) | 未達のカバレッジを分類します。拡張機能では保存した U0 の結果を開いたり、[入力が一致する計画で `scan` を実行](#unr-計画をスキャンするv1)したりできます |
 | [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) | [New UVM Project](#new-uvm-project) から使う `dv.py create` と `create/1` 契約の正本です |
 | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) | 回帰テストのツールです。V1 から保存された回帰結果を読みます |
-| [kirimaspice](https://github.com/kurochan001/kirimaspice) | SPICE シミュレーターです。まだ対応していません。対応のしかたを [SPICE 対応計画](docs/spice.ja.md)で提案しています |
+| [kirimaspice](https://github.com/kurochan001/kirimaspice) | SPICE シミュレーターです。コマンド `inspect` の出力から、[ネットリストの回路図](#spice-のネットリストを図で表示するs2)を描きます。ほかの機能は [SPICE 対応計画](docs/spice.ja.md)にあります |
 
 [本体 P13 の波形連携計画](https://github.com/kurochan001/kirimasim/blob/e346357ceae6a465df6c5b267039b09a81aa8012/docs/notes/p13-waveform-viewer-plan.ja.md) と [P14 の統合デバッグ計画](https://github.com/kurochan001/kirimasim/blob/bfe2f374c50ce29c0481895ee8991ff6bfa343af/docs/notes/p14-integrated-debug-plan.ja.md) を参照しています。各リポジトリの参照した版は[入出力仕様第1節](docs/interfaces.ja.md#1-参照した版)にあります。
 

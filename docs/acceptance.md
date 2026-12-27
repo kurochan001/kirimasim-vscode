@@ -126,6 +126,27 @@ Then choose **Inspect Design…** on a copy of [schematic.sv](../test/fixtures/s
 | Every module of a directory of inspections is drawn completely, with the times | `KIRIMASIM_TEST_SCHEMATICS=<directory> node out/test/vscode/run.js trusted` after `npm test` |
 | The graphs of a real kirimasim equal the saved example, and all nodes lead to a source | [CLI check](../scripts/check-v1.py) with `--check-schematic` |
 
+### Schematics of SPICE netlists (S2)
+
+This needs a kirimaspice with the command `inspect`. Copy [the netlists of the fixtures](../test/fixtures/spice) with their folder `lib` into a trusted workspace, and open `opamp_two_stage.sp`. Choose **Open SPICE Schematic** and confirm the program. Expect 15 elements and 10 nets, `M3` and `M4` above `M1` and `M2`, and `M5` below them.
+
+1. Select `M3`. Its name must be marked in the netlist, and the line at the bottom must read `d=x1 g=x1 s=vdd b=vdd`. Select the wire `x1`. Four places must be marked.
+2. Put the cursor on `out` in the line of `M7`. The drawing must select that terminal.
+3. Change `W=40u` of `M6` to `W=80u` without saving. The marks must disappear, and a bar must name the unsaved edits. Save. The drawing must show the new value without a question.
+4. Write `M9 a b` on a line of its own and save. **Problems** must name that line, and the drawing must stay. Remove the line and save.
+5. Open `devices.sp`, enter `X1` with its arrow and come back with **Backspace**. **Show in Netlist** on an element of the body must open `lib/stages.inc`.
+
+| ID | Case | Where |
+| --- | --- | --- |
+| T43 | A drawing with a wire moved or left out is refused | [Extension tests](../test/spice.test.ts) and [page tests](../test/spice-page.test.ts) |
+| T44 | A subcircuit used twice, nested instances, continuation lines, `.INCLUDE`, CR LF, tabs and names in Japanese lead to the right place | [Extension tests](../test/spice.test.ts). kirimaspice tests the places that `inspect` reports |
+| T45 | A netlist edited, saved or replaced while the schematic is open loses its marks until the next inspection | [Desktop suite](../test/vscode/suite.ts) |
+| T51 | Restricted Mode starts nothing, a library outside the folder is not opened, and a message of the wrong form is refused | [Service tests](../tests/test_spice.py), [desktop suite](../test/vscode/suite.ts) |
+| — | Every drawing of the five fixtures agrees with its netlist, and nothing covers a symbol or a name | [Extension tests](../test/spice.test.ts) |
+| — | The fixtures equal the output of a real kirimaspice | `python3 scripts/check-spice.py --kirimaspice <path>` |
+
+The desktop suite uses [a stand-in](../test/fixtures/fake_kirimaspice.py) for kirimaspice. [What has been checked so far](history.md#the-schematic-of-a-spice-netlist-s2) is in the history.
+
 ### Inspecting a definition (UI-04, T09 and T32)
 
 Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.
@@ -318,6 +339,7 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | V2 | T16, T17, T39 | 3 |
 | V3 | T19, T25 | 2 |
 | V4 | T20 | 1 |
+| S2 | T43–T45, T51 | 4, [listed separately](#schematics-of-spice-netlists-s2) |
 
 | ID | Stage and requirement | Input or operation | Expected result |
 |---|---|---|---|

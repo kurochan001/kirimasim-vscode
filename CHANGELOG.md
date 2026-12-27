@@ -2,6 +2,11 @@
 
 [日本語](CHANGELOG.ja.md) · [README](README.md) · [Development history](docs/history.md)
 
+## Unreleased
+
+- **SPICE netlists (S2):** draw the circuit of a netlist beside its text with **Open SPICE Schematic**. A selection is marked on both sides, and the drawing follows each save. Its connections are compared with the netlist before it is shown. This needs a [kirimaspice](https://github.com/kurochan001/kirimaspice) newer than 0.0.3.
+- Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.
+
 ## 0.1.0 (2026-12-27)
 
 The first release, as a VSIX on GitHub. It covers the stages V0 to V2 and the first part of V3.

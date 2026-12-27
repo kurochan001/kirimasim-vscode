@@ -397,6 +397,8 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `viewer.preview` | ローカルの `path` と設定した Surfer の実行ファイルを確認。ファイルサイズ、両方のパスとハッシュ、1回限りのトークンを返す |
 | `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` には `signals` と、10進文字列または null の `tick` を指定する。`tick` があれば `signals` は空でもよい。起動と WCP 通信の成否は別々に返す。`focus` を指定した場合は、`focused`、`linked` と、ID が得られなかった信号の一覧 `missing` も返す。時間内に応答がなければ `timedOut=true` を加える |
 | `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ項目を返す。連携していなければ何も送らず `linked=false` を返す |
+| `spice.preview` | ルートからの相対パス `path` でネットリストを受け取る。`executable`、`executableSha256`、一度だけ使える `token` を返す。何も起動しない |
+| `spice.inspect` ・ `spice.read` | `spice.inspect` は `token` を受け取り、実行ファイルを照合し直して、`kirimaspice inspect` を1回実行する。[検査した回路](#spice-のネットリスト)の最初のブロックを返す。`spice.read` は `token` と `offset` を受け取り、続きのブロックを返す |
 | `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
@@ -677,6 +679,22 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 線がノードの範囲外を指すグラフや、項目の型が違うグラフは拒否します。ノードの未知の `kind` はそのまま残し、未知の項目は無視します。`schematic` の代わりに `node` を指定すると、そのノードの照合済みソースを `nodeSource` として返します。規則は `definitionSource` と同じです。
 
 **描画**　Webview には、名前をテキストとしてだけ渡します。コンテンツセキュリティポリシーで許可するのは、拡張機能のスクリプト、スタイルシート、ファイルと、`blob:` のワーカーだけです。ネットワークからは何も読み込みません。ページが要求できるのは、受け取ったノードとパスの段だけです。拡張機能は、手元の写しと照らして応じます。
+
+### SPICE のネットリスト
+
+**SPICE-01**　サービスには、[1つのネットリストを扱うモード](../service/kirimasim_reader/spice.py)があります。`--spice=<絶対パス>`（`PATH` から探すときは `--spice=`）と、設定のフォルダーごとの `--spice-library=<フォルダー>` で起動します。ネットリストのあるディレクトリで、シェルを通さずに `kirimaspice inspect --format=json <ネットリスト>` を実行し、60秒で打ち切ります。ネットリストの意味は、サービスでは読みません。
+
+| 観測したこと | 結果 |
+|---|---|
+| 終了コードが 0 か 2 で、[`kirimaspice.inspect/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md) の文書がある | 項目を1つずつ検査する。未知の項目は除き、型の違いや範囲外の番号は `INVALID_INPUT` で拒否する |
+| 文書に `error` がある | メッセージ、ファイル、行とともに回路を返す。拡張機能が **問題** パネルに示す |
+| 終了コードが 2 で、文書がない | 項目 `inspect` を付けて `UNAVAILABLE`。0.0.3 以前はこのように答える |
+| スキーマの版が違う | `UNSUPPORTED_SCHEMA` |
+| 実行ファイルかハッシュが、プレビューのときと違う | `STALE_REFERENCE`。何も起動しない |
+
+`files` の各項目には、ルートの中にあれば `rel`、設定のフォルダーの中にあれば `library` を付けます。拡張機能が開くのはこの2つだけで、それも SHA-256 が文書のものと同じ間だけです。回路は、[回路図](#5-ソース信号時間の対応)のグラフと同じく、サイズと SHA-256 を付けた JSON を最大 512 KiB のブロックに分けて送ります。
+
+**SPICE-02**　ページは回路を配置した後、自分の図を読み戻します。配線の端、記号のピン、ラベルから、どの端子がつながっているかを求め、回路と比べます。一致したときだけ `drawn` を報告し、違うときは、関係する端子とネットを付けて `different` を報告します。名前の扱いとコンテンツセキュリティポリシーは、上の RTL の回路図と同じです。
 
 ## 6. VS Code 側の参照資料
 

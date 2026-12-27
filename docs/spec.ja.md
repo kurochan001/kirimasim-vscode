@@ -92,7 +92,13 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 
 ### SPICE ネットリスト
 
-[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)で段階 S0〜S7 として提案しています。試作の S0 は終わりました。2026年12月27日に、保守者が次の順番を決めました。まず kirimaspice の [K1](spice.ja.md#kirimaspice-に必要な追加)、次にネットリストの回路を表示する S2、その後に[作図](spice.ja.md#作図)の S7 です。[第1節](#1-目的と設計判断)の例外も承認されています。それぞれの段階が承認されるまで、この仕様書のほかの内容は変わりません。
+[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。次は[作図](spice.ja.md#作図)の S7 で、ほかの段階と同じく、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
+
+| コマンド ID | 段階 | 入力と結果 |
+|---|---|---|
+| `kirimasim.openSpiceSchematic` | S2 | プログラムとワークスペースフォルダーごとに一度確認し、`kirimaspice inspect` をネットリストに実行して、[回路を描く](../README.ja.md#spice-のネットリストを図で表示するs2)。実行ファイルのパスと SHA-256 が同じ間は、構成するファイルの保存のたびに描き直す。接続がネットリストと違う図は表示しない |
+
+確認が一度だけなのは、実行のたびに確認する RUN-01 の例外です。求解をせず、ファイルも書かない `inspect` だけに認めます。実行記録は作らず、答えはメモリーにだけ置きます。
 
 ## 5. 実行と保存
 

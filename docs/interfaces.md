@@ -397,6 +397,8 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | `viewer.preview` | Checks a local `path` and the configured Surfer executable. Returns the file size, both paths and hashes, and a single-use token |
 | `viewer.open` | Consumes the token, rechecks both files and opens a private snapshot. Optional `focus` holds `signals` and a decimal string `tick` or null. `signals` may be empty if there is a tick. A launch and a successful WCP exchange are reported separately. With `focus`, the reply adds `focused`, `linked` and `missing`, the signals without an ID. `timedOut=true` is added when the window did not answer in time |
 | `viewer.status` · `viewer.focus` | Apply only to the window that this connection opened. `viewer.status` takes no parameters and returns `linked`. `viewer.focus` takes `signals` and `tick` and returns the same fields as `focus` above. Without a link it sends nothing and returns `linked=false` |
+| `spice.preview` | Takes the `path` of a netlist, relative to the root. Returns the `executable`, its `executableSha256` and a single-use `token`. It starts nothing |
+| `spice.inspect` · `spice.read` | `spice.inspect` takes the `token`, rechecks the executable and runs `kirimaspice inspect` once. It returns the first block of the [checked circuit](#spice-netlists). `spice.read` takes the `token` and an `offset` and returns a further block |
 | `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
 | `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
@@ -677,6 +679,22 @@ The [one-way adapter](../service/kirimasim_reader/wcp.py) uses the [WCP byte-str
 The reader refuses a graph whose edges leave its nodes or whose fields have the wrong type. An unknown `kind` of a node is kept, and unknown fields are ignored. A request with `node` instead of `schematic` returns the checked source behind that node as `nodeSource`, with the same rules as `definitionSource`.
 
 **Drawing.** The Webview receives names only as text. Its content security policy allows the scripts, style sheet and files of the extension and a worker from a `blob:` address, and nothing from the network. The page can ask only for a node or a step of the path that it was sent. The extension looks each one up in its own copy.
+
+### SPICE netlists
+
+**SPICE-01**　The service has a [mode for one netlist](../service/kirimasim_reader/spice.py), started with `--spice=<absolute path>`, or `--spice=` for `PATH`, and one `--spice-library=<folder>` for each folder of the setting. It runs `kirimaspice inspect --format=json <netlist>` without a shell, in the directory of the netlist, and ends it after 60 seconds. It never reads the netlist for its meaning.
+
+| Observed | Result |
+|---|---|
+| Exit code 0 or 2 with a document of [`kirimaspice.inspect/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) | The document is checked field by field. Unknown fields are left out, and a wrong type or an index outside its list is refused with `INVALID_INPUT` |
+| The document has `error` | The circuit is returned with the message, the file and the line. The extension shows them in **Problems** |
+| Exit code 2 without a document | `UNAVAILABLE` with the field `inspect`. Releases up to 0.0.3 answer in this way |
+| Another schema version | `UNSUPPORTED_SCHEMA` |
+| Another executable or hash than in the preview | `STALE_REFERENCE`, and nothing is started |
+
+Each entry of `files` gets `rel` if it is inside the root, or `library` if it is inside one of the folders of the setting. The extension opens only these, and only while their SHA-256 is that of the document. The circuit travels as JSON in blocks of up to 512 KiB with its size and SHA-256, like the graph of a [schematic](#5-mapping-sources-signals-and-time).
+
+**SPICE-02**　The page places the circuit and then reads its own drawing back: from the end points of the wires, the pins of the symbols and the labels it derives which terminals are connected, and compares that with the circuit. It reports `drawn` only if both agree. Otherwise it reports `different` with the terminals and nets concerned. The rules for names and the content security policy are those of the RTL schematic above.
 
 ## 6. VS Code references
 

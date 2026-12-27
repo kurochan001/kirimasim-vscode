@@ -21,6 +21,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Run Formal Verification…](../README.md#running-formal-verification-v1) | Yes | — | `kirimasim-formal-native`, or `kirimasim-formal` with its sibling `informal` |
 | [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
 | [Rerun Failed Attempt…](../README.md#running-a-failed-attempt-again) | — | A failed attempt in **Regression** | `kirimasim-regress run --rerun` |
+| [Open SPICE Schematic](../README.md#drawing-a-spice-netlist-s2) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice inspect`, which simulates nothing. Asks once for each program and folder |
 | [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a waveform, a trace or a diagnostic rerun in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 
@@ -66,6 +67,8 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.unrPath` | empty: `kirimasim-unr` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.regressPath` | empty: `kirimasim-regress` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.surferPath` | empty: `surfer` on `PATH` | Absolute path | User | From the next confirmation dialog |
+| `kirimasim.spicePath` | empty: `kirimaspice` on `PATH` | Absolute path. Needs the command `inspect`, which came after 0.0.3 | User | From the next drawing. Another program is confirmed again |
+| `kirimasim.spiceLibraryFolders` | none | Absolute paths of folders | User | From the next drawing |
 | `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
 | `kirimasim.requestTimeoutSeconds` | 30 | 1–600 seconds | User, workspace or folder | From the next request |
@@ -96,6 +99,7 @@ An example for the host's user settings. Replace the paths with your own.
 | **Run** in the dialog of **Rerun Failed Attempt…** | `kirimasim-regress`, once. It starts what the saved plan names, for every failed seed of the test | Host, executable, regression, test, seeds, script or build, arguments and new directory |
 | **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
+| **Open SPICE Schematic**, and later each save of a drawn netlist | One Python process, and in it `kirimaspice inspect`, once. It writes no file | Host, executable, netlist and arguments, the first time for each program and folder |
 | Anything in Restricted Mode | None | — |
 
 Programs start without a shell, from a list of arguments that the extension builds. The extension never runs a command line or a path found in a result file. In a rerun, `kirimasim-regress` itself follows the saved plan.
@@ -215,6 +219,21 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | … is not one of the checked inputs of this inspection… | A saved file without its run records, or an included file | Run **Inspect Design…** yourself with that file selected |
 | … has no position in the source. | kirimasim recorded none | Use the name only |
 
+### When a SPICE netlist is not drawn
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| This kirimaspice cannot report the circuit of a netlist… | The program is 0.0.3 or older | Build kirimaspice from its `main`, and check `kirimasim.spicePath` |
+| kirimaspice could not be started… | No such program, or not an absolute path | Correct `kirimasim.spicePath` in the user settings |
+| kirimaspice is another program than the one that you confirmed… | It was rebuilt or replaced | Choose **Open SPICE Schematic** and confirm it |
+| The netlist cannot be read… | kirimaspice reported an error | Correct the line that **Problems** names, and save |
+| This circuit has … elements and … wires… | More than 500 elements or 1,200 wires | Choose **Draw Anyway**, or use **Connections** |
+| The layout took longer than 60 seconds and was stopped. | The circuit is too large to place | Use **Connections**, or move a part into a subcircuit |
+| The drawing does not agree with the netlist, so it is not shown… | A fault of the extension, found by its check | Use the table, which is right, and [report the netlist](troubleshooting.md#reporting-a-problem) |
+| … has unsaved edits… | The drawing shows the saved netlist | Save it |
+| … changed on disk… | Another program wrote the file | Choose **Open SPICE Schematic** |
+| … is outside the workspace folder… | A library that only the netlist names | Add its folder to `kirimasim.spiceLibraryFolders` in the user settings |
+
 ### Error codes
 
 A code appears when a file or a request fails. The [interfaces](interfaces.md#handling-failures) define each one. For UVM projects see [Troubleshooting](uvm.md#troubleshooting).
@@ -284,6 +303,7 @@ They appear under the result in **Runs**. The result stays readable.
 | Open and compare saved results | Tested | Tested | Tested | Tested | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Tested | No |
 | Draw a schematic | Tested | Development build only | Tested | Tested | No |
+| Draw a SPICE netlist | Outside VS Code only | Not tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a failed attempt again | Tested | Tested | Tested | Tested | No |

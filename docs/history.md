@@ -1629,3 +1629,21 @@ On 2026-12-27 WSL2 measured the layout times that P14 M0 asks of a second host. 
 The 7 modules of Ibex among them took at most 151 ms each with Brandes–Köpf, the placement in use. Of the 23 failures 22 reached the limit of 60 s, and one exceeded the call stack. On graphs that can be identified on both hosts, WSL2 needed about 1.8 times as long as Chrome on the Apple M5 Max. The targets of M0 were decided on macOS, so this result does not change them.
 
 The graphs ran in 16 parts, and none had to be repeated because of other work. The whole computer was at most 13.9 % busy, including the measurement and about 6 % that programs on the Windows side used beforehand. The [table and the conditions](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#result-on-wsl2-2026-12-27) and the raw numbers are on that branch. The [note of kirimasim](https://github.com/kurochan001/kirimasim/blob/main/docs/notes/p14-m0-measurements.md#on-wsl2) holds the summary since [`a6631cf26`](https://github.com/kurochan001/kirimasim/commit/a6631cf26429c9c03a4b57982497c934baa89bfd).
+
+### The schematic of a SPICE netlist (S2)
+
+On 2026-12-27 the maintainer approved the specification of [S2](spice.md#stages), after K1 had added `kirimaspice inspect`. The extension now [draws the circuit of a netlist](../README.md#drawing-a-spice-netlist-s2). The placement is that of the [prototype S0](spice-s0.md#schematics), written anew for the page of the extension.
+
+**Two points differ from the plan of 2026-12-25.** The answer of `inspect` is not stored in `runs/`, because nothing refers to it later. And a bulk that is tied to the wrong rail is drawn. The first rule left out every bulk at a supply or ground, which hid such mistakes.
+
+| Check on macOS 27.3 with an Apple M5 Max | Result |
+|---|---|
+| `npm test` with Node.js 26.13.1 | 170 tests passed, 25 of them new |
+| Python tests with Python 3.14.7 | 449 tests passed, 14 of them new |
+| `scripts/check-spice.py` with a kirimaspice built at `97380e4` | The five fixtures equal its output |
+| All netlists of the examples and tests of kirimaspice and of this repository, 89 files | 91 levels with 2,895 elements drawn, and every one agrees with its netlist. Nothing covers a symbol or a wire. A wire crosses a name once. The median layout took 6 ms, the 95th percentile 322 ms and the longest 1.0 s |
+| Left out of these | Two meshes of 926 and 2,966 elements, for which the extension asks first, and one template that is no netlist |
+| The page in Chrome 159 without a window, with the real service and kirimaspice, in English and Japanese and in light, dark and high contrast colors | Opening, refusing the program, selections in both directions, the table, a body and back, unsaved edits, updates at a save, an error and its correction, a change on disk, a library outside the folder, an old kirimaspice, CR LF, a byte order mark, names in Japanese and 1,401 elements after the question, all as specified |
+| The highlighting, with the tokenizer of VS Code | A netlist with quoted expressions, comments, continuation lines and a `.control` block is colored as intended |
+
+**Not run:** the desktop suite inside VS Code, for which [new steps](../test/vscode/suite.ts) exist, Linux, WSL2 and Remote SSH, and other SPICE extensions beside this one.

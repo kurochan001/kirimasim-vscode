@@ -22,7 +22,8 @@
 | P8・P9・P12 | 本体の計画です。P8 は設計の照会、P9 は一時停止した実行の制御、P12 はコード計測です。V1 は P8 の静的照会と P12 の行・分岐・式・FSM の計測結果を利用します |
 | UVM | Universal Verification Methodology の略です。[New UVM Project](uvm.ja.md) ではローカルのテンプレートから検証プロジェクトを作ります |
 | UVM U0〜U9 | [プロジェクト連携の段階](uvm.ja.md#uvm-連携計画)です。U0 は CLI と JSON の契約、U1 は雛形の生成、U2 は VS Code のコマンド、U3 は両者の結合試験を指します |
-| SPICE S0〜S7 | kirimaspice を使う [SPICE 対応の段階](spice.ja.md#段階)の提案です。試作の S0 は終わり、次は K1、S2、S7 の順です。K1〜K6 は、そのために kirimaspice に必要な追加です |
+| SPICE S0〜S7 | kirimaspice を使う [SPICE 対応の段階](spice.ja.md#段階)です。試作の S0、追加の K1、ネットリストの回路図を表示する S2 は終わり、次は作図の S7 です。K1〜K6 は、各段階のために kirimaspice に必要な追加です |
+| ネットリスト | SPICE シミュレーターに回路を伝えるテキストです。素子ごとに1行を使い、端子につながるネットの名前を書きます |
 | UNR U0〜U2 | kirimasim-unr の段階です。U0 は `scan`、U1a と U1b は到達例の探索と独自版との比較、U2 は証明の検査です。拡張機能は U0 を実行でき、U1 は保存済みの結果を開けます。U2 の証明はまだ表示しません |
 
 ## VS Code 側の言葉
@@ -32,7 +33,7 @@
 | Workspace Extension | ワークスペース側（WSL や SSH の接続先を含む）で動く拡張機能です。この拡張機能の `package.json` は `extensionKind` を `["workspace"]` にしており、ファイルやツールと同じ環境で処理します |
 | アクティビティバーとビュー | VS Code の左端のアイコン列に `Kirimasim` を置き、プロジェクト、Runs、Formal、Coverage / UNR、比較などのビューを並べます |
 | Tree View | VS Code 標準のツリー表示です。Kirimasim のサイドバーにはプロジェクト、設計、回帰を含む 7 つのビューがあります |
-| Webview | 拡張機能が HTML を描画する画面です。使うのは[回路図](../README.ja.md#回路図を表示するv3)だけで、CSP とメッセージの検査を適用します |
+| Webview | 拡張機能が HTML を描画する画面です。使うのは [RTL](../README.ja.md#回路図を表示するv3) と [SPICE のネットリスト](../README.ja.md#spice-のネットリストを図で表示するs2)の回路図だけで、CSP とメッセージの検査を適用します |
 | ワークスペースの信頼・制限モード | VS Code は信頼されていないフォルダーを制限モードで開きます。この拡張機能は、制限モードでは説明とテキスト表示だけを許し、サービスも外部ツールも起動しません |
 | ルート（ワークスペースフォルダー） | ワークスペースに追加したフォルダーの1つです。設定、サービス、キャッシュをルートごとに分けます。結果から参照できるファイルも、許可したルートの中に限ります |
 | リモート（WSL2・Remote SSH） | ファイルとツールが手元とは別の環境にある構成です。URI の scheme と authority を保ち、リモートのパスを手元のパスに置き換えません |
@@ -92,6 +93,7 @@
 | `kirimasim.result/1` | kirimasim が `--result` で書く実行結果です。到達した段階、終了値、終了理由、件数、関連ファイルを持ちます |
 | `kirimasim.coverage/1` | kirimasim が `--coverage` で書く計測値です。V0 は `directives` を読み、V1 で bin とコード計測（`code`）に広げます |
 | `directives` | `kirimasim.coverage/1` のうちカバー文の記録です。それぞれ種類、完全名、ソース位置を持ち、`cover-property` なら `attempts`、`successes`、`vacuous`、`cover-sequence` なら `attempts` と `matches` を持ちます |
+| `kirimaspice.inspect/1` | `kirimaspice inspect` が標準出力に書く、ネットリストの回路です。形式は[専用のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)で定めています。S2 で扱います |
 | `kirimasim.introspect/1` | `kirimasim inspect` が標準出力に書く設計の静的情報です。階層、ポート、パラメーターを持ちます。V1 で扱います。`--schematic` を付けると、V3 で使うグラフも加わります |
 | `stage` と `end.reason` | 実行がどの段階まで進んだかと、シミュレーションの終わり方です。`finish`、`quiescent`、`stop`、`time_limit` などを区別します |
 | 計測設定 | **シミュレーションを実行…** で選ぶ、4種類の決まった計測の組です。波形とコードカバレッジを記録するかが決まります。[選び方](faq.ja.md#計測設定はどれを選べばよいですか)を参照してください |

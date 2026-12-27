@@ -29,7 +29,7 @@ These diagrams explain the specification of kirimasim-vscode. The SVG files are 
 | [File notifications (RUN-05)](change-check.svg) | How the reader decides whether a reported file counts as changed | [Troubleshooting](../troubleshooting.md#after-a-file-changed) |
 | [Hashes of a run](run-hashes.svg) | Which file of a simulation run records the SHA-256 of which other file, and what a change hides | [Troubleshooting](../troubleshooting.md#after-a-file-changed) |
 | [Where the V0 code runs](v0-code-map.svg) | The files of the extension and the reader service, and the connection between them | [Development history](../history.md#v0-implementation) |
-| [SPICE structure](spice-structure.svg) | The proposed panels, services and files, with the stage of each | [SPICE support plan](../spice.md#decisions) |
+| [SPICE structure](spice-structure.svg) | The panels, services and files, with the stage of each. Those of S2 are implemented | [SPICE support plan](../spice.md#decisions) |
 | [Trial layouts](spice-layout-trial.svg) | The same amplifier placed by elkjs alone and with rows from the current paths | [SPICE support plan](../spice.md#decisions) |
 | [States of a SPICE run](spice-run-states.svg) | Starting, pausing, resuming and stopping in the proposal | [SPICE support plan](../spice.md#running) |
 | [Regulator from its netlist](spice-s0-ldo.svg) | A schematic that the prototype S0 drew without positions given by hand | [Result of S0](../spice-s0.md#schematics) |

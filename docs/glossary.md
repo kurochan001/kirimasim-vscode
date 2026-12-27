@@ -22,7 +22,8 @@ Short explanations of the terms used in the documents of this extension. The exa
 | P8, P9, P12 | Plans of the main project. P8 covers design inspection, P9 controls paused execution and P12 covers code measurements. V1 uses P8 static queries and P12 line, branch, expression and FSM data |
 | UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
 | UVM U0–U9 | [Project integration stages](uvm.md#uvm-integration-plan). U0 defines the CLI and JSON contract, U1 provides the generator, U2 adds the VS Code commands and U3 tests the two together |
-| SPICE S0–S7 | Proposed [stages of the SPICE support](spice.md#stages) with kirimaspice. The prototype S0 is done, and K1, S2 and S7 come next in this order. K1–K6 are the additions that they need in kirimaspice |
+| SPICE S0–S7 | The [stages of the SPICE support](spice.md#stages) with kirimaspice. S0, the addition K1 and S2, the schematic of a netlist, are done. S7, drawing a circuit, comes next. K1–K6 are the additions that the stages need in kirimaspice |
+| Netlist | The text that describes a circuit for a SPICE simulator, with one line for each element and the names of the nets at its terminals |
 | UNR U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension runs U0 and opens saved U1 results. Proofs from U2 are not displayed yet |
 
 ## VS Code terms
@@ -32,7 +33,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Workspace Extension | An extension that runs on the workspace side, including WSL and SSH hosts. The `package.json` of this extension sets `extensionKind` to `["workspace"]`, so that processing happens in the same environment as the files and tools |
 | Activity bar and views | `Kirimasim` sits in the icon column on the left edge of VS Code, with views including Project, Runs, Formal, Coverage / UNR and Comparison |
 | Tree View | VS Code's tree list. The Kirimasim sidebar uses seven views, including Project, Design and Regression |
-| Webview | A panel in which the extension draws HTML. Only the [schematic](../README.md#drawing-a-schematic-v3) uses one, with a CSP and checks of messages |
+| Webview | A panel in which the extension draws HTML. Only the schematics of [RTL](../README.md#drawing-a-schematic-v3) and [SPICE netlists](../README.md#drawing-a-spice-netlist-s2) use one, with a CSP and checks of messages |
 | Workspace Trust, Restricted Mode | VS Code opens untrusted folders in Restricted Mode. There, this extension allows only its description and text display, and starts neither the service nor external tools |
 | Root (workspace folder) | One folder added to the workspace. Settings, the service and caches are kept per root. Files that a result may refer to are limited to allowed roots |
 | Remote (WSL2, Remote SSH) | A setup in which the files and tools are in another environment. The scheme and authority of URIs are kept, and remote paths are never replaced with local ones |
@@ -92,6 +93,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | `kirimasim.result/1` | The run result that kirimasim writes with `--result`. It holds the stage reached, the exit code, the end reason, counts and related files |
 | `kirimasim.coverage/1` | The measurements that kirimasim writes with `--coverage`. V0 reads `directives`; V1 extends to bins and code instrumentation (`code`) |
 | `directives` | The records of `kirimasim.coverage/1` for cover statements: the kind, full name and source of each, with `attempts`, `successes` and `vacuous` for a `cover-property`, and `attempts` and `matches` for a `cover-sequence` |
+| `kirimaspice.inspect/1` | The circuit of a netlist that `kirimaspice inspect` writes to standard output. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines it. Handled in S2 |
 | `kirimasim.introspect/1` | Static information about the design that `kirimasim inspect` writes to standard output: hierarchy, ports and parameters. Handled in V1. With `--schematic` it also holds the graphs of V3 |
 | `stage` and `end.reason` | How far the run progressed, and how the simulation ended. `finish`, `quiescent`, `stop`, `time_limit` and others are distinguished |
 | Preset | One of the four fixed sets of measurements for **Run Simulation…**. It decides whether a waveform and code coverage are recorded. [How to choose](faq.md#which-measurement-preset-should-i-choose) |
