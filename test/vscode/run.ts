@@ -2,6 +2,7 @@
 // Usage: npm run test:vscode   (VSCODE_BINARY selects the VS Code executable)
 // Each run uses a new user data directory and two temporary copies of docs/example.
 // KIRIMASIM_TEST_REGRESS=<file> takes the real kirimasim-regress for the rerun of a failed attempt.
+// KIRIMASIM_TEST_VSIX=<file> tests the files of that package instead of those of the repository.
 // KIRIMASIM_TEST_SCHEMATICS=<directory> only draws the inspections in that directory and reports the times.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -28,6 +29,26 @@ function binary(): string {
   }
   return found;
 }
+
+/** The extension to test: the repository, or an unpacked package with the compiled tests beside its own files. */
+function prepareExtension(): string {
+  const vsix = process.env.KIRIMASIM_TEST_VSIX;
+  if (!vsix) {
+    return ROOT;
+  }
+  const to = mkdtempSync(path.join(tmpdir(), 'kirimasim-vscode-package-'));
+  const unpacked = spawnSync('python3', ['-I', '-m', 'zipfile', '-e', vsix, to], { encoding: 'utf8' });
+  if (unpacked.status !== 0) {
+    rmSync(to, { recursive: true, force: true });
+    throw new Error(`${vsix} was not unpacked: ${unpacked.stderr || unpacked.error}`);
+  }
+  const root = path.join(to, 'extension');
+  cpSync(path.join(ROOT, 'out', 'test'), path.join(root, 'out', 'test'), { recursive: true });
+  console.log(`Testing ${path.basename(vsix)}, SHA-256 ${createHash('sha256').update(readFileSync(vsix)).digest('hex')}`);
+  return root;
+}
+
+const EXTENSION = prepareExtension();
 
 /** Whether the extension host, which leaves its process number beside the report, has ended. */
 function hostEnded(report: string): boolean {
@@ -81,7 +102,8 @@ async function openGenerated(tmp: string, user: string): Promise<boolean> {
   const reason = await launch([
     project, '--new-window', '--disable-extensions', '--skip-welcome', '--skip-release-notes', '--disable-telemetry',
     '--user-data-dir=' + user, '--extensions-dir=' + path.join(tmp, 'extensions'),
-    '--extensionDevelopmentPath=' + ROOT, '--extensionTestsPath=' + path.join(__dirname, 'openProject.js'),
+    '--extensionDevelopmentPath=' + EXTENSION,
+    '--extensionTestsPath=' + path.join(EXTENSION, 'out', 'test', 'vscode', 'openProject.js'),
   ], report, { KIRIMASIM_TEST_PROJECT: project }, 60_000);
   const text = existsSync(report) ? readFileSync(report, 'utf8') : '';
   process.stdout.write(text);
@@ -251,8 +273,8 @@ async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
       workspace,
       `--user-data-dir=${user}`,
       `--extensions-dir=${path.join(tmp, 'extensions')}`,
-      `--extensionDevelopmentPath=${ROOT}`,
-      `--extensionTestsPath=${path.join(ROOT, 'out', 'test', 'vscode', 'suite.js')}`,
+      `--extensionDevelopmentPath=${EXTENSION}`,
+      `--extensionTestsPath=${path.join(EXTENSION, 'out', 'test', 'vscode', 'suite.js')}`,
       '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--locale=en',
       ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
     ], report, { KIRIMASIM_TEST_MODE: mode }, process.env.KIRIMASIM_TEST_SCHEMATICS ? 600_000 : 180_000);
@@ -272,8 +294,14 @@ async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
 const modes = (process.argv[2] ? [process.argv[2]] : ['trusted', 'untrusted']) as Array<'trusted' | 'untrusted'>;
 (async () => {
   let ok = true;
-  for (const mode of modes) {
-    ok = await runMode(mode) && ok;
+  try {
+    for (const mode of modes) {
+      ok = await runMode(mode) && ok;
+    }
+  } finally {
+    if (EXTENSION !== ROOT) {
+      rmSync(path.dirname(EXTENSION), { recursive: true, force: true });
+    }
   }
   process.exit(ok ? 0 : 1);
 })();

@@ -2,20 +2,38 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## WSL2 側からの回答 · 2026年12月27日
+## WSL2 側への依頼 · 2026年12月27日
 
-**kirimasim 0.7.4 の Linux 用の配布物は、依頼された確認のすべてに WSL2 で合格しました。** 使った版と時間は[記録](docs/history.ja.md#wsl2-で確認した-kirimasim-074-の-linux-用の配布物v3)にあります。次の2つが残っていますが、macOS 側で待つ必要も、試験をやり直す必要もありません。どちらも急ぎません。
+**最初のリリース 0.1.0 を、GitHub で配布する VSIX として準備しました。公開の前に、このパッケージを WSL2 で確認してください。** [macOS では合格](docs/history.ja.md#010-のパッケージ)しています。これまでの試験は、すべてソースから動かしたものでした。
+
+`K` は前回の依頼で使った kirimasim 0.7.4 で、`REGRESS` と `TEMPLATE` も前回と同じです。コマンドは、`main` を取り出したこのリポジトリのルートで実行します。
+
+```bash
+git pull && npm ci && ./check.sh
+npm run package
+export KIRIMASIM_TEST_VSIX="$PWD/kirimasim-vscode-0.1.0.vsix"
+KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
+```
+
+| 手順 | 期待する結果 |
+|---|---|
+| `npm run package` | `kirimasim-vscode-0.1.0.vsix: 74 files` と出て、内容の SHA-256 が `28150a0114c6a7c868a28f446e3ef654e78032eaf1b76e68b2ab50ee0aefcbcb` になる。大きさと2つ目の SHA-256 は、Python の zlib によって変わることがある |
+| `npm run test:vscode` | `Testing kirimasim-vscode-0.1.0.vsix` と出る。95項目のうち88項目が合格し、Surfer を使う7項目は `skip` と記録される |
+| パッケージのインストール | 専用のプロファイルで WSL2 に接続したウィンドウを開き、**拡張機能 → … → VSIX からのインストール…** を選ぶ。拡張機能が **WSL** の側に並び、アクティビティバーに **Kirimasim** が出る |
+| インストールした状態での操作 | `docs/example` の写しで [report.json](docs/example/report.json) を開く。次に、0.7.4 を指定し、[schematic.sv](test/fixtures/schematic.sv) の写しで **設計を解析…** を実行する。トップは `accumulator`、内容は **階層と回路図**。最後に回路図を開く |
+
+以前の依頼のうち、次の2つが残っています。どちらも急がず、リリースもこれを待ちません。
 
 | WSL2 側に残っている項目 | 状態 |
 |---|---|
 | 負荷のない状態での描画の時間 | 暫定値は、中央値 6 ms、95 パーセンタイル 360 ms、最長 544 ms。Windows 側の負荷を記録していなかったので、もう一度測る |
 | [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間 | 16個に分けたうちの1個を測定済み。残りには、ほかの作業がほとんど動いていない時間が1時間ほど必要。目標値は左右しない |
 
-WSL2 側で、この結果を[開発の履歴](docs/history.ja.md)に加えてから、この節を削除します。
+**返信の方法**　結果を日英両方の[パッケージの記録](docs/history.ja.md#010-のパッケージ)に加え、この依頼を短い回答に置き換えて、`main` にプッシュしてください。タグとリリースは作らないでください。不合格の手順があれば、どれかをこの節に書いてください。
 
 ## 現在の状況 · 2026年12月26日
 
-**V0・V1・V2 は受け入れ済みです。再開地点は `main` です。** 根拠にした試験は [V2 の受け入れの記録](docs/history.ja.md#v2-の受け入れ)にあり、macOS と WSL2 で必要な再試験はありません。V2 では、波形を Surfer で開き、2回目以降の指定を[同じウィンドウ](docs/history.ja.md#surfer-のウィンドウとの連携t17t39)に送れます。[確認できた UNR の再生](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)からはフォーマルのサンプルの時刻が分かり、[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。[ソースからビルド](README.ja.md#ビルドと試験)してください。VSIX の配布と Marketplace への公開は行っていません。
+**V0・V1・V2 は受け入れ済みです。再開地点は `main` です。** 根拠にした試験は [V2 の受け入れの記録](docs/history.ja.md#v2-の受け入れ)にあり、macOS と WSL2 で必要な再試験はありません。V2 では、波形を Surfer で開き、2回目以降の指定を[同じウィンドウ](docs/history.ja.md#surfer-のウィンドウとの連携t17t39)に送れます。[確認できた UNR の再生](docs/history.ja.md#unr-の再生から得るフォーマルのサンプルの時刻t16)からはフォーマルのサンプルの時刻が分かり、[シミュレーターが記録した波形のハッシュ](docs/history.ja.md#シミュレーターが記録した波形の照合v2)も照合に使います。[ソースからビルド](README.ja.md#ビルドと試験)してください。0.1.0 は [VSIX として準備](docs/history.ja.md#010-のパッケージ)しましたが、まだ公開していません。
 
 | `e305ac5` の確認項目 | 確認した範囲 |
 |---|---|
@@ -121,7 +139,7 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 ### 制限事項
 
 - T09・T32 には上表の制限が残っています。[受け入れ判定](docs/acceptance.ja.md#3-総合判定)も参照してください。
-- アクティビティバーのアイコン `media/kirimasim.svg` は仮のもので、VSIX は作っていません。
+- アクティビティバーのアイコン `media/kirimasim.svg` は仮のものです。Marketplace での公開には、PNG のアイコンも必要です。
 - 読取サービスは要求を1件ずつ処理します。大容量ファイルの初回読込には数秒かかり、その間ほかの要求は待ちます。
 - 比較の選択画面では、実行ごとに先頭5,000件までを表示し、上限を超えた場合は通知します。ツリーでは全件をページごとに閲覧できます。
 - macOS では、検査が終わっても試験用の VS Code の本体が数分残ることがあります。負荷の高いときに多く起きます。ランナーは拡張機能ホストの終了から20秒後に本体を止め、そのことを表示して、レポートで合否を決めます。拡張機能ホストが終わらないウィンドウは、これまでどおり失敗です。
@@ -131,6 +149,6 @@ T35 の信頼付与は `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode` で確
 
 - サービス起動時にシミュレーション、検証器、スキャンを実行しません。U0 用の実行と波形・コード計測用の実行を分けます。保存した回帰結果は読み取り専用で、再実行の結果は `runs/` の下の新しい回帰テストになります。ジョブは別のセッションで動くため、猶予が終わる前に `kirimasim-regress` を強制終了しないでください。
 - P13 は Surfer 連携、P14 は統合デバッグの計画です。このリポジトリの V0〜V4 と P14 の M0〜M5 は別の番号です。P14 はこのリポジトリの Python サービスを広げ、2 つ目は作りません。P14 にある設計 DB が既に存在するとは仮定しません。
-- 非公開 RTL、ユーザーの絶対パス、認証情報、実案件のログや波形はテストデータに入れません。ライセンスは kirimasim と同じ `Apache-2.0 WITH LLVM-exception` です。依存を取り込む前に、このライセンスと両立するか確認します。開発用パッケージは [README](README.ja.md#ライセンス) に記載しています。拡張機能のパッケージ配布は別途検討します。
+- 非公開 RTL、ユーザーの絶対パス、認証情報、実案件のログや波形はテストデータに入れません。ライセンスは kirimasim と同じ `Apache-2.0 WITH LLVM-exception` です。依存を取り込む前に、このライセンスと両立するか確認します。開発用パッケージは [README](README.ja.md#ライセンス) に記載しています。VSIX は、追加のパッケージを使わずに [package.py](scripts/package.py) で作ります。公式の道具 `vsce` の一部が独自のライセンスだからです。Marketplace での公開は別途検討します。
 - 資料はすべて英語版（`X.md`）と日本語版（`X.ja.md`）を置き、英語版を正本とします。両方を同じコミットで直し、用語は[用語集](docs/glossary.ja.md)に合わせます。コマンド、設定、計測設定、メッセージを変えたら、[リファレンス](docs/reference.ja.md)と[困ったときは](docs/troubleshooting.ja.md)も更新します。`tests/test_examples.py` は、入出力仕様の IPC-01 の通信例が両方の版で同じであることを検査します。
 - この資料は `CLAUDE.md` を通じて、Claude Code のセッション開始時に毎回読み込まれます。現在の状態と残りの確認だけを書き、変更ごとの検証記録は[開発履歴](docs/history.ja.md)の末尾に追加します。

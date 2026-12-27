@@ -186,8 +186,15 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   });
   const showDetails = async (node: Node) => {
     await vscode.commands.executeCommand('kirimasim.showDetails', node);
-    return until('the details', () => vscode.window.activeTextEditor?.document.uri.scheme === 'kirimasim-detail'
-      ? vscode.window.activeTextEditor.document : undefined);
+    // An earlier details tab can still be the active one, so wait for the tab of this item.
+    const own = (doc: vscode.TextDocument) => {
+      const q = new URLSearchParams(doc.uri.query);
+      return node.type !== 'item' || node.kind === 'failures' || (q.get('item') === node.item.itemId && q.get('runId') === node.runId);
+    };
+    return until('the details', () => {
+      const doc = vscode.window.activeTextEditor?.document;
+      return doc?.uri.scheme === 'kirimasim-detail' && own(doc) ? doc : undefined;
+    });
   };
   const showRunLog = async (run: Node, name: 'stdout.log' | 'stderr.log') => {
     assert.ok(run.type === 'run');

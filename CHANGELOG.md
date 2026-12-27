@@ -1,0 +1,25 @@
+# Changelog
+
+[日本語](CHANGELOG.ja.md) · [README](README.md) · [Development history](docs/history.md)
+
+## 0.1.0 (2026-12-27)
+
+The first release, as a VSIX on GitHub. It covers the stages V0 to V2 and the first part of V3.
+
+- **Saved results (V0):** open results of simulation, formal verification and UNR scans, and compare the same cover point across them. The extension compares only results that it has matched to the same design.
+- **Runs (V1):** simulate with five presets, inspect a design, run formal verification and scan a UNR plan. Each run asks first, writes to a new directory under `runs/` and can be stopped.
+- **Coverage (V1):** line, branch, expression, FSM and toggle counts and cover points, with the way to the RTL if it is unchanged.
+- **Regressions (V1):** results of kirimasim-regress with attempts, logs, measurements and comparisons. A failed attempt can be repeated.
+- **Waveforms (V2):** open VCD and FST files in Surfer at a signal and a time, also in the window that is already open. A sample of a formal witness gets a time only from a confirmed UNR replay.
+- **Schematics (V3, first part):** draw one module at a time, search its nodes and open their RTL. This needs kirimasim 0.7.4 or later.
+- **UVM projects:** preview and create a project from kirimasim-uvm-template.
+
+The display is in English and Japanese.
+
+### Known limits
+
+- The extension needs desktop VS Code 1.90 or later and Python 3.12 or later on Linux, macOS or WSL2. Native Windows is not supported.
+- Surfer opens only from a local folder, not over WSL2 or Remote SSH.
+- With kirimasim 0.7.1, turn off `kirimasim.waveformDigest` for presets 2 and 3.
+- The formal checkers, kirimasim-unr and kirimasim-regress have no releases yet and have to be installed from their repositories.
+- The icon is provisional.

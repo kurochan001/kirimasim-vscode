@@ -2,7 +2,7 @@
   "name": "kirimasim-vscode",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.1.0-dev.0",
+  "version": "0.1.0",
   "private": true,
   "publisher": "kirimasim",
   "license": "Apache-2.0 WITH LLVM-exception",
@@ -555,7 +555,8 @@
     "prepare:t21": "tsc -p . && node out/test/vscode/prepareT21.js",
     "watch": "tsc -p . --watch",
     "test": "tsc -p . && node --test \"out/test/*.test.js\" && node scripts/check-l10n.mjs",
-    "test:vscode": "tsc -p . && node out/test/vscode/run.js"
+    "test:vscode": "tsc -p . && node out/test/vscode/run.js",
+    "package": "tsc -p . && python3 -I -B scripts/package.py"
   },
   "devDependencies": {
     "@types/node": "20.19.43",

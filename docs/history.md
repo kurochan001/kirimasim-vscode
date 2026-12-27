@@ -1504,3 +1504,26 @@ The script could not read which line a click on `held` had opened. The screensho
 **Drawing times.** Between 72 and 80 % of the processor was in use while these modules were drawn. The median was 12 ms, the 95th percentile 700 ms and the longest 736 ms, for `event_fanout`. Earlier that morning the same graphs, from the inspections of the build of `2646d6dec`, took 6, 360 and 544 ms. WSL2 was idle then, but the load on the Windows side was not recorded. A sample half a minute later showed 5 to 13 % for the whole computer, which includes the next measurement and the sampling itself. That run is therefore preliminary.
 
 **Not covered:** the drawing times with a recorded calm on the Windows side too, Ubuntu with 0.7.4, and VS Code 1.90 connected to WSL2. The script for the real window is not part of the repository.
+
+### The package of 0.1.0
+
+On 2026-12-27 the maintainer decided to publish the first release, 0.1.0, as a VSIX on GitHub only. The Marketplace waits for a publisher account and a final icon.
+
+**How it is built.** `npm run package` compiles the extension and runs [package.py](../scripts/package.py), which writes the archive and its manifest with Python's standard library. The official tool `vsce` is not a dependency: its package `@vscode/vsce-sign` is under a proprietary license of Microsoft. The script names every file it takes in. It refuses a package in which the versions differ, a file named by `package.json` is missing or a path of a home directory occurs. `check.sh` builds and checks the package in memory, so CI does it on every push. The entries carry no time, so equal sources give the same digest of the contents on every host.
+
+**What it contains.** The compiled extension, the Python service, the translations, the page of schematics, four files of elkjs with its license text, a [short page](extension-page.md) for the extension view and the [changelog](../CHANGELOG.md). Their links lead to the files of the tag `v0.1.0`. VS Code shows no SVG images from such a page, so the README itself cannot be used.
+
+| Check on macOS 27.3 arm64, 2026-12-27 | Result |
+|---|---|
+| Comparison with a package that `vsce` 4.1.1 made from the same files, outside the repository | The manifest and the content types have the same elements. The files are equal, apart from those of elkjs, which that run left out |
+| Desktop suite against the unpacked package, with kirimasim 0.7.4 and UVM template `30ee8b0` | All 95 steps passed with VS Code 1.151.1 and with 1.90.0 |
+| The package installed with `code --install-extension` into a profile of its own, driven by a script | In both versions **Inspect Design…** with kirimasim 0.7.4 led to a schematic and to its source. The published 0.7.3 led to the message that names 0.7.4 |
+| Desktop suite from the sources, first run | All 95 steps passed with 1.151.1. With 1.90.0 the step for the inspected top failed, as described below |
+| Desktop suite after the correction of its helper, against the package and from the sources | All 95 steps passed in all four runs, with 1.151.1 and 1.90.0 |
+| Unit tests | 435 Python and 145 TypeScript tests passed |
+
+**The failed step.** The suite expected the details of a definition and read "This run was closed or opened again." instead. Its helper took whichever details tab was active, without checking that it belonged to the requested item. The step before leaves a closed log with exactly this text. In the extension only two commands of the user open a result again, and the step uses neither. An earlier tab is therefore the likely cause, but it was not observed: the two steps passed 60 times in each version, and the whole trusted part passed five times with 1.90.0. The helper now waits for the tab of the requested item, so a wrong text from the extension itself would still fail.
+
+`KIRIMASIM_TEST_VSIX=<file>` lets the desktop suite test the files of a package. The compiled tests are copied beside them, and nothing else of the repository is.
+
+**Not covered yet:** the package on WSL2, and its installation through Remote SSH.

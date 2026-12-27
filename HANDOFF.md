@@ -2,20 +2,38 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Reply from the WSL2 side · 2026-12-27
+## Request to the WSL2 side · 2026-12-27
 
-**The Linux archive of kirimasim 0.7.4 passed every check of the request on WSL2.** See [the record](docs/history.md#the-linux-archive-of-kirimasim-074-on-wsl2-v3) for the versions and the times. Nothing on macOS has to be repeated or has to wait for the two points that are left. Neither is urgent:
+**The first release, 0.1.0, is prepared as a VSIX on GitHub. Please check the package on WSL2 before it is published.** It [passed on macOS](docs/history.md#the-package-of-010). Until now every check ran from the sources.
+
+`K` is the kirimasim 0.7.4 of the last request, and `REGRESS` and `TEMPLATE` are the same as there. Run the commands from the root of this repository on `main`.
+
+```bash
+git pull && npm ci && ./check.sh
+npm run package
+export KIRIMASIM_TEST_VSIX="$PWD/kirimasim-vscode-0.1.0.vsix"
+KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
+```
+
+| Step | Expected |
+|---|---|
+| `npm run package` | `kirimasim-vscode-0.1.0.vsix: 74 files`, with contents SHA-256 `28150a0114c6a7c868a28f446e3ef654e78032eaf1b76e68b2ab50ee0aefcbcb`. The size and the second SHA-256 can differ, because they depend on the zlib of Python |
+| `npm run test:vscode` | `Testing kirimasim-vscode-0.1.0.vsix`, then 88 of the 95 steps pass and the 7 steps with Surfer are recorded as `skip` |
+| Install the package | In a window connected to WSL2 that has a profile of its own, choose **Extensions → … → Install from VSIX…**. The extension must be listed under **WSL**, and **Kirimasim** must appear in the Activity Bar |
+| Use it there | Open [report.json](docs/example/report.json) from a copy of `docs/example`. Then choose **Inspect Design…** with 0.7.4 on a copy of [schematic.sv](test/fixtures/schematic.sv), top `accumulator`, with **Hierarchy and schematics**, and open the schematic |
+
+Two points of an earlier request are still open. Neither is urgent, and the release does not wait for them:
 
 | Left for the WSL2 side | State |
 |---|---|
 | The drawing times on a calm machine | Preliminary: a median of 6 ms, a 95th percentile of 360 ms and at most 544 ms. The load on the Windows side was not recorded, so the run will be repeated |
 | The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) | One of 16 parts is measured. The rest needs about an hour in which little else runs. It does not decide the targets |
 
-The WSL2 side adds these results to the [development history](docs/history.md) and then removes this section.
+**How to reply.** Add the results to [the record of the package](docs/history.md#the-package-of-010) in both languages, replace the request here with a short reply, and push to `main`. Do not create the tag or the release. If a step fails, say here which one.
 
 ## Current status · 2026-12-26
 
-**V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). There is no VSIX or Marketplace release.
+**V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). Version 0.1.0 is [prepared as a VSIX](docs/history.md#the-package-of-010) and not published yet.
 
 | Verified at `e305ac5` | Scope |
 |---|---|
@@ -121,7 +139,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 ### Known limitations
 
 - T09 and T32 retain the limits in the table above. See [the acceptance criteria](docs/acceptance.md#3-overall-judgment).
-- The activity bar icon `media/kirimasim.svg` is provisional, and nothing is packaged as a VSIX.
+- The activity bar icon `media/kirimasim.svg` is provisional. The Marketplace also needs a PNG icon.
 - The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
 - On macOS the main process of a test window can stay for minutes after its checks, mostly on a busy machine. The runner stops it 20 seconds after the extension host has ended, says so and takes the result from the report. A window whose extension host does not end still fails.
@@ -131,6 +149,6 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 
 - Starting the service runs no simulation, checker or scan. Keep plain U0 inputs separate from instrumented runs. Saved regression results are read-only. A rerun writes a new regression below `runs/`. Never kill `kirimasim-regress` before its grace period ends, because its jobs run in sessions of their own.
 - P13 is the Surfer integration and P14 the integrated debugging plan. V0–V4 of this repository and M0–M5 of P14 are numbered separately. P14 extends the Python service here and makes no second one. Do not assume that the design DB described in P14 already exists.
-- Do not put non-public RTL, users' absolute paths, credentials, or logs and waveforms from real projects into test data. The license is `Apache-2.0 WITH LLVM-exception`, the same as kirimasim; check that every dependency is compatible with it before taking it in. The [README](README.md#license) lists the development dependencies. Packaging the extension is a separate decision.
+- Do not put non-public RTL, users' absolute paths, credentials, or logs and waveforms from real projects into test data. The license is `Apache-2.0 WITH LLVM-exception`, the same as kirimasim; check that every dependency is compatible with it before taking it in. The [README](README.md#license) lists the development dependencies. The VSIX is built by [package.py](scripts/package.py) without further packages, because a part of the official tool `vsce` is under a proprietary license. A release on the Marketplace is a separate decision.
 - Every document comes in English (`X.md`) and Japanese (`X.ja.md`), and the English version is authoritative. Change both in the same commit, and follow the [glossary](docs/glossary.md) for terms. After a change to a command, setting, preset or message, update the [reference](docs/reference.md) and [troubleshooting](docs/troubleshooting.md) too. `tests/test_examples.py` checks that the IPC-01 exchange example is identical in both versions of the interfaces.
 - This file is read at the start of every Claude Code session through `CLAUDE.md`. Keep only the current status and open checks here. Add the verification record of each change to the end of the [development history](docs/history.md).

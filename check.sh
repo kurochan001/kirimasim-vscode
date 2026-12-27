@@ -11,4 +11,5 @@ if [[ ! -d node_modules ]]; then
   exit 0
 fi
 npm test --silent
+"$python" -I -B scripts/package.py --check
 echo "check.sh: all checks passed"
