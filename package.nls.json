@@ -56,6 +56,6 @@
   "welcome.projectFolder": "Open a trusted folder to work with UVM projects.",
   "config.uvmTemplate": "Absolute path to a trusted kirimasim-uvm-template clone on the workspace host. Leave empty to choose a folder when creating a project.",
   "command.openSpiceSchematic": "Open SPICE Schematic",
-  "config.spicePath": "Absolute path to a trusted kirimaspice on this host. Empty searches absolute directories on `PATH`. The program needs the command `inspect`, which came after version 0.0.3.",
+  "config.spicePath": "Absolute path to a trusted kirimaspice on this host. Empty searches absolute directories on `PATH`. The program needs the command `inspect`, in version 0.0.4 and later.",
   "config.spiceLibraryFolders": "Absolute paths of folders outside the workspace whose files **Show in Netlist** may open, such as model libraries. Files elsewhere are only named."
 }

@@ -498,7 +498,7 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 
 [kirimaspice](https://github.com/kurochan001/kirimaspice) が読み取った回路を、**ネットリストの横に回路図で** 表示します。拡張機能は記号と配線を並べるだけで、ネットリストの意味は解釈しません。
 
-1. ユーザー設定 `kirimasim.spicePath` に、信頼できる kirimaspice の絶対パスを指定します。空なら `PATH` から探します。コマンド `inspect` が必要です。これはバージョン 0.0.3 より後に追加されたので、次のリリースまでは [kirimaspice をソースからビルド](https://github.com/kurochan001/kirimaspice/blob/main/README.ja.md)してください。
+1. ユーザー設定 `kirimasim.spicePath` に、信頼できる kirimaspice の絶対パスを指定します。空なら `PATH` から探します。コマンド `inspect` が必要です。これは[バージョン 0.0.4](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.4) から入っています。kirimaspice は[ソースからビルド](https://github.com/kurochan001/kirimaspice/blob/main/README.ja.md#ビルド)します。
 2. 信頼済みのワークスペースで、`.sp`、`.cir`、`.ckt`、`.spice` のネットリストを開きます。[opamp_two_stage.sp](test/fixtures/spice/opamp_two_stage.sp) の写しで試せます。エディターの右上の **SPICE 回路図を開く** を押します。
 3. 最初に一度だけ、プログラムを確認します。その後は、同じプログラムである限り、保存のたびに図が更新されます。
 

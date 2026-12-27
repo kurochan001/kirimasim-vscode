@@ -193,7 +193,7 @@ export class SpiceView implements vscode.Disposable {
     }
     const { code, field, message } = error.body;
     return code === 'UNAVAILABLE' && field === 'inspect'
-      ? t('This kirimaspice cannot report the circuit of a netlist. The command inspect came after version 0.0.3. Check kirimasim.spicePath.')
+      ? t('This kirimaspice cannot report the circuit of a netlist. The command inspect needs version 0.0.4 or later. Check kirimasim.spicePath.')
       : code === 'UNAVAILABLE' && field === 'executable'
       ? t('kirimaspice could not be started: {0}. Check kirimasim.spicePath in the user settings.', message)
       : t('The netlist could not be read: {0}', `${code}: ${message}`);

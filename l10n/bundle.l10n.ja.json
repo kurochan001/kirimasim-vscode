@@ -758,7 +758,7 @@
   "Open a netlist in a workspace folder of files on this host.": "このホスト上のワークスペース フォルダーにあるネットリストを開いてください。",
   "kirimaspice is another program than the one that you confirmed. Choose Open SPICE Schematic to confirm it.": "kirimaspice が、確認済みのプログラムと異なります。「SPICE 回路図を開く」で確認してください。",
   "The netlist could not be read: {0}": "ネットリストを読めませんでした：{0}",
-  "This kirimaspice cannot report the circuit of a netlist. The command inspect came after version 0.0.3. Check kirimasim.spicePath.": "この kirimaspice は、ネットリストの回路を出力できません。コマンド inspect は、バージョン 0.0.3 より後に追加されました。kirimasim.spicePath を確認してください。",
+  "This kirimaspice cannot report the circuit of a netlist. The command inspect needs version 0.0.4 or later. Check kirimasim.spicePath.": "この kirimaspice は、ネットリストの回路を出力できません。コマンド inspect には、バージョン 0.0.4 以降が必要です。kirimasim.spicePath を確認してください。",
   "kirimaspice could not be started: {0}. Check kirimasim.spicePath in the user settings.": "kirimaspice を起動できませんでした：{0}。ユーザー設定の kirimasim.spicePath を確認してください。",
   "The netlist cannot be read, so the drawing shows the state before: {0}": "ネットリストを読めないため、前の状態の図を表示しています：{0}",
   "SPICE Schematic · {0}": "SPICE 回路図 · {0}",

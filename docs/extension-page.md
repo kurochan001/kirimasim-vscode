@@ -15,7 +15,7 @@ The extension compares results only after it has checked that they come from the
 | [Open and compare saved results](../README.md#using-v0) of simulation, formal verification, UNR and regressions | Nothing |
 | [Run a simulation](../README.md#running-kirimasim-v1), view its coverage and open the RTL behind a count | kirimasim |
 | [Inspect a design](../README.md#viewing-a-saved-design-v1) and [draw schematics](../README.md#drawing-a-schematic-v3) | kirimasim 0.7.4 or later |
-| [Draw the circuit of a SPICE netlist](../README.md#drawing-a-spice-netlist-s2) beside the text | A [kirimaspice](https://github.com/kurochan001/kirimaspice) newer than 0.0.3 |
+| [Draw the circuit of a SPICE netlist](../README.md#drawing-a-spice-netlist-s2) beside the text | [kirimaspice](https://github.com/kurochan001/kirimaspice) 0.0.4 or later |
 | [Open a waveform](../README.md#opening-a-waveform-in-surfer-v2) at a signal and a time | Surfer 0.7.0 and a local folder |
 | [Create a UVM project](../README.md#new-uvm-project) | Git and a clone of [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) |
 | [Run formal verification](../README.md#running-formal-verification-v1) | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) or [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) |

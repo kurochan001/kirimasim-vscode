@@ -67,7 +67,7 @@
 | `kirimasim.unrPath` | 空：`PATH` の `kirimasim-unr` | 絶対パス | ユーザー | 次の確認画面から |
 | `kirimasim.regressPath` | 空：`PATH` の `kirimasim-regress` | 絶対パス | ユーザー | 次の確認画面から |
 | `kirimasim.surferPath` | 空：`PATH` の `surfer` | 絶対パス | ユーザー | 次の確認画面から |
-| `kirimasim.spicePath` | 空：`PATH` の `kirimaspice` | 絶対パス。0.0.3 より後に追加されたコマンド `inspect` が必要 | ユーザー | 次の描画から。別のプログラムになると、もう一度確認する |
+| `kirimasim.spicePath` | 空：`PATH` の `kirimaspice` | 絶対パス。コマンド `inspect` のある 0.0.4 以降が必要 | ユーザー | 次の描画から。別のプログラムになると、もう一度確認する |
 | `kirimasim.spiceLibraryFolders` | なし | フォルダーの絶対パス | ユーザー | 次の描画から |
 | `kirimasim.uvmTemplate.path` | 空：フォルダーを選ぶ | Git クローンの絶対パス | ユーザー | 次のプロジェクトから |
 | `kirimasim.runTimeoutSeconds` | 600 | 1〜86400 秒 | ユーザー、ワークスペース、フォルダー | 次の実行から |
@@ -223,7 +223,7 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 
 | メッセージ | 原因 | 次にすること |
 | --- | --- | --- |
-| この kirimaspice は、ネットリストの回路を出力できません… | プログラムが 0.0.3 以前 | kirimaspice を `main` からビルドし、`kirimasim.spicePath` を確認する |
+| この kirimaspice は、ネットリストの回路を出力できません… | プログラムが 0.0.3 以前 | kirimaspice 0.0.4 以降をビルドし、`kirimasim.spicePath` を確認する |
 | kirimaspice を起動できませんでした… | プログラムがない、または絶対パスではない | ユーザー設定の `kirimasim.spicePath` を直す |
 | kirimaspice が、確認済みのプログラムと異なります… | ビルドし直したか、置き換えた | **SPICE 回路図を開く** を選んで確認する |
 | ネットリストを読めません… | kirimaspice がエラーを報告した | **問題** パネルが示す行を直して保存する |

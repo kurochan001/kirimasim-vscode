@@ -198,11 +198,11 @@ These are requests to the [kirimaspice repository](https://github.com/kurochan00
 | K5 | `--result=<file>` with the version, arguments, exit code, hashes of the files read, measures and the reason of a failure | S5, useful from S1 |
 | K6 | `--probe=<signal>` to record further voltages, currents and operating values without editing the netlist | S5 |
 
-K1 is on the `main` of kirimaspice since [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20), after version 0.0.3. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines the format. Shortened, with one element of [cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp), it looks as follows. Every element of the circuit appears, and `files` lists what was read. Lines and columns count from 1, and columns count bytes, as in kirimasim.
+K1 came with [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) and is in version 0.0.4 of kirimaspice. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines the format. Shortened, with one element of [cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp), it looks as follows. Every element of the circuit appears, and `files` lists what was read. Lines and columns count from 1, and columns count bytes, as in kirimasim.
 
 ```json
 {"schema": "kirimaspice.inspect/1",
- "tool": {"name": "kirimaspice", "version": "0.0.3"},
+ "tool": {"name": "kirimaspice", "version": "0.0.4"},
  "files": [{"path": "cmos_inverter.sp", "sha256": "…"}],
  "circuits": [{"name": "", "ports": [], "elements": [
    {"name": "MP", "kind": "pmos", "location": {"file": 0, "line": 5, "column": 1},

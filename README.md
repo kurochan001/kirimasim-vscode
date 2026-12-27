@@ -498,7 +498,7 @@ Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the 
 
 **The schematic of a netlist**, drawn from the circuit that [kirimaspice](https://github.com/kurochan001/kirimaspice) read, beside the text. The extension places the symbols and wires. It does not interpret the netlist itself.
 
-1. Set `kirimasim.spicePath` in the user settings to the absolute path of a trusted kirimaspice, or leave it empty to search `PATH`. It needs the command `inspect`, which came after version 0.0.3. Until the next release, [build kirimaspice from its source](https://github.com/kurochan001/kirimaspice#readme).
+1. Set `kirimasim.spicePath` in the user settings to the absolute path of a trusted kirimaspice, or leave it empty to search `PATH`. It needs the command `inspect`, which [version 0.0.4](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.4) and later have. kirimaspice is [built from its source](https://github.com/kurochan001/kirimaspice#building).
 2. Open a netlist with `.sp`, `.cir`, `.ckt` or `.spice` in a trusted workspace, for example a copy of [opamp_two_stage.sp](test/fixtures/spice/opamp_two_stage.sp). Choose **Open SPICE Schematic** at the top right of the editor.
 3. Confirm the program once. From then on the drawing follows each save, as long as the program stays the same.
 

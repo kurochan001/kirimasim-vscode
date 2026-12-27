@@ -56,6 +56,6 @@
   "welcome.projectFolder": "信頼できるフォルダーを開いてください。",
   "config.uvmTemplate": "ワークスペースホストにある信頼済みの kirimasim-uvm-template の絶対パスです。空欄なら作成時に選びます。",
   "command.openSpiceSchematic": "SPICE 回路図を開く",
-  "config.spicePath": "このホストにある、信頼済みの kirimaspice の絶対パス。空欄の場合は、`PATH` にある絶対パスのディレクトリーから探します。コマンド `inspect` が必要です（バージョン 0.0.3 より後に追加）。",
+  "config.spicePath": "このホストにある、信頼済みの kirimaspice の絶対パス。空欄の場合は、`PATH` にある絶対パスのディレクトリーから探します。コマンド `inspect` が必要です（バージョン 0.0.4 以降）。",
   "config.spiceLibraryFolders": "ワークスペースの外にあり、**ネットリストで表示** で開いてよいフォルダーの絶対パス。モデルのライブラリなどを指定します。ほかの場所のファイルは、名前だけを表示します。"
 }

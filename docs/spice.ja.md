@@ -198,11 +198,11 @@ S2 では、`.sp`、`.cir`、`.ckt`、`.spice` に言語 `spice` を登録し、
 | K5 | `--result=<ファイル>`。版、引数、終了コード、読んだファイルのハッシュ、測定結果、失敗の理由を出力 | S5。S1 からあると役立つ |
 | K6 | `--probe=<信号>`。ネットリストを変えずに、電圧、電流、動作点の値を追加で記録 | S5 |
 
-K1 は、バージョン 0.0.3 より後の [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) で、kirimaspice の `main` に入りました。形式は[専用のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)で定めています。次は、[cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp) の素子を1つだけ残した例です。実際には回路の全素子を出し、`files` に読んだファイルを並べます。行と桁は1から数え、桁は kirimasim と同じくバイト単位です。
+K1 は [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) で kirimaspice に入り、バージョン 0.0.4 から使えます。形式は[専用のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)で定めています。次は、[cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp) の素子を1つだけ残した例です。実際には回路の全素子を出し、`files` に読んだファイルを並べます。行と桁は1から数え、桁は kirimasim と同じくバイト単位です。
 
 ```json
 {"schema": "kirimaspice.inspect/1",
- "tool": {"name": "kirimaspice", "version": "0.0.3"},
+ "tool": {"name": "kirimaspice", "version": "0.0.4"},
  "files": [{"path": "cmos_inverter.sp", "sha256": "…"}],
  "circuits": [{"name": "", "ports": [], "elements": [
    {"name": "MP", "kind": "pmos", "location": {"file": 0, "line": 5, "column": 1},

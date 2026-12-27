@@ -67,7 +67,7 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.unrPath` | empty: `kirimasim-unr` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.regressPath` | empty: `kirimasim-regress` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.surferPath` | empty: `surfer` on `PATH` | Absolute path | User | From the next confirmation dialog |
-| `kirimasim.spicePath` | empty: `kirimaspice` on `PATH` | Absolute path. Needs the command `inspect`, which came after 0.0.3 | User | From the next drawing. Another program is confirmed again |
+| `kirimasim.spicePath` | empty: `kirimaspice` on `PATH` | Absolute path. Needs the command `inspect`, in 0.0.4 and later | User | From the next drawing. Another program is confirmed again |
 | `kirimasim.spiceLibraryFolders` | none | Absolute paths of folders | User | From the next drawing |
 | `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
@@ -223,7 +223,7 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 
 | Message | Cause | Next step |
 | --- | --- | --- |
-| This kirimaspice cannot report the circuit of a netlist… | The program is 0.0.3 or older | Build kirimaspice from its `main`, and check `kirimasim.spicePath` |
+| This kirimaspice cannot report the circuit of a netlist… | The program is 0.0.3 or older | Build kirimaspice 0.0.4 or later, and check `kirimasim.spicePath` |
 | kirimaspice could not be started… | No such program, or not an absolute path | Correct `kirimasim.spicePath` in the user settings |
 | kirimaspice is another program than the one that you confirmed… | It was rebuilt or replaced | Choose **Open SPICE Schematic** and confirm it |
 | The netlist cannot be read… | kirimaspice reported an error | Correct the line that **Problems** names, and save |

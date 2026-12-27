@@ -112,7 +112,7 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | What you see | Cause | What to do |
 |---|---|---|
 | No button **Open SPICE Schematic** in the editor | The workspace is not trusted, or the file has another ending than `.sp`, `.cir`, `.ckt` and `.spice` | Trust the workspace, or set the language of the file to **SPICE netlist** |
-| **This kirimaspice cannot report the circuit…** | Version 0.0.3 and older have no command `inspect` | Build kirimaspice from its `main` |
+| **This kirimaspice cannot report the circuit…** | Version 0.0.3 and older have no command `inspect` | Build kirimaspice 0.0.4 or later |
 | The drawing shows an old state | The netlist has unsaved edits, or kirimaspice cannot read it | Save it, or correct the line named in **Problems** |
 | A net has no wire, only its name at several places | It has more than eight pins | Select the name to mark all of them |
 | The bulk of a MOSFET is missing | It is tied to the source or to the rail that you expect | Select the transistor. The line at the bottom names all its nets |
