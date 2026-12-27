@@ -150,6 +150,8 @@ function partWarning(issue: Fields, t: Translate): string | undefined {
       return t('The part {0} cannot be read. {1} in {2}', part, str(issue.reason), str(issue.path));
     case 'PART_NOT_LISTED':
       return t('The part {0} is there, but summary.json does not name it.', part);
+    case 'FIGURE_OMITTED':
+      return t('Cannot show {0} from summary.json. It is malformed or too large.', str(issue.field));
     case 'SUMMARY_MISMATCH':
       return t('{0} of {1}: summary.json says {2}, but the results say {3}.', str(issue.field), part, logText(str(issue.recorded)), logText(str(issue.found)));
     default:
@@ -188,7 +190,7 @@ export function issueLines(issues: unknown, t: Translate, kind?: unknown): strin
   }
   return issues.filter(isObject).map((i) => {
     const message = kind === 'regression' && typeof i.line === 'number' ? regressionWarning(i, t)
-      : kind === 'regression' && i.part !== undefined ? partWarning(i, t) ?? str(i.message)
+      : kind === 'regression' && (i.part !== undefined || i.code === 'FIGURE_OMITTED') ? partWarning(i, t) ?? str(i.message)
       : i.code === 'COVERAGE_HASH_MISMATCH' ? t('The SHA-256 of {0} differs from the simulation result.', str(i.path))
       : i.code === 'COVERAGE_PATH_MISMATCH' ? t('Counts withheld. Expected {0} without symbolic links.', str(i.expectedPath))
       : i.code === 'WAVEFORM_REPLACED' ? t('The waveform was replaced before the extension read it at completion.')
@@ -347,6 +349,30 @@ export function regressionState(o: Fields, t: Translate): string {
   return states.join(' · ');
 }
 
+/** Rounded down, so that 100.0 % means every one. */
+function share([hit, all]: [number, number], t: Translate): string {
+  return all ? `${(Math.floor(hit * 1000 / all) / 10).toFixed(1)} % (${t('{0} of {1}', String(hit), String(all))})` : t('nothing to count');
+}
+
+/** Numbers of the template that no row of a part repeats. */
+function templateFigures(template: Fields, t: Translate): Array<[string, string]> {
+  const rows: Array<[string, string]> = [];
+  if (isObject(template.simulations)) {
+    rows.push([t('Simulations'), t('{0} of {1} passed', str(template.simulations.passed), str(template.simulations.runs))]);
+  }
+  for (const [kind, counts] of Object.entries(isObject(template.formal) ? template.formal : {})) {
+    rows.push([t('Formal · {0}', logText(kind)),
+      Object.entries(isObject(counts) ? counts : {}).map(([status, count]) => `${str(count)} ${logText(status)}`).join(' · ')]);
+  }
+  for (const [build, found] of Object.entries(isObject(template.coverage) ? template.coverage : {})) {
+    if (isObject(found) && isObject(found.shares)) {
+      rows.push([t('Coverage · {0}', logText(build)), [found.runs === 1 ? t('1 run') : t('{0} runs', str(found.runs)),
+        ...Object.entries(found.shares).map(([kind, pair]) => `${logText(kind)} ${share(pair as [number, number], t)}`)].join(' · ')]);
+    }
+  }
+  return rows;
+}
+
 /** What summary.json of kirimasim-uvm-template says, then the state of each part (IO-06). Nothing is judged again. */
 function templateFields(o: Fields, template: Fields, parts: Fields[], t: Translate): Array<[string, string]> {
   const commit = template.commit === null ? t('not in Git') : logText(str(template.commit));
@@ -358,15 +384,19 @@ function templateFields(o: Fields, template: Fields, parts: Fields[], t: Transla
   for (const [item, verdict] of Object.entries(isObject(template.items) ? template.items : {})) {
     items.set(str(verdict), [...(items.get(str(verdict)) ?? []), item]);
   }
-  // What did not pass stands first, because a long list can hide the rest.
-  for (const [verdict, names] of [...items].sort(([a], [b]) => Number(a === 'pass') - Number(b === 'pass'))) {
+  // What did not pass stands first, because a long list can hide the rest. A tag selects few items of a table.
+  const rank = (verdict: string) => ['not run', 'pass', 'not selected'].indexOf(verdict);
+  for (const [verdict, names] of [...items].sort(([a], [b]) => rank(a) - rank(b))) {
     rows.push([t('Items · {0}', logText(verdict)), `${names.length} · ${names.map(logText).join(', ')}`]);
   }
   for (const part of parts) {
     const counts = Object.entries(isObject(part.counts) ? part.counts : {}).map(([status, count]) => `${str(count)} ${status}`);
+    if (part.reruns) {
+      counts.push(part.reruns === 1 ? t('1 of them a diagnostic rerun') : t('{0} of them diagnostic reruns', str(part.reruns)));
+    }
     rows.push([t('Part · {0}', str(part.name)), [regressionState(part, t), ...counts].join(' · ')]);
   }
-  rows.push([t('Attempts loaded'), str(o.total)],
+  rows.push(...templateFigures(template, t), [t('Attempts loaded'), str(o.total)],
     ['run', `${logText(str(template.run))} · ${logText(str(template.date))}`],
     // The mark stands before the commit, so a narrow sidebar does not clip it.
     ['source.commit', template.changed === true ? t('Uncommitted changes on {0}', commit) : commit],
@@ -910,6 +940,11 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       if (key === 'first_error' && isObject(detail.simulator_error)) {
         lines.push(`simulator_error = ${simulatorError(detail.simulator_error)}`);
       }
+    }
+    // One job of the UVM template can run several tests. Its summary names those that failed.
+    if (Array.isArray(detail.failedRuns)) {
+      lines.push('', t('Failed simulations of this job, from summary.json'), ...detail.failedRuns.filter(isObject).flatMap((failed) =>
+        [`- ${logText(str(failed.run))}: ${logText(str(failed.reason))}`, `  ${t('Run it again with')}: ${logText(str(failed.again))}`]), '');
     }
     lines.push(...attemptEvidence(detail, t));
     if (Array.isArray(detail.command) && detail.command.length) {

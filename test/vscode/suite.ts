@@ -1418,11 +1418,15 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     });
     const failed = rows.find((node) => api.regression.getTreeItem(node).description === 'fail') as Node;
     assert.equal(api.regression.getTreeItem(failed).label, 'FIFO-01 / t_fifo · seed 2 · attempt 1');
-    assert.match((await showDetails(failed)).getText(), /^Origin: sim\/results\.jsonl:4 in uvm-regression-copy$/m);
+    const told = (await showDetails(failed)).getText();
+    assert.match(told, /^Origin: sim\/results\.jsonl:4 in uvm-regression-copy$/m);
+    assert.match(told, /^ {2}Run it again with: python3 scripts\/dv\.py sim --test t_fifo --build bridge --seed 2 --waves$/m);
     const fields = async (of: RunEntry) => (await children(api.runs, { type: 'run', view: 'kirimasim.runs', entry: of }))
       .map((node) => api.runs.getTreeItem(node)).map((item) => `${String(item.label)}: ${String(item.description ?? '')}`);
     const shown = await fields(entry);
-    assert.ok(shown.includes('Items · fail: 1 · FIFO-01'), shown.join('\n'));
+    for (const line of ['Items · fail: 1 · FIFO-01', 'Simulations: 3 of 4 passed', 'Formal · assert: 1 bounded', 'Formal · cover: 1 reached']) {
+      assert.ok(shown.includes(line), shown.join('\n'));
+    }
     assert.ok(shown.some((line) => /^source\.commit: Uncommitted changes on 5f0c3a9b/.test(line)));
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
 

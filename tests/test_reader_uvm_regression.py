@@ -53,7 +53,8 @@ class UvmRegressionTests(ReaderCase):
         self.assertEqual(run["template"], {
             "run": "uvm-regression", "date": "2026-12-24", "commit": self.summary["source"]["commit"], "changed": True,
             "tools": self.summary["tools"], "masterSeed": None, "partial": False,
-            "items": {"REG-01": "pass", "FIFO-01": "fail", "CLK-01": "not run"}})
+            "items": {"REG-01": "pass", "FIFO-01": "fail", "CLK-01": "not run"}, "simulations": {"runs": 4, "passed": 3},
+            "formal": {"assert": {"bounded": 1}, "cover": {"reached": 1}}, "coverage": {}})
         self.assertEqual(run["counts"], {"pass": 5, "fail": 1})
         self.assertEqual([(p["name"], p["total"], p["counts"], p["finished"]) for p in run["parts"]],
                          [("sim", 4, {"pass": 3, "fail": 1}, True), ("evidence", 1, {"pass": 1}, True), ("formal", 1, {"pass": 1}, True)])
@@ -177,6 +178,61 @@ class UvmRegressionTests(ReaderCase):
         [warning] = run["warnings"]
         self.assertEqual((warning["recorded"], warning["found"]), ("1 fail, 3 pass", "2 fail, 2 pass"))
         self.assertEqual(run["counts"], {"fail": 2, "pass": 4})
+
+    def test_a_second_run_for_the_waveforms_is_no_further_job(self):
+        # dv.py regress --wave-rerun: the first result stands, and no number of the summary counts the second one.
+        rows = self.rows("sim")
+        [failed] = [row for row in rows if row["class"] == "fail"]
+        again = {**failed, "attempt": 2, "wave": True, "class": "pass", "exit_code": 0, "directory": "runs/t_fifo/2/attempt-2"}
+        self.write_rows("sim", [*rows, again])
+        waves = self.directory / "sim" / again["directory"] / "out" / "waves.fst"
+        waves.parent.mkdir(parents=True)
+        waves.write_bytes(b"")
+        run = self.open()
+        self.assertEqual(run["warnings"], [])
+        self.assertEqual((run["parts"][0]["total"], run["parts"][0]["reruns"], run["parts"][0]["counts"]), (5, 1, {"pass": 4, "fail": 1}))
+        self.assertNotIn("reruns", run["parts"][1])
+        items = [item for item in self.all_items(run["runId"], "regression") if item["test"] == "t_fifo" and item["seed"] == "2"]
+        listed = self.ok("results.detail", runId=run["runId"], itemId=items[0]["itemId"], files=True)["files"]
+        first, second = [self.ok("results.detail", runId=run["runId"], itemId=item["itemId"]) for item in items]
+        self.assertEqual(listed["waveforms"], [{"path": f"{again['directory']}/out/waves.fst", "attempt": "2"}])
+        # The summary tells of the first run, and the second one can have ended differently.
+        self.assertEqual([entry["run"] for entry in first["failedRuns"]], ["t_fifo, bridge, seed 2"])
+        self.assertNotIn("failedRuns", second)
+        # A missing first result is still a difference.
+        self.write_rows("sim", [row for row in rows if row is not failed] + [again])
+        self.assertEqual([code for code in self.codes(self.open()) if code[0] == "SUMMARY_MISMATCH"],
+                         [("SUMMARY_MISMATCH", "sim", "jobs"), ("SUMMARY_MISMATCH", "sim", "results")])
+
+    def test_figures_that_no_row_repeats_are_shown_as_written_or_left_out(self):
+        build = {"runs": 2, "covergroups": [217, 721], "line": [576, 576]}
+        self.write(coverage={"cmd_dma": build}, formal={})
+        template = self.open()["template"]
+        self.assertEqual(template["coverage"], {"cmd_dma": {"runs": 2, "shares": {"covergroups": [217, 721], "line": [576, 576]}}})
+        self.assertEqual(template["formal"], {})
+        # Older or shorter summaries lack them.
+        for key in ("simulations", "formal", "coverage", "failures"):
+            self.summary.pop(key)
+        self.write()
+        run = self.open()
+        self.assertEqual((run["warnings"], [key for key in run["template"] if key in ("simulations", "formal", "coverage")]), ([], []))
+        failure = {"part": "sim", "item": "FIFO-01", "test": "t_fifo", "seed": 2, "runs": [{"run": "a", "reason": "b", "again": "c"}]}
+        cases = [
+            ("simulations", [4, 3]), ("simulations", {"runs": 3, "passed": 4}), ("simulations", {"runs": 3}),
+            ("formal", {"assert": 1}), ("formal", {"assert": {"bounded": "1"}}), ("formal", {f"k{n}": {} for n in range(201)}),
+            ("coverage", {"cmd_dma": {}}), ("coverage", {"cmd_dma": {**build, "line": [5, 4]}}),
+            ("coverage", {"cmd_dma": {**build, "line": [1]}}), ("coverage", {"cmd_dma": {**build, "line": [1.5, 2]}}),
+            ("coverage", {"cmd_dma": {**build, "line": [-1, 2]}}), ("coverage", {"cmd_dma": {"runs": 1, **{f"k{n}": [0, 1] for n in range(201)}}}),
+            ("failures", {}), ("failures", [failure | {"seed": "2"}]), ("failures", [failure | {"runs": [{"run": "a"}]}]),
+            ("failures", [failure | {"runs": failure["runs"] * 201}]),
+        ]
+        for key, value in cases:
+            with self.subTest(key=key, value=str(value)[:60]):
+                self.write(**{key: value})
+                run = self.open()
+                self.assertEqual(self.codes(run), [("FIGURE_OMITTED", None, key)])
+                self.assertNotIn(key, run["template"])
+                self.assertEqual(run["total"], 6)
 
     def test_line_warnings_name_their_part_and_do_not_count_as_classes(self):
         rows = self.rows("sim")

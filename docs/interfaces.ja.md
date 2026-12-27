@@ -266,13 +266,15 @@ U0 が未達と報告しただけで除外候補を作ることはありませ�
 
 | `results.open` の項目 | 内容 |
 | --- | --- |
-| `template` | `summary.json` の `run`、`date`、`commit`、`changed`、`tools`、`masterSeed`、`partial` と、`items` にある項目ごとの判定。記録のまま渡す。ここでの `partial` はテンプレートの用語 |
-| `parts` | 読めた部分ごとの概要。`name`、`total`、`counts`、完了に関する項目、計画のダイジェストを持つ |
+| `template` | `summary.json` の `run`、`date`、`commit`、`changed`、`tools`、`masterSeed`、`partial` と、`items` にある項目ごとの判定。記録のまま渡す。ここでの `partial` はテンプレートの用語。`simulations`、`formal`、`coverage` も、あれば渡す。`coverage` はビルドごとに `runs` を持ち、`shares` に種類ごとの到達数と全数を持つ |
+| `parts` | 読めた部分ごとの概要。`name`、`total`、`counts`、完了に関する項目、計画のダイジェストを持つ。診断再実行があれば、その数を `reruns` に持つ |
 | `counts`、`total` | すべての部分を合わせた試行の数 |
 
 行と詳細には `part` があり、`origin` はその名前で始まります。`filter.part` で部分を1つ選べます。ログ、波形、共通のディレクトリは、部分の中で解決します。別の部分の試行であっても、同じログを共有することは認めません。
 
-根拠は各部分の結果で、集計によって変わることはありません。リーダーは `tags`、`start`、`end`、`jobs`、`results`、`master_seed` を比べ、違いごとに `SUMMARY_MISMATCH` を返し、`recorded` と `found` に両方の値を入れます。除外した行がある部分では `results` を比べません。項目の判定は行から導けないため、照合せずに表示します。`summary.json` のほかの項目は表示しません。
+根拠は各部分の結果で、集計によって変わることはありません。リーダーは `tags`、`start`、`end`、`jobs`、`results`、`master_seed` を比べ、違いごとに `SUMMARY_MISMATCH` を返し、`recorded` と `found` に両方の値を入れます。`jobs` と `results` は、`wave` でない行を数えて比べます。`dv.py regress --wave-rerun` は不合格のジョブをもう一度実行しますが、判定は1回目のものが残るためです。除外した行がある部分では、この2つを比べません。項目の判定と、`simulations`、`formal`、`coverage` の数値は行から導けないため、照合せずに表示します。
+
+不合格の試行の `results.detail` は、`failures` のうち部分・項目・テスト・seed が同じものから、失敗したシミュレーションごとの `run`、`reason`、`again` を `failedRuns` に返します。`failures` は1回目の実行を指すため、診断再実行には付けません。`simulations`、`formal`、`coverage`、`failures` の形式が想定と違うか、200 件（`failures` では1つのジョブのシミュレーションの数）を超えるときは、その項目だけを省き、警告 `FIGURE_OMITTED` を返します。`seeds` と `failures[].rerun` は、同じ事実が行にあるため返しません。
 
 `summary.json` にあるのに存在しない部分は `PART_MISSING`、読めない部分は `PART_UNREADABLE` とし、`reason` に理由のコードを入れます。残りの部分は開き、存在しない部分のファイルも監視します。記載がないのに存在する部分は `PART_NOT_LISTED` とします。読める部分が1つもなければ、最初のエラーを返します。部分の名前は英数字と `_`、`-` だけの64文字以内、数は最大16です。[例](example/uvm-regression)には3つの部分があります。
 

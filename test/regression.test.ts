@@ -132,6 +132,40 @@ test('IO-06: a template regression shows its summary as written and each part ap
   assert.equal('Master seed' in outside, false);
 });
 
+test('IO-06: figures of the template are shown as written, and what did not pass stands first', () => {
+  const figures = { ...template, items: { 'A-01': 'not selected', 'B-01': 'pass', 'C-01': 'not run', 'D-01': 'fail', 'E-01': 'timeout' },
+    simulations: { runs: 11, passed: 2 }, formal: { assert: { proven: 2, bounded: 1 }, cover: { reached: 3 } },
+    coverage: { cmd_dma: { runs: 1, shares: { covergroups: [217, 721], line: [575, 576], toggle: [9999, 10000], covers: [0, 0] } } } };
+  const parts = [{ ...uvm.parts[0], counts: { fail: 2, pass: 2 }, reruns: 1 }, { ...uvm.parts[1], reruns: 2 }];
+  const fields = runFields(uvmRun({ ...uvm, parts, template: figures }), plain);
+  const summary = Object.fromEntries(fields);
+  assert.deepEqual(fields.map(([label]) => label).filter((label) => label.startsWith('Items')),
+    ['Items · fail', 'Items · timeout', 'Items · not run', 'Items · pass', 'Items · not selected']);
+  assert.equal(summary.Simulations, '2 of 11 passed');
+  assert.equal(summary['Formal · assert'], '2 proven · 1 bounded');
+  assert.equal(summary['Formal · cover'], '3 reached');
+  // Rounded down, so nothing reads as complete before it is.
+  assert.equal(summary['Coverage · cmd_dma'],
+    '1 run · covergroups 30.0 % (217 of 721) · line 99.8 % (575 of 576) · toggle 99.9 % (9999 of 10000) · covers nothing to count');
+  assert.equal(summary['Part · sim'], 'Finished · 2 fail · 2 pass · 1 of them a diagnostic rerun');
+  assert.equal(summary['Part · formal'], 'Finished · 2 pass · 2 of them diagnostic reruns');
+  const omitted = { ...uvm, kind: 'regression', warnings: [{ code: 'FIGURE_OMITTED', field: 'coverage', message: 'coverage is no object' }] };
+  assert.match(noteLines(omitted, plain)[0], /Cannot show coverage from summary\.json\. It is malformed or too large\.$/);
+  assert.equal(regressionAlert(omitted), false);
+});
+
+test('IO-06: the details of a failed job name each simulation that failed and how to repeat it', () => {
+  const detail = { kind: 'test', item: 'FIFO-01', test: 't_fifo', seed: '2', attempt: '1', part: 'sim', status: 'fail', class: 'fail', exit_code: 1,
+    origin: 'sim/results.jsonl:4', failedRuns: [
+      { run: 't_fifo, bridge, seed 2', reason: 'UVM_ERROR [label](command:evil) TOKEN=private-a', again: 'python3 scripts/dv.py sim --test t_fifo --waves' },
+      { run: 't_apb, bridge, seed 2', reason: 'timeout', again: 'python3 scripts/dv.py sim --test t_apb --waves' }] };
+  const text = detailDocument(uvmRun(uvm), detail, plain);
+  assert.match(text, /^Failed simulations of this job, from summary\.json$/m);
+  assert.match(text, /^- t_fifo, bridge, seed 2: UVM_ERROR/m);
+  assert.match(text, /^ {2}Run it again with: python3 scripts\/dv\.py sim --test t_apb --waves$/m);
+  assert.doesNotMatch(text, /private-a/);
+});
+
 test('IO-06: a conflict between the summary and a part is shown and never resolved', () => {
   assert.equal(regressionAlert(uvm), false);
   const parts = [uvm.parts[0], { ...uvm.parts[1], finished: false, interrupted: true }];

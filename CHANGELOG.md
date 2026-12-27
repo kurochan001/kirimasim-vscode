@@ -7,6 +7,8 @@
 - **SPICE netlists (S2):** draw the circuit of a netlist beside its text with **Open SPICE Schematic**. A selection is marked on both sides, and the drawing follows each save. Its connections are compared with the netlist before it is shown. This needs [kirimaspice](https://github.com/kurochan001/kirimaspice) 0.0.4 or later.
 - **Moving symbols (S7a):** drag, rotate and mirror the symbols of a SPICE schematic, with undo. The places are kept in `<netlist>.layout.json` beside the netlist, which itself is not changed.
 - Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.
+- **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
+- **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
 - **Correction:** in a narrow panel, the buttons above a schematic could lie outside it. They now move to a line of their own. A click on the drawing no longer puts a frame around it.
 
 ## 0.1.0 (2026-12-27)

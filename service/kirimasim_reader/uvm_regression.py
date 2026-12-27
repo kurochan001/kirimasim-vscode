@@ -21,6 +21,8 @@ SCHEMA = "kirimasim-uvm-template.regression/1"
 SUMMARY = "summary.json"
 PARTS = ("sim", "evidence", "formal")
 MAX_PARTS = 16
+MAX_FIGURES = 200
+FIGURES = ("simulations", "formal", "coverage")
 NAME = re.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 Record = dict[str, Any]
 
@@ -56,6 +58,82 @@ def _summary(doc: Record) -> tuple[Record, dict[str, Record]]:
     return shown, recorded
 
 
+def _counts(value: Any, field: str) -> dict[str, int]:
+    found = c.obj(value, field)
+    return {name: int(c.counter(found, name, field)) for name in found}
+
+
+def _simulations(value: Any, field: str) -> Record:
+    found = {name: int(c.counter(c.obj(value, field), name, field)) for name in ("runs", "passed")}
+    if found["passed"] > found["runs"]:
+        raise c.inconsistent(field, "more simulations passed than ran")
+    return found
+
+
+def _formal(value: Any, field: str) -> Record:
+    return {kind: _counts(found, c.join(field, kind)) for kind, found in c.obj(value, field).items()}
+
+
+def _coverage(value: Any, field: str) -> Record:
+    """For each build the number of runs, and [reached, all] for each kind of point."""
+    builds: Record = {}
+    for name, raw in c.obj(value, field).items():
+        at = c.join(field, name)
+        build = c.obj(raw, at)
+        shares: dict[str, list[int]] = {}
+        for kind in build:
+            if kind == "runs":
+                continue
+            place = c.join(at, kind)
+            pair = c.array(build, kind, at)
+            if len(pair) != 2 or not all(strictjson.is_int(n) for n in pair) or not 0 <= pair[0] <= pair[1]:
+                raise c.inconsistent(place, "expected the points reached and all points")
+            shares[kind] = pair
+        builds[name] = {"runs": int(c.counter(build, "runs", at)), "shares": shares}
+    return builds
+
+
+def _figures(doc: Record) -> tuple[Record, list[Record]]:
+    """Numbers that no row of a part repeats. A malformed one is left out, and the results still open."""
+    shown: Record = {}
+    warnings: list[Record] = []
+    for key, read_figure in zip(FIGURES, (_simulations, _formal, _coverage), strict=True):
+        if key not in doc:
+            continue
+        try:
+            found = read_figure(doc[key], key)
+            if len(found) > MAX_FIGURES or any(isinstance(v, dict) and len(v.get("shares", v)) > MAX_FIGURES for v in found.values()):
+                raise c.inconsistent(key, f"more than {MAX_FIGURES} entries")
+            shown[key] = found
+        except ReaderError as exc:
+            warnings.append({"code": "FIGURE_OMITTED", "field": key, "message": f"{SUMMARY}: {exc.message}"})
+    return shown, warnings
+
+
+def _failed_runs(doc: Record) -> tuple[dict[tuple[str, ...], list[Record]], list[Record]]:
+    """The simulations that failed in each failed job, by part, item, test and seed. A job can hold several."""
+    found: dict[tuple[str, ...], list[Record]] = {}
+    if "failures" not in doc:
+        return found, []
+    try:
+        for index, raw in enumerate(c.array(doc, "failures")):
+            at = f"failures[{index}]"
+            failure = c.obj(raw, at)
+            key = (c.text(failure, "part", at), c.text(failure, "item", at), c.text(failure, "test", at),
+                   str(c.counter(failure, "seed", at, nullable=True)))
+            runs = []
+            for place, entry in enumerate(c.array(failure, "runs", at)):
+                run = c.obj(entry, f"{at}.runs[{place}]")
+                runs.append({name: c.text(run, name, f"{at}.runs[{place}]", empty=True) for name in ("run", "reason", "again")})
+            if len(runs) > MAX_FIGURES:
+                raise c.inconsistent(f"{at}.runs", f"more than {MAX_FIGURES} entries")
+            if runs:
+                found[key] = runs
+    except ReaderError as exc:
+        return {}, [{"code": "FIGURE_OMITTED", "field": "failures", "message": f"{SUMMARY}: {exc.message}"}]
+    return found, []
+
+
 def _part(directory: str, root: Root, depth: int) -> tuple[Opened, Record]:
     """A single regression and its metadata, which holds more than that reader shows."""
     path = os.path.join(directory, regression.META)
@@ -72,12 +150,14 @@ def _tally(counts: dict[str, int]) -> str:
 
 
 def _differences(name: str, recorded: Record, opened: Opened, doc: Record) -> list[Record]:
-    """Facts that the summary repeats. A part with rejected lines cannot be counted by class."""
-    rows = opened.views["regression"]
-    found = {"tags": opened.summary["selection"]["tags"], "start": doc.get("start"), "end": doc.get("end"),
-             "jobs": len(rows) + opened.summary["rejected"]}
+    """Facts that the summary repeats. A part with rejected lines cannot be counted.
+
+    A failed job that ran again for its waveforms (``dv.py regress --wave-rerun``) counts once, with its first result.
+    """
+    jobs = [item for item in opened.views["regression"] if not item.row["wave"]]
+    found = {"tags": opened.summary["selection"]["tags"], "start": doc.get("start"), "end": doc.get("end")}
     if not opened.summary["rejected"]:
-        found["results"] = dict(Counter(item.row["class"] for item in rows))
+        found |= {"jobs": len(jobs), "results": dict(Counter(item.row["class"] for item in jobs))}
     out = []
     for field, value in found.items():
         written = recorded[field]
@@ -98,13 +178,16 @@ def read(directory: str, root: Root, depth: int, *, summary: tuple[FileBytes, Re
         else:
             file, doc = summary
         shown, recorded = _summary(doc)
+        figures, omitted = _figures(doc)
+        failed_runs, unreadable = _failed_runs(doc)
     except ReaderError as exc:
         raise exc.at(root.rel(path))
     parts: list[Record] = []
     files = [file.rel]
     sources = [Source.from_file(file)]
     items: list[regression.Attempt] = []
-    warnings: list[Record] = []
+    shown |= figures
+    warnings: list[Record] = [*omitted, *unreadable]
     failure: ReaderError | None = None
     present = [name for name in PARTS if name not in recorded
                and os.path.lexists(os.path.join(directory, name, regression.META))]
@@ -140,10 +223,17 @@ def read(directory: str, root: Root, depth: int, *, summary: tuple[FileBytes, Re
             if name == "evidence":
                 # Its tests judge the merged coverage, which only dv.py names in their environment.
                 item.row.pop("repeatable", None)
+            # The summary names the first result of a job. Its second run has none of these.
+            runs = failed_runs.get((name, item.row["item"], item.row["test"], str(item.row["seed"])))
+            if runs and item.row["kind"] == "test" and not item.row["wave"] and item.row["class"] != "pass":
+                item.detail["failedRuns"] = runs
             for issue in item.row.get("issues", ()):
                 # The row and its detail share this list.
                 issue.update(part=name, message=f"{name}/{issue['message']}")
-        parts.append({"name": name, "total": len(rows), **{k: v for k, v in opened.summary.items() if k != "files"}})
+        part = {"name": name, "total": len(rows), **{k: v for k, v in opened.summary.items() if k != "files"}}
+        if reruns := sum(item.row["wave"] for item in rows):
+            part["reruns"] = reruns
+        parts.append(part)
         sources += opened.sources
         items += rows
     if not parts:

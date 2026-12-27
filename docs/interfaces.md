@@ -266,13 +266,15 @@ The [example](example/regression) opens with `kind=regression` and `view=regress
 
 | Field of `results.open` | Content |
 | --- | --- |
-| `template` | From `summary.json` as written: `run`, `date`, `commit`, `changed`, `tools`, `masterSeed`, `partial` and the verdict of each item in `items`. `partial` here is the word of the template |
-| `parts` | The summary of each part that could be read, with its `name`, `total`, `counts`, completion flags and plan digest |
+| `template` | From `summary.json` as written: `run`, `date`, `commit`, `changed`, `tools`, `masterSeed`, `partial` and the verdict of each item in `items`. `partial` here is the word of the template. If present, also `simulations`, `formal` and `coverage`. For each build `coverage` holds `runs` and, in `shares`, the points reached and all points of each kind |
+| `parts` | The summary of each part that could be read, with its `name`, `total`, `counts`, completion flags and plan digest. `reruns` is the number of its diagnostic reruns, if there are any |
 | `counts`, `total` | The attempts of all parts |
 
 Every row and detail has its `part`, its `origin` starts with that name, and `filter.part` selects one. Logs, waveforms and shared directories are resolved inside the part. No two attempts may share a log, whichever parts they belong to.
 
-The parts are the evidence, and the summary never changes them. The reader compares `tags`, `start`, `end`, `jobs`, `results` and `master_seed` and reports each difference as `SUMMARY_MISMATCH` with `recorded` and `found`. `results` is not compared for a part with rejected lines. The verdicts of the items cannot be derived from the rows, so they are shown without a check. The other keys of `summary.json` are not shown.
+The parts are the evidence, and the summary never changes them. The reader compares `tags`, `start`, `end`, `jobs`, `results` and `master_seed` and reports each difference as `SUMMARY_MISMATCH` with `recorded` and `found`. `jobs` and `results` count the rows without `wave`, because `dv.py regress --wave-rerun` runs a failed job a second time and its first result stands. They are not compared for a part with rejected lines. The verdicts of the items and the figures `simulations`, `formal` and `coverage` cannot be derived from the rows, so they are shown without a check.
+
+`results.detail` of a failed attempt lists as `failedRuns` the `run`, `reason` and `again` of each simulation that `failures` names for its part, item, test and seed. A diagnostic rerun has none, because `failures` tells of the first run. If `simulations`, `formal`, `coverage` or `failures` has an unexpected form or more than 200 entries (for `failures`, simulations of one job), only that key is left out, with the warning `FIGURE_OMITTED`. `seeds` and `failures[].rerun` are not returned. The rows hold the same facts.
 
 A part that `summary.json` names and that is absent gives `PART_MISSING`, and one that cannot be read gives `PART_UNREADABLE` with the code in `reason`. The other parts still open, and the files of the absent part are watched. A part that is there without being named gives `PART_NOT_LISTED`. If no part can be read, the first error is returned. A part must have a plain name of up to 64 letters, digits, `_` and `-`, and there are at most 16. The [example](example/uvm-regression) has three parts.
 

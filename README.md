@@ -669,7 +669,9 @@ kirimasim-regress judged these values, and the extension shows its words. `obser
 
 ![Regression lists the parts sim, evidence and formal, and sim holds a failed attempt. Runs shows the items by their verdict, the failed one first, and each part with its counts.](docs/images/v1-uvm-regression.png)
 
-**Runs** shows what `summary.json` says about the items, the commit, the master seed and the tools. The attempts come from the parts. When the two differ, both values are shown with **Conflicting summary**. A part that is missing or cannot be read is named, and the others stay usable. An interrupted regression has no `summary.json` yet. Open one of its parts alone.
+**Runs** shows what `summary.json` says about the items, the commit, the master seed and the tools. It also gives the number of simulations that passed, the answers of the formal checks and the coverage of each build. The attempts come from the parts. When the two differ, both values are shown with **Conflicting summary**. A part that is missing or cannot be read is named, and the others stay usable. An interrupted regression has no `summary.json` yet. Open one of its parts alone.
+
+`dv.py regress --wave-rerun` runs each failed simulation job a second time and writes its waveforms. The second run is a diagnostic rerun below the same part, and **Open Waveform in Surfer…** on the failed attempt offers its files. The first result stands, so neither `summary.json` nor the comparison counts the second one. The details of a failed attempt name each of its simulations that failed, with the reason and the command that repeats it.
 
 **Failure groups, comparisons and bisections.** `kirimasim-regress` can group the failures of a saved regression (`triage`), compare two regressions (`diff`) and search for the first failing commit (`bisect`). Save the output of the first two with `--json` in the workspace folder and open it with **Open Results…**. For a bisection, open its `bisect.json`. [The example](docs/example/analyses) has two regressions and all three files.
 
