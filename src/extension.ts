@@ -14,6 +14,7 @@ import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { boundedInteger } from './settings';
 import { SchematicView } from './schematic';
+import { SpiceView } from './spice';
 import { ComparisonProvider, describeItem, describePoint, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
@@ -59,6 +60,7 @@ export interface Api {
   design: ItemsProvider;
   regression: ItemsProvider;
   schematic: SchematicView;
+  spice: SpiceView;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder,
     attemptsSha256?: string): Promise<RunEntry | undefined>;
@@ -123,6 +125,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   const providers = [formal, coverage, design, regression];
   const details = new DetailsProvider(registry, services, invalidate);
   const schematic = new SchematicView(context.extensionUri, registry, services, details, invalidate);
+  const spice = new SpiceView(context.extensionUri, services, context.workspaceState);
+  context.subscriptions.push(spice);
 
   function releasePages(entry: RunEntry): void {
     providers.forEach((provider) => provider.release(entry));
@@ -599,6 +603,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
   register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
   register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
+  register('kirimasim.openSpiceSchematic', (uri?: unknown) => trusted() && spice.open(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.cancelRun', () => trusted() && jobs.cancel());
   register('kirimasim.openWaveform', (target?: Node | vscode.Uri) =>
     trusted() && openWaveform(services, registry, target));
@@ -1062,6 +1067,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         const key = rootKey(folder);
         jobs.release(key);
         schematic.release(key);
+        spice.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);
@@ -1101,7 +1107,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, spice, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
     marks: (uri) => details.marks(uri) };
 }
 

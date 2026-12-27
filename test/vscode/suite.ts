@@ -11,6 +11,7 @@ import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
 import type { RunEntry } from '../../src/runs';
 import { Drawn, LIMIT } from '../../src/schematic';
+import type { SpiceDrawn } from '../../src/spice';
 import { matchEditor } from '../../src/services';
 import { memberText, type Node } from '../../src/views';
 import { momentText, openWaveform, suggested } from '../../src/waveform';
@@ -1960,6 +1961,106 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     }
     assert.equal(api.schematic.current, undefined);
+  });
+
+  await step('SPICE-01–03, T45 and T51 draw a netlist, follow a selection both ways and update at each save', async () => {
+    const { spice } = api;
+    const [netlist, included] = [uri('spice/top.sp'), uri('spice/lib/buf.inc')];
+    const originals = await Promise.all([netlist, included].map((file) => vscode.workspace.fs.readFile(file)));
+    const drawn = (work: () => unknown) => new Promise<SpiceDrawn>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('the netlist was not drawn')), 30_000);
+      const done = spice.onDidEnd((result) => {
+        clearTimeout(timer);
+        done.dispose();
+        resolve(result);
+      });
+      void work();
+    });
+    const trail = () => spice.current?.level?.trail.map((s) => s.name);
+    const send = (message: object) => spice.receive({ request: spice.current?.request, ...message });
+    const replace = async (file: vscode.Uri, from: string, to: string) => {
+      const doc = await vscode.workspace.openTextDocument(file);
+      const at = doc.positionAt(doc.getText().indexOf(from));
+      const change = new vscode.WorkspaceEdit();
+      change.replace(file, new vscode.Range(at, at.translate(0, from.length)), to);
+      assert.ok(await vscode.workspace.applyEdit(change));
+      return doc;
+    };
+    const { approve } = spice;
+    const asked: string[] = [];
+    let answer = false;
+    spice.approve = async (_folder, plan) => {
+      asked.push(plan.path);
+      return answer;
+    };
+    try {
+      const doc = await vscode.workspace.openTextDocument(netlist);
+      assert.equal(doc.languageId, 'spice');
+      const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
+      await vscode.commands.executeCommand('kirimasim.openSpiceSchematic', netlist);
+      assert.deepEqual([asked, spice.current], [['spice/top.sp'], undefined], 'nothing is shown without the answer');
+      answer = true;
+      const first = await drawn(() => vscode.commands.executeCommand('kirimasim.openSpiceSchematic', netlist));
+      assert.deepEqual([first.type, first.symbols], ['drawn', 4], first.reason);
+      await drawn(() => vscode.commands.executeCommand('kirimasim.openSpiceSchematic', netlist));
+      assert.equal(asked.length, 2, 'the answer is kept');
+
+      const place = (text: string, more = 0) => doc.positionAt(doc.getText().indexOf(text) + more);
+      editor.selection = new vscode.Selection(place('X2 mid', 3), place('X2 mid', 3));
+      await until('the terminal at the cursor', () => spice.current?.selection);
+      assert.deepEqual(spice.current?.selection, { element: 2, terminal: 0 });
+      await send({ type: 'select', selection: { net: 'out' } });
+      assert.deepEqual(spice.current?.selection, { net: 'out' });
+      // Whatever the page sends, only what is on the sheet can be selected or opened.
+      const { current } = spice;
+      for (const message of [undefined, 'select', { type: 'select', selection: { net: 'nowhere' } }, { type: 'select', selection: { element: 9 } },
+        { type: 'select', selection: { element: 0 }, request: -1 }, { type: 'open', element: 0 }, { type: 'open', element: 'X1' }, { type: 'up', index: 0 }]) {
+        await (typeof message === 'object' ? send(message) : spice.receive(message));
+      }
+      assert.deepEqual([spice.current, spice.current?.selection], [current, { net: 'out' }]);
+
+      await drawn(() => send({ type: 'open', element: 1 }));
+      assert.deepEqual(trail(), ['top.sp', 'X1']);
+      await send({ type: 'select', selection: { element: 1 } });
+      await send({ type: 'goto' });
+      const body = await until('the included file', () => vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === included.toString()));
+      assert.equal(body.document.lineAt(body.selection.active.line).text, 'C1 b 0 1p');
+
+      const edited = await replace(included, 'C1 b 0 1p', 'C1 b 0 1p\nR2 b 0 1meg');
+      assert.equal(spice.current?.level?.sheet.elements.length, 2, 'an edit that is not saved changes no drawing');
+      const updated = await drawn(() => edited.save());
+      assert.deepEqual([updated.type, trail(), spice.current?.level?.sheet.elements.length, spice.current?.selection],
+        ['drawn', ['top.sp', 'X1'], 3, { element: 1 }]);
+
+      await (await replace(included, 'R2 b 0 1meg', 'Z2 b 0 1meg')).save();
+      const [problem] = await until('the problem', () => {
+        const all = vscode.languages.getDiagnostics(included);
+        return all.length ? all : undefined;
+      });
+      assert.deepEqual([problem.message, problem.range.start.line], ["cannot read 'Z2'", 3]);
+      assert.equal(spice.current?.level?.sheet.elements.length, 3, 'the last good drawing stays');
+      await replace(included, 'Z2 b 0 1meg', 'R2 b 0 1meg');
+      await drawn(() => edited.save());
+      assert.equal(vscode.languages.getDiagnostics(included).length, 0);
+
+      // Another program is not started by a save.
+      const program = vscode.Uri.file(vscode.workspace.getConfiguration('kirimasim').get<string>('spicePath')!);
+      const bytes = await vscode.workspace.fs.readFile(program);
+      await vscode.workspace.fs.writeFile(program, Buffer.concat([bytes, Buffer.from('# changed\n')]));
+      try {
+        await (await replace(included, '1meg', '2meg')).save();
+        await until('the note on the program', () => (spice as unknown as { note?: string }).note);
+        assert.equal(asked.length, 2);
+        assert.equal(spice.current?.level?.circuit.elements[2].value?.text, '1meg');
+      } finally {
+        await vscode.workspace.fs.writeFile(program, bytes);
+      }
+    } finally {
+      spice.approve = approve;
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await Promise.all([netlist, included].map((file, i) => vscode.workspace.fs.writeFile(file, originals[i])));
+    }
+    assert.equal(spice.current, undefined);
   });
 
   await step('T13 keep a generate scope, escaped name and raw string bytes in 0.7.1', async () => {
@@ -4454,6 +4555,8 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'item', kind: 'design', item: { definitionSource: {} } });
     await vscode.commands.executeCommand('kirimasim.openSchematic', { type: 'item', kind: 'design', item: { schematic: {} } });
     assert.equal(api.schematic.current, undefined);
+    await vscode.commands.executeCommand('kirimasim.openSpiceSchematic', vscode.Uri.joinPath(folder.uri, 'spice/top.sp'));
+    assert.equal(api.spice.current, undefined);
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'firstError' });
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);

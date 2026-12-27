@@ -31,6 +31,8 @@ export interface ClientOptions {
   viewer?: string;
   /** Empty for project identification only. */
   uvm?: string;
+  /** One inspection of a netlist. An empty path searches PATH for kirimaspice. */
+  spice?: { path: string; libraries: string[] };
   /** A function is read for each request, so a changed setting needs no new connection. */
   timeoutMs: number | (() => number);
   log?: (line: string) => void;
@@ -97,6 +99,9 @@ export class ServiceClient {
     }
     if (o.uvm !== undefined) {
       args.push('--uvm=' + o.uvm);
+    }
+    if (o.spice !== undefined) {
+      args.push('--spice=' + o.spice.path, ...o.spice.libraries.map((folder) => '--spice-library=' + folder));
     }
     const spawn = o.spawn ?? nodeSpawn;
     let child: ChildProcess;
@@ -284,10 +289,11 @@ export class ServiceClient {
     this.pending.clear();
     this.expiredOpens.clear();
     if (this.child && this.child.exitCode === null && !this.child.killed) {
-      if (this.options.runner === undefined && this.options.viewer === undefined && this.options.uvm === undefined) {
+      const { runner, viewer, uvm, spice } = this.options;
+      if ([runner, viewer, uvm, spice].every((tool) => tool === undefined)) {
         this.child.kill();
       } else {
-        // EOF lets the runner retain partial logs or the viewer remove its private snapshot.
+        // EOF lets the runner retain partial logs, the viewer remove its private snapshot and an inspection end its program.
         this.child.stdin?.end();
       }
     }

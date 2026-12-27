@@ -89,7 +89,7 @@ interface DesignTarget {
   size: number;
   sha256: string;
   /** The field of the response that holds the block. */
-  design: 'designBlock' | 'schematic';
+  design: 'designBlock' | 'schematic' | 'document';
 }
 
 /** MAP-02: a byte position inside a UTF-8 character cannot designate a VS Code column. */

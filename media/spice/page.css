@@ -1,0 +1,48 @@
+/* Copyright (c) 2026 The kirimasim Authors
+   SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
+/* The frame of the page (header, notice, buttons) comes from media/schematic/page.css. */
+#find { width: 15em; }
+#connections[aria-pressed="true"] { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.tools button:disabled { opacity: 0.5; cursor: default; }
+footer { min-height: 1.4em; padding: 4px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
+  font-family: var(--vscode-editor-font-family, monospace); }
+#choices { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; }
+#choices button { font: inherit; padding: 4px 12px; text-align: left; cursor: pointer; border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent)); border-radius: 2px;
+  color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+
+/* The widths in layout.js belong to this font. */
+#drawing text { font: 11px var(--vscode-editor-font-family, monospace); fill: var(--vscode-descriptionForeground); }
+#drawing text.name { fill: var(--vscode-editor-foreground); font-weight: 600; }
+#drawing text.net, #drawing .net text, #drawing .port text { fill: var(--vscode-textLink-foreground); }
+#drawing .middle { text-anchor: middle; }
+#drawing .end { text-anchor: end; }
+#drawing path, #drawing polyline { fill: none; stroke: var(--vscode-editor-foreground); stroke-width: 1.5; stroke-opacity: 1; }
+.net, .element { cursor: pointer; outline: none; }
+#drawing .net path, #drawing .net polyline { stroke: var(--vscode-charts-blue); }
+#drawing .rail path { stroke: var(--vscode-charts-red); }
+#drawing .rail text { fill: var(--vscode-editor-foreground); }
+#drawing .ground path { stroke: var(--vscode-editor-foreground); }
+.dot { fill: var(--vscode-charts-blue); }
+#drawing .touch { fill: transparent; stroke: none; pointer-events: all; }
+#drawing polyline.touch { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; }
+#drawing .box { fill: var(--vscode-editorWidget-background); }
+.terminal { fill: transparent; cursor: pointer; }
+.terminal:hover { fill: var(--vscode-focusBorder); fill-opacity: 0.4; }
+.terminal.lit { fill: var(--vscode-focusBorder); }
+#drawing .wire:hover polyline:not(.touch), #drawing .net.lit polyline:not(.touch), #drawing .net.lit path, #drawing .element.lit .body, #drawing .element:focus-visible .body {
+  stroke: var(--vscode-focusBorder); stroke-width: 3; }
+.dot.lit { fill: var(--vscode-focusBorder); }
+#drawing text.net.lit, #drawing .net.lit text, #drawing .element.lit .name { font-weight: 600; text-decoration: underline; }
+.open { outline: none; }
+.open rect { fill: transparent; stroke: transparent; }
+#drawing .open path { stroke: var(--vscode-textLink-foreground); }
+.open:hover rect, .open:focus-visible rect { fill: var(--vscode-toolbar-hoverBackground, transparent); stroke: var(--vscode-focusBorder); }
+
+#table { position: absolute; inset: 0; overflow: auto; padding: 0 12px 12px; }
+#problems { margin: 12px 0; padding: 4px 12px; border: 1px solid var(--vscode-inputValidation-errorBorder); background: var(--vscode-inputValidation-errorBackground); }
+#nets { border-collapse: collapse; }
+#nets th, #nets td { padding: 3px 16px 3px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
+#nets thead th { position: sticky; top: 0; background: var(--vscode-editor-background); }
+#nets button, #nets span { margin-right: 10px; font: inherit; font-family: var(--vscode-editor-font-family, monospace); }
+#nets button { border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
+#nets button.lit, #nets tr.lit { background: var(--vscode-list-inactiveSelectionBackground); }

@@ -107,7 +107,8 @@ export class Services implements vscode.Disposable {
     private readonly onClosed: (rootKey: string, connection: number, reason: ServiceError) => void,
   ) {}
 
-  private make(folder: vscode.WorkspaceFolder, tool?: { runner: string } | { viewer: string } | { uvm: string }): ServiceClient {
+  private make(folder: vscode.WorkspaceFolder, tool?: { runner: string } | { viewer: string } | { uvm: string }
+    | { spice: { path: string; libraries: string[] } }): ServiceClient {
     if (!vscode.workspace.isTrusted) {
       throw ServiceError.of(CLIENT_CODES.unavailable, vscode.l10n.t('The workspace is not trusted.'));
     }
@@ -148,6 +149,14 @@ export class Services implements vscode.Disposable {
       : 'executablePath';
     const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>(setting) ?? '';
     return this.make(folder, { runner: binary });
+  }
+
+  /** One inspection of a netlist by kirimaspice. The caller ends the connection. */
+  spice(folder: vscode.WorkspaceFolder): ServiceClient {
+    const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
+    const libraries = config.get<unknown>('spiceLibraryFolders');
+    return this.make(folder, { spice: { path: config.get<string>('spicePath') ?? '',
+      libraries: Array.isArray(libraries) ? libraries.filter((path): path is string => typeof path === 'string' && path !== '') : [] } });
   }
 
   viewer(folder: vscode.WorkspaceFolder): ServiceClient {

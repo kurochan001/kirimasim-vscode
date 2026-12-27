@@ -41,7 +41,8 @@
         "kirimasim.formalPath",
         "kirimasim.regressPath",
         "kirimasim.surferPath",
-        "kirimasim.uvmTemplate.path"
+        "kirimasim.uvmTemplate.path",
+        "kirimasim.spicePath"
       ]
     },
     "virtualWorkspaces": {
@@ -228,6 +229,13 @@
         "category": "Kirimasim",
         "icon": "$(circuit-board)",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kirimasim.openSpiceSchematic",
+        "title": "%command.openSpiceSchematic%",
+        "category": "Kirimasim",
+        "icon": "$(circuit-board)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
       },
       {
         "command": "kirimasim.showDetails",
@@ -457,6 +465,18 @@
           "command": "kirimasim.openResults",
           "when": "isWorkspaceTrusted && (explorerResourceIsFolder || resourceExtname == .json || resourceFilename == results.jsonl)",
           "group": "navigation@90"
+        },
+        {
+          "command": "kirimasim.openSpiceSchematic",
+          "when": "isWorkspaceTrusted && resourceScheme =~ /^(file|vscode-remote)$/ && resourceExtname =~ /^\\.(sp|cir|ckt|spice)$/i",
+          "group": "navigation@93"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "kirimasim.openSpiceSchematic",
+          "when": "isWorkspaceTrusted && resourceScheme =~ /^(file|vscode-remote)$/ && (resourceExtname =~ /^\\.(sp|cir|ckt|spice)$/i || resourceLangId == spice)",
+          "group": "navigation@1"
         }
       ]
     },
@@ -504,6 +524,21 @@
           "scope": "machine",
           "default": "",
           "markdownDescription": "%config.regressPath%"
+        },
+        "kirimasim.spicePath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "markdownDescription": "%config.spicePath%"
+        },
+        "kirimasim.spiceLibraryFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "scope": "machine",
+          "default": [],
+          "markdownDescription": "%config.spiceLibraryFolders%"
         },
         "kirimasim.runTimeoutSeconds": {
           "type": "integer",

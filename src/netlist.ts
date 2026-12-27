@@ -1,0 +1,207 @@
+// The circuit that kirimaspice reported for a netlist (SPICE-02, SPICE-03). The service has checked its
+// fields. This file finds the level to draw and the places that belong to a selection. It never reads a
+// netlist for its meaning, and it has no dependency on VS Code.
+
+export interface Place {
+  /** An index into `files`. Lines and columns count from 1, and columns count bytes. */
+  file: number;
+  line: number;
+  column?: number;
+}
+
+interface Word {
+  name: string;
+  location: Place | null;
+}
+
+export interface Terminal extends Word {
+  net: string;
+}
+
+export interface Element extends Word {
+  kind: string;
+  terminals: Terminal[];
+  /** Of F, H and W the controlling sources, of K the inductors. */
+  elements?: Word[];
+  model?: Word;
+  value?: { text: string; location: Place | null; end: Place | null };
+  /** Of an X element: an index into `circuits`. */
+  circuit?: number;
+}
+
+export interface Circuit {
+  name: string;
+  ports: string[];
+  elements: Element[];
+  location?: Place | null;
+}
+
+export interface SourceFile {
+  /** Relative to the workspace folder, or absolute for a file outside it. */
+  path: string;
+  sha256: string;
+  /** Only a file with one of these may be opened: inside the folder, or in a library folder of the user settings. */
+  rel?: string;
+  library?: string;
+}
+
+export interface Netlist {
+  version: string;
+  files: SourceFile[];
+  circuits: Circuit[];
+  instances: Array<{ path: string; circuit: number; nets: string[] }>;
+  supplies: Array<{ net: string; source: string; volts: number }>;
+  globals: string[];
+}
+
+export interface NetlistError {
+  version: string;
+  files: SourceFile[];
+  error: { message: string; location?: Place | null };
+}
+
+/** One step from the top level to the circuit that is shown. */
+export interface Step {
+  /** The name of the X element, or of the netlist at the top. */
+  name: string;
+  circuit: number;
+  /** Of the instance, as in the results: `x1.x2`. Undefined in a subcircuit that no instance was chosen for. */
+  path?: string;
+}
+
+/** What the page draws: one level of the circuit. */
+export interface Sheet {
+  elements: Array<{
+    name: string;
+    kind: string;
+    terminals: Array<{ name: string; net: string }>;
+    controls?: string[];
+    model?: string;
+    value?: string;
+    /** The name of the subcircuit of an X element, and whether its body can be opened. */
+    circuit?: string;
+    opens?: boolean;
+  }>;
+  ports: string[];
+  /** The nets that a source holds at a constant voltage. */
+  rails: Array<[string, number]>;
+  /** The names in the results, where they differ from those on the sheet. */
+  names: Array<[string, string]>;
+}
+
+export type Selection = { element: number; terminal?: number } | { net: string };
+
+const GROUND = '0';
+
+export class Level {
+  readonly circuit: Circuit;
+  readonly sheet: Sheet;
+
+  /** `trail` leads from the top level to this one. */
+  constructor(readonly netlist: Netlist, readonly trail: Step[]) {
+    const { circuit: index, path } = trail[trail.length - 1];
+    const circuit = netlist.circuits[index];
+    const outer = path ? netlist.instances.find((i) => i.path === path)?.nets : undefined;
+    const ports = new Map(circuit.ports.map((port, i) => [port, outer?.[i]]));
+    const globals = new Set(netlist.globals);
+    const nameOf = (net: string) => net === GROUND || globals.has(net) ? net
+      : ports.get(net) ?? (path ? `${path}.${net}` : net);
+    const held = new Map(netlist.supplies.filter((s) => s.volts !== 0).map((s) => [s.net, s.volts]));
+    // A port that is tied to ground outside is drawn as ground.
+    const drawn = (net: string) => nameOf(net) === GROUND ? GROUND : net;
+    const nets = [...new Set([...circuit.ports, ...circuit.elements.flatMap((e) => e.terminals.map((t) => t.net))])];
+    this.circuit = circuit;
+    this.sheet = {
+      elements: circuit.elements.map((e) => ({
+        name: e.name, kind: e.kind, terminals: e.terminals.map((t) => ({ name: t.name, net: drawn(t.net) })),
+        controls: e.elements?.map((c) => c.name), model: e.model?.name, value: e.value?.text,
+        ...(e.circuit === undefined ? {} : { circuit: netlist.circuits[e.circuit].name, opens: true }),
+      })),
+      ports: circuit.ports.filter((port) => drawn(port) !== GROUND),
+      rails: nets.flatMap((net) => {
+        const volts = held.get(nameOf(net));
+        return volts === undefined ? [] : [[net, volts] as [string, number]];
+      }),
+      names: nets.filter((net) => nameOf(net) !== net && drawn(net) !== GROUND).map((net) => [net, nameOf(net)]),
+    };
+  }
+
+  /** The way into the body of an X element. */
+  inside(index: number): Step[] | undefined {
+    const element = this.circuit.elements[index];
+    if (element?.circuit === undefined) {
+      return undefined;
+    }
+    const { path } = this.trail[this.trail.length - 1];
+    const inner = path === undefined ? undefined : [path, element.name.toLowerCase()].filter(Boolean).join('.');
+    const known = inner !== undefined && this.netlist.instances.some((i) => i.path === inner && i.circuit === element.circuit);
+    return [...this.trail, { name: element.name, circuit: element.circuit, ...(known ? { path: inner } : {}) }];
+  }
+
+  has(selection: Selection): boolean {
+    if ('net' in selection) {
+      return this.circuit.ports.includes(selection.net) || this.places(selection).length > 0;
+    }
+    const element = this.circuit.elements[selection.element];
+    return !!element && (selection.terminal === undefined || selection.terminal in element.terminals);
+  }
+
+  /** Where the words of a selection stand: the name of an element, or the words that name a net. */
+  places(selection: Selection): Place[] {
+    const { elements } = this.circuit;
+    if ('net' in selection) {
+      const drawn = (e: number, t: number) => this.sheet.elements[e].terminals[t].net;
+      return elements.flatMap((element, e) => element.terminals
+        .filter((_, t) => drawn(e, t) === selection.net).flatMap(({ location }) => location ?? []));
+    }
+    const element = elements[selection.element];
+    const { location } = selection.terminal === undefined ? element : element.terminals[selection.terminal];
+    return location ? [location] : [];
+  }
+
+  /** What stands at a place of the netlist: a terminal, or the element whose lines hold it. */
+  at(file: number, line: number, column: number, end: (place: Place) => number): Selection | undefined {
+    const index = this.circuit.elements.findIndex((element) => {
+      const first = element.location;
+      const last = Math.max(0, ...[element.value?.end, element.model?.location, ...element.terminals.map((t) => t.location)]
+        .map((place) => place?.line ?? 0), first?.line ?? 0);
+      return first?.file === file && line >= first.line && line <= last;
+    });
+    if (index < 0) {
+      return undefined;
+    }
+    const terminal = this.circuit.elements[index].terminals.findIndex(({ location }) => location?.column !== undefined
+      && location.file === file && location.line === line && column >= location.column && column <= end(location));
+    return terminal < 0 ? { element: index } : { element: index, terminal };
+  }
+}
+
+/** The way to the top level of a netlist with this file name. */
+export function top(name: string): Step[] {
+  return [{ name, circuit: 0, path: '' }];
+}
+
+/** The same way in a netlist that was read again, as far as it still exists. */
+export function follow(netlist: Netlist, trail: Step[]): Level {
+  let level = new Level(netlist, trail.slice(0, 1));
+  for (const step of trail.slice(1)) {
+    const index = level.circuit.elements.findIndex((e) => e.name === step.name && e.circuit !== undefined);
+    const next = level.inside(index) ?? choose(netlist, level.trail, step.name);
+    if (!next) {
+      break;
+    }
+    level = new Level(netlist, next);
+  }
+  return level;
+}
+
+/** The subcircuits of a file without a circuit of its own, such as a library. */
+export function library(netlist: Netlist): Array<{ name: string; elements: number }> {
+  return netlist.circuits[0].elements.length ? []
+    : netlist.circuits.slice(1).map((c) => ({ name: c.name, elements: c.elements.length }));
+}
+
+export function choose(netlist: Netlist, trail: Step[], name: string): Step[] | undefined {
+  const circuit = library(netlist).findIndex((c) => c.name === name) + 1;
+  return circuit && trail.length === 1 ? [...trail, { name, circuit }] : undefined;
+}
