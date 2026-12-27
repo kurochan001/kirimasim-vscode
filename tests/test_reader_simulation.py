@@ -241,6 +241,23 @@ class SimulationTests(ReaderCase):
         self.assertEqual(bins[2]["reason"], "no-bins")
         self.assertNotIn("hits", bins[2])
 
+    def test_t14_bins_keep_the_names_of_kirimasim_0_7_5(self):
+        cov = json.loads((EXAMPLE / "coverage.json").read_text())
+        run = self.ok("results.open", path=self.put("before.json", cov))["runId"]
+        self.assertTrue(all("binName" not in row for row in self.all_items(run, "bins")))
+        # Two bins may have one name, and a file merged from several versions can lack some.
+        names = ["low", "low", None]
+        for row, name in zip(cov["points"], names, strict=True):
+            if name:
+                row["name"] = name
+        run = self.ok("results.open", path=self.put("names.json", cov))["runId"]
+        rows = self.all_items(run, "bins")
+        self.assertEqual([row.get("binName") for row in rows], [*names, None])
+        self.assertEqual([row["name"] for row in rows[:3]], [row["label"] for row in cov["points"]])
+        self.assertEqual(self.ok("results.detail", runId=run, itemId=rows[1]["itemId"])["binName"], "low")
+        cov["points"][0]["name"] = 1
+        self.assertEqual(self.fails("INVALID_INPUT", "results.open", path=self.put("bad.json", cov))["field"], "points[0].name")
+
     def test_t14_incomplete_functional_coverage_is_isolated_per_file(self):
         cov = json.loads((EXAMPLE / "coverage.json").read_text())
         self.put("good.json", cov)

@@ -213,7 +213,7 @@ U0 が未達と報告しただけで除外候補を作ることはありませ�
 | 場所 | 意味と注意 |
 |---|---|
 | `directives` | `cover-property` の `attempts`、`successes`、`vacuous` は別の値です。`cover-sequence` の `matches` と混ぜません |
-| `points` と `unmeasured` | `instance`・`point`・`bin` を識別し、`hits` と `at_least`、未計測の理由を表示。default bin は達成率に含めない |
+| `points` と `unmeasured` | `instance`・`point`・`bin` を識別し、kirimasim 0.7.5 以降が書く bin の `name` を `binName` に入れ、`hits` と `at_least`、未計測の理由を表示。default bin は達成率に含めない |
 | `code.points` | `code-1`〜`code-4` の行・分岐・式・FSM。種別、インスタンス、ソース位置、`ordinal` で識別し、`arm` と `count` を表示 |
 | `code.unmeasured` | `reason` を表示。実行回数ゼロの測定点と区別 |
 

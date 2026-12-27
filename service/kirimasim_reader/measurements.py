@@ -138,6 +138,8 @@ def bins(doc: Record, provenance: Record, info: Record) -> list[Item]:
                     raise c.inconsistent(at, "duplicate functional bin")
                 catalog.ordinals.add(number)
                 hits = c.counter(row, "hits", at)
+                if "name" in row:  # kirimasim 0.7.5 or later. The name of the point is its label.
+                    fields["binName"] = c.text(row, "name", at, empty=True)
                 fields.update(bin=ordinal, hits=hits, status="default" if default else
                               "covered" if int(hits) >= int(fields["at_least"]) else "below")
                 if "reason" in row:

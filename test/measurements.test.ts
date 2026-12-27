@@ -253,3 +253,14 @@ test('T14: a default bin is separate from achievement, even above threshold', ()
   assert.equal(measurementLabel(item, plain), 'top.cg [0,2,0,1,3] · x #2 · bin 0');
   assert.equal(measurementStatus(item, plain), 'Hits 3 · default bin excluded from coverage');
 });
+
+test('T14: a bin is shown with the name that kirimasim 0.7.5 or later gives it', () => {
+  const item = { category: 'bins', group: 'top.cg', instance: '[0,2,0,1,3]', point: '3', bin: '12', kind: 'cross-bin',
+    name: 'both', binName: '<high[1],auto[WRITE]>', status: 'below', hits: '0', at_least: '1', bins: '16', weight: '1' };
+  assert.equal(measurementLabel(item, plain), 'top.cg [0,2,0,1,3] · both #3 · <high[1],auto[WRITE]> · bin 12');
+  assert.match(detailDocument({ kind: 'coverage', rootName: 'root', path: 'c.json', opened: {} }, item, plain),
+    /^top\.cg \[0,2,0,1,3\] · both #3 · <high\[1\],auto\[WRITE\]> · bin 12$/m);
+  // The name of a state is no secret, whatever it is called.
+  assert.match(measurementLabel({ ...item, binName: 'there_back[TOKEN=>READ]' }, plain), / · there_back\[TOKEN=>READ\] · bin 12$/);
+  assert.equal(measurementLabel({ ...item, binName: '' }, plain), 'top.cg [0,2,0,1,3] · both #3 · bin 12');
+});

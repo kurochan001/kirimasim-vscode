@@ -1680,3 +1680,39 @@ On 2026-12-28 the maintainer approved the specification of [S7](spice.md#drawing
 **One existing test was changed.** The placement test of S2 read the position of a symbol from its corner. A symbol is now described from its middle, so that it can be turned, and the test reads that. What it expects is the same.
 
 **Not run:** the [steps for moving](acceptance.md#schematics-of-spice-netlists-s2) by hand inside VS Code, VS Code 1.90, Linux, WSL2 and Remote SSH.
+
+### Waveforms and figures of UVM template regressions (IO-06)
+
+On 2026-12-28 the extension was tried with a real `dv.py regress --wave-rerun`. The template can do this since [`364f9b1`](https://github.com/kurochan001/kirimasim-uvm-template/commit/364f9b1), after [its issue 1](https://github.com/kurochan001/kirimasim-uvm-template/issues/1). The option runs each failed simulation job again with waveforms and counts it once.
+
+**The extension reported a conflict that did not exist.** It counted both runs of a job, found 20 where `summary.json` says 11, and showed **Conflicting summary**. It now counts the first runs only.
+
+| Also new | Content |
+|---|---|
+| **Runs** | The simulations that passed, the answers of the formal checks and the coverage of each build, as `summary.json` gives them. No row repeats these figures, so they are not checked |
+| Order of the items | Failed ones stand first, and those that a tag does not select stand last. In the real regression 108 names stood before the four failures |
+| Details of a failed attempt | Each simulation that failed, with the reason and the command that repeats it. A job can run several tests |
+
+| Check on macOS, with template `7343582`, kirimasim-regress `ee3f6af` and a planted fault in the CRC | Result |
+|---|---|
+| The tag `smoke` with `--wave-rerun` | 20 attempts open without a conflict: 2 passed, and 9 failed twice. All 9 waveforms are offered on both attempts, with the time of the first error |
+| **Rerun Failed Attempt…** on `t_bad_cmd` in a window of VS Code 1.151.1, with kirimasim 0.7.5 | Both seeds failed again after 136 s on a busy machine, and the new second attempts have their `waves.fst`. This regression names no root, so the extension asked for it |
+| Four older regressions of the template, with 11 to 252 attempts | Open without a conflict, now with their figures |
+
+**Not covered:** a second run that passes, except in the reader tests, and the waveforms in a real Surfer.
+
+### kirimasim 0.7.5 and the names of bins (T14)
+
+kirimasim [0.7.5](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.5) was published on 2026-12-28 from commit `632a8c0b9`. Its coverage file names every bin, for example `mid[4]`, `there_back[READ=>WRITE]` or `<low,auto[IDLE]>` for a pair in a cross. **Coverage / UNR** now shows the name before the number. Files of earlier versions show the number alone, as before.
+
+| Check on macOS 27.3 arm64 with the published archive | Result |
+|---|---|
+| SHA-256 of the archive | Equal to the published one, `e32866cd3041…` |
+| [`check-v1.py`](../scripts/check-v1.py) with all its options | Passed. It also compares the names of 11 bins now. With 0.7.4 it passes without them |
+| A covergroup that extends another one, replaces a coverpoint and crosses the rest, and one without a point | All 61 bins open with their names |
+| Inspections with schematics of the benchmark circuits | 36 succeeded and equal those of 0.7.4, apart from the paths and the version. `holdout_waveform.sv` is refused as before. All 34 modules with contents were drawn |
+| Real windows of VS Code 1.151.1 and 1.90.0, driven by a script | The steps for schematics passed, as with 0.7.4 |
+| Desktop suite with UVM template `30ee8b0` | All 95 steps and Restricted Mode passed with VS Code 1.151.1 and with 1.90.0 |
+| [`check-unr.py`](../scripts/check-unr.py) with kirimasim-unr `d7987d8` | Passed with one HIT, one MISS and two NOT_RUN reachability verdicts |
+
+**Not covered:** the Linux archive of 0.7.5, and with it Ubuntu and WSL2.

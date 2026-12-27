@@ -381,6 +381,12 @@ def check(binary: Path, root: Path, *, check_toggle: bool = False, check_timing:
     require(measured["coverage"][0].get("binCounts") == {"covered": 3, "below": 13, "default": 6, "unmeasured": 2},
             "lost bins from a cross, a default-only point or an unsampled group")
     incomplete = strictjson.loads((root / "bins.json").read_bytes())
+    # kirimasim 0.7.5 and later name every bin.
+    if named := {(str(row["point"]), str(row["bin"])): row["name"] for row in incomplete["points"] if "name" in row}:
+        shown = reader.list({"runId": measured["runId"], "view": "bins"})["items"]
+        require({(row["point"], row["bin"]): row.get("binName") for row in shown if "bin" in row} == named
+                and named["0", "0"] == "auto[0]" and named["3", "0"] == "<auto[0],ab[0]>", "lost or changed the name of a bin")
+        print(f"T14 read the names of {len(named)} bins")
     incomplete["points"] = [row for row in incomplete["points"] if row["hits"]]
     (root / "missing.json").write_text(strictjson.dumps(incomplete), encoding="utf-8")
     request = {"v": 1, "id": "missing", "method": "results.open", "params": {"path": "missing.json"}}

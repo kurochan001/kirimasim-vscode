@@ -555,7 +555,7 @@ Not yet possible: adding, connecting and deleting elements in the schematic, wav
 
 ## Viewing coverage (V1)
 
-Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
+Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. With kirimasim 0.7.5 or later each bin also has its name, such as `mid[4]` or `<low,auto[IDLE]>`. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.
 
 To see the branch counts alongside the line counts, clear the filter and open [coverage.sv](test/fixtures/coverage.sv#L24-L25). The `else` on line 25 and the false branch on line 24 both have a count of zero.
 
@@ -667,7 +667,7 @@ kirimasim-regress judged these values, and the extension shows its words. `obser
 
 **A regression of the UVM template.** `dv.py regress` of kirimasim-uvm-template writes up to three regressions, `sim`, `evidence` and `formal`, and adds them up in `summary.json`. Open that directory or its `summary.json`. [The third example](docs/example/uvm-regression) has all three parts and one failure.
 
-![Regression lists the parts sim, evidence and formal, and sim holds a failed attempt. Runs shows the items by their verdict, the failed one first, and each part with its counts.](docs/images/v1-uvm-regression.png)
+![Regression lists the parts sim, evidence and formal, and sim holds a failed attempt. Runs shows the items by their verdict, the failed one first, each part with its counts, 3 of 4 simulations passed and the answers of the formal checks. The details name the simulation that failed and the command that repeats it.](docs/images/v1-uvm-regression.png)
 
 **Runs** shows what `summary.json` says about the items, the commit, the master seed and the tools. It also gives the number of simulations that passed, the answers of the formal checks and the coverage of each build. The attempts come from the parts. When the two differ, both values are shown with **Conflicting summary**. A part that is missing or cannot be read is named, and the others stay usable. An interrupted regression has no `summary.json` yet. Open one of its parts alone.
 
@@ -732,7 +732,7 @@ Editing or replacing a log expires its previews. If the reader detects a change 
 - The plan decides which programs start, and they run with your permissions. Repeat only regressions that you trust.
 - `kirimasim.runTimeoutSeconds` covers the whole rerun. Raise it for long tests.
 - After **Cancel**, `kirimasim-regress` ends its jobs one after the other, each with a grace period of 10 seconds by default. Wait for the notification.
-- In a regression of the UVM template, the attempts of the part `evidence` cannot run again this way. Waveforms of the other parts need [a change in the template](https://github.com/kurochan001/kirimasim-uvm-template/issues/1).
+- In a regression of the UVM template, the attempts of the part `evidence` cannot run again this way. The reruns of `sim` write waveforms if the field `wave_arg` of the item table is `--waves`, as in templates from [`364f9b1`](https://github.com/kurochan001/kirimasim-uvm-template/commit/364f9b1) on.
 
 ## Documents
 

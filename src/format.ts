@@ -501,7 +501,9 @@ export function coverageFile(opened: Fields | undefined, item: Fields): Coverage
 export function measurementLabel(item: Record<string, unknown>, t: Translate): string {
   if (item.category === 'bins') {
     const point = `${str(item.group)} ${str(item.instance)} · ${str(item.name)} #${str(item.point)}`;
-    return item.bin === undefined ? point : `${point} · bin ${str(item.bin)}`;
+    // The name comes first, because a narrow sidebar clips the end. Two bins of a point can have the same name.
+    const name = item.binName ? ` · ${str(item.binName)}` : '';
+    return item.bin === undefined ? point : `${point}${name} · bin ${str(item.bin)}`;
   }
   const position = !Array.isArray(item.source) ? '-'
     : item.sourceFile ? [item.sourceFile, ...item.source.slice(1)].join(':') : item.source.join(':');

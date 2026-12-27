@@ -555,7 +555,7 @@ kirimasim 0.7.1 のシミュレーションには、kirimasim-unr [`c78d672`](ht
 
 ## カバレッジを表示する（V1）
 
-「結果を開く」で [coverage.json](docs/example/coverage.json) を開きます。**Coverage / UNR** で **機能カバレッジの bin** を展開すると、`value` の2個の bin それぞれのヒット数としきい値2を比較できます。default bin のヒット数は表示し、達成率からは除きます。`unused` には通常の bin がありません。**コードカバレッジ** で種別を `branch`、インスタンスを `coverage_demo` に絞ると、24行目の分岐の両側を確認できます。false 側の実行回数は0です。6行目の連続代入は未計測です。
+「結果を開く」で [coverage.json](docs/example/coverage.json) を開きます。**Coverage / UNR** で **機能カバレッジの bin** を展開すると、`value` の2個の bin それぞれのヒット数としきい値2を比較できます。default bin のヒット数は表示し、達成率からは除きます。`unused` には通常の bin がありません。kirimasim 0.7.5 以降の結果では、bin ごとに `mid[4]` や `<low,auto[IDLE]>` のような名前も表示します。**コードカバレッジ** で種別を `branch`、インスタンスを `coverage_demo` に絞ると、24行目の分岐の両側を確認できます。false 側の実行回数は0です。6行目の連続代入は未計測です。
 
 フィルターを解除して [coverage.sv](test/fixtures/coverage.sv#L24-L25) を開くと、行と分岐の実行回数をソースと見比べられます。24行目の false 側と25行目の `else` は、どちらも実行回数が0です。
 
@@ -667,7 +667,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 
 **UVM テンプレートの回帰テスト。** kirimasim-uvm-template の `dv.py regress` は、`sim`、`evidence`、`formal` の最大3つの回帰テストを実行し、`summary.json` に集計します。そのディレクトリか `summary.json` を開いてください。[3つ目の例](docs/example/uvm-regression)には3つの部分がすべてあり、不合格が1件あります。
 
-![「回帰テスト」に sim、evidence、formal の3つの部分が並び、sim に不合格の試行がある。Runs には、不合格を先頭に判定ごとの項目が並び、その下に部分ごとの件数が並ぶ。](docs/images/v1-uvm-regression.ja.png)
+![「回帰テスト」に sim、evidence、formal の3つの部分が並び、sim に不合格の試行がある。Runs には、不合格を先頭に判定ごとの項目が並び、その下に部分ごとの件数、シミュレーション 4 件中 3 件の成功、フォーマル検査の答えが並ぶ。詳細には、失敗したシミュレーションと再現するコマンドがある。](docs/images/v1-uvm-regression.ja.png)
 
 **Runs** には、項目の判定、コミット、マスター seed、ツールのバージョンを `summary.json` のまま表示します。合格したシミュレーションの数、フォーマル検査の答え、ビルドごとのカバレッジも並びます。試行は各部分の結果から読みます。両者が食い違えば「集計と結果が不一致」として両方の値を示します。欠けているか読めない部分があれば名前を示し、残りの部分はそのまま使えます。中断した回帰テストには、まだ `summary.json` がありません。その場合は部分を1つずつ開いてください。
 
@@ -732,7 +732,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 - 起動するプログラムは計画で決まり、あなたの権限で動きます。信頼できる回帰テストだけを再実行してください。
 - `kirimasim.runTimeoutSeconds` は再実行全体に適用されます。長いテストでは値を大きくしてください。
 - **キャンセル** を選ぶと、`kirimasim-regress` が実行中のジョブを1つずつ終わらせます。1つにつき、既定で10秒の猶予があります。通知が出るまでお待ちください。
-- UVM テンプレートの回帰テストでは、`evidence` の試行をこの方法で再実行できません。ほかの部分で波形を得るには、[テンプレート側の変更](https://github.com/kurochan001/kirimasim-uvm-template/issues/1)が必要です。
+- UVM テンプレートの回帰テストでは、`evidence` の試行をこの方法で再実行できません。`sim` の再実行で波形を残すには、検証項目表の `wave_arg` を `--waves` にします。[`364f9b1`](https://github.com/kurochan001/kirimasim-uvm-template/commit/364f9b1) 以降のテンプレートでは、はじめからこの値です。
 
 ## 資料
 

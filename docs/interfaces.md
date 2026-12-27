@@ -213,7 +213,7 @@ Within this schema the reader checks `definitions` and `code.definitions` indepe
 | Location | Meaning and notes |
 |---|---|
 | `directives` | `attempts`, `successes` and `vacuous` of `cover-property` are separate values. Do not mix them with `matches` of `cover-sequence` |
-| `points` and `unmeasured` | Identify by `instance`, `point` and `bin`, and show `hits`, `at_least` and the reason a point was not measured. Default bins are not included in the achievement rate |
+| `points` and `unmeasured` | Identify by `instance`, `point` and `bin`, return the `name` that kirimasim 0.7.5 or later gives a bin as `binName`, and show `hits`, `at_least` and the reason a point was not measured. Default bins are not included in the achievement rate |
 | `code.points` | Lines, branches, expressions and FSMs in `code-1` through `code-4`. Identify each by kind, instance, source position and `ordinal`. Show `arm` and `count` |
 | `code.unmeasured` | Show `reason`. Distinguish it from a measured point executed zero times |
 
