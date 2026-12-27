@@ -1716,3 +1716,21 @@ kirimasim [0.7.5](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.5) 
 | [`check-unr.py`](../scripts/check-unr.py) と kirimasim-unr `d7987d8` | HIT 1件、MISS 1件、到達性の NOT_RUN 2件で合格 |
 
 **確認していないもの**　0.7.5 の Linux 用の配布物。Ubuntu と WSL2 でも未確認。
+
+### 比較のカバレッジ目標と再実行（IO-06）
+
+2026年12月28日、`kirimasim-regress diff` の出力にある `coverage` と `diagnostics` の行を、**回帰テスト** に表示するようにしました。[issue 5](#失敗のグループ比較二分探索io-06) の時点では件数だけを表示していました。形式は kirimasim-regress `33024fa` のものです。`bd6f010` より前のファイルにはコードカバレッジの目標に `sources` がありませんが、これも開けます。
+
+| 部分 | 変更 |
+|---|---|
+| [リーダー](../service/kirimasim_reader/analyses.py) | 一覧 `diffGoals` と `diffReruns` を追加。目標は記録された2つの状態で分け、比べられるかどうかの判定はそのまま渡す |
+| [表示](../src/analyses.ts) | 目標と再実行を種類ごとのグループに分ける。詳細には両側を表で示す。再実行からは、開いている回帰テストの試行が開く |
+| [例](example/analyses/coverage-diff.json) | 小さな FIFO の2つの回帰テストについて、ツールが出力したままのファイル。カバレッジは kirimasim 0.7.5 で測った。再実行のあるテストだけは、シミュレーターを使わないスクリプト |
+
+| macOS での確認 | 結果 |
+|---|---|
+| リーダーの試験 | 目標と再実行のすべての種類、小数のある割合、1つの目標を2つのシミュレーターで測った場合。矛盾や型の誤り9種類を、原因の欄を示して拒否 |
+| VS Code 1.151.1 と 1.90.0 で、kirimasim 0.7.5 を使うデスクトップの試験 | この例を使う新しい手順を含めて合格 |
+| 実際のウィンドウで開いた、例の元になった2つの回帰テスト | 7件の目標がすべて、`kirimasim-regress diff` の画面出力と一致。再実行から、回帰テスト `later` の試行2が開いた |
+
+**確認していないもの**　Ubuntu と WSL2、および実際のプロジェクトの比較。

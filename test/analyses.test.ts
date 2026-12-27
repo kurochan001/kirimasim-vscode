@@ -53,6 +53,39 @@ test('IO-06: rows say the verdicts, the experiment and the symptom', () => {
     'skip · Cleanup failed · no build');
 });
 
+test('IO-06: coverage goals and reruns of a comparison keep the words of the tool', () => {
+  const side = { status: 'reached', simulator: 'kirimasim', version: '0.7.5', required: '100', counted: '3', total: '3' };
+  const group = { kind: 'functional', item: 'FIFO-01', goal: 'tb.levels', scope: 'run', configuration: 'depth 4', test: 'levels', seed: '7',
+    selector: 'group', countedFrom: null, earlier: side, later: { ...side, status: 'not reached', counted: '2' }, comparison: 'same', reasons: [] };
+  assert.deepEqual(analysisRow('diffGoals', group, plain), { label: 'FIFO-01 / tb.levels · depth 4 · levels · seed 7',
+    description: 'reached 3/3 → not reached 2/3 · comparable' });
+  const code = { kind: 'code', build: 'fifo', scope: 'tb', metric: 'line', sources: 'rtl/fifo.sv', earlier: { ...side, raw_counted: '3', raw_total: '4' },
+    later: null, comparison: 'unverified', reasons: ['missing evidence'] };
+  assert.deepEqual(analysisRow('diffGoals', code, plain), { label: 'fifo / tb · rtl/fifo.sv · line',
+    description: 'reached 3/3 → missing · comparability unverified (missing evidence)' });
+  const run = { kind: 'diff', rootName: 'root', path: 'diff.json', opened: { kind: 'diff', counts: {}, earlier: place, later: place,
+    reruns: { disagrees: 1 }, goals: { unchanged: 2, 'no longer reached': 1 } } };
+  const text = detailDocument(run, { ...code, origin: 'diff.json:coverage[0]' }, plain);
+  for (const line of [/^fifo \/ tb · rtl\/fifo\.sv · line$/m, /^required +\| +100 % \| missing$/m, /^before exclusions \| +3\/4 \| missing$/m,
+    /^The conditions differ or are not recorded\. The two numbers cannot be compared directly\.$/m]) {
+    assert.match(text, line);
+  }
+  const same = detailDocument(run, { ...group, origin: 'diff.json:coverage[1]' }, plain);
+  assert.match(same, /^Counted over: run$/m);
+  assert.match(same, /^Simulator: 0\.7\.5$/m);
+  assert.match(detailDocument(run, { ...group, later: { ...side, version: '0.7.6' }, origin: 'diff.json:coverage[1]' }, plain), /^Simulator: 0\.7\.5 → 0\.7\.6$/m);
+  assert.doesNotMatch(same, /cannot be compared directly|Only the first run/);
+  // A file that changed since keeps the names alone.
+  assert.match(detailDocument(run, { ...group, earlier: undefined, later: undefined, comparison: undefined, reasons: undefined,
+    changed: { reason: 'x' } }, plain), /^FIFO-01 \/ tb\.levels/);
+  const rerun = { kind: 'test', item: 'BR-01', test: 't_burst', seed: '3', attempt: '2', side: 'later', primary: 'fail', diagnostic: 'pass', status: 'disagrees' };
+  assert.deepEqual(analysisRow('diffReruns', rerun, plain), { label: 'Later: BR-01 / t_burst · seed 3 · attempt 2', description: 'first run fail, rerun pass' });
+  assert.match(detailDocument(run, { ...rerun, origin: 'diff.json:diagnostics[0]' }, plain), /^A rerun is for diagnosis\. The first run keeps its verdict\.$/m);
+  const fields = runFields(run, plain).map(([label, value]) => `${label}: ${value}`);
+  assert.deepEqual(fields.filter((f) => /goals|reruns/.test(f)),
+    ['Diagnostic reruns with another verdict: 1', 'Coverage goals no longer reached: 1', 'Unchanged coverage goals: 2']);
+});
+
 test('IO-06: a search without one commit and an unfinished side stand out', () => {
   assert.equal(analysisState({ kind: 'bisect', state: 'ambiguous', firstFailing: null }, plain), 'ambiguous');
   assert.equal(analysisAlert({ kind: 'bisect', state: 'ambiguous', firstFailing: null }), true);

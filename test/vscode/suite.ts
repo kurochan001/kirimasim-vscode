@@ -1391,6 +1391,27 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         && new RegExp(`^class = ${status} `, 'm').test(active()));
     }
 
+    // Its coverage goals and a rerun that passed. The regressions of this file are not in the example.
+    const goals = await open('coverage-diff.json');
+    assert.deepEqual((await texts(goals)).slice(1), ['Newly failing', 'Diagnostic reruns with another verdict', 'Coverage goals no longer reached',
+      'Coverage goals newly reached', 'Other changes of coverage goals', 'Unchanged coverage goals']);
+    const lists = (await children(api.regression, goals)).slice(1);
+    const lost = await until('three lost goals', async () => {
+      const found = await texts(lists[2]);
+      return found.length === 3 ? found : undefined;
+    });
+    assert.equal(lost[1], 'FIFO-01 / tb.levels · fifo | reached 3/3 → not reached 2/3 · comparable');
+    await vscode.commands.executeCommand('kirimasim.showDetails', (await children(api.regression, lists[2]))[2]);
+    await until('both sides of a goal', () => /^fifo \/ tb · rtl\/flags\.sv · branch$/m.test(active()) && /^counted +\| +3\/3 \| +2\/3$/m.test(active()));
+    const [rerun] = await until('the rerun', async () => {
+      const found = await children(api.regression, lists[1]);
+      return found.length ? found : undefined;
+    });
+    assert.equal(api.regression.getTreeItem(rerun).description, 'first run fail, rerun pass');
+    await vscode.commands.executeCommand('kirimasim.showDetails', rerun);
+    await until('the row of the rerun', () => /^A rerun is for diagnosis\. The first run keeps its verdict\.$/m.test(active()));
+    await vscode.commands.executeCommand('kirimasim.closeResults', goals);
+
     const bisect = await open('');
     assert.match(String(api.regression.getTreeItem(bisect).description), /^Bisection · First failing commit [0-9a-f]{12}$/);
     assert.deepEqual((await until('four trials', async () => {

@@ -324,9 +324,13 @@ VCD の時間の単位は `$timescale` から読みます。FST と GHW では�
 | --- | --- | --- | --- |
 | `triage` | `triage`、`failures` | グループ。1から始まる番号が `group`。失敗には、試行を識別する5項目と、属するグループの `group` がある | 失敗の数と違う `count`、重複したグループや失敗、グループに含まれない代表 |
 | `diff` | `diff` | 変化した判定。`earlier` と `later` があり、試行がなければ null。`change` はリーダーが加える | 重複した試行、両方で同じ判定 |
+| `diff` | `diffGoals` | カバレッジ目標。`kind`（`log`、`functional`、`code`）と名前、`earlier` と `later` がある。それぞれに `status`、`simulator`、`version` と数があり、目標がなければ null。ファイルの `origin` は `countedFrom` に入れる。`change` はリーダーが加える | どちらにもない目標、同じシミュレーターで重複した目標、未知の `kind` |
+| `diff` | `diffReruns` | 診断再実行。どちら側かを `side`、その判定を `diagnostic`、最初の実行の判定を `primary` に示す。`status` は `disagrees` か `agrees` | 重複した再実行、最初の実行がないのに判定が異なるとした再実行 |
 | `bisect` | `bisect` | 試したコミット。`outcome` と `reason` がある | 重複または短縮したコミット、唯一の候補ではない「最初に失敗したコミット」、ディレクトリの外を指す試行 |
 
-`change` は、今回の判定が fail、error、timeout で、以前が pass、skipped、not run、試行なしのどれかなら `newly failing` です。今回が pass で、以前が fail、error、timeout、既知の失敗のどれかなら `fixed` です。それ以外の組は `other` とします。`diff` は各テストの最初の実行だけを比べるので、リーダーは `attempt` を1とします。`diagnostics` と `coverage` は行数だけを概要に入れ、行そのものは表示しません。
+`change` は、今回の判定が fail、error、timeout で、以前が pass、skipped、not run、試行なしのどれかなら `newly failing` です。今回が pass で、以前が fail、error、timeout、既知の失敗のどれかなら `fixed` です。それ以外の組は `other` とします。`diff` は各テストの最初の実行だけを比べるので、リーダーは `attempt` を1とします。
+
+カバレッジ目標の `change` は、記録された2つの状態の片方だけが `reached` のとき、`no longer reached` か `newly reached` です。両側のすべての欄が等しければ `unchanged` とします。それ以外の組は、片側に目標がない場合も含めて `other` です。数値を比べられるかどうかは kirimasim-regress が判定します。リーダーはその結果の `comparison` と `reasons` をそのまま渡し、判定をやり直しません。
 
 **失敗から試行へ。** 概要は、`directory`、`commit`、`start`、`planDigest`、`resultsSha256` のうちファイルにあるもので回帰テストを示します。ファイルにあるパスは名前として扱い、開くことはありません。拡張機能は、同じルートで開いている回帰テストかその部分から、`resultsSha256` が等しいものを探します。見つかれば、`kind`、`item`、`test`、`seed`、`attempt` を `filter` に指定して試行を選びます。計画のダイジェストが同じでも、結果が違えば使いません。ハッシュのないファイルでは、開始時刻か計画のダイジェストが同じ回帰テストが1つだけ開いている場合に限り、そのことを知らせて試行を開きます。
 

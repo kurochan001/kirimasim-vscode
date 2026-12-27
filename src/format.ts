@@ -914,7 +914,8 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   const lines: string[] = [];
   const measurement = detail.category === 'code' || detail.category === 'bins' || detail.category === 'toggle';
   // A failure of a group has no signature of its own.
-  const analysis = !ANALYSES.includes(run.kind) ? undefined : run.kind === 'triage' && detail.signature === undefined ? 'failures' : run.kind;
+  const analysis = !ANALYSES.includes(run.kind) ? undefined : run.kind === 'triage' && detail.signature === undefined ? 'failures'
+    : detail.goal !== undefined || detail.metric !== undefined ? 'diffGoals' : detail.side !== undefined ? 'diffReruns' : run.kind;
   const title = run.kind === 'regression' ? attemptLabel(detail, t) : analysis ? analysisRow(analysis, detail, t).label
     : measurement ? measurementLabel(detail, t) : str(detail.id ?? detail.name);
   lines.push(title, '='.repeat(Math.max(3, [...title].length)), '');

@@ -1,0 +1,258 @@
+{
+  "schema": "kirimasim-regress.diff/1",
+  "earlier": {
+    "directory": "earlier",
+    "plan_digest": "ffc931cd1154e8c18fb8de615d46142f75302f1fd9e32ff6eea3b5076435287f",
+    "finished": true,
+    "interrupted": false,
+    "partial": false,
+    "commit": null,
+    "ci_run": null,
+    "results_sha256": "54124e246e3e07882665bf45077196c148b7ab4f49f0ba9a9ed9960bd1c26459"
+  },
+  "later": {
+    "directory": "later",
+    "plan_digest": "5ed7bc12387c09f3e6cc152c77f62ff4a7482cbc0e1d6c0f33493603e12c63d5",
+    "finished": true,
+    "interrupted": false,
+    "partial": false,
+    "commit": null,
+    "ci_run": null,
+    "results_sha256": "251cfb591c86ce08f79ce08f9d1344f846df83bc5b3f270234698c01941b74b4"
+  },
+  "verdict_changes": [
+    {
+      "item": "FIFO-02",
+      "test": "order",
+      "seed": 7,
+      "earlier": "pass",
+      "later": "fail",
+      "experiment": "different",
+      "reasons": [
+        "plan digest"
+      ],
+      "same_seed_discrepancy": false
+    }
+  ],
+  "diagnostics": [
+    {
+      "item": "FIFO-02",
+      "test": "order",
+      "seed": 7,
+      "side": "later",
+      "attempt": 2,
+      "diagnostic": "pass",
+      "primary": "fail",
+      "disagrees": true
+    }
+  ],
+  "coverage": [
+    {
+      "kind": "log",
+      "item": "FIFO-01",
+      "configuration": "fifo",
+      "scope": "item",
+      "test": null,
+      "seed": null,
+      "origin": "build",
+      "selector": null,
+      "goal": "depth3",
+      "earlier": {
+        "status": "not reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9), built with AppleClang 21.0.0.21000503",
+        "required": 2,
+        "observed": 0,
+        "counted": 0
+      },
+      "later": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9), built with AppleClang 21.0.0.21000503",
+        "required": 2,
+        "observed": 2,
+        "counted": 2
+      },
+      "comparison": "unverified",
+      "reasons": [
+        "design fingerprint"
+      ]
+    },
+    {
+      "kind": "log",
+      "item": "FIFO-01",
+      "configuration": "fifo",
+      "scope": "item",
+      "test": null,
+      "seed": null,
+      "origin": "build",
+      "selector": null,
+      "goal": "depth4",
+      "earlier": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9), built with AppleClang 21.0.0.21000503",
+        "required": 2,
+        "observed": 2,
+        "counted": 2
+      },
+      "later": {
+        "status": "not reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9), built with AppleClang 21.0.0.21000503",
+        "required": 2,
+        "observed": 0,
+        "counted": 0
+      },
+      "comparison": "unverified",
+      "reasons": [
+        "design fingerprint"
+      ]
+    },
+    {
+      "kind": "functional",
+      "item": "FIFO-01",
+      "configuration": "fifo",
+      "scope": "item",
+      "test": null,
+      "seed": null,
+      "origin": "build",
+      "selector": "cover",
+      "goal": "tb.c_drain",
+      "earlier": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 4,
+        "counted": 8,
+        "total": null
+      },
+      "later": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 4,
+        "counted": 6,
+        "total": null
+      },
+      "comparison": "same",
+      "reasons": []
+    },
+    {
+      "kind": "functional",
+      "item": "FIFO-01",
+      "configuration": "fifo",
+      "scope": "item",
+      "test": null,
+      "seed": null,
+      "origin": "build",
+      "selector": "group",
+      "goal": "tb.levels",
+      "earlier": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 100,
+        "counted": 3,
+        "total": 3
+      },
+      "later": {
+        "status": "not reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 100,
+        "counted": 2,
+        "total": 3
+      },
+      "comparison": "same",
+      "reasons": []
+    },
+    {
+      "kind": "code",
+      "build": "fifo",
+      "scope": "tb",
+      "metric": "branch",
+      "sources": "rtl/fifo.sv",
+      "earlier": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 80,
+        "raw_counted": 6,
+        "raw_total": 6,
+        "counted": 6,
+        "total": 6
+      },
+      "later": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 80,
+        "raw_counted": 6,
+        "raw_total": 6,
+        "counted": 6,
+        "total": 6
+      },
+      "comparison": "same",
+      "reasons": []
+    },
+    {
+      "kind": "code",
+      "build": "fifo",
+      "scope": "tb",
+      "metric": "branch",
+      "sources": "rtl/flags.sv",
+      "earlier": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 100,
+        "raw_counted": 3,
+        "raw_total": 3,
+        "counted": 3,
+        "total": 3
+      },
+      "later": {
+        "status": "not reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 100,
+        "raw_counted": 2,
+        "raw_total": 3,
+        "counted": 2,
+        "total": 3
+      },
+      "comparison": "same",
+      "reasons": []
+    },
+    {
+      "kind": "code",
+      "build": "fifo",
+      "scope": "tb",
+      "metric": "line",
+      "sources": "rtl/fifo.sv",
+      "earlier": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 100,
+        "raw_counted": 11,
+        "raw_total": 11,
+        "counted": 11,
+        "total": 11
+      },
+      "later": {
+        "status": "reached",
+        "simulator": "kirimasim",
+        "version": "kirimasim 0.7.5 (commit 632a8c0b9fe9)",
+        "required": 100,
+        "raw_counted": 11,
+        "raw_total": 11,
+        "counted": 11,
+        "total": 11
+      },
+      "comparison": "same",
+      "reasons": []
+    }
+  ]
+}

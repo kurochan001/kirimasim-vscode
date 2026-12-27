@@ -25,6 +25,8 @@ ROW_TEXT = 400
 FAILED = {"fail", "error", "timeout"}
 NOT_FAILED = {"pass", "skipped", "not run", None}
 COMMIT = re.compile("[0-9a-f]{40}|[0-9a-f]{64}")
+GOAL_COUNTS = {"log": ("required", "observed", "counted"), "functional": ("required", "counted", "total"),
+               "code": ("required", "raw_counted", "raw_total", "counted", "total")}
 Record = dict[str, Any]
 
 
@@ -128,6 +130,84 @@ def change(earlier: str | None, later: str | None) -> str:
     return "other"
 
 
+def _goal(row: Record, side: str, at: str) -> Record | None:
+    """One coverage goal in one regression, or None if that regression does not have it."""
+    if c.member(row, side, at) is None:
+        return None
+    at = c.join(at, side)
+    raw = c.obj(row[side], at)
+    goal = {"status": c.text(raw, "status", at), **{key: _nullable(raw, key, at) for key in ("simulator", "version")}}
+    for key in GOAL_COUNTS[row["kind"]]:
+        # A percentage can have decimals. Counts never do.
+        percent = key == "required" and isinstance(c.member(raw, key, at), float)
+        goal[key] = f"{raw[key]:.15g}" if percent else c.counter(raw, key, at, nullable=True)
+    return goal
+
+
+def goal_change(earlier: Record | None, later: Record | None) -> str:
+    """Sort the two states of a coverage goal for the view, by the words of the tool."""
+    if earlier == later:
+        return "unchanged"
+    if earlier and later and (earlier["status"] == "reached") != (later["status"] == "reached"):
+        return "newly reached" if later["status"] == "reached" else "no longer reached"
+    return "other"
+
+
+def _goals(doc: Record, rel: str) -> list[Item]:
+    items = []
+    seen: set[tuple[Any, ...]] = set()
+    for index, raw in enumerate(c.array(doc, "coverage")):
+        at = f"coverage[{index}]"
+        row = c.obj(raw, at)
+        kind = c.text(row, "kind", at)
+        if kind not in GOAL_COUNTS:
+            raise c.inconsistent(c.join(at, "kind"), f"expected one of {', '.join(GOAL_COUNTS)}")
+        if kind == "code":
+            # Two goals of one scope can differ in the files that they count alone.
+            fields = {"kind": kind, **{key: c.text(row, key, at) for key in ("build", "scope", "metric")},
+                      "sources": _nullable(row, "sources", at, optional=True)}
+        else:
+            fields = {"kind": kind, **{key: c.text(row, key, at) for key in ("item", "goal", "scope")},
+                      **{key: _nullable(row, key, at) for key in ("configuration", "test", "selector")},
+                      "countedFrom": _nullable(row, "origin", at), "seed": c.counter(row, "seed", at, nullable=True)}
+        before, after = _goal(row, "earlier", at), _goal(row, "later", at)
+        if before is None and after is None:
+            raise c.inconsistent(at, "neither side has this goal")
+        # A goal that two simulators measured has a row for each of them.
+        key = (*fields.values(), *((side["simulator"], side["version"]) if side else None for side in (before, after)))
+        if key in seen:
+            raise c.inconsistent(at, "one goal is compared twice")
+        seen.add(key)
+        fields.update(earlier=before, later=after, change=goal_change(before, after),
+                      comparison=c.text(row, "comparison", at), reasons=c.strings(row, "reasons", at))
+        items.append(Item(fields, {**fields, "origin": f"{rel}:{at}"}, ("earlier", "later", "comparison", "reasons")))
+    return items
+
+
+def _reruns(doc: Record, rel: str) -> list[Item]:
+    items = []
+    seen: set[tuple[Any, ...]] = set()
+    for index, raw in enumerate(c.array(doc, "diagnostics")):
+        at = f"diagnostics[{index}]"
+        row = c.obj(raw, at)
+        side = c.text(row, "side", at)
+        if side not in ("earlier", "later"):
+            raise c.inconsistent(c.join(at, "side"), "expected earlier or later")
+        identity = _identity({**row, "kind": "test"}, at)
+        key = (side, *identity.values())
+        if key in seen:
+            raise c.inconsistent(at, "one rerun is listed twice")
+        seen.add(key)
+        disagrees = c.boolean(row, "disagrees", at)
+        primary = _nullable(row, "primary", at, empty=False)
+        if disagrees and primary is None:
+            raise c.inconsistent(at, "a rerun disagrees with a first run that is missing")
+        fields = {**identity, "side": side, "diagnostic": c.text(row, "diagnostic", at), "primary": primary,
+                  "status": "disagrees" if disagrees else "agrees"}
+        items.append(Item(fields, {**fields, "origin": f"{rel}:{at}"}, ("diagnostic", "primary")))
+    return items
+
+
 def _diff(doc: Record, rel: str) -> tuple[Record, dict[str, list[Item]]]:
     summary: Record = {}
     for side in ("earlier", "later"):
@@ -151,12 +231,11 @@ def _diff(doc: Record, rel: str) -> tuple[Record, dict[str, list[Item]]]:
                   "experiment": c.text(row, "experiment", at), "reasons": c.strings(row, "reasons", at),
                   "same_seed_discrepancy": c.boolean(row, "same_seed_discrepancy", at)}
         items.append(Item(fields, {**fields, "origin": f"{rel}:{at}"}, ("experiment", "reasons", "same_seed_discrepancy")))
-    diagnostics = [c.obj(raw, f"diagnostics[{i}]") for i, raw in enumerate(c.array(doc, "diagnostics"))]
+    reruns, goals = _reruns(doc, rel), _goals(doc, rel)
     summary["counts"] = dict(Counter(item.row["change"] for item in items))
-    summary["diagnostics"] = {"total": len(diagnostics), "disagree": sum(
-        c.boolean(row, "disagrees", f"diagnostics[{i}]") for i, row in enumerate(diagnostics))}
-    summary["coverageRows"] = len(c.array(doc, "coverage"))
-    return summary, {"diff": items}
+    summary["reruns"] = dict(Counter(item.row["status"] for item in reruns))
+    summary["goals"] = dict(Counter(item.row["change"] for item in goals))
+    return summary, {"diff": items, "diffGoals": goals, "diffReruns": reruns}
 
 
 def _commit(o: Record, key: str, at: str = "") -> str:

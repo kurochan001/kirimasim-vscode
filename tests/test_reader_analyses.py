@@ -63,6 +63,81 @@ class AnalysisTests(ReaderCase):
         self.assertEqual({row["later"] for row in self.rows(run, "diff", change="newly failing")}, {"fail"})
         self.assertEqual([(row["earlier"], row["later"]) for row in self.rows(run, "diff", change="fixed")], [("fail", "pass")])
 
+    def test_a_comparison_lists_its_coverage_goals_and_reruns(self):
+        run = self.open("coverage-diff.json")
+        self.assertEqual((run["counts"], run["reruns"], run["goals"]),
+                         ({"newly failing": 1}, {"disagrees": 1}, {"no longer reached": 3, "newly reached": 1, "other": 1, "unchanged": 2}))
+        name = lambda row: row.get("goal") or f"{row['sources']} {row['metric']}"
+        lost = self.rows(run, "diffGoals", change="no longer reached")
+        self.assertEqual([(row["kind"], name(row), row["earlier"]["counted"], row["later"]["counted"], row["comparison"]) for row in lost], [
+            ("log", "depth4", "2", "0", "unverified"), ("functional", "tb.levels", "3", "2", "same"),
+            ("code", "rtl/flags.sv branch", "3", "2", "same")])
+        self.assertEqual([name(row) for row in self.rows(run, "diffGoals", change="newly reached")], ["depth3"])
+        # Fewer hits of a goal that is still reached.
+        self.assertEqual([name(row) for row in self.rows(run, "diffGoals", change="other")], ["tb.c_drain"])
+        self.assertEqual([name(row) for row in self.rows(run, "diffGoals", change="unchanged")], ["rtl/fifo.sv branch", "rtl/fifo.sv line"])
+        [rerun] = self.rows(run, "diffReruns", status="disagrees")
+        self.assertEqual({key: rerun[key] for key in ("item", "test", "seed", "attempt", "side", "primary", "diagnostic")},
+                         {"item": "FIFO-02", "test": "order", "seed": "7", "attempt": "2", "side": "later", "primary": "fail", "diagnostic": "pass"})
+        doc = self.doc("coverage-diff.json")
+        doc["diagnostics"][0].update(diagnostic="fail", disagrees=False)
+        doc["diagnostics"].append({**doc["diagnostics"][0], "side": "earlier", "primary": None})
+        write_json(self.root / BASE / "changed.json", doc)
+        same = self.open("changed.json")
+        self.assertEqual((same["reruns"], [row["primary"] for row in self.rows(same, "diffReruns", status="agrees")]), ({"agrees": 2}, ["fail", None]))
+        # The origin of a log goal is not the origin of the row.
+        detail = self.ok("results.detail", runId=run["runId"], itemId=lost[0]["itemId"])
+        self.assertEqual((detail["origin"], detail["countedFrom"]), ("coverage-diff.json:coverage[1]", "build"))
+
+    def test_the_sort_of_a_goal_follows_both_states(self):
+        doc = self.doc("coverage-diff.json")
+        row = next(row for row in doc["coverage"] if row["kind"] == "functional")
+        cases = {("reached", "not measured"): "no longer reached", ("not measured", "reached"): "newly reached",
+                 ("not reached", "not measured"): "other", (None, "reached"): "other", ("reached", None): "other",
+                 ("not reached", "not reached"): "unchanged"}
+        side = lambda status: None if status is None else {**row["earlier"], "status": status}
+        doc["coverage"] = [{**row, "configuration": str(n), "earlier": side(a), "later": side(b)} for n, (a, b) in enumerate(cases)]
+        # A percentage can have decimals. Two simulators have a row each for one goal.
+        doc["coverage"][0]["later"]["required"] = 99.5
+        doc["coverage"].append({**doc["coverage"][5], "later": {**side("reached"), "simulator": "verilator"}})
+        write_json(self.root / BASE / "changed.json", doc)
+        rows = self.rows(self.open("changed.json"), "diffGoals")
+        self.assertEqual([row["change"] for row in rows], [*cases.values(), "newly reached"])
+        self.assertEqual((rows[0]["later"]["required"], rows[1]["later"]["required"]), ("99.5", "4"))
+
+    def test_older_code_goals_have_no_sources(self):
+        doc = self.doc("coverage-diff.json")
+        doc["coverage"] = [row for row in doc["coverage"] if row["kind"] == "code"][:1]
+        del doc["coverage"][0]["sources"]
+        write_json(self.root / BASE / "changed.json", doc)
+        self.assertIsNone(self.rows(self.open("changed.json"), "diffGoals")[0]["sources"])
+
+    def test_contradictions_in_goals_and_reruns_are_refused(self):
+        def goal(doc, **fields):
+            doc["coverage"][0].update(fields)
+
+        def rerun(doc, **fields):
+            doc["diagnostics"][0].update(fields)
+        cases = [
+            (lambda d: goal(d, kind="toggle"), "coverage[0].kind"), (lambda d: goal(d, earlier=None, later=None), "coverage[0]"),
+            (lambda d: d["coverage"].append(d["coverage"][0]), "coverage[7]"), (lambda d: rerun(d, side="both"), "diagnostics[0].side"),
+            (lambda d: rerun(d, primary=None), "diagnostics[0]"), (lambda d: d["diagnostics"].append(d["diagnostics"][0]), "diagnostics[1]"),
+        ]
+        for change, field in cases:
+            with self.subTest(field=field):
+                doc = self.doc("coverage-diff.json")
+                change(doc)
+                self.refused(doc, field)
+        for change, field in [
+            (lambda d: d["coverage"][0]["later"].update(counted=1.5), "coverage[0].later.counted"),
+            (lambda d: d["coverage"][0]["later"].pop("status"), "coverage[0].later.status"),
+            (lambda d: rerun(d, disagrees="yes"), "diagnostics[0].disagrees"),
+        ]:
+            with self.subTest(field=field):
+                doc = self.doc("coverage-diff.json")
+                change(doc)
+                self.refused(doc, field, "INVALID_INPUT")
+
     def test_the_sort_of_a_change_follows_both_verdicts(self):
         cases = {("pass", "error"): "newly failing", (None, "timeout"): "newly failing", ("skipped", "fail"): "newly failing",
                  ("not run", "fail"): "newly failing", ("known failure", "pass"): "fixed", ("timeout", "pass"): "fixed",

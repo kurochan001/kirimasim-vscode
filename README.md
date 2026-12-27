@@ -673,17 +673,29 @@ kirimasim-regress judged these values, and the extension shows its words. `obser
 
 `dv.py regress --wave-rerun` runs each failed simulation job a second time and writes its waveforms. The second run is a diagnostic rerun below the same part, and **Open Waveform in Surfer…** on the failed attempt offers its files. The first result stands, so neither `summary.json` nor the comparison counts the second one. The details of a failed attempt name each of its simulations that failed, with the reason and the command that repeats it.
 
-**Failure groups, comparisons and bisections.** `kirimasim-regress` can group the failures of a saved regression (`triage`), compare two regressions (`diff`) and search for the first failing commit (`bisect`). Save the output of the first two with `--json` in the workspace folder and open it with **Open Results…**. For a bisection, open its `bisect.json`. [The example](docs/example/analyses) has two regressions and all three files.
+**Failure groups, comparisons and bisections.** `kirimasim-regress` can group the failures of a saved regression (`triage`), compare two regressions (`diff`) and search for the first failing commit (`bisect`). Save the output of the first two with `--json` in the workspace folder and open it with **Open Results…**. For a bisection, open its `bisect.json`. [The example](docs/example/analyses) has two regressions and all three files. Its `coverage-diff.json` compares two others that also measured coverage.
 
 ![Regression lists the failure groups of triage.json, the larger one with five failures, and below them the newly failing tests of diff.json. A selected failure shows the attempt with its seed, first error and exit code.](docs/images/v1-regression-analyses.png)
 
 | File | What **Regression** shows |
 |---|---|
 | `triage.json` | The groups with their failures. Failures with the same first error stand together once numbers, times and paths are replaced. A group is a symptom, so it can have several causes |
-| `diff.json` | **Newly failing**, **Fixed** and **Other changes**. Each row has both verdicts and says whether the two experiments were the same |
+| `diff.json` | **Newly failing**, **Fixed** and **Other changes**. Each row has both verdicts and says whether the two experiments were the same. Below them are the diagnostic reruns and the [coverage goals](#coverage-goals-in-a-comparison) |
 | `bisect.json` | The tried commits with their outcomes. **Runs** names the first failing commit, or the candidates when the search ended without one |
 
 Select a failure, or one side of a change, to open that attempt. Its regression must be open in the same workspace folder, and `results.jsonl` must have the hash that the file recorded. Otherwise a message says which regression to open, and a failure still shows what the file recorded. Files from before kirimasim-regress `5133ed7` have no hash. For them the start time or the plan has to fit exactly one open regression, and a message points this out.
+
+<a id="coverage-goals-in-a-comparison"></a>**Coverage goals in a comparison.** If the regressions ran with `--coverage`, `diff.json` also compares the goals of the plan. **Coverage goals no longer reached** stand first.
+
+![Regression shows coverage-diff.json. A diagnostic rerun passed where the first run failed. Three coverage goals are no longer reached, one is newly reached, one has fewer hits and two are unchanged. The details of the goal tb.levels show 3 of 3 bins before and 2 of 3 now, with 100 % required.](docs/images/v1-regression-goals.png)
+
+| Text in a row | Meaning |
+|---|---|
+| **comparable** | kirimasim-regress found the same design, simulator version, points and exclusions on both sides |
+| **not comparable** | One of these differs, and the row names it. A lower number then need not mean a loss |
+| **comparability unverified** | One of them is not recorded, such as the design for a goal that is counted from a log |
+
+A diagnostic rerun is listed with the verdict of its first run. Select it to open the rerun in the open regression. A failure that passes when it is repeated with waveforms can depend on timing or on the order of events.
 
 Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.
 

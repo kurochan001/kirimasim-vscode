@@ -763,7 +763,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const current = registry.get(entry.key) === entry && entry.runId === node.runId && entry.connection === node.connection;
     const reason = !current || entry.state !== 'open' ? t('This analysis changed or was closed. Reopen it before opening its attempts.')
       : node.type === 'attempt' ? await openAttempt(entry, entry.opened?.[node.side], node.row)
-      : await openAttempt(entry, entry.opened?.regression, node.item);
+      : await openAttempt(entry, node.kind === 'diffReruns' ? entry.opened?.[node.item.side === 'earlier' ? 'earlier' : 'later'] : entry.opened?.regression, node.item);
     if (reason !== undefined) {
       if (node.type === 'item' && current) {
         // The file itself still says what the failure was.
@@ -774,7 +774,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   register('kirimasim.showDetails', async (node?: Node) => {
-    const named = node?.type === 'attempt' || (node?.type === 'item' && node.kind === 'failures');
+    const named = node?.type === 'attempt' || (node?.type === 'item' && ['failures', 'diffReruns'].includes(node.kind));
     await (named ? openNamedAttempt(node) : showItem(node));
   });
   function validOutput(node: Extract<Node, { type: 'output' }>): boolean {

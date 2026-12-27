@@ -8,6 +8,7 @@
 - **Moving symbols (S7a):** drag, rotate and mirror the symbols of a SPICE schematic, with undo. The places are kept in `<netlist>.layout.json` beside the netlist, which itself is not changed.
 - Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.
 - **Coverage:** bins are shown with their names, which kirimasim 0.7.5 or later writes.
+- **Comparisons of two regressions:** the coverage goals of the plan are listed, those no longer reached first, and the diagnostic reruns with the verdict of their first run.
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
 - **Correction:** in a narrow panel, the buttons above a schematic could lie outside it. They now move to a line of their own. A click on the drawing no longer puts a frame around it.

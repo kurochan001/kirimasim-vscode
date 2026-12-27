@@ -1716,3 +1716,21 @@ kirimasim [0.7.5](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.5) 
 | [`check-unr.py`](../scripts/check-unr.py) with kirimasim-unr `d7987d8` | Passed with one HIT, one MISS and two NOT_RUN reachability verdicts |
 
 **Not covered:** the Linux archive of 0.7.5, and with it Ubuntu and WSL2.
+
+### Coverage goals and reruns in a comparison (IO-06)
+
+On 2026-12-28 **Regression** began to list the rows of `coverage` and `diagnostics` in the output of `kirimasim-regress diff`. They were only counted since [issue 5](#failure-groups-comparisons-and-bisections-io-06). The format is that of kirimasim-regress `33024fa`. Files from before `bd6f010` have no `sources` in a code goal and open as well.
+
+| Part | Change |
+|---|---|
+| [Reader](../service/kirimasim_reader/analyses.py) | Two more lists, `diffGoals` and `diffReruns`. It sorts a goal by its two recorded states and takes over the judgement on comparability |
+| [Views](../src/analyses.ts) | One group for each sort of goal and rerun. The details show both sides in a table. A rerun opens its attempt in the open regression |
+| [Example](example/analyses/coverage-diff.json) | The unchanged output of the tool for two regressions of a small FIFO. kirimasim 0.7.5 measured the coverage. Only the test with the rerun is a script without a simulator |
+
+| Check on macOS | Result |
+|---|---|
+| Reader tests | Every sort of goal and rerun, percentages with decimals, two simulators for one goal, and nine contradictions and wrong types that are refused with the field at fault |
+| Desktop suite with kirimasim 0.7.5, on VS Code 1.151.1 and 1.90.0 | Passed with the new steps for the example |
+| Both regressions of the example in a real window | All 7 goals agree with the text that `kirimasim-regress diff` prints. The rerun opened attempt 2 in the regression `later` |
+
+**Not covered:** Ubuntu and WSL2, and a comparison from a real project.

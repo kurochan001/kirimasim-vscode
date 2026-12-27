@@ -5,7 +5,7 @@ import { attemptLabel, regressionParts } from './attempts';
 import { isObject } from './protocol';
 import { logText } from './records';
 import type { RunEntry } from './runs';
-import { str } from './tables';
+import { str, table } from './tables';
 import type { Translate } from './text';
 
 type Fields = { [key: string]: unknown };
@@ -62,6 +62,19 @@ export function changeLabel(change: string, t: Translate): string {
   return change === 'newly failing' ? t('Newly failing') : change === 'fixed' ? t('Fixed') : t('Other changes');
 }
 
+/** The coverage goals of a comparison and its diagnostic reruns, in the order of the view. The first ones matter most. */
+export const GOAL_CHANGES = ['no longer reached', 'newly reached', 'other', 'unchanged'];
+export const RERUN_STATES = ['disagrees', 'agrees'];
+
+export function goalChangeLabel(change: string, t: Translate): string {
+  return change === 'no longer reached' ? t('Coverage goals no longer reached') : change === 'newly reached' ? t('Coverage goals newly reached')
+    : change === 'unchanged' ? t('Unchanged coverage goals') : t('Other changes of coverage goals');
+}
+
+export function rerunLabel(state: string, t: Translate): string {
+  return state === 'disagrees' ? t('Diagnostic reruns with another verdict') : t('Diagnostic reruns with the same verdict');
+}
+
 const verdict = (value: unknown, t: Translate) => value === null ? t('missing') : logText(str(value));
 
 function experimentText(row: Fields, t: Translate): string {
@@ -69,6 +82,32 @@ function experimentText(row: Fields, t: Translate): string {
   const text = row.experiment === 'same' ? t('same experiment') : row.experiment === 'different' ? t('different experiment')
     : row.experiment === 'unverified' ? t('experiment unverified') : logText(str(row.experiment));
   return (row.same_seed_discrepancy ? `${t('same-seed discrepancy')} · ` : '') + text + reasons;
+}
+
+/** Names of a coverage goal. The same goal can be required of each configuration, test or run. */
+function goalLabel(row: Fields, t: Translate): string {
+  if (row.kind === 'code') {
+    return [`${logText(str(row.build))} / ${logText(str(row.scope))}`, ...(typeof row.sources === 'string' ? [logText(row.sources)] : []),
+      str(row.metric)].join(' · ');
+  }
+  return [`${logText(str(row.item))} / ${logText(str(row.goal))}`, ...['configuration', 'test'].filter((key) => typeof row[key] === 'string')
+    .map((key) => logText(str(row[key]))), ...(typeof row.seed === 'string' ? [t('seed {0}', row.seed)] : [])].join(' · ');
+}
+
+const counted = (goal: Fields, prefix = '') => {
+  const [reached, total] = [goal[`${prefix}counted`], goal[`${prefix}total`]];
+  return typeof reached !== 'string' ? '' : typeof total === 'string' ? `${reached}/${total}` : reached;
+};
+
+function goalState(goal: unknown, t: Translate): string {
+  return isObject(goal) ? [logText(str(goal.status)), counted(goal)].filter(Boolean).join(' ') : t('missing');
+}
+
+/** Whether the tool found the same conditions on both sides. Without them, two numbers say nothing about each other. */
+function comparisonText(row: Fields, t: Translate): string {
+  const reasons = Array.isArray(row.reasons) && row.reasons.length ? ` (${row.reasons.map((r) => logText(str(r))).join(', ')})` : '';
+  return (row.comparison === 'same' ? t('comparable') : row.comparison === 'different' ? t('not comparable')
+    : row.comparison === 'unverified' ? t('comparability unverified') : logText(str(row.comparison))) + reasons;
 }
 
 /** The label and the short state of a row in the Regression view. */
@@ -81,6 +120,11 @@ export function analysisRow(kind: string, row: Fields, t: Translate): { label: s
       return { label: attemptLabel(row, t), description: [...(row.representative ? [t('representative')] : []), logText(str(row.position ?? row.message))].join(' · ') };
     case 'diff':
       return { label: attemptLabel(row, t), description: `${verdict(row.earlier, t)} → ${verdict(row.later, t)} · ${experimentText(row, t)}` };
+    case 'diffGoals':
+      return { label: goalLabel(row, t), description: `${goalState(row.earlier, t)} → ${goalState(row.later, t)} · ${comparisonText(row, t)}` };
+    case 'diffReruns':
+      return { label: `${row.side === 'earlier' ? t('Earlier') : t('Later')}: ${attemptLabel(row, t)}`,
+        description: t('first run {0}, rerun {1}', verdict(row.primary, t), verdict(row.diagnostic, t)) };
     default:
       return { label: str(row.commit).slice(0, 12), description: [logText(str(row.outcome)), ...(row.cleanupFailed ? [t('Cleanup failed')] : []),
         ...(row.reason ? [logText(str(row.reason))] : [])].join(' · ') };
@@ -133,13 +177,9 @@ export function analysisFields(o: Fields, t: Translate): Array<[string, string]>
       const [first, ...rest] = placeFields(label, side);
       rows.push([first[0], `${first[1]} · ${sideState(isObject(side) ? side : {}, t)}`], ...rest);
     }
-    const diagnostics = isObject(o.diagnostics) ? o.diagnostics : {};
-    if (diagnostics.total) {
-      rows.push([t('Diagnostic reruns'), t('{0}, of which {1} disagree with the first run', str(diagnostics.total), str(diagnostics.disagree))]);
-    }
-    if (o.coverageRows) {
-      rows.push([t('Coverage'), t('{0} compared scopes, not shown here', str(o.coverageRows))]);
-    }
+    const [reruns, goals] = [o.reruns, o.goals].map((counts) => isObject(counts) ? counts : {});
+    rows.push(...RERUN_STATES.filter((state) => reruns[state]).map((state): [string, string] => [rerunLabel(state, t), str(reruns[state])]),
+      ...GOAL_CHANGES.filter((change) => goals[change]).map((change): [string, string] => [goalChangeLabel(change, t), str(goals[change])]));
   } else {
     const pair = isObject(o.pair) ? o.pair : {};
     rows.push(['status', logText(str(o.state))], [t('Attempt'), attemptLabel(pair, t)], ['good', str(o.good)], ['bad', str(o.bad)]);
@@ -151,6 +191,25 @@ export function analysisFields(o: Fields, t: Translate): Array<[string, string]>
     rows.push(['history', logText(str(o.history))], ...placeFields(t('Regression'), o.regression));
   }
   return rows;
+}
+
+function goalDetail(d: Fields, t: Translate): string[] {
+  const sides = [d.earlier, d.later].map((side) => isObject(side) ? side : undefined);
+  if (!sides.some(Boolean)) {
+    return [];   // The evidence is withheld.
+  }
+  const percent = d.kind === 'code' || d.selector === 'group';
+  const row = (name: string, value: (side: Fields) => string) => [name, ...sides.map((side) => side ? value(side) || '-' : t('missing'))];
+  const rows = [row('status', (side) => logText(str(side.status))), row('required', (side) => str(side.required) + (percent ? ' %' : '')),
+    row('counted', (side) => counted(side)), ...(d.kind === 'code' ? [row('before exclusions', (side) => counted(side, 'raw_'))] : []),
+    ...(d.kind === 'log' ? [row('observed', (side) => str(side.observed))] : [])];
+  // A version is long and mostly the same on both sides. It would push the second column out of the view.
+  const tools = [...new Set(sides.map((side) => side && (side.version ?? side.simulator)).filter((tool) => typeof tool === 'string'))];
+  const scope = d.kind === 'code' ? [] : [t('Counted over: {0}', logText(str(d.scope))),
+    ...(typeof d.countedFrom === 'string' ? [t('Counted from: {0}', logText(d.countedFrom))] : [])];
+  return [t('Kind: {0}', str(d.kind)), ...scope, '', ...table(['', 'earlier', 'later'], rows), '',
+    ...(tools.length ? [t('Simulator: {0}', tools.map((tool) => logText(tool)).join(' → '))] : []), comparisonText(d, t),
+    ...(d.comparison === 'same' ? [] : [t('The conditions differ or are not recorded. The two numbers cannot be compared directly.')])];
 }
 
 const identityLine = (row: Fields, t: Translate) => attemptLabel(row, t) + (row.kind === 'build' ? ` · ${t('build')}` : '');
@@ -183,6 +242,11 @@ export function analysisDetail(kind: string, d: Fields, t: Translate): string[] 
     for (const key of ['time', 'message', 'simulator_error', 'position', 'log']) {
       add(key, d[key]);
     }
+  } else if (d.goal !== undefined || d.metric !== undefined) {
+    lines.push(...goalDetail(d, t));
+  } else if (d.side !== undefined) {
+    lines.push(t('first run {0}, rerun {1}', verdict(d.primary, t), verdict(d.diagnostic, t)),
+      t('A rerun is for diagnosis. The first run keeps its verdict.'));
   } else if (kind === 'diff') {
     lines.push(`${verdict(d.earlier, t)} → ${verdict(d.later, t)}`, experimentText(d, t),
       t('Only the first run of a test is compared. A failure that failed before too is not listed.'));

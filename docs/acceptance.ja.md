@@ -280,7 +280,7 @@ kirimasim 0.7.1 以降で、2つのソースをシミュレーションします
 
 kirimasim-uvm-template の回帰テストについては、[その例](example/uvm-regression)をディレクトリと `summary.json` の両方から開きます。どちらでも `sim`、`evidence`、`formal` に試行が4件、1件、1件並びます。**Runs** では「項目 · fail」に `FIFO-01` があり、コミットに「未コミットの変更あり」と付きます。コピーで `evidence` を削除して開き直すと、残りの2つの部分は表示され、**Runs** に欠けた部分の名前が出ます。コピーの `summary.json` で `jobs` を変えると、「集計と結果が不一致」と両方の数が表示されます。[リーダーの試験](../tests/test_reader_uvm_regression.py)では、比べる項目を部分ごとに変えて確認します。
 
-`triage`、`diff`、`bisect` の出力については、[3つのファイル](example/analyses)を回帰テストより先に開きます。`triage.json` には失敗が5件と1件のグループがあり、回帰テスト `later` を開くよう求めます。`earlier` を開くと、同じ計画の別の実行なので表示が変わります。seed 3 の失敗を選ぶと、記録されたメッセージとログの場所が表示されます。`later` を開くと案内が消え、同じ失敗から `results.jsonl` の3行目の試行が開きます。`diff.json` には「新しい失敗」が6件、「修正済み」が1件あり、修正済みの行からは両方の試行を開けます。ディレクトリは、`1d8acec9a776` で終わった二分探索として開きます。[リーダーの試験](../tests/test_reader_analyses.py)では、ファイルにある矛盾をそれぞれ拒否することを確認します。
+`triage`、`diff`、`bisect` の出力については、[3つのファイル](example/analyses)を回帰テストより先に開きます。`triage.json` には失敗が5件と1件のグループがあり、回帰テスト `later` を開くよう求めます。`earlier` を開くと、同じ計画の別の実行なので表示が変わります。seed 3 の失敗を選ぶと、記録されたメッセージとログの場所が表示されます。`later` を開くと案内が消え、同じ失敗から `results.jsonl` の3行目の試行が開きます。`diff.json` には「新しい失敗」が6件、「修正済み」が1件あり、修正済みの行からは両方の試行を開けます。`coverage-diff.json` には、到達しなくなったカバレッジ目標が3件と、合格した再実行が1件あります。ディレクトリは、`1d8acec9a776` で終わった二分探索として開きます。[リーダーの試験](../tests/test_reader_analyses.py)では、ファイルにある矛盾をそれぞれ拒否することを確認します。
 
 試行のファイルについては、[波形のある例](example/attempt/nightly)を開きます。kirimasim 0.7.1 と kirimasim-regress `b5c0c29` で作成したもので、seed 2 では FIFO のデータが1件失われます。記録されたコマンドを置き換え、`regression.json` の項目を減らしています。
 

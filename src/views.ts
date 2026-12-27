@@ -3,7 +3,9 @@
 
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, changeLabel, findRegression } from './analyses';
+import {
+  ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, changeLabel, findRegression, GOAL_CHANGES, goalChangeLabel, RERUN_STATES, rerunLabel,
+} from './analyses';
 import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { Comparison, Edge, Member } from './compare';
 import {
@@ -40,6 +42,10 @@ const PART = 'part:';
 /** A group that holds the changes of one sort, and one that holds the failures of a triage group. */
 const CHANGE = 'change:';
 const FAILURES = 'failures:';
+const GOALS = 'goals:';
+const RERUNS = 'reruns:';
+/** Lists of an analysis besides the one that is named after it, by the start of the group. */
+const ANALYSIS_LISTS: Array<[string, string]> = [[FAILURES, 'failures'], [GOALS, 'diffGoals'], [RERUNS, 'diffReruns']];
 
 function base(p: string): string {
   return path.posix.basename(p) || p;
@@ -117,10 +123,13 @@ function listOf(group: string): string {
 }
 
 export function describeItem(kind: string, item: ListItem, opened?: Record<string, unknown>): { label: string; description: string; icon: vscode.ThemeIcon; text: string } {
-  if (ANALYSES.includes(kind) || kind === 'failures') {
+  if (ANALYSES.includes(kind) || ANALYSIS_LISTS.some(([, list]) => list === kind)) {
     const { label, description } = analysisRow(kind, item, t);
     const icon = kind === 'triage' ? item.class === 'known failure' ? themed('warning', WARN) : themed('error', FAIL)
       : kind === 'failures' ? themed('go-to-file')
+      : kind === 'diffReruns' ? item.status === 'disagrees' ? themed('warning', WARN) : themed('circle-slash', QUIET)
+      : kind === 'diffGoals' ? item.change === 'no longer reached' ? themed('error', FAIL)
+        : item.change === 'newly reached' ? themed('pass', PASS) : themed('circle-slash', QUIET)
         : (kind === 'diff' ? item.change === 'newly failing' : item.outcome === 'fail') ? themed('error', FAIL)
           : (kind === 'diff' ? item.change === 'fixed' : item.outcome === 'pass') ? themed('pass', PASS)
             : themed('circle-slash', QUIET);
@@ -386,8 +395,11 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     }
     const counts = isObject(opened.counts) ? opened.counts : {};
     const changes = ['newly failing', 'fixed', 'other'].filter((change) => counts[change]);
-    return changes.length ? [...nodes, ...changes.map((change): Node => ({ type: 'group', view: this.viewId, entry, group: CHANGE + change }))]
-      : [...nodes, { type: 'message', icon: 'info', label: t('No verdict changed') }];
+    const [goals, reruns] = [opened.goals, opened.reruns].map((o) => isObject(o) ? o : {});
+    const groups = [...changes.map((change) => CHANGE + change), ...RERUN_STATES.filter((state) => reruns[state]).map((state) => RERUNS + state),
+      ...GOAL_CHANGES.filter((change) => goals[change]).map((change) => GOALS + change)];
+    return [...nodes, ...(changes.length ? [] : [{ type: 'message', icon: 'info', label: t('No verdict changed') } as Node]),
+      ...groups.map((group): Node => ({ type: 'group', view: this.viewId, entry, group }))];
   }
 
   private async pageNodes(entry: RunEntry, group: string): Promise<Node[]> {
@@ -404,8 +416,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
       }
     }
     const list = listOf(group);
-    const kind = list === 'instances' || MEASUREMENTS.includes(list) ? list : group.startsWith(FAILURES) ? 'failures'
-      : viewOf(entry.opened?.kind ?? '') ?? 'coverage';
+    const kind = list === 'instances' || MEASUREMENTS.includes(list) ? list : ANALYSIS_LISTS.find(([start]) => group.startsWith(start))?.[1]
+      ?? viewOf(entry.opened?.kind ?? '') ?? 'coverage';
     if (this.pages.get(this.pageKey(entry, group)) !== state) {
       return [];
     }
@@ -436,6 +448,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         : group.startsWith(PART) ? { part: group.slice(PART.length) }
         : group.startsWith(CHANGE) ? { change: group.slice(CHANGE.length) }
         : group.startsWith(FAILURES) ? { group: group.slice(FAILURES.length) }
+        : group.startsWith(GOALS) ? { change: group.slice(GOALS.length) }
+        : group.startsWith(RERUNS) ? { status: group.slice(RERUNS.length) }
         : ['assert', 'cover', 'build', 'test'].includes(group) ? { kind: group } : {}) };
     let state: PageState;
     try {
@@ -444,8 +458,8 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
         throw ServiceError.of('DISCONNECTED', t('The connection was lost. Reopen the results to read them again.'));
       }
       const params: { [key: string]: string | number | { [key: string]: string } } = {
-        runId: entry.runId, view: list === 'instances' || MEASUREMENTS.includes(list) ? list : group.startsWith(FAILURES) ? 'failures'
-          : viewOf(entry.opened.kind) as string,
+        runId: entry.runId, view: list === 'instances' || MEASUREMENTS.includes(list) ? list
+          : ANALYSIS_LISTS.find(([start]) => group.startsWith(start))?.[1] ?? viewOf(entry.opened.kind) as string,
         filter, limit: this.pageSize(),
       };
       if (cursor) {
@@ -768,9 +782,11 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       };
       const list = listOf(node.group);
       const label = node.group.startsWith(PART) ? node.group.slice(PART.length)
-        : node.group.startsWith(CHANGE) ? changeLabel(node.group.slice(CHANGE.length), t) : labels[list];
-      // The lists of an instance, and the instances, load when they are opened.
-      const item = new vscode.TreeItem(label, list !== node.group || list === 'instances'
+        : node.group.startsWith(CHANGE) ? changeLabel(node.group.slice(CHANGE.length), t)
+        : node.group.startsWith(GOALS) ? goalChangeLabel(node.group.slice(GOALS.length), t)
+        : node.group.startsWith(RERUNS) ? rerunLabel(node.group.slice(RERUNS.length), t) : labels[list];
+      // The lists of an instance, the instances and the rows without news load when they are opened.
+      const item = new vscode.TreeItem(label, list !== node.group || list === 'instances' || [`${GOALS}unchanged`, `${RERUNS}agrees`].includes(node.group)
         ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded);
       item.id = `${viewId}/${node.entry.key}/${node.entry.runId}/${node.group}`;
       const state = pages && pageKey ? pages.get(pageKey(node.entry, node.group)) : undefined;
