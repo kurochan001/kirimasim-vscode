@@ -1527,3 +1527,32 @@ On 2026-12-27 the maintainer decided to publish the first release, 0.1.0, as a V
 `KIRIMASIM_TEST_VSIX=<file>` lets the desktop suite test the files of a package. The compiled tests are copied beside them, and nothing else of the repository is.
 
 **Not covered yet:** the package on WSL2, and its installation through Remote SSH.
+
+### The Word specification and Remote SSH from Windows 11 (V2, V3 and U3)
+
+On 2026-12-27 two checks that had stayed open were done at `db511af`, on Windows 11 with WSL2. No source was changed.
+
+**The specification in Word.** The project came from UVM template `3d81400`, and `30ee8b0` gives the same file: 23,883 bytes, SHA-256 `a04ada6ce831…`. Word for Microsoft 365, version 16.0.20729, opened it on Windows 11.
+
+| Check | Result |
+|---|---|
+| Word driven by a script, with repair and messages turned off | It opened the file, both from the disk of Windows and from WSL2 through `\\wsl.localhost`. The path contained Japanese characters, a space and an apostrophe |
+| Three damaged copies, opened in the same way | Word refused each one, so this check can fail |
+| All four pages, exported by Word as a PDF | The headings, the table of contents, the page numbers and all nine tables are there. In the register table the heading `Access` breaks into two lines, because its column is narrow |
+| The file in WSL2 opened from Windows as with a double-click | Word shows it in Protected View and offers no repair. After **Enable Editing**, here done by a script, a sentence was added and saved. The file in WSL2 contained it |
+| **New UVM Project**, then **DUT specification (Word)** in **Project**, in a window over WSL2 and in one over Remote SSH | Explorer selects `my_dma_spec.docx`. No tab opens and no message appears. Both files equal the one above |
+
+**V2 and the schematics over Remote SSH.** VS Code 1.151.1 on Windows 11 connected with Remote SSH 0.128.0 to Ubuntu 24.04.4 x64. That was WSL2 on the same computer, over loopback. The SSH server, its key, the server files of VS Code and the profile existed only for this check, and the usual SSH files were the same before and after. The extension host reported `ssh-remote`. kirimasim was the published Linux archive of 0.7.4.
+
+| Check over Remote SSH | Result |
+|---|---|
+| Desktop suite with kirimasim-regress `33024fa` and UVM template `30ee8b0` | 88 of the 95 steps passed, among them Restricted Mode and the generated project. The 7 steps with Surfer were recorded as `skip` |
+| [T21](acceptance.md#t21-on-the-workspace-host) | Passed with `remote_a` and `remote_b` |
+| Drawing all modules of the 36 inspections with schematics | All 34 modules with contents are complete, and 18 are empty |
+| [The steps for schematics](acceptance.md#schematics-of-single-modules-p14-m1), done by a script | As described, including the message for the published 0.7.3. The 18 checks of the keyboard passed too |
+
+Here too the script could not read which line a click on `held` had opened. The screenshot shows line 48, the `always_latch`.
+
+**Restricted Mode needed another connection setting.** Its test window did not connect at first, with a limit of 17 s and again with 92 s. On Windows, Remote SSH opens its connection in a terminal by default. The log of the window shows that VS Code asked whether to trust the folder at that moment, and test windows refuse every dialog. With `remote.SSH.useLocalServer` set to `true`, which needs no terminal, the step passed. The extension had not started in the windows that failed.
+
+**Not covered:** a second computer, a connection that drops, the formal checkers and a scan with a real kirimasim-unr over Remote SSH. The suite uses stand-ins for the last two. Earlier records cover [dropped connections](#ssh-reconnection-after-a-stop-request-t37-and-env-05) and [the real tools](#formal-verification-and-u0-over-remote-ssh-t02-t21-and-t38). In a local window **DUT specification (Word)** opens the application of the system, and that click has not been tried. The times of drawing are not given, because other builds were running.

@@ -79,7 +79,7 @@ Only the most recently created project can restore its links across windows. On 
 | Action in Project | Example for `my_dma` | What to do |
 | --- | --- | --- |
 | README | `README.md` | Check the setup instructions |
-| DUT specification (Word) | `docs/dut/my_dma_spec.docx` | Fill in the specification. Locally this opens the system application. A remote window reveals the file in Explorer |
+| DUT specification (Word) | `docs/dut/my_dma_spec.docx` | Fill in the specification. Locally this opens the system application. A remote window reveals the file in Explorer. If you open a file in WSL2 from Windows, choose **Enable Editing** in Word first |
 | Build the verification environment | `docs/guide/building.md` | Follow the guide from the beginning |
 | Prepare the verification item table | Step 4 of the guide | List the checks derived from the DUT specification |
 | Write the verification plan | Step 5 of the guide | Plan how to verify those items |
@@ -114,7 +114,7 @@ This track leaves V0–V4 and UNR U0 unchanged. The [template plan](https://gith
 | U0 | CLI and JSON interface | The extension validates the [create/1 contract](interfaces.md#uvm-create1) |
 | U1 | Implement `dv.py create` | Template repository |
 | U2 | VS Code New UVM Project and Open UVM Project | Implemented in source |
-| U3 | Integration with a real template | Creation tested on all four target environments. The generated Word file was checked on disk. Opening it in Word remains unverified |
+| U3 | Integration with a real template | Creation tested on all four target environments. [Word opens the generated file](history.md#the-word-specification-and-remote-ssh-from-windows-11-v2-v3-and-u3). The click that opens it from a local window remains unverified |
 | U4 | Manage template versions | Future |
 | U5 | UVM Project Wizard | Future |
 | U6 | Generate DUT-specific UVM code | Future |

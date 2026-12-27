@@ -281,13 +281,13 @@ They appear under the result in **Runs**. The result stays readable.
 
 | Feature | macOS | Linux | Windows 11 with WSL2 | Remote SSH to Linux | Restricted Mode |
 | --- | --- | --- | --- | --- | --- |
-| Open and compare saved results | Tested | Tested | Tested | Earlier | No |
-| Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Earlier | No |
-| Draw a schematic | Tested | Development build only | Tested | Not tested | No |
+| Open and compare saved results | Tested | Tested | Tested | Tested | No |
+| Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Tested | No |
+| Draw a schematic | Tested | Development build only | Tested | Tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
-| Run a failed attempt again | Tested | Tested | Tested | Not tested | No |
-| Create a UVM project | Tested | Tested | Tested | Earlier | No |
+| Run a failed attempt again | Tested | Tested | Tested | Tested | No |
+| Create a UVM project | Tested | Tested | Tested | Tested | No |
 | Open a waveform in Surfer | Tested | Tested | Not available | Not available | No |
 | Open a file as text | Yes | Yes | Yes | Yes | Yes |
 

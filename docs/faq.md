@@ -216,14 +216,14 @@ No. Raw results, coverage and review records are read-only. A comparison creates
 
 ### Where can I use it?
 
-Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integration results](acceptance.md#integration-results) cover `e305ac5` on macOS and WSL2. The formal checkers last ran at `4f28c43`, on macOS. The local Ubuntu and Remote SSH records cover earlier revisions.
+Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integration results](acceptance.md#integration-results) cover `e305ac5` on macOS and WSL2. The formal checkers last ran at `4f28c43`, on macOS. The other rows name their own records.
 
-| Environment | Verified by 2026-12-26 |
+| Environment | Verified by 2026-12-27 |
 |---|---|
 | macOS 27.3 arm64 | [VS Code 1.151.1](history.md#acceptance-of-v2), including UVM creation and waveforms in Surfer. [Both formal checkers](history.md#macos-integration-checks) passed earlier |
 | Local Linux | [Ubuntu 24.04.5 arm64](history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) with VS Code 1.151.1 and 1.90.0 under Xvfb, including preset 4, UVM creation, schematics and [waveforms in Surfer](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) |
 | Windows 11 with WSL2 | [VS Code 1.151.1 with Remote-WSL](history.md#wsl2-checks-of-the-v2-features) on Ubuntu 24.04.4 x64, including multi-root, UVM, V1, U0 and [schematics, reruns and coverage views](history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14). The formal checkers were not run |
-| Remote SSH | [VS Code 1.151.1 from macOS to Ubuntu](history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template), including multi-root, coverage navigation, UVM creation and Restricted Mode |
+| Remote SSH | [VS Code 1.151.1 from macOS to Ubuntu](history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template), including multi-root, coverage navigation, UVM creation and Restricted Mode. [From Windows 11 to Ubuntu 24.04.4 x64](history.md#the-word-specification-and-remote-ssh-from-windows-11-v2-v3-and-u3) also with schematics and reruns |
 | VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
 | Native Windows, without WSL2 | Not supported. The reader depends on POSIX directory handling, so the extension asks you to open the folder in WSL2 |
 | Browser only, virtual workspaces | Out of scope. A virtual folder is never read |
