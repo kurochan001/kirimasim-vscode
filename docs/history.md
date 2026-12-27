@@ -1776,3 +1776,27 @@ The second part of [S7](spice.md#drawing-a-circuit) followed on 2026-12-28. Elem
 **A mistake of S7a was found and corrected.** After a move that was not saved, the first moves in a new panel were shown and not saved. The extension had kept the number of the last step of the old panel.
 
 **Not run:** the [steps for editing](acceptance.md#schematics-of-spice-netlists-s2) by hand inside VS Code, VS Code 1.90, Linux, WSL2 and Remote SSH.
+
+### Reports of the current native checker (IO-03, T27)
+
+kirimasim-formal-native has changed since [the last comparison](#vectors-in-the-traces-of-the-native-checker-t27) on 2026-12-25. On 2026-12-28 the reader was brought up to its version `87a0a30`. The schema is still `kirimasim-formal/1`.
+
+| Entry of the report | Before | Now |
+|---|---|---|
+| Eleven new kinds of `unknown_reads`, such as `held`, `call` or `last_writer` | The whole trace counted as unverified | A sentence of its own below the trace for each kind |
+| `z` in the value of an `inout` port | The same | Shown in the trace |
+| Words of a large memory that only other traces use | The same | Accepted |
+| `may_be_canceled`, `high_clocks`, `balanced_clocks`, `simulation_ends`, and the `bit` of a reset pulse | Not shown | Shown below the trace |
+| `skipped`, `free`, `stable`, `periods`, `imported`, `incomplete`, `delays` | Not shown, although a verdict covers less because of them | [Conditions](interfaces.md#io-03-formal-verification) in **Runs** and beside each verdict. A comparison with another result asks for them too |
+| `unlabelled`, `versions` | Not shown | The position beside the property, and the versions in **Runs** |
+| An entry that the reader does not know | Ignored | The warning `UNKNOWN_ENTRY` |
+
+| Check on macOS | Result |
+|---|---|
+| 908 reports that the tests of the checker wrote, with 4,707 witnesses | All open, and all witnesses are shown. Before, 1,090 of them counted as unverified. No report has an unknown entry |
+| [`check-formal.py`](../scripts/check-formal.py) with kirimasim-formal-native `87a0a30` and kirimasim-formal | Passed. The new design [bus_port.sv](../test/fixtures/formal/bus_port.sv) has three conditions and two kinds of choices |
+| New [example](example/formal-conditions.json) | The native report of this design at depth 3, as the checker wrote it |
+| Automated tests | 460 Python tests and 197 TypeScript tests passed |
+| Desktop suite with kirimasim 0.7.5 | All 97 steps and Restricted Mode passed in VS Code 1.151.1 and 1.90.0, without a skipped step |
+
+**Not covered:** `before_start`, which none of these reports has, except in the reader tests. The proofs of the checker, `induction.json`, `k-induction.json` and `invariant.json`, have formats of their own, and the extension does not open them.

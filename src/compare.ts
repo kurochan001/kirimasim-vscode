@@ -237,6 +237,10 @@ function withFormal(formal: Member, other: Member, t: Translate): Edge {
   if (side(other) === 'formal') {
     missing.splice(1, 1, t('The same unrolling conditions, initial values and range of samples.'));
   }
+  // Targets that were left out say nothing about the ones that were checked.
+  if ([formal, other].some((m) => isObject(m.run.conditions) && Object.keys(m.run.conditions).some((name) => name !== 'skipped'))) {
+    missing.push(t('A check that the other conditions of the formal run, which its details list, hold on both sides.'));
+  }
   return { a: formal, b: other, state: 'unverified', reasons: missing };
 }
 

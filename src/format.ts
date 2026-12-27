@@ -41,16 +41,76 @@ function bits(value: unknown): string {
 }
 
 /** What the evidence of the native checker needs besides the values at its samples. */
-function momentLines(detail: Fields, t: Translate): string[] {
+export function momentLines(detail: Fields, t: Translate): string[] {
   const list = (value: unknown) => Array.isArray(value) ? value.filter(isObject) : [];
-  return [
+  const pulsed = (p: Fields) => p.bit === undefined ? str(p.input) : t('{0} (bit {1}, counted from 0 at the right)', str(p.input), str(p.bit));
+  const lines = [
     ...list(detail.resetPulses).map((p) => p.moment === undefined
-      ? t('{0} changes for a moment before sample {1}.', str(p.input), str(p.sample))
-      : t('{0} changes for a moment before sample {1} (moment {2}).', str(p.input), str(p.sample), str(p.moment))),
-    ...list(detail.unknownReads).map((r) => r.memory !== undefined
-      ? t('Sample {0} reads {1} outside its range. The checker chose the value.', str(r.sample), str(r.memory))
-      : t('Sample {0} needs a value for the X bits at {1}. The checker chose it.', str(r.sample), str(r.literal))),
+      ? t('{0} changes for a moment before sample {1}.', pulsed(p), str(p.sample))
+      : t('{0} changes for a moment before sample {1} (moment {2}).', pulsed(p), str(p.sample), str(p.moment))),
+    ...list(detail.unknownReads).map((r) => readLine(r, t)),
   ];
+  if (list(detail.trace).some((row) => Object.values(row).some((value) => typeof value === 'string' && value.includes('z')))) {
+    lines.unshift(t('A z stands for a bit of an inout port that the design itself drives at this sample.'));
+  }
+  if (Array.isArray(detail.highClocks)) {
+    lines.push(t('These clocks have no edge and are 1 all the time: {0}.', detail.highClocks.map(str).join(', ')));
+  }
+  if (detail.mayBeCanceled === true) {
+    lines.push(t('The "disable iff" condition needs several signals at once. Some order of their changes could cancel this check for a moment.'));
+  }
+  if (detail.balancedClocks === true) {
+    lines.push(t('This needs hardware in which the edge of a clock from a register comes together with the edge of its source. A simulator does not show such a path.'));
+  }
+  if (isObject(detail.simulationEnds)) {
+    const { call, place, sample } = detail.simulationEnds;
+    lines.push(t('A simulation of this path ends before it shows the target: {0} at {1} runs at sample {2}.', str(call), str(place), str(sample)));
+  }
+  return lines;
+}
+
+/** One value or order that the checker chose for the evidence. */
+function readLine(r: Fields, t: Translate): string {
+  const at = str(r.sample);
+  if (r.call !== undefined) {
+    const parts = [str(r.function), str(r.call), at, bits(r.value)];
+    return r.argument === undefined
+      ? r.combinational ? t('The C function {0}, called at {1} before sample {2}, has to return {3}.', ...parts)
+        : t('The C function {0}, called at {1} after sample {2}, has to return {3}.', ...parts)
+      : r.combinational ? t('The C function {0}, called at {1} before sample {2}, has to write {3} to {4}.', ...parts, str(r.argument))
+        : t('The C function {0}, called at {1} after sample {2}, has to write {3} to {4}.', ...parts, str(r.argument));
+  }
+  return r.memory !== undefined ? t('Sample {0} reads {1} outside its range. The checker chose the value.', at, str(r.memory))
+    : r.literal !== undefined ? t('Sample {0} needs a value for the X bits at {1}. The checker chose it.', at, str(r.literal))
+    : r.lastWriter !== undefined ? t('After sample {0} two processes assign the same bits. The one at {1} has to run last.', at, str(r.lastWriter))
+    : r.beforeStart !== undefined ? t('At sample {0} the function at {1} reads a value from before the first sample. The checker chose it.', at, str(r.beforeStart))
+    : r.comparison !== undefined ? t('At sample {0} a value in the comparison at {1} can still be X. The checker chose the result.', at, str(r.comparison))
+    : r.held !== undefined ? t('At sample {0} no path assigns {1}. The checker chose the value it keeps.', at, str(r.held))
+    : r.floating !== undefined ? t('At sample {0} all drivers of {1} are Z for some bit. The checker chose the value.', at, str(r.floating))
+    : r.conflict !== undefined ? t('At sample {0} two drivers of {1} differ in some bit. The checker chose the value.', at, str(r.conflict))
+    : r.readBeforeChange !== undefined ? t('After sample {0} a process at a clock from a register reads {1}. It has to get the value from before the edge.', at, str(r.readBeforeChange))
+    : r.readAfterChange !== undefined ? t('After sample {0} a process at a clock from a register reads {1}. It has to get the value from after the edge.', at, str(r.readAfterChange))
+    : r.glitch !== undefined ? t('At sample {0} one source of the clock {1} ends its pulse while another begins. An edge has to come between them.', at, str(r.glitch))
+      : t('At sample {0} one source of the clock {1} ends its pulse while another begins. No edge may come between them.', at, str(r.noGlitch));
+}
+
+/** What the verdicts of the native checker depend on besides the assumptions, and what they leave out. */
+function conditionFields(value: unknown, t: Translate): Array<[string, string]> {
+  const conditions = isObject(value) ? value : {};
+  const names = (key: string) => Array.isArray(conditions[key]) ? (conditions[key] as unknown[]).map(str).join(', ') : '';
+  const pairs = (key: string) => isObject(conditions[key]) ? Object.entries(conditions[key]) : [];
+  const periods = Array.isArray(conditions.periods) ? conditions.periods.filter(isObject) : [];
+  const rows: Array<[string, string]> = [
+    [t('Not checked'), names('skipped')],
+    [t('Can have any value'), names('free')],
+    [t('Keep one value for the whole run'), names('stable')],
+    [t('Fixed clock periods'), periods.map((p) => p.phase === undefined ? t('{0} every {1}', str(p.clock), str(p.period))
+      : t('{0} every {1}, with a rising edge at {2}', str(p.clock), str(p.period), str(p.phase))).join(', ')],
+    [t('C functions whose code was not read'), pairs('imported').map(([, declaration]) => str(declaration)).join(', ')],
+    [t('Keep their value on some path of an always_comb'), pairs('incomplete').map(([name, place]) => `${name} (${str(place)})`).join(', ')],
+    [t('Delays in the RTL'), conditions.delays === undefined ? '' : conditions.delays === 'ignored' ? t('ignored') : str(conditions.delays)],
+  ];
+  return rows.filter(([, text]) => text);
 }
 
 /** The replays the reader confirmed. Only these give a sample a time (MAP-03). */
@@ -201,6 +261,9 @@ export function issueLines(issues: unknown, t: Translate, kind?: unknown): strin
       : i.code === 'LOG_SHARED' ? t('Cannot show {0} because it shares a file with {1}.', str(i.message), str(i.sharedWith))
       : i.code === 'LOG_CAPTURE_FAILED' ? t('Log capture could not start. Check the output directory before running again.')
       : i.code === 'LOG_UNAVAILABLE' ? t('Could not read {0}.', str(i.message))
+      : i.code === 'CONDITION_UNREADABLE' ? t('{0} has an unexpected form. The verdicts may cover less than it seems.', str(i.field))
+      : i.code === 'UNKNOWN_ENTRY' && Array.isArray(i.fields)
+        ? t('This version does not know these entries: {0}. They may limit what the verdicts cover.', i.fields.map(str).join(', '))
       : str(i.message);
     return t('- {0}: {1}', str(i.code), message);
   });
@@ -778,7 +841,10 @@ export function runFields(run: RunView, t: Translate): RunField[] {
       [t('Exit code of the process'), observed],
       [t('Assumptions'), Array.isArray(o.assumptions) && o.assumptions.length ? o.assumptions.map(str).join(', ') : t('none')],
     );
-    rows.push(...planFields(o, t));
+    rows.push(...conditionFields(o.conditions, t), ...planFields(o, t));
+    if (isObject(o.versions)) {
+      rows.push([t('Tool'), Object.entries(o.versions).map(([name, version]) => `${name} ${str(version)}`).join(', ')]);
+    }
     if (Array.isArray(o.clocks)) {
       rows.push([t('Samples at'), o.clocks.map(str).join(', ')]);
     }
@@ -979,10 +1045,16 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
   } else if (run.kind === 'formal') {
     if (run.opened.plan) {
       for (const [name, value] of planFields(run.opened, t)) {
-        lines.push(`${name}: ${value}`);
+        lines.push(t('{0}: {1}', name, value));
       }
     }
     lines.push(t('Kind: {0}', str(detail.kind)), t('Verdict: {0}', str(detail.status)));
+    for (const [name, value] of conditionFields(run.opened.conditions, t)) {
+      lines.push(t('{0}: {1}', name, value));
+    }
+    if (detail.place !== undefined) {
+      lines.push(t('No label in the source. Position (as written): {0}', str(detail.place)));
+    }
     if (detail.sample !== undefined) {
       lines.push(t('Sample: {0} (a formal sample number, not a time)', str(detail.sample)));
     }

@@ -168,6 +168,9 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     const depth = opened?.depth;
     const status = str(item.status);
     const parts = [status];
+    if (item.place !== undefined) {
+      parts.push(str(item.place));
+    }
     if (item.sample !== undefined) {
       parts.push(t('sample {0}', str(item.sample)));
     }

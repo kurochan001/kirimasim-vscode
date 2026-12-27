@@ -29,6 +29,14 @@ STATUSES = {
 }
 WITNESS = ("FAILED", "COVERED")
 TRACE_LIMIT = 512 * 1024  # Leave room for the other fields in a frame of 1 MiB.
+# What the native checker writes. Apart from READS, these say what a verdict covers.
+READS = ("memory", "literal", "last_writer", "before_start", "comparison", "held", "floating", "conflict",
+         "read_before_change", "read_after_change", "glitch", "no_glitch", "call")
+LISTED = ("skipped", "free", "stable")
+PLACED = ("unlabelled", "imported", "incomplete")
+NATIVE = frozenset(("schema", "backend", "top", "depth", "assumptions", "properties", "status", "first_illegal", "stop_reason",
+                    "clock", "clocks", "signals", "arrays", "interfaces", "large_memories", "budget", "versions",
+                    "periods", "delays", *LISTED, *PLACED))
 EXPECTED_EXIT = {"BOUNDED_SAFE": 0, "COVERED": 0, "FAILED": 1, "INCONSISTENT": 2, "INCONCLUSIVE": 4}
 
 
@@ -58,7 +66,7 @@ def _signal_table(report: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
                 and width == abs(left - right) + 1 and isinstance(raw.get("signed"), bool)):
             return None, f"{where} has no valid width, range and sign"
         table[name] = {"width": width, "left": left, "right": right, "signed": raw["signed"]}
-        for key in ("kind", "storage"):
+        for key in ("kind", "storage", "part_of", "started_by"):
             if key in raw:
                 if not isinstance(raw[key], str):
                     return None, f"{where}.{key} must be a string"
@@ -66,7 +74,14 @@ def _signal_table(report: dict[str, Any]) -> tuple[dict[str, Any] | None, str | 
     return table, None
 
 
-def _check_trace(trace: Any, sample: int, field: str, signals: dict[str, Any] | None) -> str | None:
+def _words(report: dict[str, Any], signals: dict[str, Any] | None) -> set[str]:
+    """The words of large memories in the table. A trace has only those that its evidence uses."""
+    large = report.get("large_memories")
+    starts = tuple(f"{name}[" for name in large) if isinstance(large, dict) else ()
+    return {name for name in signals or () if name.startswith(starts)}
+
+
+def _check_trace(trace: Any, sample: int, field: str, signals: dict[str, Any] | None, words: set[str]) -> str | None:
     """The reason the native checker's trace is unusable, or None (IO-03)."""
     if not isinstance(trace, list):
         return f"{field} must be an array of rows"
@@ -79,7 +94,9 @@ def _check_trace(trace: Any, sample: int, field: str, signals: dict[str, Any] | 
             return f"{where} must be an object of signal values"
         if names is None:
             names = set(row)
-        elif set(row) != names:
+        elif index == 0:
+            names -= words - set(row)
+        if set(row) != names:
             lost = sorted(names - set(row))
             added = sorted(set(row) - names)
             parts = []
@@ -90,35 +107,107 @@ def _check_trace(trace: Any, sample: int, field: str, signals: dict[str, Any] | 
             return f"{where} {' and '.join(parts)}; every row needs the same signals"
         for name, value in row.items():
             width = signals[name]["width"] if signals else 1
+            # The design itself drives an inout port where it has a z. Without a table its kind is unknown.
+            port = signals is None or signals[name].get("kind") == "inout"
             if width > 1:
-                if not isinstance(value, str) or len(value) != width or value.strip("01"):
+                if not isinstance(value, str) or len(value) != width or value.strip("01z" if port else "01"):
                     return f"{where}.{name} must be a string of {width} binary digits"
+            elif port and value == "z":
+                continue
             elif not is_int(value) or value not in (0, 1):
                 kind = "Boolean" if isinstance(value, bool) else repr(value)
                 return f"{where}.{name} is {kind}; a signal of one bit has the integer 0 or 1"
     return None
 
 
+def _camel(key: str) -> str:
+    first, *rest = key.split("_")
+    return first + "".join(word.capitalize() for word in rest)
+
+
+def _names(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(name, str) and name for name in value)
+
+
 def _moments(prop: dict[str, Any], sample: int, prefix: str) -> tuple[dict[str, Any], str | None]:
     """What the evidence needs besides the values at the samples, and the reason it is unusable."""
     out: dict[str, Any] = {}
-    for key, result, at, names in (("reset_pulses", "resetPulses", "before_sample", ("input",)),
-                                   ("unknown_reads", "unknownReads", "sample", ("memory", "literal"))):
+    for key, at, names in (("reset_pulses", "before_sample", ("input",)), ("unknown_reads", "sample", READS)):
         if key not in prop:
             continue
         rows = []
         for index, raw in enumerate(prop[key] if isinstance(prop[key], list) else [None]):
+            where = f"{prefix}.{key}[{index}]"
             named = [name for name in names if isinstance(raw, dict) and isinstance(raw.get(name), str)]
             if len(named) != 1 or not is_int(raw.get(at)) or not 0 <= raw[at] <= sample:
-                return {}, f"{prefix}.{key}[{index}] needs a name and a sample up to {sample}"
-            row = {named[0]: raw[named[0]], "sample": raw[at]}
-            if "moment" in raw:
-                if not is_int(raw["moment"]) or raw["moment"] < 0:
-                    return {}, f"{prefix}.{key}[{index}].moment must be a number from 0"
-                row["moment"] = raw["moment"]
+                return {}, f"{where} needs a name of a known kind and a sample up to {sample}"
+            row = {_camel(named[0]): raw[named[0]], "sample": raw[at]}
+            for number in ("moment", "bit"):
+                if number in raw:
+                    if not is_int(raw[number]) or raw[number] < 0:
+                        return {}, f"{where}.{number} must be a number from 0"
+                    row[number] = raw[number]
+            if named == ["call"]:
+                for text in ("function", "value", "argument"):
+                    if isinstance(raw.get(text), str):
+                        row[text] = raw[text]
+                    elif text in raw or text != "argument":
+                        return {}, f"{where}.{text} must be a string"
+                if "combinational" in raw:
+                    if raw["combinational"] is not True:
+                        return {}, f"{where}.combinational must be true"
+                    row["combinational"] = True
             rows.append(row)
-        out[result] = rows
+        out[_camel(key)] = rows
+    for key in ("may_be_canceled", "balanced_clocks"):
+        if key in prop:
+            if prop[key] is not True:
+                return {}, f"{prefix}.{key} must be true"
+            out[_camel(key)] = True
+    if "high_clocks" in prop:
+        if not _names(prop["high_clocks"]):
+            return {}, f"{prefix}.high_clocks must be an array of names"
+        out["highClocks"] = prop["high_clocks"]
+    if "simulation_ends" in prop:
+        end = prop["simulation_ends"]
+        if (not isinstance(end, dict) or not all(isinstance(end.get(key), str) for key in ("call", "place"))
+                or not is_int(end.get("sample")) or not 0 <= end["sample"] <= sample):
+            return {}, f"{prefix}.simulation_ends needs a call, a place and a sample up to {sample}"
+        out["simulationEnds"] = {key: end[key] for key in ("call", "place", "sample")}
     return out, None
+
+
+def _conditions(report: dict[str, Any], warnings: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the verdicts of the native checker depend on besides the assumptions, and what they leave out.
+
+    An entry that cannot be read is named in a warning, because without it a verdict seems to cover more.
+    """
+    out: dict[str, Any] = {}
+    for key in (*LISTED, *PLACED, "periods", "delays"):
+        if key not in report:
+            continue
+        value = report[key]
+        if key in LISTED:
+            valid = _names(value)
+        elif key in PLACED:
+            valid = isinstance(value, dict) and bool(value) and all(isinstance(text, str) for text in value.values())
+        elif key == "periods":
+            valid = isinstance(value, list) and bool(value) and all(
+                isinstance(one, dict) and isinstance(one.get("clock"), str) and is_int(one.get("period")) and one["period"] > 0
+                and is_int(one.get("phase", 0)) and 0 <= one.get("phase", 0) < one["period"] for one in value)
+            if valid:
+                value = [{name: one[name] for name in ("clock", "period", "phase") if name in one} for one in value]
+        else:
+            valid = isinstance(value, str)
+        if valid:
+            out[key] = value
+        else:
+            warnings.append(_issue("CONDITION_UNREADABLE", f"{key} has an unexpected form. "
+                                   "The verdicts may cover less than it seems", field=key))
+    if unknown := sorted(report.keys() - NATIVE):
+        warnings.append(_issue("UNKNOWN_ENTRY", f"the report has entries that this version does not know: {', '.join(unknown)}. "
+                               "They may limit what the verdicts cover", fields=unknown))
+    return out
 
 
 def _trace_size(trace: list[dict[str, Any]], signals: dict[str, Any] | None) -> int:
@@ -204,6 +293,9 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
     seen_status: list[str] = []
     kinds: list[str] = []
     signals, unusable = _signal_table(report) if backend == "native" else (None, None)
+    words = _words(report, signals)
+    conditions = _conditions(report, warnings) if backend == "native" else {}
+    places = conditions.pop("unlabelled", {})
     for index, raw in enumerate(properties):
         prefix = f"properties[{index}]"
         prop = check.obj(raw, prefix)
@@ -227,6 +319,8 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
 
         row: dict[str, Any] = {"id": label, "kind": kind, "status": state}
         detail: dict[str, Any] = {"origin": prefix, "id": label, "kind": kind, "status": state}
+        if label in places:
+            row["place"] = detail["place"] = places[label]
         evidence_keys: list[str] = []
         if state in WITNESS:
             sample = check.member(prop, "sample", prefix)
@@ -244,7 +338,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
                 elif "trace" not in prop:
                     reason = f"{prefix}.trace is missing"
                 else:
-                    reason = unusable or _check_trace(prop["trace"], sample, f"{prefix}.trace", signals)
+                    reason = unusable or _check_trace(prop["trace"], sample, f"{prefix}.trace", signals, words)
                     if reason is None:
                         moments, reason = _moments(prop, sample, prefix)
             else:
@@ -302,6 +396,11 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
             raise check.inconsistent("first_illegal", f"first_illegal {first} does not fit status {status} and depth {depth}")
         summary["firstIllegal"] = first
     if backend == "native":
+        if conditions:
+            summary["conditions"] = conditions
+        versions = report.get("versions")
+        if isinstance(versions, dict) and all(isinstance(text, str) for text in versions.values()):
+            summary["versions"] = versions
         if clocks := _clocks(report):
             summary["clocks"] = clocks
         if isinstance(report.get("stop_reason"), str):

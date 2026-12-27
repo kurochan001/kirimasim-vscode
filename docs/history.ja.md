@@ -1776,3 +1776,27 @@ kirimasim [0.7.5](https://github.com/kurochan001/kirimasim/releases/tag/v0.7.5) 
 **S7a の誤りを1つ見つけて直しました。** 保存しなかった移動の後でパネルを開き直すと、最初の何回かの移動が、表示されるだけで保存されませんでした。前のパネルの操作番号が残っていたためです。
 
 **実施していないもの**　VS Code の中での[手作業の手順](acceptance.ja.md#spice-のネットリストの回路図s2)、VS Code 1.90、Linux、WSL2、Remote SSH。
+
+### 現在の独自版検証器のレポート（IO-03、T27）
+
+kirimasim-formal-native は、12月25日の[前回の照合](#独自版のトレースにある複数ビットの信号t27)の後も変わっています。2026年12月28日に、リーダーを `87a0a30` の版に合わせました。形式の名前は `kirimasim-formal/1` のままです。
+
+| レポートの項目 | 以前 | 現在 |
+|---|---|---|
+| `held`、`call`、`last_writer` など、`unknown_reads` の新しい11種類 | トレース全体を証拠未確認とした | 種類ごとに、トレースの下に文で示す |
+| `inout` ポートの値の `z` | 同上 | トレースに表示 |
+| ほかのトレースだけが使う、大きなメモリーの語 | 同上 | なくても受け付ける |
+| `may_be_canceled`、`high_clocks`、`balanced_clocks`、`simulation_ends` と、リセットのパルスの `bit` | 表示しない | トレースの下に示す |
+| `skipped`、`free`、`stable`、`periods`、`imported`、`incomplete`、`delays` | 判定の範囲を狭めるのに、表示しない | **Runs** と各判定に[条件](interfaces.ja.md#io-03-フォーマル検証)として示す。ほかの結果との比較でも、条件の確認を求める |
+| `unlabelled`、`versions` | 表示しない | プロパティの横に位置、**Runs** にバージョンを示す |
+| リーダーが知らない項目 | 無視 | `UNKNOWN_ENTRY` の警告 |
+
+| macOS での確認 | 結果 |
+|---|---|
+| 検証器の試験が書いた 908 件のレポートと、その中の 4,707 件の到達例・反例 | レポートはすべて開き、到達例・反例もすべて表示。以前は、このうち 1,090 件が証拠未確認だった。未知の項目があるレポートはない |
+| kirimasim-formal-native `87a0a30` と kirimasim-formal を使う [`check-formal.py`](../scripts/check-formal.py) | 合格。新しい設計 [bus_port.sv](../test/fixtures/formal/bus_port.sv) には、3つの条件と2種類の選択がある |
+| 新しい[例](example/formal-conditions.json) | この設計を深さ3まで調べた Native のレポート。検証器が書いたまま |
+| 自動試験 | Python 460 件と TypeScript 197 件に合格 |
+| kirimasim 0.7.5 でのデスクトップ試験 | VS Code 1.151.1 と 1.90.0 の両方で、97 手順と Restricted Mode のすべてに合格。スキップなし |
+
+**確認していないもの**　これらのレポートに現れなかった `before_start` は、リーダーの試験だけで確認しました。検証器の証明 `induction.json`、`k-induction.json`、`invariant.json` は別の形式で、拡張機能では開けません。

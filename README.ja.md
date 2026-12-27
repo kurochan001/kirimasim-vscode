@@ -381,7 +381,23 @@ sample | en | rst_n | step[8:0] | seen | total[9:0]
      3 |  0 |     1 |     'h000 |    1 |      'h261
 ```
 
-サンプルの間に一瞬だけ変わる入力（非同期リセットなど）と、不定のビットに検証器が選んだ値があれば、詳細の表の下に示します。InFormal の VCD は表にしません。
+詳細の表の下には、これらの値のほかに証拠が前提とするものを示します。サンプルの間に一瞬だけ変わる入力（非同期リセットなど）や、X のビットや C 関数の値として検証器が選んだものです。InFormal の VCD は表にしません。
+
+**判定の条件**　Native の判定は、仮定のほかにも前提を持つことや、一部を対象から外すことがあります。その場合は、実行の詳細と各プロパティの詳細に一覧を示します。拡張機能は検証器をオプションなしで起動するため、拡張機能からの実行で現れるのは最後の3つだけです。
+
+| 表示 | 原因 |
+|---|---|
+| **検査から外した対象** | `--skip` で外した assert と cover |
+| **任意の値を取れる信号** | ドライバーがなく、`--free` で認めた信号。ドライバーを書き忘れた信号なら、判定は別の設計についてのものになる |
+| **実行中ずっと値が変わらない入力** | `--stable` で指定した入力 |
+| **固定したクロックの周期** | `--period` で指定した周期 |
+| **中身を読んでいない C 関数** | 設計が import する関数。どの値も返せるものとして扱う |
+| **always_comb のある経路で値を保持する信号** | ブロックのすべての経路では代入されない信号 |
+| **RTL の遅延** | `#1` などの遅延。検証器は無視する |
+
+[bus_port.sv](test/fixtures/formal/bus_port.sv) の保存済みレポート [formal-conditions.json](docs/example/formal-conditions.json) で試せます。`cp_found` に到達するのは、C 関数 `lookup` が 9 を返すと検証器が決めたからです。
+
+![Formal に bus_port の4つのプロパティが並ぶ。ap_view はサンプル 0 で FAILED。ラベルのない assert は _assert_1 という名前と位置 bus_port.sv:25:3 で表示され、深さ 3 までの BOUNDED_SAFE。cp_turn と cp_found はサンプル 1 で COVERED。cp_found の詳細には、C 関数 lookup、always_comb で代入されない場合がある信号 view、無視される遅延が並ぶ。トレースの下には、サンプル 0 の後に bus_port.sv:19:47 で呼ぶ lookup が16進数の 9 を返す必要があると書かれている。](docs/images/v1-formal-conditions.ja.png)
 
 ![Runs にはスキャンの manifest とトップ gate のフォーマル検証レポートが並ぶ。Formal では両方の cover がサンプル 0 で COVERED。cp_enabled のトレースでは enable が 1 で、Coverage / UNR ではスキャンの測定点 enabled が MISS、シミュレーションの試行4回のうち成功は0回。](docs/images/v1-formal.ja.png)
 

@@ -2,8 +2,8 @@ import { strict as assert } from 'node:assert';
 import { after, before, test } from 'node:test';
 import * as path from 'node:path';
 import { ServiceClient } from '../src/client';
-import { compare, Member } from '../src/compare';
-import { detailDocument, issueLines, pointName, runFields, traceTable } from '../src/format';
+import { compare, edge, Member } from '../src/compare';
+import { detailDocument, issueLines, momentLines, noteLines, pointName, runFields, traceTable } from '../src/format';
 import { endsWithLabel, splitHierarchy } from '../src/names';
 import { DetailResult, ListResult, OpenResult } from '../src/protocol';
 import { maskArg, noLinks, plain, shellWords } from '../src/text';
@@ -219,6 +219,59 @@ test('T27 vectors show their range, and wide ones are hexadecimal', () => {
   const fields = Object.fromEntries(runFields({ ...run, opened: { clocks: ['negedge ck'], stopReason: 'interrupted' } as never }, plain));
   assert.equal(fields['Samples at'], 'negedge ck');
   assert.equal(fields['Search stopped early'], 'interrupted');
+});
+
+test('T27 each thing that the native checker chose for its evidence has a sentence of its own', () => {
+  const place = { call: 'a.sv:9:7', function: 'ram', value: '0101' };
+  const reads = [{ lastWriter: 'a.sv:4:5' }, { beforeStart: 'a.sv:5:5' }, { comparison: 'a.sv:6:5' }, { held: 'q' }, { floating: 'a, b' },
+    { conflict: 'w' }, { readBeforeChange: 'r' }, { readAfterChange: 'r' }, { glitch: 'gck' }, { noGlitch: 'gck' },
+    place, { ...place, combinational: true }, { ...place, argument: 'd' }, { ...place, argument: 'd', combinational: true }];
+  const lines = momentLines({ resetPulses: [{ input: 'rst', bit: 3, sample: 1 }, { input: 'rst', bit: 0, sample: 1, moment: 2 }],
+    unknownReads: reads.map((read) => ({ ...read, sample: 1 })), highClocks: ['ck_a', 'ck_b'], mayBeCanceled: true, balancedClocks: true,
+    simulationEnds: { call: '$finish', place: 'a.sv:8:3', sample: 2 } }, plain);
+  assert.equal(new Set(lines).size, 2 + reads.length + 4);
+  assert.ok(!lines.some((line) => /undefined|\{\d\}| - /.test(line)), lines.join('\n'));
+  assert.equal(lines[0], 'rst (bit 3, counted from 0 at the right) changes for a moment before sample 1.');
+  assert.match(lines[12], /ram, called at a\.sv:9:7 after sample 1, has to return 0101/);
+  assert.match(lines[15], /ram, called at a\.sv:9:7 before sample 1, has to write 0101 to d/);
+  assert.match(lines[19], /ends before it shows the target: \$finish at a\.sv:8:3 runs at sample 2/);
+  assert.deepEqual(momentLines({}, plain), []);
+  assert.deepEqual(momentLines({ trace: [{ io: '0z01', q: 1 }] }, plain), ['A z stands for a bit of an inout port that the design itself drives at this sample.']);
+  assert.deepEqual(momentLines({ trace: [{ io: '0001', q: 1 }] }, plain), []);
+});
+
+test('IO-03 conditions of the native checker stand beside each verdict and in a comparison', () => {
+  const conditions = { skipped: ['ap_old'], free: ['u.pick', 'w[7:5]'], stable: ['sel'], delays: 'ignored',
+    periods: [{ clock: 'a', period: 3 }, { clock: 'b', period: 5, phase: 0 }],
+    imported: { ram: 'int ram(input int i)' }, incomplete: { rdata: 'read_port.sv:3:3' } };
+  const opened = { ...runs.vectors, conditions, versions: { native: '0.1.0', z3: '5.3.3' } } as never;
+  const run = { kind: 'formal', path: 'report.json', rootName: 'r', opened };
+  const fields = Object.fromEntries(runFields(run, plain));
+  assert.equal(fields['Not checked'], 'ap_old');
+  assert.equal(fields['Can have any value'], 'u.pick, w[7:5]');
+  assert.equal(fields['Keep one value for the whole run'], 'sel');
+  assert.equal(fields['Fixed clock periods'], 'a every 3, b every 5, with a rising edge at 0');
+  assert.equal(fields['C functions whose code was not read'], 'int ram(input int i)');
+  assert.equal(fields['Keep their value on some path of an always_comb'], 'rdata (read_port.sv:3:3)');
+  assert.equal(fields['Delays in the RTL'], 'ignored');
+  assert.equal(fields.Tool, 'native 0.1.0, z3 5.3.3');
+  const doc = detailDocument(run, { ...members['vectors:ap_hold'].detail, place: 'fifo.sv:24:3' }, plain);
+  assert.match(doc, /Can have any value: u\.pick, w\[7:5\]/);
+  assert.match(doc, /Position \(as written\): fifo\.sv:24:3/);
+  const clean = detailDocument({ ...run, opened: runs.vectors as never }, members['vectors:ap_hold'].detail, plain);
+  assert.doesNotMatch(clean, /Can have any value|Not checked|as written/);
+  assert.deepEqual(noteLines({ kind: 'formal', warnings: [{ code: 'CONDITION_UNREADABLE', field: 'free', message: 'x' },
+    { code: 'UNKNOWN_ENTRY', fields: ['later'], message: 'x' }] }, plain), [
+    '- CONDITION_UNREADABLE: free has an unexpected form. The verdicts may cover less than it seems.',
+    '- UNKNOWN_ENTRY: This version does not know these entries: later. They may limit what the verdicts cover.']);
+
+  // A verdict under conditions of its own is not a check under the same conditions.
+  const other = members['formal:cp_10'];
+  const reason = /other conditions of the formal run/;
+  const missing = (run: { [key: string]: unknown }) => edge({ ...other, run: { ...other.run, ...run } }, members['unr:state_10'], plain).reasons.join('\n');
+  assert.match(missing({ conditions }), reason);
+  assert.doesNotMatch(missing({}), reason);
+  assert.doesNotMatch(missing({ conditions: { skipped: ['ap_old'] } }), reason);
 });
 
 test('T28 a plan mismatch stays visible beside a raw COVERED verdict', () => {

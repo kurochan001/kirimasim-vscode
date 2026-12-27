@@ -418,6 +418,33 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('IO-03 and T27 what a verdict depends on and what its evidence needs', async () => {
+    const entry = await api.open(uri('docs/example/formal-conditions.json'));
+    assert.deepEqual(entry?.opened?.warnings, []);
+    const run = (await children(api.formal)).find((node) => node.type === 'run' && node.entry === entry);
+    const [asserts, covers] = await children(api.formal, run);
+    const items = async (group: Node) => (await children(api.formal, group)).filter((node) => node.type === 'item');
+    const rows = await until('the properties', async () => {
+      const found = [...await items(asserts), ...await items(covers)];
+      return found.length === 4 ? found : undefined;
+    });
+    assert.deepEqual(rows.map((row) => String(api.formal.getTreeItem(row).description)), [
+      'FAILED · sample 0', 'BOUNDED_SAFE · bus_port.sv:25:3 · within depth 3', 'COVERED · sample 1', 'COVERED · sample 1']);
+    const details = async (row: Node, wanted: string) => {
+      await vscode.commands.executeCommand('kirimasim.showDetails', row);
+      return until(wanted, () => {
+        const shown = vscode.window.activeTextEditor?.document.getText();
+        return shown?.includes(wanted) ? shown : undefined;
+      });
+    };
+    const called = await details(rows[3], "The C function lookup, called at bus_port.sv:19:47 after sample 0, has to return 'h00000009.");
+    assert.match(called, /^C functions whose code was not read: int lookup\(input int addr\)$/m);
+    assert.match(called, /^Keep their value on some path of an always_comb: view \(bus_port\.sv:20:3\)$/m);
+    assert.match(called, /^Delays in the RTL: ignored$/m);
+    assert.match(await details(rows[2], 'zzzz'), /^ {5}0 \| +zzzz \|[^]*A z stands for a bit of an inout port/m);
+    await vscode.commands.executeCommand('kirimasim.closeResults', run);
+  });
+
   await step('T24 counts and states read as text, also after filtering', async () => {
     assert.equal(vscode.window.activeColorTheme.kind, vscode.ColorThemeKind.HighContrast);
     const [run] = await children(api.formal);

@@ -84,12 +84,13 @@ RTL を要求するのは `results.detail` に `runId`、`itemId="firstError"`�
 - `properties[].status` と全体の `status` は別欄です。assert は `FAILED / BOUNDED_SAFE / INCONCLUSIVE`、cover は `COVERED / INCONCLUSIVE` と独自版の `NOT_REACHED` が対象です。例として全体 `COVERED` と個別 `NOT_REACHED` の混在は不整合です。全体 `INCONSISTENT` と早い反例の混在は有効です。
 - 独自版の `first_illegal` は合法な経路が初めてなくなったサンプルです。フォークの `assumption_depth_raw` は生の値を残し、0から「初回も不可能」「初回だけ合法」のどちらも断定しません。
 - 反例と到達例には `sample` と検証器に対応する証拠が必要です。独自版の `trace` は `sample + 1` 行、各行の信号集合は同一です。フォークの `vcd` はレポートのディレクトリ基準の `work/<top>.<id>.vcd` と照合し、空ファイルも検出します。サンプル番号から物理時刻を作りません。
-- 独自版のレポートに `signals` がなければ、`trace` の値はすべて整数の0か1です。`signals` があれば、各行の信号はその一覧と一致します。1ビットの信号の値は整数の0か1のままで、複数ビットの信号の値は `width` 桁の2進数の文字列です。宣言の左端のビットが先頭です。`signals` の各信号には `signed` と、`abs(left - right) + 1` に等しい `width` が必要です。満たさなければ、そのレポートの証拠をすべて未確認とします。
-- `trace` に付く `reset_pulses` と `unknown_reads` は証拠の一部です。不正な項目があれば、その証拠を未確認とします。`reason`、`checked_samples`、`antecedent`、`clock`、`clocks`、`stop_reason` は探索の説明です。想定外の形なら省き、判定と証拠は残します。
+- 独自版のレポートに `signals` がなければ、`trace` の値はすべて整数の0か1です。`signals` があれば、各行の信号はその一覧と一致します。ただし、`large_memories` にあるメモリーの語は、トレースになくてもかまいません。1ビットの信号の値は整数の0か1のままで、複数ビットの信号の値は `width` 桁の2進数の文字列です。宣言の左端のビットが先頭です。`inout` ポートのうち設計自身が駆動するビットは `z` で、1ビットのポートでも文字列です。`signals` の各信号には `signed` と、`abs(left - right) + 1` に等しい `width` が必要です。満たさなければ、そのレポートの証拠をすべて未確認とします。
+- 独自版のレポートの `skipped`、`free`、`stable`、`periods`、`imported`、`incomplete`、`delays` は、判定の対象外のものと、仮定のほかに判定が前提とするものを表します。応答では `conditions` に入り、すべての判定と一緒に表示します。想定外の形の項目には `CONDITION_UNREADABLE`、リーダーが知らない項目には `UNKNOWN_ENTRY` の警告を付けます。省くと、判定の範囲が実際より広く見えるためです。`unlabelled` からは、ラベルのないプロパティの位置を `place` に入れます。記録どおりに表示するだけで、ファイルは開きません。
+- `trace` に付く `reset_pulses`、`unknown_reads`、`high_clocks`、`may_be_canceled`、`balanced_clocks`、`simulation_ends` は証拠の一部です。`unknown_reads` の各項目は、[リーダー](../service/kirimasim_reader/formal.py)が知っている種類のうち、ちょうど1つを持ちます。不正な項目があれば、その証拠を未確認とします。`reason`、`checked_samples`、`antecedent`、`clock`、`clocks`、`stop_reason` は探索の説明です。想定外の形なら省き、判定と証拠は残します。
 - `signals` と合わせて1回の応答で 512 KiB を超えるトレースは省き、`TRACE_OMITTED` を付けます。判定とサンプルは残し、証拠を未確認とは扱いません。
 - 証拠の欠落、行数違い、別対象の参照は該当項目に「証拠未確認」と理由を表示します。生の判定と他の正常な項目を残し、問題の証拠への移動と再生を止めます。形式検査だけで遷移や違反を検算済みとはしません。
 - 独自版の `NOT_REACHED` とフォークの `INCONCLUSIVE` の原文を保存します。両方とも到達不能の証明には使えません。各検証器の出力を任意に `PROVEN` や `UNREACHABLE` に変換しません。
-- 2つのフォーマル結果を同一条件での検証として比較するには、展開条件、初期値、仮定、対象、サンプルの範囲の一致が必要です。BMC の未決着と別方式の到達は両立し得ます。独立した検算や再生を行ったという表示には、その記録が必要です。
+- 2つのフォーマル結果を同一条件での検証として比較するには、展開条件、初期値、仮定、`conditions`、対象、サンプルの範囲の一致が必要です。BMC の未決着と別方式の到達は両立し得ます。独立した検算や再生を行ったという表示には、その記録が必要です。
 
 ### IO-04 UNR
 

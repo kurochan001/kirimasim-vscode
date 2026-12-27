@@ -115,6 +115,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Term | Meaning |
 |---|---|
 | BMC (bounded model checking) | A method that unrolls the circuit in time up to a given length and searches for counterexamples and witnesses. It guarantees nothing beyond that length |
+| Conditions of a verdict | What a verdict of the native checker depends on besides the assumptions, or leaves out, for example `--free` signals or C functions. See [the README](../README.md#running-formal-verification-v1) |
 | Depth and sample | A sample is an observation point at each clock, numbered from 0. Depth N examines samples 0 to N−1. A sample number is not a time in ns |
 | assert, assume, cover | An assert is a property that must hold, an assume is an assumption that narrows the search, and a cover is a situation you want to know can happen |
 | Counterexample, witness | A counterexample is an input sequence that breaks an assert; a witness is an input sequence that reaches a cover |

@@ -85,6 +85,7 @@ def check(directory: Path, native: Path, informal: Path) -> None:
         require((directory / source).read_bytes() == content, "DUT changed")
     require(all((out / "completion.json").is_file() for out in outputs), "missing completion record")
     vectors(reader, directory, native, informal)
+    conditions(reader, directory, native)
 
 
 def vectors(reader: Service, directory: Path, native: Path, informal: Path) -> None:
@@ -119,6 +120,36 @@ def vectors(reader: Service, directory: Path, native: Path, informal: Path) -> N
             print(f"{backend} vectors: evidence for ap_limit and cp_exact at sample 3")
         finally:
             job.close()
+
+
+def conditions(reader: Service, directory: Path, native: Path) -> None:
+    """The native checker names what its verdicts depend on besides the assumptions."""
+    source = "bus_port.sv"
+    (directory / source).write_bytes((ROOT / "test/fixtures/formal" / source).read_bytes())
+    job = Execution(reader.root, str(native))
+    try:
+        preview = job.preview({"kind": "formal", "backend": "native", "sources": [source],
+                               "top": "bus_port", "depth": 3, "timeoutSeconds": 60})
+        ref = {"runId": preview["runId"]}
+        status = job.start(ref)
+        while status["state"] not in TERMINAL:
+            time.sleep(0.05)
+            status = job.status(ref)
+        require(status["state"] == "finished" and status["exitCode"] == 1, "native did not fail ap_view")
+        opened = reader.open({"path": status["result"], "expectedSha256": status["resultSha256"], "cwd": "."})
+        require(opened.get("conditions", {}).keys() == {"imported", "incomplete", "delays"} and not opened["warnings"],
+                "wrong conditions")
+        found = {}
+        for row in reader.list({"runId": opened["runId"], "view": "formal", "limit": 10})["items"]:
+            detail = reader.detail({"runId": opened["runId"], "itemId": row["itemId"]})
+            require("issues" not in detail, f"no sound evidence for {row['id']}")
+            found[row["id"]] = (row["status"], *(next(iter(r)) for r in detail.get("unknownReads", [])))
+            require(("place" in row) == row["id"].startswith("_assert"), f"wrong place for {row['id']}")
+        require(found == {"ap_view": ("FAILED", "held"), "cp_turn": ("COVERED",), "cp_found": ("COVERED", "call"),
+                          "_assert_1": ("BOUNDED_SAFE",)}, f"wrong verdicts under conditions: {found}")
+        print(f"native conditions: {', '.join(sorted(opened['conditions']))}")
+    finally:
+        job.close()
 
 
 if __name__ == "__main__":

@@ -381,7 +381,23 @@ sample | en | rst_n | step[8:0] | seen | total[9:0]
      3 |  0 |     1 |     'h000 |    1 |      'h261
 ```
 
-Below the table the details name inputs that change for a moment between samples, such as an asynchronous reset, and values that the checker had to choose for unknown bits. A VCD of InFormal is not shown as a table.
+Below the table the details name what the evidence needs besides these values. That can be an input that changes for a moment between samples, such as an asynchronous reset, or a value that the checker had to choose, for example for X bits or for a C function. A VCD of InFormal is not shown as a table.
+
+**Conditions of a verdict.** A verdict of the native checker can depend on more than the assumptions, or leave something out. The details of the run and of each property then list it. The extension starts the checker without options, so its own runs can only have the last three.
+
+| Shown as | Cause |
+|---|---|
+| **Not checked** | Asserts and covers left out with `--skip` |
+| **Can have any value** | Signals without a driver that `--free` allows. If one of them lacks its driver by mistake, the verdict is about another design |
+| **Keep one value for the whole run** | Inputs named with `--stable` |
+| **Fixed clock periods** | Periods given with `--period` |
+| **C functions whose code was not read** | Functions that the design imports. They can return any value |
+| **Keep their value on some path of an always_comb** | Signals that such a block does not assign on every path |
+| **Delays in the RTL** | Delays such as `#1`, which the checker ignores |
+
+Try it with the saved report [formal-conditions.json](docs/example/formal-conditions.json) of [bus_port.sv](test/fixtures/formal/bus_port.sv). `cp_found` is only covered because the checker let the C function `lookup` return 9:
+
+![Formal shows the four properties of bus_port. ap_view is FAILED at sample 0. The assert without a label has the name _assert_1 and its position bus_port.sv:25:3, and is BOUNDED_SAFE within depth 3. cp_turn and cp_found are COVERED at sample 1. The details of cp_found list the C function lookup, the signal view that an always_comb does not always assign, and the ignored delays. Below the trace they say that lookup, called at bus_port.sv:19:47 after sample 0, has to return hexadecimal 9.](docs/images/v1-formal-conditions.png)
 
 ![Runs lists the scan manifest and the formal report for top gate. Formal shows both covers as COVERED at sample 0. The trace for cp_enabled shows enable set to 1, while Coverage / UNR shows the scan point enabled as MISS with zero successes in four simulation attempts.](docs/images/v1-formal.png)
 

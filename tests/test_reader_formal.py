@@ -231,6 +231,106 @@ class FormalTests(ReaderCase):
         self.assertIn("trace", detail)
         self.assertFalse({"reason", "checkedSamples", "antecedent"} & detail.keys())
 
+    def test_t27_all_that_the_evidence_of_the_native_checker_can_need(self):
+        original = json.loads((self.root / "docs/example/formal-vectors.json").read_bytes())
+        prop = original["properties"][0]
+        reads = [("last_writer", "a.sv:4:5 in port[0]"), ("before_start", "a.sv:5:5"), ("comparison", "a.sv:6:5"), ("held", "q"),
+                 ("floating", "a, b"), ("conflict", "w"), ("read_before_change", "r"), ("read_after_change", "r"),
+                 ("glitch", "gck"), ("no_glitch", "gck")]
+        call = {"call": "a.sv:9:7", "sample": 1, "function": "ram", "value": "0101"}
+        prop.update(may_be_canceled=True, balanced_clocks=True, high_clocks=["ck_a"],
+                    simulation_ends={"call": "$finish", "place": "a.sv:8:3", "sample": 2},
+                    reset_pulses=[{"input": "rst", "bit": 3, "before_sample": 1}],
+                    unknown_reads=[{key: name, "sample": 1} for key, name in reads] + [call, {**call, "argument": "q", "combinational": True}])
+        detail = self.ok("results.detail", runId=self.ok("results.open", path=self.put("all.json", original))["runId"], itemId="p1")
+        self.assertNotIn("evidence", detail)
+        self.assertIn("trace", detail)
+        self.assertEqual((detail["mayBeCanceled"], detail["balancedClocks"], detail["highClocks"]), (True, True, ["ck_a"]))
+        self.assertEqual(detail["simulationEnds"], prop["simulation_ends"])
+        self.assertEqual(detail["resetPulses"], [{"input": "rst", "sample": 1, "bit": 3}])
+        self.assertEqual([next(iter(row)) for row in detail["unknownReads"]],
+                         ["lastWriter", "beforeStart", "comparison", "held", "floating", "conflict", "readBeforeChange",
+                          "readAfterChange", "glitch", "noGlitch", "call", "call"])
+        self.assertEqual(detail["unknownReads"][-1], prop["unknown_reads"][-1])
+        for key, value in (("may_be_canceled", False), ("balanced_clocks", 1), ("high_clocks", []), ("high_clocks", [1]),
+                           ("simulation_ends", {"call": "$finish", "place": "a.sv:8:3", "sample": 4}), ("simulation_ends", []),
+                           ("reset_pulses", [{"input": "rst", "bit": "3", "before_sample": 1}]),
+                           ("unknown_reads", [{"later": "q", "sample": 1}]), ("unknown_reads", [{**call, "value": 5}]),
+                           ("unknown_reads", [{**call, "argument": None}]), ("unknown_reads", [{**call, "combinational": 1}])):
+            with self.subTest(key=key, value=value):
+                doc = json.loads(json.dumps(original))
+                doc["properties"][0][key] = value
+                run = self.ok("results.open", path=self.put("broken.json", doc))
+                detail = self.ok("results.detail", runId=run["runId"], itemId="p1")
+                self.assertEqual(detail["evidence"], "unverified")
+                self.assertIn(key, detail["issues"][0]["message"])
+                self.assertFalse({"trace", "unknownReads", "mayBeCanceled", "highClocks", "simulationEnds"} & detail.keys())
+
+    def test_t27_only_an_inout_port_can_be_driven_by_the_design(self):
+        table = {"io": {"kind": "inout", "width": 2, "signed": False, "left": 1, "right": 0},
+                 "one": {"kind": "inout", "width": 1, "signed": False, "left": 0, "right": 0},
+                 "q": {"kind": "state", "width": 2, "signed": False, "left": 1, "right": 0}}
+        doc = {"schema": "kirimasim-formal/1", "backend": "native", "top": "t", "depth": 2, "status": "COVERED", "assumptions": [],
+               "signals": table, "properties": [{"id": "c", "kind": "cover", "status": "COVERED", "sample": 0,
+                                                 "trace": [{"io": "z1", "one": "z", "q": "01"}]}]}
+
+        def evidence() -> object:
+            run = self.ok("results.open", path=self.put("port.json", doc))
+            return self.ok("results.detail", runId=run["runId"], itemId="p1").get("evidence")
+        self.assertIsNone(evidence())
+        doc["properties"][0]["trace"][0]["q"] = "z1"
+        self.assertEqual(evidence(), "unverified")
+        # A report of single bits only has no table that names the kind.
+        del doc["signals"]
+        doc["properties"][0]["trace"] = [{"one": "z", "q": 1}]
+        self.assertIsNone(evidence())
+
+    def test_t27_a_trace_has_only_the_words_of_a_large_memory_that_it_uses(self):
+        def bits(width: int, kind: str) -> dict[str, object]:
+            return {"kind": kind, "width": width, "signed": False, "left": width - 1, "right": 0}
+
+        def covered(label: str, *rows: dict[str, object]) -> dict[str, object]:
+            return {"id": label, "kind": "cover", "status": "COVERED", "sample": len(rows) - 1, "trace": list(rows)}
+        doc = {"schema": "kirimasim-formal/1", "backend": "native", "top": "t", "depth": 2, "status": "COVERED", "assumptions": [],
+               "large_memories": {"mem": [[0, 65535]]},
+               "signals": {"a": bits(16, "input"), "mem[2]": bits(8, "state"), "mem[7]": bits(8, "state"), "mem_ok": bits(1, "state")},
+               "properties": [covered("one", *[{"a": "0" * 16, "mem[2]": "0" * 8, "mem_ok": 1}] * 2),
+                              covered("none", {"a": "0" * 16, "mem_ok": 1}),
+                              covered("changes", {"a": "0" * 16, "mem[2]": "0" * 8, "mem_ok": 1}, {"a": "0" * 16, "mem[7]": "0" * 8, "mem_ok": 1}),
+                              covered("other", {"a": "0" * 16})]}
+
+        def unusable(doc: dict[str, object]) -> list[str]:
+            run = self.ok("results.open", path=self.put("large.json", doc))
+            return [row["id"] for row in self.ok("results.list", runId=run["runId"], view="formal")["items"] if "evidence" in row]
+        self.assertEqual(unusable(doc), ["changes", "other"])
+        for large in (None, [], {}):
+            self.assertEqual(unusable({**doc, "large_memories": large}), ["one", "none", "changes", "other"])
+
+    def test_io03_what_the_verdicts_of_the_native_checker_depend_on(self):
+        original = json.loads((self.root / "docs/example/formal-vectors.json").read_bytes())
+        self.assertNotIn("conditions", self.ok("results.open", path="docs/example/formal-vectors.json"))
+        conditions = {"skipped": ["ap_old"], "free": ["u.pick", "w[7:5]"], "stable": ["sel"], "delays": "ignored",
+                      "periods": [{"clock": "a", "period": 3}, {"clock": "b", "period": 5, "phase": 0}],
+                      "imported": {"ram": "int ram(input int i)"}, "incomplete": {"rdata": "read_port.sv:3:3"}}
+        label = original["properties"][0]["id"]
+        original.update(conditions, unlabelled={label: "fifo.sv:24:3"}, versions={"native": "0.1.0", "z3": "5.3.3"})
+        run = self.ok("results.open", path=self.put("narrow.json", original))
+        self.assertEqual((run["conditions"], run["warnings"]), (conditions, []))
+        self.assertEqual(run["versions"], original["versions"])
+        rows = self.ok("results.list", runId=run["runId"], view="formal")["items"]
+        self.assertEqual([row.get("place") for row in rows[:2]], ["fifo.sv:24:3", None])
+        self.assertEqual(self.ok("results.detail", runId=run["runId"], itemId="p1")["place"], "fifo.sv:24:3")
+        # What cannot be read is named, since the verdicts seem to cover more without it.
+        for key, value in (("free", []), ("stable", "sel"), ("skipped", [1]), ("imported", {"ram": 1}), ("unlabelled", []),
+                           ("periods", [{"clock": "a", "period": 0}]), ("periods", [{"clock": "a", "period": 2, "phase": 2}]),
+                           ("delays", True)):
+            with self.subTest(key=key, value=value):
+                run = self.ok("results.open", path=self.put("odd.json", {**original, key: value}))
+                self.assertNotIn(key, run["conditions"])
+                self.assertEqual([(w["code"], w["field"]) for w in run["warnings"]], [("CONDITION_UNREADABLE", key)])
+        run = self.ok("results.open", path=self.put("later.json", {**original, "assumed_twice": 1, "a_bound": 2}))
+        self.assertEqual([(w["code"], w["fields"]) for w in run["warnings"]], [("UNKNOWN_ENTRY", ["a_bound", "assumed_twice"])])
+
     def fork(self, directory: str, *, vcd: str | None = "work/fsm.cp_10.vcd", body: bytes = b"$date\n$end\n") -> str:
         doc = {"schema": "kirimasim-formal/1", "backend": "informal", "top": "fsm", "depth": 3,
                "status": "INCONCLUSIVE", "assumptions": [], "assumption_depth_raw": 2,

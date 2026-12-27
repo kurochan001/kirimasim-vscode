@@ -9,6 +9,7 @@
 - **Editing in the schematic (S7b):** add, connect, disconnect and delete elements and edit their values in the drawing. Each step changes only the lines concerned in the open netlist and can be undone. kirimaspice reads the changed text first, and nothing is changed if the circuit would differ from what was asked for. This needs a kirimaspice built from its `main` branch after 0.0.4.
 - Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.
 - **Coverage:** bins are shown with their names, which kirimasim 0.7.5 or later writes.
+- **Reports of kirimasim-formal-native:** the details show what a verdict depends on besides the assumptions, such as `--free` or a C function. They also name more kinds of choices that the evidence needs. A trace with one of these was shown as **evidence unverified** before.
 - **Comparisons of two regressions:** the coverage goals of the plan are listed, those no longer reached first, and the diagnostic reruns with the verdict of their first run.
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
