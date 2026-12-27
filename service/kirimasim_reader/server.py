@@ -589,6 +589,8 @@ def main(argv: list[str]) -> int:
     modes.add_argument("--runner", help="use an execution-only connection with this absolute CLI path or empty for PATH")
     modes.add_argument("--viewer", help="use a viewer-only connection with this Surfer path or empty for PATH")
     modes.add_argument("--uvm", help="dedicated project connection, with a template directory for creation only")
+    modes.add_argument("--spice", help="inspect one netlist with this absolute kirimaspice path or empty for PATH")
+    parser.add_argument("--spice-library", action="append", default=[], help="a folder whose files may be opened")
     parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
     parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
     parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
@@ -629,6 +631,15 @@ def main(argv: list[str]) -> int:
             "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "viewer.preview": execution.preview, "viewer.open": execution.open,
             "viewer.status": execution.status, "viewer.focus": execution.focus,
+        }
+    elif args.spice is not None:
+        from .spice import Inspector
+        from .viewer import Requests
+        execution = Inspector(root, args.spice, args.spice_library, max_json_depth=args.max_json_depth)
+        stdin = Requests(execution, stdin)
+        service.methods = {
+            "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
+            "spice.preview": execution.preview, "spice.inspect": execution.inspect, "spice.read": execution.read,
         }
     try:
         return service.serve(stdin, stdout)
