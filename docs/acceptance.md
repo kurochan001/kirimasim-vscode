@@ -145,13 +145,25 @@ For moving symbols (S7a), go on with `opamp_two_stage.sp`:
 5. Add `R9 out x1 1k` to the netlist and save. `R9` must appear near `out` or `x1`, and nothing else may move.
 6. Write a letter in front of the first brace of the layout file and save. A bar must name the file and the error, and the drawing must be the automatic one. Remove the letter and save. The places must be back.
 
+For editing (S7b), with a kirimaspice that has `inspect --stdin`, go on with a fresh copy of the same netlist:
+
+1. Press **A** and choose **Resistor** and `10k`. The line `R1 n1 n2 10k` must stand after the last element, and `R1` must be selected. Drag from its upper terminal to the wire `out`. The line must read `R1 out n2 10k`. No other line may change.
+2. Drag from the lower terminal of `R1` to a ground symbol. The line must read `R1 out 0 10k`.
+3. Drag from the gate of `M1` to the wire `x1`. A question must name both nets. Cancel it. The netlist must stay as it is.
+4. Double-click `M6`, write `W=80u L=0.5u` and press **Enter**. Only its width may change. Do the same with `W=80u L=` for a value that is not complete: a message must give the reason, and nothing may change.
+5. Select `CC` and press **Delete**. A message must appear if a line still names the net `cz`.
+6. Press **Ctrl+Z**, on macOS **Cmd+Z**, in the schematic until **Undo** is disabled. The text must be the original one.
+7. Type a letter in the netlist and try to delete `R1` in the schematic. A message must say that the netlist has changes. Undo it in the editor. The edit must work again.
+8. Open `editing.sp`, enter `X1` and change the value of `Rl`. A question must say that `inv` is used twice.
+
 | ID | Case | Where |
 | --- | --- | --- |
 | T43 | A drawing with a wire moved or left out is refused | [Extension tests](../test/spice.test.ts) and [page tests](../test/spice-page.test.ts) |
 | T44 | A subcircuit used twice, nested instances, continuation lines, `.INCLUDE`, CR LF, tabs and names in Japanese lead to the right place | [Extension tests](../test/spice.test.ts). kirimaspice tests the places that `inspect` reports |
 | T45 | A netlist edited, saved or replaced while the schematic is open loses its marks until the next inspection | [Desktop suite](../test/vscode/suite.ts) |
 | T51 | Restricted Mode starts nothing, a library outside the folder is not opened, and a message of the wrong form is refused | [Service tests](../tests/test_spice.py), [desktop suite](../test/vscode/suite.ts) |
-| T52, for S7a | Move, turn, mirror and undo, in a subcircuit too. The file changes, breaks or goes away meanwhile. The netlist never changes | [Desktop suite](../test/vscode/suite.ts), [page tests](../test/spice-page.test.ts) and [tests of the file](../test/places.test.ts) |
+| T52, moving | Move, turn, mirror and undo, in a subcircuit too. The file changes, breaks or goes away meanwhile. The netlist never changes | [Desktop suite](../test/vscode/suite.ts), [page tests](../test/spice-page.test.ts) and [tests of the file](../test/places.test.ts) |
+| T52, editing | Place, wire, move, delete and undo in a netlist with comments, continuation lines and a subcircuit used twice. Only the lines concerned change, each step passes the read-back, and undoing everything restores the text byte for byte | [Desktop suite](../test/vscode/suite.ts), [tests of the edits](../test/edit.test.ts), [page tests](../test/spice-page.test.ts) and [service tests](../tests/test_spice.py) |
 | — | Every drawing of the five fixtures agrees with its netlist, and nothing covers a symbol or a name | [Extension tests](../test/spice.test.ts) |
 | — | The same after random moves, turns and mirrorings | [Placement tests](../test/spice-place.test.ts) |
 | — | The fixtures equal the output of a real kirimaspice | `python3 scripts/check-spice.py --kirimaspice <path>` |
@@ -351,7 +363,7 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | V3 | T19, T25 | 2 |
 | V4 | T20 | 1 |
 | S2 | T43–T45, T51 | 4, [listed separately](#schematics-of-spice-netlists-s2) |
-| S7a | T52, without the edits of the netlist | [Listed there too](#schematics-of-spice-netlists-s2) |
+| S7a, S7b | T52 | 1, [listed there too](#schematics-of-spice-netlists-s2) |
 
 | ID | Stage and requirement | Input or operation | Expected result |
 |---|---|---|---|

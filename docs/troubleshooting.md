@@ -116,12 +116,15 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | The drawing shows an old state | The netlist has unsaved edits, or kirimaspice cannot read it | Save it, or correct the line named in **Problems** |
 | A net has no wire, only its name at several places | It has more than eight pins, or no wire fits between the symbols that you moved | Select the name to mark all of them, or move the symbols apart |
 | A symbol cannot be dragged, and the view moves instead | The file with the places has an error, which the bar at the top names | Correct or delete `<netlist>.layout.json` |
+| **Add…**, **Connect…** and the other buttons for edits are disabled | Nothing is selected, or kirimaspice is too old, the text is not UTF-8, or the subcircuit stands in an included file | Select an element or a terminal. Otherwise hold the pointer over the button, which says why |
+| The symbols jump after an edit | The circuit is placed automatically | Move one symbol. From then on all of them stay |
+| **Undo** does not take back an edit of the netlist | You typed in the netlist and saved it after that edit | Use the undo of the editor |
 | **Undo** is disabled although you moved a symbol | Another program wrote the file, or the panel was closed since then | Move the symbol back, or choose **Auto** |
 | The bulk of a MOSFET is missing | It is tied to the source or to the rail that you expect | Select the transistor. The line at the bottom names all its nets |
 | A net has another name in the results than in the drawing | It belongs to a subcircuit. The drawing uses the names of the body | Read **Name in the results** in **Connections** |
 | **Show in Netlist** refuses a library | The file is outside the workspace folder | Add its folder to `kirimasim.spiceLibraryFolders` |
 
-More messages are in the [reference](reference.md#when-a-spice-netlist-is-not-drawn).
+More messages are in the reference, for [drawing](reference.md#when-a-spice-netlist-is-not-drawn) and for [editing](reference.md#when-a-spice-netlist-is-not-edited).
 
 ## Waveforms and Surfer
 

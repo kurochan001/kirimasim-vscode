@@ -1756,3 +1756,23 @@ On 2026-12-28 the checks that Linux still lacked ran on Ubuntu 24.04.5 (arm64) i
 **An early drag can be dropped.** On the busy machine the answer to **Cancel** once took longer than 0.7 seconds. A symbol dragged again before the first one was back returned to its place without a question. No file was written. A repetition on macOS with a delayed answer behaved the same, and the drag after it asked again. This follows from the rule that a refusal also covers what was moved while the question was open.
 
 **Not covered:** a real computer with an x86-64 processor for the archive of 0.7.5, WSL2 and Remote SSH.
+
+### Editing a netlist in its schematic (S7b)
+
+The second part of [S7](spice.md#drawing-a-circuit) followed on 2026-12-28. Elements can be [added, connected, disconnected and deleted](../README.md#editing-the-netlist-s7b) in the drawing and their values edited. The changes go into the open netlist, and only into the lines concerned.
+
+**The extension still parses no netlist.** kirimaspice reports where each name, value and element stands, and since [`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) also where it ends. [The edits](../src/edit.ts) are made at these places. Then kirimaspice reads the changed text, and the document is edited only if its circuit is the one that was meant. A mistake of the extension or an unusual line of the netlist therefore ends with a message and not with a wrong circuit.
+
+| Check on macOS 27.3, Apple M5 Max | Result |
+|---|---|
+| `npm test` with Node.js 26.13.1 | 210 tests passed, 15 of them for editing |
+| Python tests with Python 3.14.7 | 458 passed |
+| 7,743 random edits in 88 netlists of kirimaspice and of this repository and in 9 written for this check, with conditions, tabs, comments between continuation lines or no `.end`. The real kirimaspice read each result | Every circuit was the intended one, no comment was lost, and undoing all steps restored each text byte for byte. kirimaspice itself refused 23 further ones, for example the removal of an inductor that a `K` line still names |
+| Three circuits drawn from a title and analysis lines alone: an RC low-pass filter, a CMOS inverter and an amplifier with a bipolar transistor | The transient, DC and operating point results equal those of the same netlists written by hand, to the last digit of the raw files |
+| The page in Chrome 159 without a window, with the real service and kirimaspice | The [steps for editing](acceptance.md#schematics-of-spice-netlists-s2) behaved as described. So did CR LF, a byte order mark, another encoding, text typed meanwhile, undo in the editor, an edit that VS Code refuses and a kirimaspice without `--stdin`. An edit took 0.17 to 0.35 s. All buttons can be reached down to 290 pixels |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 97 steps passed, among them the new one for editing and the one for Restricted Mode |
+| Its new step with the real kirimaspice inside VS Code 1.151.1 | Passed |
+
+**A mistake of S7a was found and corrected.** After a move that was not saved, the first moves in a new panel were shown and not saved. The extension had kept the number of the last step of the old panel.
+
+**Not run:** the [steps for editing](acceptance.md#schematics-of-spice-netlists-s2) by hand inside VS Code, VS Code 1.90, Linux, WSL2 and Remote SSH.

@@ -67,7 +67,7 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.unrPath` | empty: `kirimasim-unr` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.regressPath` | empty: `kirimasim-regress` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.surferPath` | empty: `surfer` on `PATH` | Absolute path | User | From the next confirmation dialog |
-| `kirimasim.spicePath` | empty: `kirimaspice` on `PATH` | Absolute path. Needs the command `inspect`, in 0.0.4 and later | User | From the next drawing. Another program is confirmed again |
+| `kirimasim.spicePath` | empty: `kirimaspice` on `PATH` | Absolute path. Needs the command `inspect`, in 0.0.4 and later, and for [editing](../README.md#editing-the-netlist-s7b) its option `--stdin`, which came after 0.0.4 | User | From the next drawing. Another program is confirmed again |
 | `kirimasim.spiceLibraryFolders` | none | Absolute paths of folders | User | From the next drawing |
 | `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
@@ -101,6 +101,7 @@ An example for the host's user settings. Replace the paths with your own.
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
 | **Open SPICE Schematic**, and later each save of a drawn netlist | One Python process, and in it `kirimaspice inspect`, once. It writes no file | Host, executable, netlist and arguments, the first time for each program and folder |
 | Move, rotate or mirror a symbol of a SPICE schematic | None. The extension writes [`<netlist>.layout.json`](interfaces.md#spice-netlists) itself | Netlist and file, before the file is created |
+| [Edit a netlist](../README.md#editing-the-netlist-s7b) in its schematic, and undo that | The same as for a save, with `--stdin` and the changed text. The extension then edits the open document and saves nothing | Only before two nets are joined, and once for a subcircuit used several times |
 | Anything in Restricted Mode | None | — |
 
 Programs start without a shell, from a list of arguments that the extension builds. The extension never runs a command line or a path found in a result file. In a rerun, `kirimasim-regress` itself follows the saved plan.
@@ -239,6 +240,23 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | … could not be written… | The folder or the file is write-protected, or the disk is full | Remove the cause and repeat the step |
 | No wire fits: … | The symbols leave no way for a wire, so the net is named at its pins | Move the symbols apart |
 
+### When a SPICE netlist is not edited
+
+Nothing has changed after any of these messages, except the last one.
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| Editing needs a kirimaspice after version 0.0.4… | The program has no `inspect --stdin` | Build the branch `main` of kirimaspice |
+| Nothing was changed, because kirimaspice could not read the netlist after this edit… | The value is not complete, or an inductor was deleted that a `K` line still names | Correct the value, or delete the other element first |
+| Nothing was changed, because the circuit would differ from what you asked for… | The edit would change more than intended, for example a value that contains a comment sign | Edit the line in the netlist |
+| This is written in …, or This subcircuit is defined in … | It stands in an included file | Open that file by itself |
+| The netlist has changes that the drawing does not show… | You typed in the editor, or another program wrote the file | Save it, or undo it in the editor |
+| This changes several lines of … at once… | The value is spread over continuation lines, and words were added or removed on more than one of them | Change one line after another |
+| kirimaspice reported no place in the netlist for this… | The element comes from a construct such as a condition or a library without a place | Edit the netlist |
+| Only a netlist in UTF-8 can be edited here. | The file has another encoding | Save it with the encoding UTF-8 |
+| The netlist is too large to be edited here. | It has more than about 1 MB | Edit the netlist, or move a part into an included file |
+| … no longer exists here, but the netlist still names it in line … | A line such as `.print` or `.ic` names a net or an element that is gone. The edit was made | Choose **Show Line** and correct the line |
+
 ### Error codes
 
 A code appears when a file or a request fails. The [interfaces](interfaces.md#handling-failures) define each one. For UVM projects see [Troubleshooting](uvm.md#troubleshooting).
@@ -309,7 +327,8 @@ They appear under the result in **Runs**. The result stays readable.
 | Open and compare saved results | Tested | Tested | Tested | Tested | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Tested | No |
 | Draw a schematic | Tested | Development build only | Tested | Tested | No |
-| Draw a SPICE netlist | Tested | Not tested | Not tested | Not tested | No |
+| Draw a SPICE netlist and move its symbols | Tested | Tested | Not tested | Not tested | No |
+| Edit a SPICE netlist in its schematic | Tested | Not tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a failed attempt again | Tested | Tested | Tested | Tested | No |

@@ -92,7 +92,7 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 
 ### SPICE ネットリスト
 
-[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。S7a も実装し、[SPICE-12](spice.ja.md#作図) に従って記号を動かせます。次は、ネットリストを編集する S7b です。どの段階も、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
+[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。S7a と S7b も実装し、[SPICE-12](spice.ja.md#作図) に従って、記号を動かし、回路図からネットリストを編集できます。どの段階も、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|

@@ -404,7 +404,7 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | `viewer.open` | Consumes the token, rechecks both files and opens a private snapshot. Optional `focus` holds `signals` and a decimal string `tick` or null. `signals` may be empty if there is a tick. A launch and a successful WCP exchange are reported separately. With `focus`, the reply adds `focused`, `linked` and `missing`, the signals without an ID. `timedOut=true` is added when the window did not answer in time |
 | `viewer.status` · `viewer.focus` | Apply only to the window that this connection opened. `viewer.status` takes no parameters and returns `linked`. `viewer.focus` takes `signals` and `tick` and returns the same fields as `focus` above. Without a link it sends nothing and returns `linked=false` |
 | `spice.preview` | Takes the `path` of a netlist, relative to the root. Returns the `executable`, its `executableSha256` and a single-use `token`. It starts nothing |
-| `spice.inspect` · `spice.read` | `spice.inspect` takes the `token`, rechecks the executable and runs `kirimaspice inspect` once. It returns the first block of the [checked circuit](#spice-netlists). `spice.read` takes the `token` and an `offset` and returns a further block |
+| `spice.inspect` · `spice.read` | `spice.inspect` takes the `token` and optionally a `text`, rechecks the executable and runs `kirimaspice inspect` once. It returns the first block of the [checked circuit](#spice-netlists). `spice.read` takes the `token` and an `offset` and returns a further block |
 | `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
 | `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
@@ -688,7 +688,7 @@ The reader refuses a graph whose edges leave its nodes or whose fields have the 
 
 ### SPICE netlists
 
-**SPICE-01**　The service has a [mode for one netlist](../service/kirimasim_reader/spice.py), started with `--spice=<absolute path>`, or `--spice=` for `PATH`, and one `--spice-library=<folder>` for each folder of the setting. It runs `kirimaspice inspect --format=json <netlist>` without a shell, in the directory of the netlist, and ends it after 60 seconds. It never reads the netlist for its meaning.
+**SPICE-01**　The service has a [mode for one netlist](../service/kirimasim_reader/spice.py), started with `--spice=<absolute path>`, or `--spice=` for `PATH`, and one `--spice-library=<folder>` for each folder of the setting. It runs `kirimaspice inspect --format=json <netlist>` without a shell, in the directory of the netlist, and ends it after 60 seconds. With a `text`, it adds `--stdin` and lets kirimaspice read that text in place of the saved file. It never reads the netlist for its meaning.
 
 | Observed | Result |
 |---|---|
@@ -702,7 +702,7 @@ Each entry of `files` gets `rel` if it is inside the root, or `library` if it is
 
 **SPICE-02**　The page places the circuit and then reads its own drawing back: from the end points of the wires, the pins of the symbols and the labels it derives which terminals are connected, and compares that with the circuit. It reports `drawn` only if both agree. Otherwise it reports `different` with the terminals and nets concerned. The rules for names and the content security policy are those of the RTL schematic above.
 
-**SPICE-12**　The places of the symbols are kept in `<netlist>.layout.json`, in UTF-8 and up to 4 MiB. The extension reads and writes this file itself, and the service does not know it.
+**SPICE-12, places.**　The places of the symbols are kept in `<netlist>.layout.json`, in UTF-8 and up to 4 MiB. The extension reads and writes this file itself, and the service does not know it.
 
 ```json
 {
@@ -735,6 +735,15 @@ Each entry of `files` gets `rel` if it is inside the root, or `library` if it is
 - **Reading.** A file of another form is refused as a whole: another schema, an unknown field, a value out of range or a name that is there twice. So is a link or anything else that is not a regular file. A name that the netlist does not have is ignored, and an element without a place gets one near its connections.
 - **Writing.** The extension reads the file again before each change and writes only if the text is still the one that it knows. The next change of a circuit drops names that its netlist no longer has. Without any place left, the file is deleted.
 - **Messages.** The page sends the places of the whole sheet with a step number. The extension takes only whole numbers in range and exactly one entry for each symbol of the sheet that it has sent.
+
+**SPICE-12, edits.**　The page only names what the user wants: `add`, `connect`, `disconnect`, `value` or `delete`, with an element, a terminal and a target of the sheet that it was sent. [The extension](../src/edit.ts) turns this into edits of the text at the places that `inspect` reported. It checks that the text there is the word concerned, and refuses the edit otherwise.
+
+1. The document must hold the text that is drawn.
+2. `spice.inspect` reads the changed text. If kirimaspice reports an error, nothing is changed.
+3. The circuit in the answer is compared with the expected one: the elements by their names with kind, nets, model, value and body, the subcircuits with their ports, and the model cards. The order does not count. If anything differs, nothing is changed.
+4. One edit of the document makes the change. The new circuit is the one of step 2, so the drawing needs no save.
+
+Undo takes the same way with the opposite edits. This needs the fields `end` of the elements, subcircuits and model cards and the list `models` of each circuit, which kirimaspice writes after version 0.0.4. Without `models` the page offers no edits.
 
 ## 6. VS Code references
 

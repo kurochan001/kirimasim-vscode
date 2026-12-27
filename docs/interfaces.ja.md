@@ -404,7 +404,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `viewer.open` | トークンを消費し、両ファイルを再検査して専用の一時コピーを開く。任意の `focus` には `signals` と、10進文字列または null の `tick` を指定する。`tick` があれば `signals` は空でもよい。起動と WCP 通信の成否は別々に返す。`focus` を指定した場合は、`focused`、`linked` と、ID が得られなかった信号の一覧 `missing` も返す。時間内に応答がなければ `timedOut=true` を加える |
 | `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ項目を返す。連携していなければ何も送らず `linked=false` を返す |
 | `spice.preview` | ルートからの相対パス `path` でネットリストを受け取る。`executable`、`executableSha256`、一度だけ使える `token` を返す。何も起動しない |
-| `spice.inspect` ・ `spice.read` | `spice.inspect` は `token` を受け取り、実行ファイルを照合し直して、`kirimaspice inspect` を1回実行する。[検査した回路](#spice-のネットリスト)の最初のブロックを返す。`spice.read` は `token` と `offset` を受け取り、続きのブロックを返す |
+| `spice.inspect` ・ `spice.read` | `spice.inspect` は `token` と任意の `text` を受け取り、実行ファイルを照合し直して、`kirimaspice inspect` を1回実行する。[検査した回路](#spice-のネットリスト)の最初のブロックを返す。`spice.read` は `token` と `offset` を受け取り、続きのブロックを返す |
 | `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
@@ -688,7 +688,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 
 ### SPICE のネットリスト
 
-**SPICE-01**　サービスには、[1つのネットリストを扱うモード](../service/kirimasim_reader/spice.py)があります。`--spice=<絶対パス>`（`PATH` から探すときは `--spice=`）と、設定のフォルダーごとの `--spice-library=<フォルダー>` で起動します。ネットリストのあるディレクトリで、シェルを通さずに `kirimaspice inspect --format=json <ネットリスト>` を実行し、60秒で打ち切ります。ネットリストの意味は、サービスでは読みません。
+**SPICE-01**　サービスには、[1つのネットリストを扱うモード](../service/kirimasim_reader/spice.py)があります。`--spice=<絶対パス>`（`PATH` から探すときは `--spice=`）と、設定のフォルダーごとの `--spice-library=<フォルダー>` で起動します。ネットリストのあるディレクトリで、シェルを通さずに `kirimaspice inspect --format=json <ネットリスト>` を実行し、60秒で打ち切ります。`text` があれば `--stdin` を付け、保存済みのファイルの代わりに、その内容を kirimaspice に読ませます。ネットリストの意味は、サービスでは読みません。
 
 | 観測したこと | 結果 |
 |---|---|
@@ -702,7 +702,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 
 **SPICE-02**　ページは回路を配置した後、自分の図を読み戻します。配線の端、記号のピン、ラベルから、どの端子がつながっているかを求め、回路と比べます。一致したときだけ `drawn` を報告し、違うときは、関係する端子とネットを付けて `different` を報告します。名前の扱いとコンテンツセキュリティポリシーは、上の RTL の回路図と同じです。
 
-**SPICE-12**　記号の位置は `<ネットリスト>.layout.json` に保存します。UTF-8 で、上限は 4 MiB です。このファイルは拡張機能が直接読み書きし、サービスは扱いません。
+**SPICE-12（位置）**　記号の位置は `<ネットリスト>.layout.json` に保存します。UTF-8 で、上限は 4 MiB です。このファイルは拡張機能が直接読み書きし、サービスは扱いません。
 
 ```json
 {
@@ -735,6 +735,15 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 - **読み取り**　形式の違うファイルは、全体を拒否します。別のスキーマ、知らない項目、範囲外の値、重複した名前が当てはまります。リンクなど、通常のファイルではないものも拒否します。ネットリストにない名前は無視します。位置のない素子は、つながる相手の近くに置きます。
 - **書き込み**　変更のたびにファイルを読み直し、内容が前に読んだものと同じときだけ書きます。回路を次に変更したとき、ネットリストからなくなった名前を消します。位置が1つも残らなければ、ファイルを削除します。
 - **メッセージ**　ページは、シート全体の位置を、操作の番号とともに送ります。拡張機能が受け取るのは、範囲内の整数で、送ったシートの記号とちょうど1対1に対応するものだけです。
+
+**SPICE-12（編集）**　ページが送るのは、したいことだけです。`add`、`connect`、`disconnect`、`value`、`delete` のどれかと、受け取ったシートの中の素子、端子、接続先を指定します。[拡張機能](../src/edit.ts)は、`inspect` が報告した位置を使って、これを文書の編集に直します。その位置に該当の語がなければ、編集を拒否します。
+
+1. 文書の内容が、図のものと同じであることを確かめます。
+2. 変更後の内容を `spice.inspect` で読みます。kirimaspice がエラーを報告したら、何も変えません。
+3. 答えの回路を、予定した回路と比べます。素子は名前で対応させ、種類、ネット、モデル、値、中身を比べます。サブサーキットのポートと、モデルカードも比べます。順番の違いは数えません。ほかに違いがあれば、何も変えません。
+4. 文書を1回の編集で変えます。新しい回路は手順2のものなので、保存しなくても図が変わります。
+
+「元に戻す」も、逆の編集で同じ手順をたどります。素子、サブサーキット、モデルカードの項目 `end` と、回路ごとの一覧 `models` が必要です。どちらも、kirimaspice が 0.0.4 より後の版で出力します。`models` がなければ、ページは編集を受け付けません。
 
 ## 6. VS Code 側の参照資料
 

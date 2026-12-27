@@ -122,7 +122,7 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 
 ### Drawing a circuit
 
-**SPICE-12 Editing in the schematic (S7)**　The maintainer approved this specification on 2026-12-28. S7a is implemented, S7b comes after K7.
+**SPICE-12 Editing in the schematic (S7)**　The maintainer approved this specification on 2026-12-28. S7a and S7b are implemented.
 
 **S7a, moving symbols.** It never changes the netlist.
 
@@ -134,13 +134,13 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 
 **S7b, editing the netlist.**
 
-- Elements can be added, connected, disconnected and deleted, and their values edited.
+- Elements can be added, connected, disconnected and deleted, and their values edited. [The README](../README.md#editing-the-netlist-s7b) shows how.
 - Each step changes only the lines concerned, at the places that `inspect` reported. Comments, the order of the lines and their layout stay. It is an edit of the open document, which you save yourself. Undo in the schematic covers moves and edits in one order.
 - Connecting a terminal writes the name of the other net at its place. If that joins two nets which both have more terminals, the extension asks first and then writes one name everywhere. Ground comes first, then a port, a supply, a name from the netlist and a generated one. Disconnecting writes a new name, `n1`, `n2` and so on.
 - A new element becomes one line after the last element of the circuit. A new transistor needs a model card: you choose one of the netlist, or a new one is written.
 - Lines such as `.print v(mid)` are not changed. If they name a net that no longer exists, the extension says so.
 - **kirimaspice reads the changed text before it is applied.** The edit is made only if the circuit then differs in exactly the intended way. The extension still parses no netlist.
-- Only circuits written in the opened netlist can be edited, not those of an included file. Before a subcircuit is edited, the extension says how often it is used.
+- Only circuits written in the opened netlist can be edited, not those of an included file. Before a subcircuit that is used more than once is edited, the extension says how often and asks, once for each netlist.
 
 ### Waveforms
 
@@ -192,6 +192,7 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 | Kirimasim: Open SPICE Schematic | S2, implemented | Inspects the netlist and draws it. Also in the title bar of the editor and in Explorer |
 | Show in Netlist | S2, implemented | A button of the schematic. Goes to the selection in the file |
 | Rotate, Mirror, Undo, Redo, Auto | S7a, implemented | Buttons of the schematic. [Move the symbols](../README.md#moving-the-symbols-s7a) |
+| Add…, Connect…, Disconnect, Value…, Delete | S7b, implemented | Buttons of the schematic. [Edit the netlist](../README.md#editing-the-netlist-s7b) |
 | Show in Schematic, Show in Waveform | S1 | Goes to the selection in another view |
 | Start Paused, Pause, Resume, Step, Run Until…, Pace… | S3 | Control of the run in the waveform panel. **Stop** is the existing `kirimasim.cancelRun` |
 | Change Settings…, Run Again from the Start, Copy as .OPTIONS | S4 | [SPICE-08 and SPICE-09](#running) |
@@ -210,7 +211,7 @@ These are requests to the [kirimaspice repository](https://github.com/kurochan00
 | K4 | One function of the transient solver that changes settings at an accepted point, used by `set` and later by the C interface | S4 |
 | K5 | `--result=<file>` with the version, arguments, exit code, hashes of the files read, measures and the reason of a failure | S5, useful from S1 |
 | K6 | `--probe=<signal>` to record further voltages, currents and operating values without editing the netlist | S5 |
-| K7 | `inspect --stdin`, which reads the text of a netlist that is not saved yet, and a list of the model cards with their places | S7b |
+| K7 | `inspect --stdin`, which reads the text of a netlist that is not saved yet, a list of the model cards with their places, and the end of every element. [Done](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) with [`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) | S7b |
 
 K1 came with [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) and is in version 0.0.4 of kirimaspice. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines the format. Shortened, with one element of [cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp), it looks as follows. Every element of the circuit appears, and `files` lists what was read. Lines and columns count from 1, and columns count bytes, as in kirimasim.
 
@@ -258,25 +259,25 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | --- | --- | --- |
 | S0, [done](spice-s0.md) | Prototype on a branch. Layout of all examples of kirimaspice and of larger subcircuits. Live drawing with the C interface as a stand-in for K3 | A note records layout time, crossings and overlaps, the delay from an accepted point to the screen, and the delay of a pause. It confirms or changes decisions 3, 5 and 6 and the limits |
 | S1 | Batch runs, run records, the waveform panel and its links to the schematic | Every example of kirimaspice that writes a raw file or an AC table can be run and shown. Every value read equals the file. Works on macOS, Linux, WSL2 and over Remote SSH |
-| S2, implemented | K1, the schematic, cross-probing with the netlist, the language `spice` | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits. Works on the systems named for S1. [Checked so far](history.md#the-schematic-of-a-spice-netlist-s2): macOS |
+| S2, implemented | K1, the schematic, cross-probing with the netlist, the language `spice` | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits. Works on the systems named for S1. Checked so far: [macOS](history.md#the-schematic-of-a-spice-netlist-s2) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S3 | K2, K3, pause, resume, step, pace, live waveforms, stopping without loss | 100 pauses at random points leave the values identical, bit for bit, for fixed and adaptive steps. A stopped run can be opened |
 | S4 | K4, settings during a run, `changes.jsonl` | For every setting of SPICE-08, the points before the change are identical to those of the unchanged run, and the error against an exact solution stays within the limit set in the proposal. Refused values change nothing |
 | S5 | K5, K6, operating values and cursor values on the schematic, marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point |
 | S6 | Later, each with its own decision: comparing two methods from the same pause, mixed-signal runs through [kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) | Set in its proposal |
-| S7a, implemented | [Moving symbols](#drawing-a-circuit): drag, rotate, mirror, the file with the places | Every drawing from places passes the read-back, whatever was moved. The netlist never changes. [Checked so far](history.md#moving-the-symbols-of-a-spice-schematic-s7a): macOS |
-| S7b | K7, [editing the netlist](#drawing-a-circuit): adding, connecting and deleting elements, editing values | Every step passes the read-back and leaves all other lines of the netlist as they were. A drawn circuit gives the same result as the same netlist written by hand |
+| S7a, implemented | [Moving symbols](#drawing-a-circuit): drag, rotate, mirror, the file with the places | Every drawing from places passes the read-back, whatever was moved. The netlist never changes. Checked so far: [macOS](history.md#moving-the-symbols-of-a-spice-schematic-s7a) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
+| S7b, implemented | K7, [editing the netlist](#drawing-a-circuit): adding, connecting and deleting elements, editing values | Every step passes the read-back and leaves all other lines of the netlist as they were. A drawn circuit gives the same result as the same netlist written by hand. [Checked so far](history.md#editing-a-netlist-in-its-schematic-s7b): macOS |
 
 **Order, decided on 2026-12-27: K1, then S2, then S7.** The numbers are names and not the order.
 
 1. **K1**, done, is work in kirimaspice. Showing a circuit and drawing one both need it.
 2. **S2**, implemented, shows the circuit of a netlist, placed as [S0](spice-s0.md#schematics) tried it. Until S1 is there, the schematic is linked to the netlist only.
-3. **S7** adds drawing to the page of S2. **S7a**, implemented, moves the symbols. **K7** in kirimaspice and then **S7b**, which edits the netlist, follow.
+3. **S7** adds drawing to the page of S2. **S7a** moves the symbols, and **S7b** edits the netlist with the help of **K7** in kirimaspice. All three are implemented.
 
-The other stages follow. S1 needs nothing from kirimaspice and none of these three, so it can be moved forward at any time. S3 needs nothing from S2. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
+The other stages follow. The next one is not decided yet. S1 needs nothing from kirimaspice and none of these three, so it can be moved forward at any time. S3 needs nothing from S2. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
 
 ## Tests
 
-The numbers continue those of the [acceptance tests](acceptance.md) and move there with each stage. T43–T45 and the parts of T51 for S2 and of T52 for S7a are [there](acceptance.md#schematics-of-spice-netlists-s2).
+The numbers continue those of the [acceptance tests](acceptance.md) and move there with each stage. T43–T45 T52 and the part of T51 for S2 are [there](acceptance.md#schematics-of-spice-netlists-s2).
 
 | ID | Stage | Case | Expected |
 | --- | --- | --- | --- |
