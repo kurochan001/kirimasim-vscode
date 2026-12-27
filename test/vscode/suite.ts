@@ -2284,9 +2284,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.ok(await vscode.workspace.applyEdit(typed));
       await send({ type: 'edit', op: 'delete', element: 0 });
       assert.equal(doc.getText(), texts.at(-1)!.replace('* mid', '* typed\n* mid'));
-      await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
-      await vscode.commands.executeCommand('undo');
-      await until('the text without what was typed', () => doc.getText() === texts.at(-1));
+      // The command `undo` goes to whatever has the focus, which in VS Code 1.151.1 was not this editor.
+      const cleared = new vscode.WorkspaceEdit();
+      cleared.delete(netlist, new vscode.Range(1, 0, 2, 0));
+      assert.ok(await vscode.workspace.applyEdit(cleared));
+      assert.equal(doc.getText(), texts.at(-1), 'the text without what was typed');
 
       // Two nets become one, and a line that is not an element still names the other.
       await edit('connect', { element: index('X1'), terminal: 1, to: { net: 'out' } });
