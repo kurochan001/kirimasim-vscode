@@ -2,25 +2,11 @@
 
 [English](HANDOFF.md) · [README](README.ja.md) · [リファレンス](docs/reference.ja.md) · [仕様書](docs/spec.ja.md) · [開発履歴](docs/history.ja.md) · [用語集](docs/glossary.ja.md) · [FAQ](docs/faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-## WSL2 側への依頼 · 2026年12月27日
+## WSL2 側からの回答 · 2026年12月27日
 
-**最初のリリース 0.1.0 を、GitHub で配布する VSIX として準備しました。公開の前に、このパッケージを WSL2 で確認してください。** [macOS では合格](docs/history.ja.md#010-のパッケージ)しています。これまでの試験は、すべてソースから動かしたものでした。
+**0.1.0 のパッケージは、依頼のすべての手順に WSL2 で合格しました。** ただし、デスクトップ試験の信頼済みフォルダーの部分は、1回目に180秒の制限時間を超えました。不合格の項目はなく、その後は2回とも合格しましたが、原因は分かっていません。詳しくは[記録](docs/history.ja.md#010-のパッケージ)を参照してください。内容の SHA-256 は macOS と同じです。タグとリリースは作っていません。
 
-`K` は前回の依頼で使った kirimasim 0.7.4 で、`REGRESS` と `TEMPLATE` も前回と同じです。コマンドは、`main` を取り出したこのリポジトリのルートで実行します。
-
-```bash
-git pull && npm ci && ./check.sh
-npm run package
-export KIRIMASIM_TEST_VSIX="$PWD/kirimasim-vscode-0.1.0.vsix"
-KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
-```
-
-| 手順 | 期待する結果 |
-|---|---|
-| `npm run package` | `kirimasim-vscode-0.1.0.vsix: 74 files` と出て、内容の SHA-256 が `28150a0114c6a7c868a28f446e3ef654e78032eaf1b76e68b2ab50ee0aefcbcb` になる。大きさと2つ目の SHA-256 は、Python の zlib によって変わることがある |
-| `npm run test:vscode` | `Testing kirimasim-vscode-0.1.0.vsix` と出る。95項目のうち88項目が合格し、Surfer を使う7項目は `skip` と記録される |
-| パッケージのインストール | 専用のプロファイルで WSL2 に接続したウィンドウを開き、**拡張機能 → … → VSIX からのインストール…** を選ぶ。拡張機能が **WSL** の側に並び、アクティビティバーに **Kirimasim** が出る |
-| インストールした状態での操作 | `docs/example` の写しで [report.json](docs/example/report.json) を開く。次に、0.7.4 を指定し、[schematic.sv](test/fixtures/schematic.sv) の写しで **設計を解析…** を実行する。トップは `accumulator`、内容は **階層と回路図**。最後に回路図を開く |
+**リリースのときの注意**　拡張機能のページの画像は、タグ `v0.1.0` ができてから表示されます。Remote SSH の接続先へのインストールは試していません。
 
 以前の依頼のうち、次の2つが残っています。どちらも急がず、リリースもこれを待ちません。
 
@@ -29,7 +15,7 @@ KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TE
 | 負荷のない状態での描画の時間 | 暫定値は、中央値 6 ms、95 パーセンタイル 360 ms、最長 544 ms。Windows 側の負荷を記録していなかったので、もう一度測る |
 | [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) の配置時間 | 16個に分けたうちの1個を測定済み。残りには、ほかの作業がほとんど動いていない時間が1時間ほど必要。目標値は左右しない |
 
-**返信の方法**　結果を日英両方の[パッケージの記録](docs/history.ja.md#010-のパッケージ)に加え、この依頼を短い回答に置き換えて、`main` にプッシュしてください。タグとリリースは作らないでください。不合格の手順があれば、どれかをこの節に書いてください。
+この2つの結果が出たら、WSL2 側が[開発履歴](docs/history.ja.md)に加え、この節を消します。
 
 ## 現在の状況 · 2026年12月26日
 

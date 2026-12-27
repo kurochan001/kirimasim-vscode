@@ -2,25 +2,11 @@
 
 [日本語](HANDOFF.ja.md) · [README](README.md) · [Reference](docs/reference.md) · [Specification](docs/spec.md) · [Development history](docs/history.md) · [Glossary](docs/glossary.md) · [FAQ](docs/faq.md)
 
-## Request to the WSL2 side · 2026-12-27
+## Reply from the WSL2 side · 2026-12-27
 
-**The first release, 0.1.0, is prepared as a VSIX on GitHub. Please check the package on WSL2 before it is published.** It [passed on macOS](docs/history.md#the-package-of-010). Until now every check ran from the sources.
+**The package of 0.1.0 passed every step of the request on WSL2.** In the desktop suite the trusted part first ran out of its 180 s, with no step failed, and then passed twice. The cause was not found. See [the record](docs/history.md#the-package-of-010). The contents have the same SHA-256 as on macOS. WSL2 created neither the tag nor the release.
 
-`K` is the kirimasim 0.7.4 of the last request, and `REGRESS` and `TEMPLATE` are the same as there. Run the commands from the root of this repository on `main`.
-
-```bash
-git pull && npm ci && ./check.sh
-npm run package
-export KIRIMASIM_TEST_VSIX="$PWD/kirimasim-vscode-0.1.0.vsix"
-KIRIMASIM_TEST_SIMULATOR="$K" KIRIMASIM_TEST_REGRESS="$REGRESS" KIRIMASIM_UVM_TEMPLATE="$TEMPLATE" npm run test:vscode
-```
-
-| Step | Expected |
-|---|---|
-| `npm run package` | `kirimasim-vscode-0.1.0.vsix: 74 files`, with contents SHA-256 `28150a0114c6a7c868a28f446e3ef654e78032eaf1b76e68b2ab50ee0aefcbcb`. The size and the second SHA-256 can differ, because they depend on the zlib of Python |
-| `npm run test:vscode` | `Testing kirimasim-vscode-0.1.0.vsix`, then 88 of the 95 steps pass and the 7 steps with Surfer are recorded as `skip` |
-| Install the package | In a window connected to WSL2 that has a profile of its own, choose **Extensions → … → Install from VSIX…**. The extension must be listed under **WSL**, and **Kirimasim** must appear in the Activity Bar |
-| Use it there | Open [report.json](docs/example/report.json) from a copy of `docs/example`. Then choose **Inspect Design…** with 0.7.4 on a copy of [schematic.sv](test/fixtures/schematic.sv), top `accumulator`, with **Hierarchy and schematics**, and open the schematic |
+**For the release:** the picture on the extension page appears only once the tag `v0.1.0` exists. Installing the package through Remote SSH has not been tried.
 
 Two points of an earlier request are still open. Neither is urgent, and the release does not wait for them:
 
@@ -29,7 +15,7 @@ Two points of an earlier request are still open. Neither is urgent, and the rele
 | The drawing times on a calm machine | Preliminary: a median of 6 ms, a 95th percentile of 360 ms and at most 544 ms. The load on the Windows side was not recorded, so the run will be repeated |
 | The layout times of [P14 M0](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#layout-times-on-another-host) | One of 16 parts is measured. The rest needs about an hour in which little else runs. It does not decide the targets |
 
-**How to reply.** Add the results to [the record of the package](docs/history.md#the-package-of-010) in both languages, replace the request here with a short reply, and push to `main`. Do not create the tag or the release. If a step fails, say here which one.
+The WSL2 side adds these results to the [development history](docs/history.md) and then removes this section.
 
 ## Current status · 2026-12-26
 

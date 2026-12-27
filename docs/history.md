@@ -1526,7 +1526,21 @@ On 2026-12-27 the maintainer decided to publish the first release, 0.1.0, as a V
 
 `KIRIMASIM_TEST_VSIX=<file>` lets the desktop suite test the files of a package. The compiled tests are copied beside them, and nothing else of the repository is.
 
-**Not covered yet:** the package on WSL2, and its installation through Remote SSH.
+**The package on WSL2.** The same day VS Code 1.151.1 on Windows 11, connected with Remote-WSL 1.104.7 to Ubuntu 24.04.4 x64, repeated the checks at `59c7fcb`. All of them passed.
+
+| Check on Windows 11 with WSL2, 2026-12-27 | Result |
+|---|---|
+| `npm ci` and `./check.sh` | 435 Python tests with Python 3.14.0 and 145 TypeScript tests passed |
+| `npm run package` | 74 files with contents SHA-256 `28150a0114c6…`, the same as on macOS. The file has 761,011 bytes and SHA-256 `5f22136d0e26…` |
+| Desktop suite against the unpacked package, with kirimasim 0.7.4, kirimasim-regress `33024fa` and UVM template `30ee8b0` | 88 of the 95 steps passed, and the 7 steps with Surfer were recorded as `skip` |
+| **Extensions → … → Install from VSIX…** in a window with a profile and server data of its own, driven by a script | The package is listed under **WSL** and enabled there, and nothing was installed on the Windows side. **Kirimasim** appeared in the Activity Bar without a reload |
+| Use of the installed package | `report.json` opened with `cp_10` COVERED at sample 2 and `cp_11` NOT_REACHED. **Inspect Design…** with **Hierarchy and schematics** led to a schematic with 20 nodes and 24 edges. A click on `held` opened line 48 of `schematic.sv` |
+
+**A first run out of time.** The trusted part of the suite first stopped at its limit of 180 s. 72 steps had passed and none had failed. The next one, the T14 run with expression and FSM coverage, had not finished. Two later runs of this part passed. One took 123 s while other builds kept the computer 93 to 100 % busy, and one took 77 s at 30 to 43 %. In the first run it was 96 to 99 % busy. The load slows the suite down, but it does not fully explain the first run, and the cause was not found. Another attempt between the two ended before its window had started. Shortly afterwards the disk of WSL2 was full, which may be the reason.
+
+**The picture on the extension page** is missing until the tag `v0.1.0` exists, because its address names that tag. The same address with `main` returns the picture, and every file that the page and the changelog link to is in the repository.
+
+**Not covered yet:** installing the package through Remote SSH.
 
 ### The Word specification and Remote SSH from Windows 11 (V2, V3 and U3)
 
