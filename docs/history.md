@@ -1540,7 +1540,21 @@ On 2026-12-27 the maintainer decided to publish the first release, 0.1.0, as a V
 
 **The picture on the extension page** is missing until the tag `v0.1.0` exists, because its address names that tag. The same address with `main` returns the picture, and every file that the page and the changelog link to is in the repository.
 
-**Not covered yet:** installing the package through Remote SSH.
+**The package through Remote SSH.** Later that day the package was installed on an SSH host. It was the file built at `59c7fcb`, and its contents are the same at `a3c42a1`. The release did not exist yet, so its download was not tested. VS Code 1.151.1 on Windows 11 connected with Remote SSH 0.128.0 to WSL2 on the same computer, with [a server, a key and a profile made only for this check](#the-word-specification-and-remote-ssh-from-windows-11-v2-v3-and-u3). A script did the steps, and all of them passed.
+
+| Check over Remote SSH | Result |
+|---|---|
+| **Install from VSIX…** with the file on the Windows side | The dialog starts with the files of the host. **Show Local** leads to those of Windows. The extension was installed on the host and is listed under **SSH**. Nothing was installed on the Windows side, and **Kirimasim** appeared in the Activity Bar without a reload |
+| Use of the installed package with kirimasim 0.7.4 | `report.json` opened. **Inspect Design…** led to the schematic with 20 nodes and 24 edges, and a click on `held` to line 48 of `schematic.sv` |
+| Closing the window and opening it again | The extension was still there and opened `report.json` |
+| Uninstalling, then a reload | **Kirimasim** was gone |
+| `code --install-extension` in the terminal of the host, with the file on the host | The extension was installed on the host and worked at once |
+
+With the default settings of VS Code, a window connected to WSL2 shows the same dialog with **Show Local**. There too the package was installed with `code --install-extension` in the terminal of WSL2. In the SSH window, the setting `files.simpleDialog.enable` let the script use the dialog for Windows files. By default that second dialog should be the one of Windows, which was not opened.
+
+Such a window can also open a terminal of Windows, marked **Local**. The `code` there is not the one of the host.
+
+**Not covered yet:** the file downloaded from the release, and an SSH host on another computer.
 
 ### The Word specification and Remote SSH from Windows 11 (V2, V3 and U3)
 

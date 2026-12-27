@@ -22,7 +22,7 @@ The extension needs desktop VS Code 1.90 or later and Python 3.12 or later, on L
 
 1. Download `kirimasim-vscode-0.1.0.vsix` from the [releases](https://github.com/kurochan001/kirimasim-vscode/releases).
 2. For files in WSL2 or on an SSH host, first open a folder there, so that the extension is installed on that side.
-3. In the **Extensions** view choose **…** → **Install from VSIX…** and select the file. In a terminal, `code --install-extension kirimasim-vscode-0.1.0.vsix` does the same.
+3. In the **Extensions** view choose **…** → **Install from VSIX…** and select the file. In a window connected to WSL2 or SSH, the dialog lists the files of that side. **Show Local** leads to a file that you downloaded to your computer. In a terminal, `code --install-extension kirimasim-vscode-0.1.0.vsix` does the same. For WSL2 or SSH, use the terminal of that window and a copy of the file on that side.
 
 VS Code does not update an extension that was installed from a file. Install a newer VSIX over it. The [changelog](CHANGELOG.md) lists the changes. To work on the extension itself, [build it from source](#building-and-testing).
 
