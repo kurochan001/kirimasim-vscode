@@ -1422,7 +1422,7 @@ The rerun of a failed attempt and the coverage views ran on WSL2 for the first t
 
 **Going back with the keyboard** takes longer than going in. After `half[0].add` is drawn, no element of the page has the focus. From there **Shift+Tab** reaches the path in 6 presses. **Tab** alone took 40: 6 for the nodes, 33 for the rest of the VS Code window and one for the path. Since then [**Backspace** goes back in one press](#keyboard-focus-in-schematics-v3). The frame around the selected step of the path is complete.
 
-**Not covered yet:** the layout times of P14 M0. The drawing times on a calm machine [followed on 2026-12-27](#the-linux-archive-of-kirimasim-074-on-wsl2-v3). VS Code 1.90 was not connected to WSL2.
+**Not covered then:** the [drawing times on a calm machine](#the-linux-archive-of-kirimasim-074-on-wsl2-v3) and the [layout times of P14 M0](#layout-times-of-p14-m0-on-wsl2). Both followed on 2026-12-27. VS Code 1.90 was not connected to WSL2.
 
 **A correction.** The [record of `0802ed4`](#wsl2-checks-of-the-regression-views-and-schematics) first gave 80 trusted checks on WSL2. That number included the step in the window of the generated project, so 79 were trusted.
 
@@ -1616,3 +1616,16 @@ Here too the script could not read which line a click on `held` had opened. The 
 **Restricted Mode needed another connection setting.** Its test window did not connect at first, with a limit of 17 s and again with 92 s. On Windows, Remote SSH opens its connection in a terminal by default. The log of the window shows that VS Code asked whether to trust the folder at that moment, and test windows refuse every dialog. With `remote.SSH.useLocalServer` set to `true`, which needs no terminal, the step passed. The extension had not started in the windows that failed.
 
 **Not covered:** a second computer, a connection that drops, the formal checkers and a scan with a real kirimasim-unr over Remote SSH. The suite uses stand-ins for the last two. Earlier records cover [dropped connections](#ssh-reconnection-after-a-stop-request-t37-and-env-05) and [the real tools](#formal-verification-and-u0-over-remote-ssh-t02-t21-and-t38). In a local window **DUT specification (Word)** opens the application of the system, and that click has not been tried. The times of drawing are not given, because other builds were running.
+
+### Layout times of P14 M0 on WSL2
+
+On 2026-12-27 WSL2 measured the layout times that P14 M0 asks of a second host. The prototype was that of the branch `p14-m0` at `68d136c`, with Node.js 25.2.1 and elkjs 0.12.2 on an AMD Ryzen 9 7950X. Every fifth graph of the prepared inputs was laid out, 438 in all.
+
+| Times in milliseconds | Median | 95th percentile | Maximum | Failed graphs |
+|---|---:|---:|---:|---:|
+| Brandes–Köpf, every job | 3.8 | 891 | 3,318 | 0 |
+| Network simplex, every job | 3.7 | 4,978 | 52,686 | 23 |
+
+The 7 modules of Ibex among them took at most 151 ms each with Brandes–Köpf, the placement in use. Of the 23 failures 22 reached the limit of 60 s, and one exceeded the call stack. On graphs that can be identified on both hosts, WSL2 needed about 1.8 times as long as Chrome on the Apple M5 Max. The targets of M0 were decided on macOS, so this result does not change them.
+
+The graphs ran in 16 parts, and none had to be repeated because of other work. The whole computer was at most 13.9 % busy, including the measurement and about 6 % that programs on the Windows side used beforehand. The [table and the conditions](https://github.com/kurochan001/kirimasim-vscode/blob/p14-m0/prototype/p14-m0/README.md#result-on-wsl2-2026-12-27) and the raw numbers are on that branch.
