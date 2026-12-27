@@ -1,0 +1,61 @@
+{
+  "name": "SPICE netlist",
+  "scopeName": "source.spice.kirimasim",
+  "comment": "Written for this extension after the syntax that the kirimaspice manual describes.",
+  "patterns": [
+    { "comment": "The first line is the title, whatever it holds.", "match": "\\A(?!\\s*[*#]|\\s*\\.(?i:subckt|model|include|inc|lib|param|global)\\b).*$", "name": "markup.heading.title.spice" },
+    { "include": "#comment" },
+    { "include": "#control" },
+    { "include": "#directive" },
+    { "include": "#element" },
+    { "match": "^\\s*(\\+)", "captures": { "1": { "name": "punctuation.separator.continuation.spice" } } },
+    { "include": "#words" }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        { "match": "^\\s*[*#].*$", "name": "comment.line.spice" },
+        { "match": ";.*$", "name": "comment.line.spice" },
+        { "match": "(?<=\\s)(?:\\$|//).*$", "name": "comment.line.spice" }
+      ]
+    },
+    "control": {
+      "begin": "^\\s*(\\.(?i:control))\\b",
+      "beginCaptures": { "1": { "name": "keyword.control.directive.spice" } },
+      "end": "^\\s*(\\.(?i:endc))\\b",
+      "endCaptures": { "1": { "name": "keyword.control.directive.spice" } },
+      "name": "meta.control.spice",
+      "patterns": [
+        { "include": "#comment" },
+        { "match": "^\\s*(?i:if|else|elseif|end|while|dowhile|repeat|foreach|break|continue)\\b", "name": "keyword.control.flow.spice" },
+        { "match": "^\\s*[A-Za-z_]\\w*", "name": "support.function.command.spice" },
+        { "include": "#words" }
+      ]
+    },
+    "directive": {
+      "patterns": [
+        { "match": "^\\s*(\\.(?i:subckt))\\s+([^\\s,()=]+)", "captures": { "1": { "name": "keyword.control.directive.spice" }, "2": { "name": "entity.name.function.subcircuit.spice" } } },
+        { "match": "^\\s*(\\.(?i:model))\\s+([^\\s,()=]+)\\s+([A-Za-z]\\w*)", "captures": { "1": { "name": "keyword.control.directive.spice" }, "2": { "name": "entity.name.type.model.spice" }, "3": { "name": "storage.type.model.spice" } } },
+        { "match": "^\\s*(\\.(?i:include|inc|lib))\\s+([^\\s'\";]+)", "captures": { "1": { "name": "keyword.control.directive.spice" }, "2": { "name": "string.unquoted.path.spice" } } },
+        { "match": "^\\s*\\.[A-Za-z]\\w*", "name": "keyword.control.directive.spice" }
+      ]
+    },
+    "element": { "match": "^\\s*([A-Za-z][^\\s,()=]*)(?=\\s)", "captures": { "1": { "name": "entity.name.tag.element.spice" } } },
+    "words": {
+      "patterns": [
+        { "include": "#comment" },
+        { "begin": "\"", "end": "\"|$", "name": "string.quoted.double.spice" },
+        { "begin": "'", "end": "'|$", "name": "string.quoted.single.expression.spice", "patterns": [{ "include": "#value" }] },
+        { "begin": "\\{", "end": "\\}|$", "name": "meta.expression.spice", "patterns": [{ "include": "#value" }] },
+        { "include": "#value" }
+      ]
+    },
+    "value": {
+      "patterns": [
+        { "match": "(?i)\\b(?:pulse|sin|exp|pwl|sffm|am|poly|dc|ac)\\b(?=\\s*[(\\s])", "name": "support.function.source.spice" },
+        { "match": "([A-Za-z_][\\w.]*)\\s*(=)", "captures": { "1": { "name": "variable.parameter.spice" }, "2": { "name": "keyword.operator.assignment.spice" } } },
+        { "match": "(?i)(?<![\\w.])[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?(?:(?:meg|mil|[tgkmunpfar])\\d*)?[a-z%]*(?![\\w.])", "name": "constant.numeric.spice" }
+      ]
+    }
+  }
+}

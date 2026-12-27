@@ -21,7 +21,8 @@
     "SystemVerilog",
     "formal verification",
     "coverage",
-    "kirimasim"
+    "kirimasim",
+    "SPICE"
   ],
   "extensionKind": [
     "workspace"
@@ -548,7 +549,30 @@
           "markdownDescription": "%config.uvmTemplate%"
         }
       }
-    }
+    },
+    "languages": [
+      {
+        "id": "spice",
+        "aliases": [
+          "SPICE netlist",
+          "spice"
+        ],
+        "extensions": [
+          ".sp",
+          ".cir",
+          ".ckt",
+          ".spice"
+        ],
+        "configuration": "./syntaxes/spice.language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "spice",
+        "scopeName": "source.spice.kirimasim",
+        "path": "./syntaxes/spice.tmLanguage.json"
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p .",

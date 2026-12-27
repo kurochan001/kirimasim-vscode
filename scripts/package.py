@@ -59,7 +59,7 @@ def collect(package):
     files |= {f"node_modules/elkjs/{name}": f"node_modules/elkjs/{name}" for name in ELK}
     # Compiled files of sources that no longer exist can still be in out/.
     files |= {f"out/src/{source.stem}.js": f"out/src/{source.stem}.js" for source in (ROOT / "src").glob("*.ts")}
-    for pattern in ("package.nls*.json", "l10n/*.json", "media/*.svg", "media/schematic/*.*", "service/kirimasim_reader/**/*.py"):
+    for pattern in ("package.nls*.json", "l10n/*.json", "media/*.svg", "media/schematic/*.*", "syntaxes/*.json", "service/kirimasim_reader/**/*.py"):
         found = [path.relative_to(ROOT).as_posix() for path in ROOT.glob(pattern)]
         require(found, f"nothing matches {pattern}")
         files |= {name: name for name in found}
@@ -81,7 +81,9 @@ def check(package, contents):
         require(other == version, f"package.json has version {version}, {name} has {other}")
     require(package["dependencies"] == {"elkjs": elk["version"]}, f"elkjs {elk['version']} is not the one of package.json")
     require(f"## {version} " in (ROOT / "CHANGELOG.md").read_text("utf-8"), f"CHANGELOG.md has no section for {version}")
-    named = [package["main"], *(c["icon"] for c in package["contributes"]["viewsContainers"]["activitybar"])]
+    contributes = package["contributes"]
+    named = [package["main"], *(c["icon"] for c in contributes["viewsContainers"]["activitybar"]),
+             *(c["configuration"] for c in contributes["languages"]), *(c["path"] for c in contributes["grammars"])]
     for name in named:
         require(posixpath.normpath(name) in contents, f"package.json names {name}, which is not in the package")
     for name, data in contents.items():
