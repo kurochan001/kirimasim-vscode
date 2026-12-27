@@ -327,6 +327,7 @@ export class SpiceView implements vscode.Disposable {
     });
     this.panel = panel;
     this.ready = false;
+    this.step = this.dropped = 0; // A new page counts its steps from the start.
     const { webview } = panel;
     const uri = (...parts: string[]) => webview.asWebviewUri(at(...parts));
     const nonce = randomBytes(16).toString('hex');
