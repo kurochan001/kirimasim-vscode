@@ -2,7 +2,7 @@
 
 [English](spec.md) · [README](../README.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · [開発引き継ぎ](../HANDOFF.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月25日更新
+仕様案 0.2 · 2026年12月27日更新
 
 ## 1. 目的と設計判断
 
@@ -92,7 +92,7 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 
 ### SPICE ネットリスト
 
-[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)で段階 S0〜S6 として提案しています。承認済みは試作の S0 だけです。[第1節](#1-目的と設計判断)の例外も承認されています。[S0 の結果](spice-s0.ja.md)について判断が出るまで、この仕様書のほかの内容は変わりません。
+[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)で段階 S0〜S7 として提案しています。試作の S0 は終わりました。2026年12月27日に、保守者が次の順番を決めました。まず kirimaspice の [K1](spice.ja.md#kirimaspice-に必要な追加)、次にネットリストの回路を表示する S2、その後に[作図](spice.ja.md#作図)の S7 です。[第1節](#1-目的と設計判断)の例外も承認されています。それぞれの段階が承認されるまで、この仕様書のほかの内容は変わりません。
 
 ## 5. 実行と保存
 

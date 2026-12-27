@@ -82,3 +82,5 @@ VS Code itself, macOS, WSL2 and Remote SSH, adaptive steps, a change of settings
 3. [Approval 3](spice.md#approvals), control through standard input and output, so that the proposals for K1, K2 and K3 can be written in kirimaspice. **Recommended: yes.**
 
 Approvals 4 and 5 can wait for the proposal of K1 and for S2.
+
+**Added on 2026-12-27:** the maintainer put K1 and S2 first, followed by the new stage S7 for drawing a circuit. S1 comes later. [Approvals](spice.md#approvals) names the stage that needs each open decision.

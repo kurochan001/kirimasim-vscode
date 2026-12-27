@@ -2,7 +2,7 @@
 
 [日本語](spec.ja.md) · [README](../README.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md) · [Development handoff](../HANDOFF.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-25
+Draft specification 0.2 · Updated 2026-12-27
 
 ## 1. Purpose and design decisions
 
@@ -92,7 +92,7 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 ### SPICE netlists
 
-Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) is proposed in the [SPICE support plan](spice.md), with the stages S0–S6. Of these, only the prototype S0 is approved. The exception in [section 1](#1-purpose-and-design-decisions) is approved too. Nothing else in this specification changes until the [result of S0](spice-s0.md) has been decided.
+Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) is proposed in the [SPICE support plan](spice.md), with the stages S0–S7. The prototype S0 is done. On 2026-12-27 the maintainer decided what comes next: first [K1](spice.md#what-kirimaspice-has-to-add) in kirimaspice, then S2, which shows the circuit of a netlist, then S7 for [drawing a circuit](spice.md#drawing-a-circuit). The exception in [section 1](#1-purpose-and-design-decisions) is approved too. Nothing else in this specification changes until a stage is approved.
 
 ## 5. Running and storing
 
