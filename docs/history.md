@@ -1734,3 +1734,25 @@ On 2026-12-28 **Regression** began to list the rows of `coverage` and `diagnosti
 | Both regressions of the example in a real window | All 7 goals agree with the text that `kirimasim-regress diff` prints. The rerun opened attempt 2 in the regression `later` |
 
 **Not covered:** Ubuntu and WSL2, and a comparison from a real project.
+
+### SPICE schematics and kirimasim 0.7.5 on Ubuntu (S2, S7a, V3)
+
+On 2026-12-28 the checks that Linux still lacked ran on Ubuntu 24.04.5 (arm64) in a container on a Mac, in windows of VS Code 1.151.1 and 1.90.0 under Xvfb. Nothing in the extension had to change.
+
+| Program | Origin |
+|---|---|
+| kirimaspice 0.0.4 | Built from its tag `v0.0.4` with GCC 13.3.0, as its release has no binaries |
+| kirimasim 0.7.5 | The published Linux archive, SHA-256 `062862099d38…`. It exists for x86-64 only and ran in the emulator QEMU |
+| UVM template and kirimasim-regress | `30ee8b0` and `33024fa` |
+
+| Check | Result |
+|---|---|
+| `check-spice.py` with the real kirimaspice | The output for every fixture is the one in the repository |
+| [Steps of S2](acceptance.md#schematics-of-spice-netlists-s2), with real clicks on the buttons and the drawing | Passed in both versions of VS Code. Also passed: a Japanese file name with a blank, `.lib` inside and outside the folder, and an empty and a wrong path to kirimaspice |
+| Steps of S7a, with the pointer and the keys | Passed in both versions. They passed on macOS as well, which had been open since [the implementation](#moving-the-symbols-of-a-spice-schematic-s7a) |
+| [`check-v1.py`](../scripts/check-v1.py) with all its options, on Ubuntu 24.04 for x86-64 | Passed |
+| Desktop suite | All 96 steps and Restricted Mode passed in both versions, and none was skipped. For Surfer the suite uses a stand-in |
+
+**An early drag can be dropped.** On the busy machine the answer to **Cancel** once took longer than 0.7 seconds. A symbol dragged again before the first one was back returned to its place without a question. No file was written. A repetition on macOS with a delayed answer behaved the same, and the drag after it asked again. This follows from the rule that a refusal also covers what was moved while the question was open.
+
+**Not covered:** a real computer with an x86-64 processor for the archive of 0.7.5, WSL2 and Remote SSH.

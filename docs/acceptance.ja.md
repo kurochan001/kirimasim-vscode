@@ -20,7 +20,7 @@ V0・V1・V2 は 2026年12月23日に受け入れ済みです。
 
 **Backspace** とフォーカスの手順は、この表の後に加えました。[WSL2 と macOS](history.ja.md#回路図でのキーボードのフォーカスv3) で合格しました。
 
-**kirimasim 0.7.4**　`--schematic` を持つ最初の公開版です。2026年12月27日に、[macOS](history.ja.md#公開版の-kirimasim-074-で作った回路図v3) と、Linux 用の配布物を使った [WSL2](history.ja.md#wsl2-で確認した-kirimasim-074-の-linux-用の配布物v3) で、デスクトップ試験と回路図の試験に合格しました。WSL2 では Surfer を使う7項目を `skip` と記録しています。デスクトップ試験と回路図の手順は、Windows 11 からの [Remote SSH](history.ja.md#word-の仕様書と-windows-11-からの-remote-sshv2v3u3) でも、同じ7項目を除いて合格しました。Ubuntu では 0.7.4 をまだ試していません。**kirimasim 0.7.5** も、2026年12月28日に [macOS](history.ja.md#kirimasim-075-と-bin-の名前t14) で同じ試験に合格しました。Linux 用の配布物は未確認です。
+**kirimasim 0.7.4**　`--schematic` を持つ最初の公開版です。2026年12月27日に、[macOS](history.ja.md#公開版の-kirimasim-074-で作った回路図v3) と、Linux 用の配布物を使った [WSL2](history.ja.md#wsl2-で確認した-kirimasim-074-の-linux-用の配布物v3) で、デスクトップ試験と回路図の試験に合格しました。WSL2 では Surfer を使う7項目を `skip` と記録しています。デスクトップ試験と回路図の手順は、Windows 11 からの [Remote SSH](history.ja.md#word-の仕様書と-windows-11-からの-remote-sshv2v3u3) でも、同じ7項目を除いて合格しました。**kirimasim 0.7.5** も、2026年12月28日に [macOS](history.ja.md#kirimasim-075-と-bin-の名前t14) と、Linux 用の配布物を使った [Ubuntu](history.ja.md#ubuntu-で確認した-spice-の回路図と-kirimasim-075s2s7av3) で同じ試験に合格しました。Ubuntu では、x86-64 用の配布物をエミュレーターで動かしています。WSL2 では 0.7.5 をまだ試していません。
 
 **隠れたウィンドウと Surfer 0.7.0**　`a87ab79` より後の[修正](history.ja.md#隠れた-surfer-のウィンドウと-linux-での-surfert17map-04)を加えて、macOS と Ubuntu で[波形の試験](#surfer-でのローカル波形の表示t16t17t39)に合格しました。同じ節の手順6は、Ubuntu ではそのまま、macOS ではダイアログを使わない形で合格しています。
 
@@ -156,7 +156,7 @@ T13・T24 では [hierarchy.sv](../test/fixtures/hierarchy.sv) をトップ `top
 | — | 不規則に動かし、回し、反転した後も、図の接続が一致する | [配置の試験](../test/spice-place.test.ts) |
 | — | 試験データが、実物の kirimaspice の出力と一致する | `python3 scripts/check-spice.py --kirimaspice <パス>` |
 
-デスクトップの試験では、kirimaspice の[代役](../test/fixtures/fake_kirimaspice.py)を使います。[これまでに確認した内容](history.ja.md#spice-のネットリストの回路図s2)は、開発履歴にあります。
+デスクトップの試験では、kirimaspice の[代役](../test/fixtures/fake_kirimaspice.py)を使います。上の手順は macOS と [Ubuntu](history.ja.md#ubuntu-で確認した-spice-の回路図と-kirimasim-075s2s7av3) で合格しました。WSL2 と Remote SSH での確認が残っています。すべての確認は、開発履歴の [S2](history.ja.md#spice-のネットリストの回路図s2) と [S7a](history.ja.md#spice-の回路図の記号の移動s7a) にあります。
 
 ### 解析した設計の定義を開く（UI-04・T09・T32）
 
