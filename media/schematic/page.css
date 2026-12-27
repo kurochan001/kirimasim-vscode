@@ -3,27 +3,28 @@
 html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
 body { display: flex; flex-direction: column; color: var(--vscode-editor-foreground); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); }
 [hidden] { display: none !important; }
-header { display: flex; gap: 12px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
-#path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
+header { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
+#path { flex: 1 1 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
 #path > * + *::before { content: "›"; padding: 0 6px; color: var(--vscode-descriptionForeground); }
 #path button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
 #path button:focus-visible { outline-offset: -1px; } /* #path cuts off everything outside its box. */
 #path span { font-weight: 600; }
 #counts { color: var(--vscode-descriptionForeground); white-space: nowrap; }
-#find { font: inherit; width: 11em; min-width: 4em; padding: 2px 6px; border-radius: 2px; color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+#find { font: inherit; flex: 100 1 4em; max-width: 15em; min-width: 4em; box-sizing: border-box; padding: 2px 6px; border-radius: 2px; color: var(--vscode-input-foreground); background: var(--vscode-input-background);
   border: 1px solid var(--vscode-input-border, var(--vscode-contrastBorder, transparent)); }
 #find::placeholder { color: var(--vscode-input-placeholderForeground); }
 #find:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 #find:disabled { opacity: 0.5; }
 #found { min-width: 4em; color: var(--vscode-descriptionForeground); white-space: nowrap; }
-.tools { display: flex; gap: 4px; }
-.tools button, #action { font: inherit; padding: 2px 9px; cursor: pointer; border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent)); border-radius: 2px;
+.tools { display: flex; flex-wrap: wrap; gap: 4px; } /* On a line of its own in a narrow panel, so that every button can be reached. */
+.tools button, #action { font: inherit; white-space: nowrap; padding: 2px 9px; cursor: pointer; border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent)); border-radius: 2px;
   color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 #stale { padding: 6px 12px; color: var(--vscode-inputValidation-warningForeground, var(--vscode-editor-foreground)); background: var(--vscode-inputValidation-warningBackground); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder); }
 main { position: relative; flex: 1; min-height: 0; }
 #notice { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; padding: 24px; text-align: center; }
 #drawing { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+#drawing:focus:not(:focus-visible) { outline: none; } /* A click on the drawing gives it the focus. */
 .scene { transform-origin: 0 0; }
 .wire polyline { fill: none; stroke: var(--vscode-editor-foreground); stroke-opacity: 0.5; }
 .wire.bus polyline { stroke-width: 2; }
