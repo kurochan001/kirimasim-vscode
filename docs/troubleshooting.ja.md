@@ -2,7 +2,7 @@
 
 [English](troubleshooting.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [FAQ](faq.ja.md) · [用語集](glossary.ja.md) · 英語版が正本で、食い違ったときは英語版に従います
 
-仕様案 0.2 · 2026年12月25日更新
+仕様案 0.2 · 2026年12月27日更新
 
 画面に出た文を表から探し、右端の欄に従ってください。結果ファイルを編集する必要はありません。編集すると、拡張機能が照合に使う証拠が失われます。
 
@@ -22,6 +22,7 @@
 
 | 表示 | 原因 | すること |
 |---|---|---|
+| WSL2 や SSH に接続したウィンドウのアクティビティバーに **Kirimasim** がない | 拡張機能が別の側に入っている | そのウィンドウで [VSIX をインストール](../README.ja.md#インストール)する |
 | 信頼されたワークスペースでだけ結果を読む、という表示 | 制限モード | 先にフォルダーの中身を確かめる。内容が分かっている場合だけ信頼する |
 | `Python was not found` か `Python 3.12 or later is required` | ファイルのある側のホストに Python がない、または古い | VS Code のターミナルで `python3 --version` を実行し、`kirimasim.pythonPath` を設定する |
 | **Windows 上での直接の実行には対応していません。Kirimasim を使うには、フォルダーを WSL2 で開いてください。** | フォルダーを Windows で直接開いている | Remote-WSL でフォルダーを開き直す |

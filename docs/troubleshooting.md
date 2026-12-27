@@ -2,7 +2,7 @@
 
 [日本語](troubleshooting.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Glossary](glossary.md)
 
-Draft specification 0.2 · Updated 2026-12-25
+Draft specification 0.2 · Updated 2026-12-27
 
 Find the text you see on the screen, then follow the last column. Nothing here requires you to edit a result file. Editing one removes the evidence that the extension checks.
 
@@ -22,6 +22,7 @@ A result that cannot be read stays in **Runs** as **quarantined** with an [error
 
 | What you see | Cause | What to do |
 |---|---|---|
+| No **Kirimasim** in the Activity Bar of a window connected to WSL2 or SSH | The extension is installed on another side | [Install the VSIX](../README.md#installing) in that window |
 | A message that results are read only in a trusted workspace | Restricted Mode | Check the folder first. Trust it only if you know its contents |
 | `Python was not found`, or `Python 3.12 or later is required` | Python is missing or too old on the host of the files | Run `python3 --version` in a VS Code terminal, then set `kirimasim.pythonPath` |
 | **Native Windows is not supported. Open the folder in WSL2 to use Kirimasim.** | The folder is open directly in Windows | Reopen the folder with Remote-WSL |

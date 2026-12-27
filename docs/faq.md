@@ -12,7 +12,7 @@ Answers to common questions. The grounds are in the specification; where this FA
 
 ### Can I install it now?
 
-[Build from source and start **Run Extension**](../README.md#building-and-testing). As of 2026-12-23, the extension has no VSIX or Marketplace release.
+Yes. [Download the VSIX and install it](../README.md#installing). The extension is not on the Marketplace, so VS Code does not find it in a search and does not update it. You can also [build it from source](../README.md#building-and-testing).
 
 ### What can I do now?
 
@@ -250,7 +250,7 @@ The Runs view masks likely secrets in command arguments. The original JSON and t
 
 ### What happens without Python?
 
-Only the features that use the service are disabled, and the original text can still be opened. Saved results can be read even without a checker (ENV-04). The reader service runs on the Python 3.12 or later standard library; with no Python, or one that is too old, the extension says so and starts nothing else. The setting `kirimasim.pythonPath` chooses the interpreter, and is ignored in Restricted Mode. How the service is distributed is not decided yet.
+Only the features that use the service are disabled, and the original text can still be opened. Saved results can be read even without a checker (ENV-04). The reader service runs on the Python 3.12 or later standard library; with no Python, or one that is too old, the extension says so and starts nothing else. The setting `kirimasim.pythonPath` chooses the interpreter, and is ignored in Restricted Mode. The service is part of the installed extension.
 
 ## Contributing
 

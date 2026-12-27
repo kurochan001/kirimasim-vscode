@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md)
+[Install](#installing) · [Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V2 accepted](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#development-status)
@@ -16,13 +16,23 @@ Use kirimasim-vscode to create a UVM verification project, run a simulation or c
 
 The extension checks that simulation, formal verification and UNR results come from the same design before comparing them. It never fills in missing provenance or evidence by guessing, and never shows an undecided result as proven. Saved results are read-only. Each simulation or verification run writes to a fresh directory. [kirimasim simulator](https://github.com/kurochan001/kirimasim) · [Specification](docs/spec.md)
 
+## Installing
+
+The extension needs desktop VS Code 1.90 or later and Python 3.12 or later, on Linux, macOS or Windows with WSL2.
+
+1. Download `kirimasim-vscode-0.1.0.vsix` from the [releases](https://github.com/kurochan001/kirimasim-vscode/releases).
+2. For files in WSL2 or on an SSH host, first open a folder there, so that the extension is installed on that side.
+3. In the **Extensions** view choose **…** → **Install from VSIX…** and select the file. In a terminal, `code --install-extension kirimasim-vscode-0.1.0.vsix` does the same.
+
+VS Code does not update an extension that was installed from a file. Install a newer VSIX over it. The [changelog](CHANGELOG.md) lists the changes. To work on the extension itself, [build it from source](#building-and-testing).
+
 ## Quick start
 
-[Build from source](#building-and-testing), then press **F5** to launch **Run Extension**. Work in the new VS Code window. Open **Kirimasim** in the Activity Bar or search for `Kirimasim` in the Command Palette. Use a trusted workspace and Python 3.12 or later.
+For the bundled example, get the repository or the source archive of the [release](https://github.com/kurochan001/kirimasim-vscode/releases) and open its folder `docs/example`. Open **Kirimasim** in the Activity Bar or search for `Kirimasim` in the Command Palette. Use a trusted workspace and Python 3.12 or later.
 
 | I want to… | Start here | What to have ready |
 | --- | --- | --- |
-| [Explore the bundled example](#first-use-case) | **Runs → Open Results** | [`report.json`](docs/example/report.json) in the folder opened by F5. No simulator required |
+| [Explore the bundled example](#first-use-case) | **Runs → Open Results** | [`report.json`](docs/example/report.json) in the folder `docs/example`. No simulator required |
 | [Compare a miss with a witness](#what-the-bundled-example-shows) | **Comparison → Compare Results** | [Open the simulation, formal and scan results](#using-v0) in the same workspace folder |
 | [Create a UVM project](#new-uvm-project) | **Project → New UVM Project** | Git, a trusted template clone and a parent folder |
 | [See a schematic](#drawing-a-schematic-v3) | **Design → Open Schematic** | The bundled [`schematic.json`](docs/example/schematic.json), opened with **Runs → Open Results**. No simulator required |
@@ -48,7 +58,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ## Development status
 
-**2026-12-23 · V0, V1 and V2 accepted.** [Build from source](#building-and-testing) to use the extension, including [New UVM Project](#new-uvm-project) and [waveforms in Surfer](#opening-a-waveform-in-surfer-v2). The code at `e305ac5` passed on [macOS](docs/history.md#acceptance-of-v2) and, except for Surfer, on [Windows 11 with WSL2](docs/history.md#wsl2-checks-of-the-v2-features) with kirimasim 0.7.1. There is no VSIX or Marketplace release.
+**2026-12-27 · [0.1.0](CHANGELOG.md) is the first release.** It is a VSIX on GitHub and not on the Marketplace. The package [passed on macOS and WSL2](docs/history.md#the-package-of-010). V0, V1 and V2 were accepted on 2026-12-23, including [New UVM Project](#new-uvm-project) and [waveforms in Surfer](#opening-a-waveform-in-surfer-v2). The code at `e305ac5` passed on [macOS](docs/history.md#acceptance-of-v2) and, except for Surfer, on [Windows 11 with WSL2](docs/history.md#wsl2-checks-of-the-v2-features) with kirimasim 0.7.1.
 
 | Stage | Scope | Status |
 | --- | --- | --- |
@@ -135,6 +145,7 @@ npm run test:vscode    # the tests that need VS Code, trusted and in Restricted 
 | `./check.sh` | Runs the Python tests of the fixed data, the readers and the protocol, then `npm test`. Without `node_modules` it checks only the Python side and says so. `PYTHON` chooses the interpreter | Python 3.12 or later |
 | `npm test` | Compiles the TypeScript code, tests the client and the comparison, and checks that every message has a Japanese translation | `npm ci` |
 | `npm run test:vscode` | Starts the installed VS Code with a new profile, opens two temporary copies of `docs/example` as two workspace folders, and runs [the suite](test/vscode/suite.ts) trusted and in Restricted Mode. It does not download VS Code | VS Code. Set `VSCODE_BINARY` if it is not in its usual place |
+| `npm run package` | Compiles the extension and writes `kirimasim-vscode-<version>.vsix` with [package.py](scripts/package.py). `check.sh` builds the same package in memory and checks it. To run the suite against a package, set `KIRIMASIM_TEST_VSIX` to its absolute path | `npm ci`, Python 3.12 or later |
 | [CI](.github/workflows/ci.yml) | Runs `check.sh` on every push and on pull requests from forks. One job each on Ubuntu 24.04 and macOS 26 checks Python 3.12 and then 3.14. It does not run the suite inside VS Code | — |
 
 To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
@@ -159,7 +170,7 @@ The diagram shows which process runs each source file. The table lists the direc
 | [`tests/`](tests) | Python tests of the fixed data, the readers and the protocol |
 | [`test/`](test) | TypeScript tests of the client, the comparison, the displayed text and the manifest, and the suite that runs inside VS Code |
 | [`l10n/`](l10n), `package.nls*.json` | Japanese translations of the messages and of the contributions |
-| [`scripts/`](scripts) | The translation check that `npm test` runs, the opt-in checks with real tools (`check-v1.py`, `check-formal.py`, `check-unr.py`, `check-waveforms.py` and [`check-uvm.py`](scripts/check-uvm.py)) and the reader benchmark |
+| [`scripts/`](scripts) | The translation check that `npm test` runs, the [packaging](scripts/package.py), the opt-in checks with real tools (`check-v1.py`, `check-formal.py`, `check-unr.py`, `check-waveforms.py` and [`check-uvm.py`](scripts/check-uvm.py)) and the reader benchmark |
 | [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
 | [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md), the screenshots in [`docs/images/`](docs/images) and the [bundled example](docs/example) |
 | [`media/`](media) | The page of [schematics](media/schematic) and the activity bar icon, which is provisional |
@@ -669,6 +680,8 @@ Every document is in English and Japanese. The English version is authoritative;
 | --- | --- |
 | [Reference](docs/reference.md) | Commands, settings, output files, messages and the features by host |
 | [Troubleshooting](docs/troubleshooting.md) | What the marks and messages on the screen mean, and what to do next |
+| [Changelog](CHANGELOG.md) | What each release contains |
+| [Page in VS Code](docs/extension-page.md) | The short description that the installed extension shows |
 | [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
 | [SPICE support plan](docs/spice.md) | Proposal for analog schematics, cross-probing, waveforms and run control with kirimaspice, in the stages S0–S6 |
 | [Result of S0](docs/spice-s0.md) | What the SPICE prototype measured: drawings, live waveforms and pauses |

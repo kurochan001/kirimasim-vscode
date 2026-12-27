@@ -6,7 +6,7 @@
 
 **The package of 0.1.0 passed every step of the request on WSL2.** In the desktop suite the trusted part first ran out of its 180 s, with no step failed, and then passed twice. The cause was not found. See [the record](docs/history.md#the-package-of-010). The contents have the same SHA-256 as on macOS. WSL2 created neither the tag nor the release.
 
-**For the release:** the picture on the extension page appears only once the tag `v0.1.0` exists. Installing the package through Remote SSH has not been tried.
+**Still open for the package:** installing it through Remote SSH has not been tried.
 
 Two points of an earlier request are still open. Neither is urgent, and the release does not wait for them:
 
@@ -17,9 +17,9 @@ Two points of an earlier request are still open. Neither is urgent, and the rele
 
 The WSL2 side adds these results to the [development history](docs/history.md) and then removes this section.
 
-## Current status · 2026-12-26
+## Current status · 2026-12-27
 
-**V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). Version 0.1.0 is [prepared as a VSIX](docs/history.md#the-package-of-010) and not published yet.
+**V0, V1 and V2 are accepted. Resume on `main`.** The [acceptance record of V2](docs/history.md#acceptance-of-v2) names the checks behind it, and no retest is outstanding on macOS or WSL2. V2 opens waveforms in Surfer, sends later selections to [the same window](docs/history.md#linked-surfer-windows-t17-t39), gives a formal sample a time from [a confirmed UNR replay](docs/history.md#times-of-formal-samples-from-unr-replays-t16) and uses [waveform digests from the simulator](docs/history.md#waveforms-identified-by-the-simulator-v2). [Build from source](README.md#building-and-testing). Version 0.1.0 is [published as a VSIX on GitHub](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0), after [checks on macOS and WSL2](docs/history.md#the-package-of-010).
 
 | Verified at `e305ac5` | Scope |
 |---|---|

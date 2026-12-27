@@ -14,6 +14,6 @@ This policy covers the extension and its Python reader service. Report a vulnera
 
 ## Supported versions
 
-There is no VSIX or Marketplace release. Fixes go to the `main` branch. Update your clone and [build it again](README.md#building-and-testing) to receive them.
+Fixes go to the `main` branch and into the next [release](https://github.com/kurochan001/kirimasim-vscode/releases). Only the latest release is supported. VS Code does not update an extension that was installed from a file, so [install the new VSIX](README.md#installing) yourself.
 
-When reporting a vulnerability, include the commit from `git rev-parse HEAD`, the version of VS Code and the operating system of the extension host. Remove personal data and local paths from logs, and do not attach designs, results or waveforms of a real project.
+When reporting a vulnerability, include the version of the extension, or the commit from `git rev-parse HEAD` if you built it yourself, the version of VS Code and the operating system of the extension host. Remove personal data and local paths from logs, and do not attach designs, results or waveforms of a real project.

@@ -173,7 +173,7 @@ V0, V1 and V2 were accepted on 2026-12-23. [Integration tests](acceptance.md#int
 
 ## 8. Open design decisions
 
-- The current minimum versions are VS Code 1.90 and Python 3.12. The workspace host uses `python3` on `PATH` unless `kirimasim.pythonPath` is set. [Tested configurations](../HANDOFF.md#progress) use a separately installed Python. Packaging and distribution remain open.
-- As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. elkjs 0.12.2 is the only runtime dependency. It is used unmodified under EPL-2.0, in files of its own and with its license text. The [README](../README.md#license) names it, the place of its source code and the development packages. At present there is no distribution.
+- The current minimum versions are VS Code 1.90 and Python 3.12. The workspace host uses `python3` on `PATH` unless `kirimasim.pythonPath` is set. [Tested configurations](../HANDOFF.md#progress) use a separately installed Python. Since 0.1.0 the extension is distributed as a [VSIX on GitHub](../README.md#installing), built without further packages. Its Marketplace release remains open.
+- As P14 proposes, the extension is under the same license as kirimasim, `Apache-2.0 WITH LLVM-exception`. elkjs 0.12.2 is the only runtime dependency. It is used unmodified under EPL-2.0, in files of its own and with its license text. The [README](../README.md#license) names it, the place of its source code and the development packages. The VSIX contains elkjs with its license text.
 - Surfer 0.7.0 serves one WCP client per window and reports no cursor changes. Receiving them, several clients in one window, and safe waveform integration with another host wait for a later version.
-- AI integration and public distribution of the extension are considered separately.
+- AI integration is considered separately.

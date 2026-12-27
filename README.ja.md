@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-[目的別の使い方](#目的別の使い方) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
+[インストール](#インストール) · [目的別の使い方](#目的別の使い方) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
 [![拡張機能は V2 まで受け入れ済み](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#開発の状況)
@@ -16,13 +16,23 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 
 シミュレーション、フォーマル検証、UNR の結果を、同じ設計のものだと確かめられた範囲でだけ並べます。足りない来歴や証拠を推測で補わず、未決着の結果を証明済みとは表示しません。保存済みの結果は読み取り専用です。シミュレーションや検証を実行するたびに新しいディレクトリに出力します。[シミュレータ本体の kirimasim](https://github.com/kurochan001/kirimasim) · [要求・動作仕様書](docs/spec.ja.md)
 
+## インストール
+
+デスクトップ版 VS Code 1.90 以降と Python 3.12 以降が必要です。Linux、macOS、Windows＋WSL2 で使えます。
+
+1. [リリースのページ](https://github.com/kurochan001/kirimasim-vscode/releases)から `kirimasim-vscode-0.1.0.vsix` をダウンロードします。
+2. WSL2 や SSH の接続先にあるファイルを扱う場合は、先に接続先のフォルダーを開きます。拡張機能を接続先に入れるためです。
+3. **拡張機能** ビューで **…** → **VSIX からのインストール…** を選び、ファイルを指定します。ターミナルの `code --install-extension kirimasim-vscode-0.1.0.vsix` でも同じことができます。
+
+ファイルから入れた拡張機能を、VS Code は自動では更新しません。新しい VSIX を上から入れてください。変更点は[変更履歴](CHANGELOG.ja.md)にあります。拡張機能そのものを開発する場合は、[ソースからビルド](#ビルドと試験)します。
+
 ## 目的別の使い方
 
-[ソースからビルド](#ビルドと試験)したら、**F5** で **Run Extension** を起動します。新しく開いた VS Code のウィンドウで、アクティビティバーの **Kirimasim** を開くか、コマンドパレットで `Kirimasim` を検索します。信頼済みのワークスペースと Python 3.12 以降を使います。
+同梱の例を試すには、リポジトリか、[リリース](https://github.com/kurochan001/kirimasim-vscode/releases)のソースコードのアーカイブを取得し、その中の `docs/example` フォルダーを開きます。アクティビティバーの **Kirimasim** を開くか、コマンドパレットで `Kirimasim` を検索します。信頼済みのワークスペースと Python 3.12 以降を使います。
 
 | やりたいこと | 最初の操作 | 用意するもの |
 | --- | --- | --- |
-| [同梱の例を開く](#最初の利用場面) | **Runs → 結果を開く** | F5 で開くフォルダーの [`report.json`](docs/example/report.json)。シミュレーターは不要です |
+| [同梱の例を開く](#最初の利用場面) | **Runs → 結果を開く** | `docs/example` フォルダーの [`report.json`](docs/example/report.json)。シミュレーターは不要です |
 | [未達点を比較](#同梱の例で確認できること) | **比較 → 結果を比較** | [同じルートで開いた 3 件の結果](#v0-の使い方) |
 | [UVM 案件を作る](#new-uvm-project) | **プロジェクト → UVM プロジェクトを新規作成** | Git、テンプレートのクローン、親フォルダー |
 | [回路図を見る](#回路図を表示するv3) | **設計 → 回路図を開く** | 同梱の [`schematic.json`](docs/example/schematic.json)。**Runs → 結果を開く** で開きます。シミュレーターは不要です |
@@ -48,7 +58,7 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 
 ## 開発の状況
 
-**2026年12月23日 · V0・V1・V2 受け入れ済み**　[ソースからビルド](#ビルドと試験)すると、[New UVM Project](#new-uvm-project) と [Surfer での波形の表示](#surfer-で波形を開くv2)も利用できます。`e305ac5` は kirimasim 0.7.1 を使った [macOS](docs/history.ja.md#v2-の受け入れ) の試験に合格しました。[Windows 11＋WSL2](docs/history.ja.md#v2-の機能の-wsl2-での試験) でも、Surfer を除く範囲で合格しています。VSIX の配布と Marketplace への公開は行っていません。
+**2026年12月27日 · 最初のリリース [0.1.0](CHANGELOG.ja.md)**　GitHub で VSIX を配布します。Marketplace では公開していません。パッケージは [macOS と WSL2 の試験に合格](docs/history.ja.md#010-のパッケージ)しています。V0・V1・V2 は 2026年12月23日に受け入れ済みで、[New UVM Project](#new-uvm-project) と [Surfer での波形の表示](#surfer-で波形を開くv2)も含みます。`e305ac5` は kirimasim 0.7.1 を使った [macOS](docs/history.ja.md#v2-の受け入れ) の試験に合格しました。[Windows 11＋WSL2](docs/history.ja.md#v2-の機能の-wsl2-での試験) でも、Surfer を除く範囲で合格しています。
 
 | 段階 | 内容 | 状態 |
 | --- | --- | --- |
@@ -135,6 +145,7 @@ npm run test:vscode    # VS Code が必要な試験を、信頼した状態と�
 | `./check.sh` | 固定データ、読取器、通信の Python の試験を実行し、続けて `npm test` を実行する。`node_modules` がなければ Python 側だけを検査し、その旨を表示する。インタープリターは `PYTHON` で選ぶ | Python 3.12 以降 |
 | `npm test` | TypeScript をコンパイルし、クライアントと比較を試験し、すべてのメッセージに日本語訳があることを検査する | `npm ci` |
 | `npm run test:vscode` | インストール済みの VS Code を新しいプロファイルで起動し、`docs/example` の一時コピー2つを2つのワークスペースフォルダーとして開き、[統合試験](test/vscode/suite.ts)を信頼した状態と制限モードで実行する。VS Code のダウンロードはしない | VS Code。通常の場所にない場合は `VSCODE_BINARY` を設定する |
+| `npm run package` | コンパイルし、[package.py](scripts/package.py) で `kirimasim-vscode-<version>.vsix` を作る。`check.sh` も同じパッケージをメモリー上に作って検査する。デスクトップ試験をパッケージに対して行うには、`KIRIMASIM_TEST_VSIX` に絶対パスを指定する | `npm ci`、Python 3.12 以降 |
 | [CI](.github/workflows/ci.yml) | push と、フォークからのプルリクエストで `check.sh` を実行する。Ubuntu 24.04 と macOS 26 の各1ジョブで、Python 3.12、3.14 の順に検査する。VS Code の中で動かす試験は実行しない | — |
 
 拡張機能を試すには、リポジトリを VS Code で開いて **Run Extension**（F5）を起動します。開発用のウィンドウで `docs/example` が開くので、**Kirimasim: 結果を開く…** で `report.json`、`runs/example/idle-result.json`、フォルダー `scan` を読めます。読取サービスは単独でも使えます。標準入力に1行1件の JSON の要求を渡します。
@@ -159,7 +170,7 @@ printf '%s\n' '{"v":1,"id":"q1","method":"results.open","params":{"path":"report
 | [`tests/`](tests) | 固定データ、読み取り、通信の Python の試験 |
 | [`test/`](test) | クライアント、比較、表示する文、マニフェストの TypeScript の試験と、VS Code の中で動く試験 |
 | [`l10n/`](l10n)、`package.nls*.json` | メッセージと拡張機能の登録項目の日本語訳 |
-| [`scripts/`](scripts) | `npm test` が実行する翻訳の検査、実際のツールを使う任意の試験（`check-v1.py`、`check-formal.py`、`check-unr.py`、`check-waveforms.py`、[`check-uvm.py`](scripts/check-uvm.py)）、読取サービスの性能測定 |
+| [`scripts/`](scripts) | `npm test` が実行する翻訳の検査、[パッケージの作成](scripts/package.py)、実際のツールを使う任意の試験（`check-v1.py`、`check-formal.py`、`check-unr.py`、`check-waveforms.py`、[`check-uvm.py`](scripts/check-uvm.py)）、読取サービスの性能測定 |
 | [`check.sh`](check.sh)、[`.github/workflows/`](.github/workflows) | push の前に実行する検査と CI |
 | [`docs/`](docs) | 資料、[図](docs/diagrams/README.ja.md)、[`docs/images/`](docs/images) の画面写真、[同梱の例](docs/example) |
 | [`media/`](media) | [回路図](media/schematic)のページと、アクティビティバーのアイコン（仮） |
@@ -669,6 +680,8 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | --- | --- |
 | [リファレンス](docs/reference.ja.md) | コマンド、設定、出力ファイル、メッセージ、環境ごとの対応 |
 | [困ったときは](docs/troubleshooting.ja.md) | 画面に出る印とメッセージの意味と、次にすること |
+| [変更履歴](CHANGELOG.ja.md) | リリースごとの内容 |
+| [VS Code に出るページ](docs/extension-page.ja.md) | インストールした拡張機能に表示される短い説明。VS Code に出るのは英語版 |
 | [UVM プロジェクトの操作手順](docs/uvm.ja.md) | フォルダーの選択、プレビュー、作成、開き直し、独立した U0〜U9 計画 |
 | [SPICE 対応計画](docs/spice.ja.md) | kirimaspice を使うアナログ回路図、クロスプロービング、波形、実行の操作の提案（段階 S0〜S6） |
 | [S0 の結果](docs/spice-s0.ja.md) | SPICE の試作で測った、回路図、実行中の波形、一時停止 |
