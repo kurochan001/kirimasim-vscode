@@ -303,7 +303,7 @@ They appear under the result in **Runs**. The result stays readable.
 | Open and compare saved results | Tested | Tested | Tested | Tested | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Tested | No |
 | Draw a schematic | Tested | Development build only | Tested | Tested | No |
-| Draw a SPICE netlist | Outside VS Code only | Not tested | Not tested | Not tested | No |
+| Draw a SPICE netlist | Tested | Not tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a failed attempt again | Tested | Tested | Tested | Tested | No |

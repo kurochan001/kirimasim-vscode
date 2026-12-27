@@ -1644,6 +1644,7 @@ On 2026-12-27 the maintainer approved the specification of [S2](spice.md#stages)
 | All netlists of the examples and tests of kirimaspice and of this repository, 89 files | 91 levels with 2,895 elements drawn, and every one agrees with its netlist. Nothing covers a symbol or a wire. A wire crosses a name once. The median layout took 6 ms, the 95th percentile 322 ms and the longest 1.0 s |
 | Left out of these | Two meshes of 926 and 2,966 elements, for which the extension asks first, and one template that is no netlist |
 | The page in Chrome 159 without a window, with the real service and kirimaspice, in English and Japanese and in light, dark and high contrast colors | Opening, refusing the program, selections in both directions, the table, a body and back, unsaved edits, updates at a save, an error and its correction, a change on disk, a library outside the folder, an old kirimaspice, CR LF, a byte order mark, names in Japanese and 1,401 elements after the question, all as specified |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice, on 2026-12-28 | All 95 steps passed, among them the new step for SPICE netlists and Restricted Mode |
 | The highlighting, with the tokenizer of VS Code | A netlist with quoted expressions, comments, continuation lines and a `.control` block is colored as intended |
 
-**Not run:** the desktop suite inside VS Code, for which [new steps](../test/vscode/suite.ts) exist, Linux, WSL2 and Remote SSH, and other SPICE extensions beside this one.
+**Not run:** the desktop suite on Linux, WSL2, over Remote SSH and with VS Code 1.90, a real kirimaspice inside VS Code, and other SPICE extensions beside this one.
