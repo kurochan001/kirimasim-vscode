@@ -1800,3 +1800,17 @@ kirimasim-formal-native has changed since [the last comparison](#vectors-in-the-
 | Desktop suite with kirimasim 0.7.5 | All 97 steps and Restricted Mode passed in VS Code 1.151.1 and 1.90.0, without a skipped step |
 
 **Not covered:** `before_start`, which none of these reports has, except in the reader tests. The proofs of the checker, `induction.json`, `k-induction.json` and `invariant.json`, have formats of their own, and the extension does not open them.
+
+### Assertions that nothing triggers (IO-03, RUN-01)
+
+On 2026-12-28 formal runs got a third choice, [**Native with antecedents**](../README.md#running-formal-verification-v1). It passes `--antecedents` to kirimasim-formal-native. A bounded pass whose antecedent never holds within the depth is now marked **never triggered** in the list. Until now such an assertion looked like any other pass, and the extension could show the difference only for reports made on the command line.
+
+| Check on macOS | Result |
+|---|---|
+| [`check-formal.py`](../scripts/check-formal.py) with kirimasim-formal-native `87a0a30` | In the new design [refresh.sv](../test/fixtures/formal/refresh.sv) only `ap_late` is marked, and only with the new choice |
+| A design with two clocks | The checker refuses the option with exit code 2, and the notification suggests **Native** |
+| Saved runs | A record opens only if `--antecedents` follows the four arguments. Another option or order is a mismatch, and InFormal never gets the option |
+| Automated tests | 463 Python tests and 212 TypeScript tests passed |
+| Desktop suite with kirimasim 0.7.5 | All 98 steps and Restricted Mode passed in VS Code 1.151.1 and 1.90.0, without a skipped step |
+
+**The step for editing a netlist (T52) had failed in VS Code 1.151.1**, four times in four runs of the suite, also at `d11303d` without this change. It took back a typed line with the command `undo`, which did not reach the netlist in a window that was not in front. VS Code sends this command to whatever has the focus. What received it here is not known. The step now deletes the line with an edit of its own. The extension never uses this command, so its own **Undo** was not affected.

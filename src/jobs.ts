@@ -187,15 +187,18 @@ export class Jobs implements vscode.Disposable {
       if (!depth) {
         return;
       }
-      const checkers: Array<vscode.QuickPickItem & { backend: Backend }> = [
+      const checkers: Array<vscode.QuickPickItem & { backend: Backend; antecedents?: true }> = [
         { label: 'Native', description: 'kirimasim-formal-native', backend: 'native' },
+        { label: t('Native with antecedents'), backend: 'native', antecedents: true,
+          description: t('kirimasim-formal-native · also finds assertions that nothing triggers · only for a single clock') },
         { label: 'InFormal', description: 'kirimasim-formal', backend: 'informal' },
       ];
       const method = await this.dialogs.showQuickPick(checkers, { title: t('Choose one checker for this run') });
       if (!method) {
         return;
       }
-      await this.execute(folder, { kind, top, sources, depth: Number(depth), backend: method.backend }, sources);
+      await this.execute(folder, { kind, top, sources, depth: Number(depth), backend: method.backend,
+        ...(method.antecedents ? { antecedents: true } : {}) }, sources);
       return;
     }
     if (kind === 'inspect') {
@@ -422,6 +425,8 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('This kirimasim cannot record the SHA-256 of a waveform. Use 0.7.2 or later, or turn off the setting kirimasim.waveformDigest.'));
     } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {
       parts.push(t('kirimasim could not prepare the design for schematics. Check stderr.log, or inspect the hierarchy only.'));
+    } else if (plan.antecedents && result.state === 'finished' && result.exitCode === 2 && !result.result) {
+      parts.push(t('The checker refused the design or the check of antecedents. Check stderr.log, or run Native without it.'));
     } else if (result.state === 'finished' && !result.result && !result.recordError && !result.truncated?.includes('design.json')) {
       parts.push(t('No readable result. Check stderr.log.'));
     }

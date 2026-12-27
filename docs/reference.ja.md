@@ -301,7 +301,7 @@ UNR scan   scan ./<plan> --out runs/<id>/scan
 | --- | --- | --- |
 | Formal | `EVIDENCE_UNVERIFIED` | 判定は残るが、trace や VCD は使えない |
 | Formal | `TRACE_OMITTED` | トレースが大きく、詳細に表示できない。レポートをテキストとして開いて読む |
-| Formal | `ANTECEDENT_NOT_REACHED` | 深さの範囲で前件が成立して最後まで進む経路がない。`BOUNDED_SAFE` でも何も検査していない可能性がある |
+| Formal | `ANTECEDENT_NOT_REACHED` | 深さの範囲で前件が成立して最後まで進む経路がない。`BOUNDED_SAFE` でも何も検査していない可能性がある。行には **一度も起動しない** と示す |
 | Formal | `CONDITION_UNREADABLE` | `free` など、判定の条件が想定外の形。判定の範囲は見かけより狭い可能性がある |
 | Formal | `UNKNOWN_ENTRY` | 独自版の検証器のレポートに、拡張機能が知らない新しい項目がある。判定の範囲を狭めている可能性がある |
 | Formal | `PLAN_MISMATCH` | レポートと計画で、対象や仮定の名前が異なる |

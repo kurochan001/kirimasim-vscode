@@ -66,11 +66,32 @@ class FormalExecutionTests(ReaderCase):
         self.assertNotEqual(paths[0].parent.parent, paths[1].parent.parent)
         self.assertTrue(all(p.is_file() for p in paths))
 
+    def test_the_native_checker_can_examine_antecedents_too(self):
+        job = Execution(self.service.root, str(self.native))
+        self.addCleanup(job.close)
+        self.assertNotIn("antecedents", job.preview(self.params | {"antecedents": False}))
+        plan = job.preview(self.params | {"antecedents": True})
+        self.assertEqual(plan["args"][3:], [plan["output"] + "/native", "--antecedents"])
+        self.assertEqual(self.launch(job, plan)["exitCode"], 0)
+        record = self.ok("results.open", path=plan["output"])
+        self.assertNotIn("inputMismatch", record)
+        opened = self.ok("results.open", path=plan["result"], fromExecution=record["runId"])
+        rows = self.ok("results.list", runId=opened["runId"], view="formal")["items"]
+        self.assertEqual([[issue["code"] for issue in row.get("issues", [])] for row in rows], [[], ["ANTECEDENT_NOT_REACHED"]])
+
+        request, completion = (self.root / plan["output"] / name for name in ("request.json", "completion.json"))
+        original, end = (json.loads(path.read_bytes()) for path in (request, completion))
+        for args in (plan["args"] + ["--antecedents"], ["--antecedents", *plan["args"][:-1]], plan["args"][:-1] + ["--details"]):
+            with self.subTest(args=args):
+                write_json(request, original | {"args": args})
+                write_json(completion, end | {"requestSha256": sha(request)})
+                self.assertTrue(self.ok("results.open", path=plan["output"])["inputMismatch"])
+
     def test_rejects_invalid_depth_backend_source_count_and_unapproved_arguments(self):
         job = Execution(self.service.root, str(self.native))
         for changes in ({"backend": "both"}, {"top": "$bad"}, {"sources": []}, {"instrument": True},
                         {"sources": [self.dut.name, "another.sv"]}, {"depth": True}, {"depth": 1},
-                        {"depth": 257}, {"depth": "3"}, {"args": ["--details"]}, {"output": "existing"}):
+                        {"depth": 257}, {"depth": "3"}, {"antecedents": 1}, {"antecedents": True, "backend": "informal"}, {"args": ["--details"]}, {"output": "existing"}):
             with self.subTest(changes=changes), self.assertRaises(ReaderError):
                 job.preview(self.params | changes)
         self.assertFalse((self.root / "runs").exists())

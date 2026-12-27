@@ -86,6 +86,7 @@ def check(directory: Path, native: Path, informal: Path) -> None:
     require(all((out / "completion.json").is_file() for out in outputs), "missing completion record")
     vectors(reader, directory, native, informal)
     conditions(reader, directory, native)
+    antecedents(reader, directory, native)
 
 
 def vectors(reader: Service, directory: Path, native: Path, informal: Path) -> None:
@@ -150,6 +151,31 @@ def conditions(reader: Service, directory: Path, native: Path) -> None:
         print(f"native conditions: {', '.join(sorted(opened['conditions']))}")
     finally:
         job.close()
+
+
+def antecedents(reader: Service, directory: Path, native: Path) -> None:
+    """The option for antecedents tells an assertion that holds from one that nothing triggers."""
+    source = "refresh.sv"
+    (directory / source).write_bytes((ROOT / "test/fixtures/formal" / source).read_bytes())
+    for asked in (False, True):
+        job = Execution(reader.root, str(native))
+        try:
+            preview = job.preview({"kind": "formal", "backend": "native", "sources": [source], "top": "refresh",
+                                   "depth": 6, "timeoutSeconds": 60, "antecedents": asked})
+            ref = {"runId": preview["runId"]}
+            status = job.start(ref)
+            while status["state"] not in TERMINAL:
+                time.sleep(0.05)
+                status = job.status(ref)
+            require(status["state"] == "finished" and status["exitCode"] == 0, "native did not pass refresh.sv")
+            opened = reader.open({"path": status["result"], "expectedSha256": status["resultSha256"], "cwd": "."})
+            rows = reader.list({"runId": opened["runId"], "view": "formal", "limit": 10})["items"]
+            require(all(row["status"] == "BOUNDED_SAFE" for row in rows) and len(rows) == 3, "wrong verdicts")
+            doubted = [row["id"] for row in rows if row.get("issues")]
+            require(doubted == (["ap_late"] if asked else []), f"wrong antecedents: {doubted}")
+        finally:
+            job.close()
+    print("native antecedents: nothing triggers ap_late")
 
 
 if __name__ == "__main__":

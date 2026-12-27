@@ -62,6 +62,7 @@ export interface Preview extends Snapshot {
   executable: string;
   backend?: Backend;
   depth?: number;
+  antecedents?: boolean;
   companion?: string;
   coverageVerified?: boolean;
   schematic?: boolean;

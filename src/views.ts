@@ -181,7 +181,11 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     if (item.evidence === 'unverified') {
       parts.push(t('evidence unverified'));
     }
-    const icon = item.evidence === 'unverified' ? themed('warning', WARN)
+    const untriggered = item.issues?.some((i) => i.code === 'ANTECEDENT_NOT_REACHED');
+    if (untriggered) {
+      parts.push(t('never triggered'));
+    }
+    const icon = item.evidence === 'unverified' || untriggered ? themed('warning', WARN)
       : status === 'COVERED' ? themed('pass', PASS)
         : status === 'BOUNDED_SAFE' ? themed('shield')
           : status === 'FAILED' ? themed('error', FAIL)

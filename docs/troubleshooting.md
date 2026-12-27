@@ -75,6 +75,7 @@ The extension watches the files of every open result. A result is not marked **c
 | The dialog offers **Run from Disk** but not **Save and Review Again** | The extension cannot safely save this edit for you | Save the file in the editor yourself, then start again |
 | Exit code 2 with preset 4 or 5 | kirimasim is older than 0.7.1 | Read `stderr.log`, then [update the executable](faq.md#why-did-the-expression-and-fsm-run-exit-with-code-2) |
 | **Time limit reached** | The run took longer than `kirimasim.runTimeoutSeconds` | Raise the setting, or shorten the simulation |
+| **The checker refused the design or the check of antecedents…** | The design has several clocks or a gated one, or it has an error | Read `stderr.log`. Without antecedents, choose **Native** |
 | **No readable result. Check stderr.log.** | The tool ended without a result file | Read `stderr.log` for the reason, for example a compile error |
 | **Could not write completion.json** | The record could not be saved, for example because the disk is full | Fix the cause, then run again. This run cannot be verified later |
 

@@ -488,7 +488,7 @@ T37 では専用の試験接続で停止用の例を起動し、実行サービ�
 
 ### V1 フォーマル実行の確認
 
-信頼できるツールで `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` を実行します。`informal` はフォークと同じディレクトリに置きます。[gate.sv](../test/fixtures/unr/gate.sv) の一時コピー4種類をそれぞれ両検証器で深さ3まで調べます。実行記録から8件のレポートを開き直し、Native のトレースと InFormal の VCD 参照を検査します。9件目と10件目のレポートは、深さ6の [budget.sv](../test/fixtures/formal/budget.sv) から作ります。Native のトレースには10桁の2進数で `total` があり、`ap_limit` では 600 を超え、`cp_exact` では 600 に等しくなります。最後のレポートは、[bus_port.sv](../test/fixtures/formal/bus_port.sv) を Native で深さ3まで調べたものです。3つの条件、ラベルのない assert の位置、2つのトレースが前提とする選択を、警告なしで読めることを確認します。トレースの再生は行いません。
+信頼できるツールで `python3 -I -B scripts/check-formal.py /path/to/kirimasim-formal-native /path/to/kirimasim-formal` を実行します。`informal` はフォークと同じディレクトリに置きます。[gate.sv](../test/fixtures/unr/gate.sv) の一時コピー4種類をそれぞれ両検証器で深さ3まで調べます。実行記録から8件のレポートを開き直し、Native のトレースと InFormal の VCD 参照を検査します。9件目と10件目のレポートは、深さ6の [budget.sv](../test/fixtures/formal/budget.sv) から作ります。Native のトレースには10桁の2進数で `total` があり、`ap_limit` では 600 を超え、`cp_exact` では 600 に等しくなります。最後のレポートは、[bus_port.sv](../test/fixtures/formal/bus_port.sv) を Native で深さ3まで調べたものです。3つの条件、ラベルのない assert の位置、2つのトレースが前提とする選択を、警告なしで読めることを確認します。続けて、[refresh.sv](../test/fixtures/formal/refresh.sv) を深さ6で2回、Native で調べます。疑わしいと示してよいのは、前件も調べた実行の `ap_late` だけです。トレースの再生は行いません。
 
 | DUT の変更 | 全体判定 | 終了コード | プロパティと証拠の期待値 |
 |---|---|---|---|

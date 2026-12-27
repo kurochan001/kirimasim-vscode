@@ -10,6 +10,7 @@
 - Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.
 - **Coverage:** bins are shown with their names, which kirimasim 0.7.5 or later writes.
 - **Reports of kirimasim-formal-native:** the details show what a verdict depends on besides the assumptions, such as `--free` or a C function. They also name more kinds of choices that the evidence needs. A trace with one of these was shown as **evidence unverified** before.
+- **Native with antecedents:** a new choice for formal runs finds assertions that pass only because nothing triggers them. They are marked **never triggered**.
 - **Comparisons of two regressions:** the coverage goals of the plan are listed, those no longer reached first, and the diagnostic reruns with the verdict of their first run.
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.

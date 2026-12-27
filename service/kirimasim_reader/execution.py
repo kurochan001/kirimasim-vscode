@@ -94,7 +94,7 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         "inspect": {"sources", "top", "instrument", "schematic"},
         "simulation": {"sources", "top", "instrument", "waveFormat", "waveDigest", "extendedCoverage", "toggleCoverage"},
         "scan": {"plan"},
-        "formal": {"sources", "top", "depth", "backend"},
+        "formal": {"sources", "top", "depth", "backend", "antecedents"},
         "rerun": {"regression", "resultsSha256", "root", "test"},
     }
     if kind not in allowed:
@@ -154,11 +154,14 @@ def _formal(inputs: LaunchInputs, params: Record, output: str) -> Record:
         raise ReaderError(INVALID_INPUT, "depth must be 2 to 256 samples", field="depth")
     if len(check.strings(params, "sources")) != 1:
         raise ReaderError(INVALID_INPUT, "choose one self-contained formal DUT", field="sources")
+    antecedents = check.boolean(params, "antecedents") if "antecedents" in params else False
+    if antecedents and backend != "native":
+        raise ReaderError(INVALID_INPUT, "only the native checker examines antecedents", field="antecedents")
     sources = _sources(inputs, params)
     destination = output + "/" + backend
     return {"backend": backend, "top": top, "depth": depth, "sources": sources,
-            "args": formal_arguments(top, depth, next(iter(sources)), destination),
-            "result": destination + "/report.json"}
+            "args": formal_arguments(top, depth, next(iter(sources)), destination, antecedents=antecedents),
+            "result": destination + "/report.json", **({"antecedents": True} if antecedents else {})}
 
 
 def _simulator(inputs: LaunchInputs, params: Record, kind: str, output: str) -> Record:

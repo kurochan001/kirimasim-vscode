@@ -383,7 +383,17 @@ sample | en | rst_n | step[8:0] | seen | total[9:0]
 
 Below the table the details name what the evidence needs besides these values. That can be an input that changes for a moment between samples, such as an asynchronous reset, or a value that the checker had to choose, for example for X bits or for a C function. A VCD of InFormal is not shown as a table.
 
-**Conditions of a verdict.** A verdict of the native checker can depend on more than the assumptions, or leave something out. The details of the run and of each property then list it. The extension starts the checker without options, so its own runs can only have the last three.
+**Assertions that nothing triggers.** An assertion such as `a |-> b` also passes if `a` never holds. Choose **Native with antecedents** as the checker to find these cases. It adds `--antecedents`, which works only for designs with a single clock. Try [refresh.sv](test/fixtures/formal/refresh.sv), top `refresh`, depth 6:
+
+| Property | Native | Native with antecedents |
+|---|---|---|
+| `ap_request` | `BOUNDED_SAFE` | `BOUNDED_SAFE`, and the antecedent is `REACHED` at sample 2 |
+| `ap_retry` | `BOUNDED_SAFE` | `BOUNDED_SAFE`, and the antecedent is `REACHED` at sample 2 |
+| `ap_late` | `BOUNDED_SAFE` | `BOUNDED_SAFE` with a warning sign and **never triggered**. The counter goes from 0 to 2, and the assertion waits for 3 |
+
+A larger depth can still reach the antecedent. At depth 3 `ap_retry` counts as never triggered too, because its last sample would be sample 3.
+
+**Conditions of a verdict.** A verdict of the native checker can depend on more than the assumptions, or leave something out. The details of the run and of each property then list it. The extension passes no option except `--antecedents`, so its own runs can only have the last three.
 
 | Shown as | Cause |
 |---|---|

@@ -301,7 +301,7 @@ They appear under the result in **Runs**. The result stays readable.
 | --- | --- | --- |
 | Formal | `EVIDENCE_UNVERIFIED` | The verdict stays, but its trace or VCD cannot be used |
 | Formal | `TRACE_OMITTED` | The trace is too large for the details. Open the report as text to read it |
-| Formal | `ANTECEDENT_NOT_REACHED` | The assertion was never triggered and completed within the depth, so `BOUNDED_SAFE` may have tested nothing |
+| Formal | `ANTECEDENT_NOT_REACHED` | The assertion was never triggered and completed within the depth, so `BOUNDED_SAFE` may have tested nothing. The row says **never triggered** |
 | Formal | `CONDITION_UNREADABLE` | A condition of the verdicts, such as `free`, has an unexpected form. They may cover less than it seems |
 | Formal | `UNKNOWN_ENTRY` | The report of the native checker has entries newer than the extension, which may limit what the verdicts cover |
 | Formal | `PLAN_MISMATCH` | The report and the plan name different targets or assumptions |

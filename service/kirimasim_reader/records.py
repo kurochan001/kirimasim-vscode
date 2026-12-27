@@ -28,6 +28,7 @@ TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
 TOGGLE_COVERAGE = "--code-coverage=line,branch,toggle,expression,fsm"
 SCHEMATIC = "--schematic"
+ANTECEDENTS = "--antecedents"
 WAVE_DIGEST = "--wave-digest=sha256"
 TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")  # As kirimasim-regress reads the name of a test.
 RERUN_INPUTS = ("regression", "results", "plan")
@@ -201,8 +202,8 @@ def matches(record: Opened, result: Opened) -> bool:
     return kind != "formal" or formal.matches_request(fields, result.summary)
 
 
-def formal_arguments(top: str, depth: int, source: str, destination: str) -> list[str]:
-    return [top, str(depth), "./" + source, destination]
+def formal_arguments(top: str, depth: int, source: str, destination: str, *, antecedents: bool = False) -> list[str]:
+    return [top, str(depth), "./" + source, destination, *[ANTECEDENTS] * antecedents]
 
 
 def _valid_formal_arguments(doc: Record) -> bool:
@@ -211,8 +212,10 @@ def _valid_formal_arguments(doc: Record) -> bool:
         return False
     source = next(iter(doc["sources"]))
     destination = doc["output"] + "/" + doc["backend"]
-    return source.lower().endswith((".sv", ".v")) and doc.get("args") == formal_arguments(
-        doc["top"], doc["depth"], source, destination)
+    args = doc.get("args")
+    antecedents = doc["backend"] == "native" and isinstance(args, list) and ANTECEDENTS in args
+    return source.lower().endswith((".sv", ".v")) and args == formal_arguments(
+        doc["top"], doc["depth"], source, destination, antecedents=antecedents)
 
 
 Metadata = tuple[Record, Record, Record, list[Source]]

@@ -4436,7 +4436,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 
   await step('IO-03 both formal methods use separate outputs and preserve their own evidence', async () => {
     const outputs = new Set<string>();
-    for (const backend of ['native', 'informal']) {
+    for (const [backend, label] of [['native', 'Native'], ['informal', 'InFormal'], ['native', 'Native with antecedents']]) {
+      const antecedents = label.includes('antecedents');
       const prompts: string[] = [];
       const answers = ['gate', '3'];
       const opened: Array<{ report: vscode.Uri; code: number | null }> = [];
@@ -4445,7 +4446,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       }, {
         showOpenDialog: async (options) => options.canSelectMany ? undefined : [uri('test/fixtures/unr/gate.sv')],
         showInputBox: async () => answers.shift(),
-        showQuickPick: async (choices) => choices[backend === 'native' ? 0 : 1],
+        showQuickPick: async (choices) => choices.find((choice) => choice.label === label),
         showWarningMessage: async (_message, options, ...buttons) => {
           prompts.push(options.detail ?? '');
           return buttons[0];
@@ -4457,21 +4458,29 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         assert.match(prompts[0], /Depth  3 samples \(0 to 2\)/);
         assert.ok(prompts[0].includes('Checker  ' + backend));
         assert.equal(prompts[0].includes('Companion executable'), backend === 'informal');
+        assert.equal(prompts[0].includes('--antecedents'), antecedents);
         assert.equal(opened.length, 1);
         assert.equal(opened[0].code, 0);
         const entry = await api.open(opened[0].report);
         assert.ok(entry?.runId);
         assert.equal(entry.opened?.backend, backend);
-        assert.equal(entry.opened?.status, 'COVERED');
+        assert.equal(entry.opened?.status, antecedents ? 'BOUNDED_SAFE' : 'COVERED');
         outputs.add(entry.path.split('/')[1]);
         const detail = await api.services.current(entry.rootKey)?.request<Record<string, unknown>>('results.detail',
           { runId: entry.runId, itemId: 'p1' });
         assert.ok(detail?.[backend === 'native' ? 'trace' : 'vcd']);
+        if (antecedents) {
+          const run = (await children(api.formal)).find((node) => node.type === 'run' && node.entry === entry);
+          const [asserts] = await children(api.formal, run);
+          const [idle] = await children(api.formal, asserts);
+          assert.equal(api.formal.getTreeItem(idle).description, 'BOUNDED_SAFE · within depth 3 · never triggered');
+          await vscode.commands.executeCommand('kirimasim.closeResults', run);
+        }
       } finally {
         jobs.dispose();
       }
     }
-    assert.equal(outputs.size, 2);
+    assert.equal(outputs.size, 3);
   });
 
   await step('IO-03 keep verified logs when a saved report has a different depth', async () => {
