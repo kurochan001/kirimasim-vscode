@@ -1554,7 +1554,15 @@ With the default settings of VS Code, a window connected to WSL2 shows the same 
 
 Such a window can also open a terminal of Windows, marked **Local**. The `code` there is not the one of the host.
 
-**Not covered yet:** the file downloaded from the release, and an SSH host on another computer.
+**Published.** [Release 0.1.0](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0) followed on 2026-12-27 at 13:02 Japan time, after CI had passed on Ubuntu and macOS. The tag `v0.1.0` names `4330615`. The VSIX is the file tested on macOS, with 759,209 bytes and SHA-256 `80f95d817b8a…`. A package built from the tag is identical to it.
+
+| Check of the published files on macOS, without signing in | Result |
+|---|---|
+| Download of both files | `kirimasim-vscode-0.1.0-SHA256SUMS` matches the VSIX |
+| The downloaded package installed in VS Code 1.151.1 and 1.90.0 and driven by a script with kirimasim 0.7.4 | **Inspect Design…** led to the schematic and to its source in both |
+| The 20 addresses in the extension page, the changelog and the release notes | All of them answer. The picture of the extension page is there now |
+
+**Not covered yet:** the downloaded file on WSL2 or an SSH host, and an SSH host on another computer.
 
 ### The Word specification and Remote SSH from Windows 11 (V2, V3 and U3)
 
