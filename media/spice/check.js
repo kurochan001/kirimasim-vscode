@@ -130,13 +130,13 @@
   /** What lies on top of each other: wires over symbols, symbols over symbols, and names over either. For the tests. */
   function overlaps(drawing) {
     const all = lines(drawing);
-    const box = ({ x, y, size: [width, height] }) => [x, y, x + width, y + height];
-    const boxes = drawing.symbols.map(box);
-    const names = drawing.names.map((n) => box({ ...n, size: [n.width, n.height] }));
+    const places = drawing.symbols.map(({ x, y, rects }) => rects.map((r) => [r[0] + x, r[1] + y, r[2] + x, r[3] + y]));
+    const boxes = places.flat();
+    const names = drawing.names.map(({ x, y, width, height }) => [x, y, x + width, y + height]);
     const over = (a, b) => a[0] < b[2] - EPS && b[0] < a[2] - EPS && a[1] < b[3] - EPS && b[1] < a[3] - EPS;
     return {
-      covered: boxes.filter((b) => all.some(({ s }) => cuts(s, b))).length,
-      touching: boxes.reduce((sum, a, i) => sum + boxes.slice(0, i).filter((b) => over(a, b)).length, 0),
+      covered: places.filter((own) => own.some((b) => all.some(({ s }) => cuts(s, b)))).length,
+      touching: places.reduce((sum, own, i) => sum + places.slice(0, i).filter((others) => own.some((a) => others.some((b) => over(a, b)))).length, 0),
       slanted: all.filter(({ s: [a, b] }) => a[0] !== b[0] && a[1] !== b[1]).length,
       struck: names.filter((n, i) => all.some(({ s }) => cuts(s, n)) || boxes.some((b) => over(n, b)) || names.some((m, k) => k < i && over(n, m))).length,
     };

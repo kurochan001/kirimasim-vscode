@@ -82,10 +82,13 @@
     return height;
   }
 
-  /** Which end is up: the source of a p type, else the higher net, else the first pin. */
+  /** The ends that the symbol has at the top and at the bottom: the source or emitter of a p type is at the top. */
+  const standing = ({ p, side, ends: [a, b] }) => side !== undefined && p ? [b, a] : [a, b];
+
+  /** Which end is up: that of the symbol of a transistor, else the higher net, else the first pin. */
   function stand({ net, role }, height) {
     const [a, b] = role.ends;
-    if (role.side !== undefined) { return role.p ? [b, a] : [a, b]; }
+    if (role.side !== undefined) { return standing(role); }
     if (net(b) === GROUND) { return [a, b]; }
     if (net(a) === GROUND) { return [b, a]; }
     return (height.get(net(a)) ?? 0) >= (height.get(net(b)) ?? 0) - 1e-6 ? [a, b] : [b, a];
@@ -124,6 +127,6 @@
     return steps;
   }
 
-  const api = { GROUND, roles, plainBulk, heights, stand, isChain, distances };
+  const api = { GROUND, roles, standing, plainBulk, heights, stand, isChain, distances };
   if (typeof module === 'object') { module.exports = api; } else { root.spiceSheet = api; }
 })(typeof self === 'object' ? self : this);

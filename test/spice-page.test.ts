@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { Level, Netlist, Selection, top } from '../src/netlist';
+import type { Places } from '../src/places';
 
 type Listener = (event: object) => void;
 type Message = Record<string, unknown> & { type: string };
@@ -14,7 +15,7 @@ const { Worker } = require('elkjs/lib/elk-worker.min.js');
 const devices: Netlist = JSON.parse(readFileSync('test/fixtures/spice/devices.json', 'utf8'));
 const TEXTS = { counts: '', large: 'Large: {0} elements, {1} wires', drawAnyway: 'Draw Anyway', drawAgain: 'Draw Again', placing: 'Placing', cancel: 'Cancel',
   timeout: 'Too long', empty: 'Empty', failed: 'Failed', open: 'Open', noMatch: 'No match', ground: 'Ground', port: 'port', net: 'Net', resultName: 'Result',
-  terminals: 'Terminals', different: 'Different', notDrawn: '{0} is not drawn', split: '{0} is split: {1}', joined: '{0} and {1} are one' };
+  named: 'No wire: {0}', terminals: 'Terminals', different: 'Different', notDrawn: '{0} is not drawn', split: '{0} is split: {1}', joined: '{0} and {1} are one' };
 
 /** The real scripts of the page with as much of a document as they need. */
 function openPage() {
@@ -42,9 +43,11 @@ function openPage() {
       if (name === 'class') { String(value).split(' ').forEach((c) => this.classes.add(c)); }
     }
     getAttribute(name: string) { return this.attributes.get(name); }
+    removeAttribute(name: string) { this.attributes.delete(name); }
     toggleAttribute(name: string, on: boolean) { if (on) { this.attributes.set(name, ''); } else { this.attributes.delete(name); } }
     append(child: Element) { child.parent = this; this.children.push(child); }
     appendChild(child: Element) { this.append(child); }
+    remove() { this.parent?.children.splice(this.parent.children.indexOf(this), 1); }
     replaceChildren() {
       if (this !== focused && this.contains(focused)) { focused = undefined; }
       this.children = [];
@@ -57,7 +60,7 @@ function openPage() {
     /** Sends an event through the element and those around it, as a browser does. */
     send(type: string, event: object = {}) {
       let stopped = false;
-      const all = { target: this, preventDefault() {}, stopPropagation: () => { stopped = true; }, ...event };
+      const all = { target: this, defaultPrevented: false, preventDefault() { all.defaultPrevented = true; }, stopPropagation: () => { stopped = true; }, ...event };
       if (type !== 'message') { early.listeners.get(type)?.forEach((listener) => listener(all)); }
       for (let at: Element | undefined = this; at && !stopped; at = at.parent) {
         at.listeners.get(type)?.forEach((listener) => listener(all));
@@ -65,7 +68,11 @@ function openPage() {
       }
       if (!stopped && this !== late) { late.listeners.get(type)?.forEach((listener) => listener(all)); }
     }
-    focus() { focused = this; }
+    focus() {
+      focused = this;
+      this.send('focusin');
+    }
+    matches() { return false; } // only asked for :focus-visible, which brings an element into view
     select() { focused = this; }
   }
   const early = new Element(); // The listeners of the window that hear an event before the elements do,
@@ -96,7 +103,7 @@ function openPage() {
   });
   const load = (...file: string[]) => runInContext(readFileSync(join(media, ...file), 'utf8'), context);
   for (const name of ['layout.js', 'canvas.js']) { load('schematic', name); }
-  for (const name of ['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js']) { load('spice', name); }
+  for (const name of ['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js']) { load('spice', name); }
   load('spice', 'page.js');
   const send = (data: object) => late.send('message', { data });
   let request = 0;
@@ -126,6 +133,16 @@ function openPage() {
       early.send('pointerdown');
       element.send('click');
     },
+    /** Presses the pointer on an element, moves it by some pixels and lets it go, unless something else happens before. */
+    async drag(element: Element, dx: number, dy: number, before: () => void = () => undefined) {
+      element.send('pointerdown', { button: 0, clientX: 100, clientY: 100 });
+      for (const part of [0.5, 1]) { late.send('pointermove', { buttons: 1, clientX: 100 + dx * part, clientY: 100 + dy * part }); }
+      before();
+      late.send('pointerup');
+      element.send('click');
+    },
+    key(key: string, more: object = {}) { (focused ?? body).send('keydown', { key, repeat: false, ...more }); },
+    port: (name: string) => part('drawing').all().find((e) => e.classes.has('port') && e.textContent.startsWith(name))!,
     lit: () => body.all().filter((e) => e.classes.has('lit')).length,
   };
 }
@@ -272,4 +289,142 @@ test('SPICE-02 the search visits elements and nets by name and by model', async 
   assert.equal(type('a_very_long'), '1 / 1');
   assert.deepEqual(page.posted.at(-1)!.selection, { net: 'a_very_long_name_of_a_net_that_is_shortened' });
   assert.equal(type('nothing'), 'No match');
+});
+
+interface Moved extends Message { step: number; places: Places }
+const moved = (page: ReturnType<typeof openPage>) => page.posted.filter(({ type }) => type === 'moved') as Moved[];
+const scale = (page: ReturnType<typeof openPage>) => Number(/scale\((.+)\)/.exec(view(page))![1]);
+const view = (page: ReturnType<typeof openPage>) => (page.part('drawing').children[0].style as { transform: string }).transform;
+
+test('SPICE-12 a dragged symbol goes to the grid, and nothing else moves', async () => {
+  const page = openPage();
+  await page.show(whole);
+  const m1 = index(whole, 'M1');
+  const before = view(page);
+  const drawn = page.wait('drawn');
+  const step = 10 * scale(page);
+  page.press(page.element('M1'), 'r'); // A symbol that is only focused can be turned as well.
+  await drawn;
+  const [{ places: turned }] = moved(page);
+  assert.equal(turned.elements[m1]!.turn, 1);
+  const again = page.wait('drawn');
+  await page.drag(page.element('M1'), 200 * step, 0);
+  const end = await again;
+  assert.deepEqual([end.placed, end.named], [true, 0]);
+  const [, { step: number, places }] = moved(page);
+  assert.equal(number, 2);
+  const was = turned.elements[m1]!;
+  assert.deepEqual({ ...places.elements[m1], y: was.y }, { ...was, x: was.x + 200 });
+  assert.deepEqual({ ...places, elements: places.elements.map((p, i) => i === m1 ? was : p) }, turned);
+  assert.equal(places.elements[index(whole, 'K1')], null, 'a coupling is written below and has no place');
+  assert.equal(view(page), before, 'the view stays under the pointer');
+  assert.equal(page.part('selected').textContent.split(' ')[0], 'M1');
+  assert.ok(page.element('M1').classes.has('lit'), 'and what was moved is selected');
+});
+
+test('SPICE-12 a press without a move selects, and Escape puts a held symbol back', async () => {
+  const page = openPage();
+  await page.show(whole);
+  await page.drag(page.element('M1'), 2, 2);
+  assert.deepEqual(page.posted.at(-1)!.selection, { element: index(whole, 'M1') });
+  await page.drag(page.element('M2'), 200, 50, () => {
+    assert.ok(page.element('M2').getAttribute('transform')?.startsWith('translate('), 'it follows the pointer');
+    assert.ok(page.part('drawing').querySelector('.guides'), 'with lines to where it is connected');
+    page.key('Escape');
+  });
+  assert.equal(page.element('M2').getAttribute('transform'), undefined);
+  assert.equal(page.part('drawing').querySelector('.guides'), undefined);
+  assert.deepEqual(moved(page), []);
+  assert.deepEqual(page.posted.at(-1)!.selection, { element: index(whole, 'M1') }, 'nor is this a click');
+});
+
+test('SPICE-12 the keys and buttons turn, mirror and move what was chosen last, also a port', async () => {
+  const page = openPage();
+  const body = inside('X1');
+  await page.show(body);
+  const buttons = () => ['turn', 'mirror', 'undo', 'redo', 'automatic'].filter((id) => !page.part(id).disabled);
+  assert.deepEqual(buttons(), [], 'nothing is chosen');
+  const after = async (act: () => void) => {
+    const drawn = page.wait('drawn');
+    act();
+    await drawn;
+    return moved(page).at(-1)!.places;
+  };
+  const out = body.sheet.ports.indexOf('out');
+  page.click(page.port('out').children[0]);
+  assert.deepEqual(page.posted.at(-1)!.selection, { net: 'out' });
+  assert.deepEqual(buttons(), ['turn', 'mirror']);
+  const first = await after(() => page.part('mirror').onclick!());
+  assert.deepEqual([first.ports[out]!.mirror, first.ports[out]!.turn], [true, 0]);
+  assert.deepEqual(buttons(), ['turn', 'mirror', 'automatic'], 'undo waits for the answer of the extension');
+  const second = await after(() => page.key('ArrowDown', { altKey: true }));
+  assert.equal(second.ports[out]!.x, first.ports[out]!.x);
+  assert.ok(second.ports[out]!.y > first.ports[out]!.y);
+  page.click(page.element('X2'));
+  const third = await after(() => page.key('x'));
+  assert.deepEqual(third.elements[1], { ...second.elements[1], mirror: true });
+  page.click(page.part('drawing'));
+  assert.deepEqual(buttons(), ['automatic']);
+  const count = page.posted.length;
+  page.key('r');
+  page.key('ArrowUp', { altKey: true });
+  assert.equal(page.posted.length, count);
+});
+
+test('SPICE-12 undo is asked of the extension, and only its last answer counts', async () => {
+  const page = openPage();
+  await page.show(whole);
+  const answer = (more: object) => page.send({ type: 'placed', request: 1, fixed: false, undo: true, redo: false, ...more });
+  let drawn = page.wait('drawn');
+  await page.drag(page.element('M1'), 300, 0);
+  await drawn;
+  const [{ places }] = moved(page);
+  drawn = page.wait('drawn');
+  await page.drag(page.element('M1'), 300, 0);
+  await drawn;
+  const count = page.posted.length;
+  answer({ step: 1, places }); // The answer to the first move comes after the second one.
+  assert.ok(page.part('undo').disabled);
+  answer({ step: 2 });
+  assert.equal(page.part('undo').disabled, false);
+  assert.equal(page.posted.length, count, 'the page shows the places already');
+  page.key('z', { metaKey: true });
+  assert.deepEqual(page.posted.at(-1), { type: 'undo', request: 1, step: 3 });
+  drawn = page.wait('drawn');
+  answer({ step: 3, places, redo: true });
+  assert.equal((await drawn).placed, true);
+  page.key('Z', { ctrlKey: true, shiftKey: true });
+  assert.deepEqual(page.posted.at(-1), { type: 'redo', request: 1, step: 4 });
+  drawn = page.wait('drawn');
+  answer({ places: null, undo: false }); // Without a number the extension changed the places by itself.
+  assert.equal((await drawn).placed, undefined, 'the automatic drawing is back');
+  assert.ok(page.part('automatic').disabled && page.part('undo').disabled);
+});
+
+test('SPICE-12 with a file that cannot be used, a drag moves the view and nothing is sent', async () => {
+  const page = openPage();
+  await page.show(whole, 'drawn', { fixed: true });
+  const count = page.posted.length;
+  const before = view(page);
+  await page.drag(page.element('M1'), 200, 0);
+  assert.notEqual(view(page), before);
+  await page.drag(page.element('M1'), 0, 0);
+  page.key('r');
+  assert.deepEqual(page.posted.slice(count).map(({ type }) => type), ['select']);
+  assert.ok(page.part('turn').disabled);
+});
+
+test('SPICE-12 a large circuit with places is drawn without a question, and automatically only after one', async () => {
+  const page = openPage();
+  await page.show(whole);
+  let drawn = page.wait('drawn');
+  await page.drag(page.element('M1'), 300, 0);
+  await drawn;
+  const [{ places }] = moved(page);
+  const limit = { nodes: 10, edges: 1200 };
+  assert.equal((await page.show(whole, 'drawn', { limit, places })).placed, true);
+  const asked = page.wait('asked');
+  page.part('automatic').onclick!();
+  await asked;
+  assert.equal(page.posted.at(-2)!.type, 'automatic');
 });

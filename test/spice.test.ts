@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { choose, follow, Level, library, Netlist, Place, Selection, Sheet, Step, top } from '../src/netlist';
 
 interface Pin { index: number; at: [number, number]; net: string; flag?: boolean; text?: string }
-interface Drawn { element?: number; port?: string; x: number; y: number; at: [number, number]; pins: Pin[]; hidden: number[];
+/** `x` and `y` are the middle of the symbol. */
+interface Drawn { element?: number; port?: string; x: number; y: number; pins: Pin[]; hidden: number[];
   texts: Array<{ text: string; net?: string; index?: number }> }
 interface Drawing { width: number; height: number; symbols: Drawn[]; wires: Array<{ net: string; points: Array<[number, number]> }>;
   dots: object[]; names: Array<{ net: string; text: string }>; notes: Array<{ element: number; text: string }> }
@@ -86,7 +87,7 @@ test('SPICE-02 a bulk is left out only where a reader expects it', async () => {
 test('SPICE-02 an amplifier has its load above its pair above its tail', async () => {
   const level = levels(fixture('opamp_two_stage'))[0];
   const drawing = await draw(level.sheet);
-  const y = (name: string) => { const s = drawing.symbols.find((x) => x.element === named(level, name))!; return s.y + s.at[1]; };
+  const y = (name: string) => drawing.symbols.find((x) => x.element === named(level, name))!.y;
   assert.equal(y('M3'), y('M4'));
   assert.equal(y('M1'), y('M2'));
   assert.ok(y('M3') < y('M1') && y('M1') < y('M5'));

@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 The kirimasim Authors
    SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
 /* The frame of the page (header, notice, buttons) comes from media/schematic/page.css. */
-#find { width: 15em; }
 #connections[aria-pressed="true"] { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .tools button:disabled { opacity: 0.5; cursor: default; }
 footer { min-height: 1.4em; padding: 4px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
@@ -37,6 +36,11 @@ footer { min-height: 1.4em; padding: 4px 12px; overflow: hidden; text-overflow: 
 .open rect { fill: transparent; stroke: transparent; }
 #drawing .open path { stroke: var(--vscode-textLink-foreground); }
 .open:hover rect, .open:focus-visible rect { fill: var(--vscode-toolbar-hoverBackground, transparent); stroke: var(--vscode-focusBorder); }
+
+/* What the pointer holds, straight lines to where its pins are connected, and the wires that will change */
+.held { cursor: grabbing; }
+#drawing .guides path { stroke: var(--vscode-focusBorder); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+.waiting { opacity: 0.3; }
 
 #table { position: absolute; inset: 0; overflow: auto; padding: 0 12px 12px; }
 #problems { margin: 12px 0; padding: 4px 12px; border: 1px solid var(--vscode-inputValidation-errorBorder); background: var(--vscode-inputValidation-errorBackground); }

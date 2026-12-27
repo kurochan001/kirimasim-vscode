@@ -1,11 +1,14 @@
-// The schematic of a SPICE netlist (S2). kirimaspice reads the netlist, the page draws what it reported,
-// and one selection is shown in both. The netlist stays in the user's editor and is never changed.
+// The schematic of a SPICE netlist (S2, S7a). kirimaspice reads the netlist, the page draws what it reported,
+// and one selection is shown in both. The netlist stays in the user's editor and is never changed. Where the
+// user put the symbols is kept in a file beside it.
 
 import { createHash, randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { ServiceClient } from './client';
+import { LayoutFile, watchFile } from './layoutFile';
 import { choose, follow, Level, library, Netlist, NetlistError, Place, Selection, SourceFile, Step, top } from './netlist';
+import { checked, ENDING, Places, placed, placesFor } from './places';
 import { DetailResult, isObject, ServiceError } from './protocol';
 import { utf16Column, verifiedBytes } from './records';
 import { LIMIT } from './schematic';
@@ -50,6 +53,9 @@ export interface SpiceDrawn {
   problems?: number;
   ms?: number;
   reason?: string;
+  /** Whether the user placed the symbols, and how many nets are named at their pins because no wire fits. */
+  placed?: boolean;
+  named?: number;
 }
 
 async function confirm(folder: vscode.WorkspaceFolder, plan: Plan): Promise<boolean> {
@@ -67,6 +73,18 @@ async function confirm(folder: vscode.WorkspaceFolder, plan: Plan): Promise<bool
   return await vscode.window.showWarningMessage(t('Run kirimaspice to read this netlist?'), { modal: true, detail: noLinks(detail) }, run) === run;
 }
 
+async function confirmFile(folder: vscode.WorkspaceFolder, netlist: string, name: string): Promise<boolean> {
+  const create = t('Create File');
+  const detail = [
+    t('Workspace folder  {0}', quote(folder.uri.fsPath)),
+    t('Netlist  {0}', quote(netlist)),
+    t('File beside it  {0}', quote(name)),
+    '',
+    t('It holds only where the symbols stand. The netlist is not changed. From then on, each move is saved there at once, and Undo takes it back.'),
+  ].join('\n');
+  return await vscode.window.showInformationMessage(t('Keep the places of the symbols in a file?'), { modal: true, detail: noLinks(detail) }, create) === create;
+}
+
 export class SpiceView implements vscode.Disposable {
   private panel?: vscode.WebviewPanel;
   private shown?: Shown;
@@ -79,6 +97,12 @@ export class SpiceView implements vscode.Disposable {
   private stale?: string;
   /** Documents that hold exactly the bytes that kirimaspice read, by the version that was compared. */
   private readonly same = new Map<string, number>();
+  /** The places of the symbols of the netlist that is shown. */
+  private layout?: LayoutFile;
+  private moving: Promise<void> = Promise.resolve();
+  /** The number of the last step that the page sent, and the last one that was given up. */
+  private step = 0;
+  private dropped = 0;
   private readonly problems = vscode.languages.createDiagnosticCollection('kirimasim-spice');
   private readonly mark = vscode.window.createTextEditorDecorationType({
     backgroundColor: new vscode.ThemeColor('editor.wordHighlightStrongBackground'),
@@ -89,6 +113,8 @@ export class SpiceView implements vscode.Disposable {
   private watchers: vscode.Disposable[] = [];
   /** Asks before the first inspection with a program. The desktop suite answers it. */
   approve = confirm;
+  /** Asks before the file with the places is created. */
+  approveFile = confirmFile;
   private readonly ended = new vscode.EventEmitter<SpiceDrawn>();
   readonly onDidEnd = this.ended.event;
 
@@ -164,8 +190,31 @@ export class SpiceView implements vscode.Disposable {
       }
     }
     if (answer && current()) {
-      this.take(folder, file, answer, update);
+      const layout = await this.layoutOf(folder, file);
+      if (current()) {
+        this.layout = layout;
+        this.take(folder, file, answer, update);
+      } else if (layout !== this.layout) {
+        layout.dispose();
+      }
     }
+  }
+
+  /** The file with the places, with what can be undone in it as long as the same netlist is shown. */
+  private async layoutOf(folder: vscode.WorkspaceFolder, file: string): Promise<LayoutFile> {
+    const uri = vscode.Uri.joinPath(folder.uri, file);
+    if (this.layout && this.layout.uri.path !== uri.path + ENDING) {
+      this.layout.dispose();
+      this.layout = undefined;
+    }
+    const layout: LayoutFile = this.layout ?? new LayoutFile(uri, () => {
+      if (this.layout === layout) {
+        this.tell();
+        this.showPlaces();
+      }
+    });
+    await layout.load();
+    return layout;
   }
 
   private approval(folder: vscode.WorkspaceFolder, plan: Plan): string {
@@ -217,7 +266,7 @@ export class SpiceView implements vscode.Disposable {
       this.shown = { folder, path: file, files: answer.files, level, request: this.request,
         selection: selection && before?.level ? this.again(before.level, level, selection) : undefined };
     }
-    this.stale = this.note ?? this.unsaved();
+    this.stale = this.note ?? this.unsaved() ?? this.layout?.trouble();
     this.watch();
     const panel = this.panel ?? this.create();
     panel.title = noLinks(t('SPICE Schematic · {0}', name));
@@ -292,6 +341,9 @@ export class SpiceView implements vscode.Disposable {
 <body data-worker="${uri('node_modules', 'elkjs', 'lib', 'elk-worker.min.js')}">
 <header><nav id="path" aria-label="${text(t('Path of the instance'))}"></nav><span id="counts"></span>
 <input id="find" type="search" spellcheck="false" disabled placeholder="${text(t('Find an element or net'))}" aria-label="${text(t('Find an element or net'))}"><span id="found" role="status"></span>
+<div class="tools">${button('turn', t('Rotate (R)'), t('Rotate'), ' disabled')}${button('mirror', t('Mirror (X)'), t('Mirror'), ' disabled')}${
+      button('undo', t('Undo Move'), t('Undo'), ' disabled')}${button('redo', t('Redo Move'), t('Redo'), ' disabled')}${
+      button('automatic', t('Place Automatically'), t('Auto'), ' disabled')}</div>
 <div class="tools">${button('goto', t('Show in Netlist'), undefined, ' disabled')}${button('connections', t('Connections'), undefined, ' aria-pressed="false" disabled')}${
       button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
 <div id="stale" role="alert" hidden></div>
@@ -301,7 +353,7 @@ export class SpiceView implements vscode.Disposable {
 <footer id="selected" role="status"></footer>
 ${['elk-api.js'].map((name) => script('node_modules', 'elkjs', 'lib', name)).join('\n')}
 ${['layout.js', 'canvas.js'].map((name) => script('media', 'schematic', name)).join('\n')}
-${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].map((name) => script('media', 'spice', name)).join('\n')}
+${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js', 'page.js'].map((name) => script('media', 'spice', name)).join('\n')}
 </body></html>`;
     webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
     panel.onDidDispose(() => this.close());
@@ -317,6 +369,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].m
     this.panel = undefined;
     this.shown = undefined;
     this.note = this.stale = undefined;
+    this.layout?.dispose();
+    this.layout = undefined;
     this.same.clear();
     this.problems.clear();
     this.watch();
@@ -349,7 +403,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].m
       this.ended.fire({ type: 'said' });
     } else {
       const { sheet } = level;
-      this.send({ type: 'show', request, keep, path: names, sheet, selection: selection ?? null, limit: LIMIT, texts: {
+      this.send({ type: 'show', request, keep, path: names, sheet, selection: selection ?? null, limit: LIMIT, places: this.places(level), ...this.steps(), texts: {
         counts: t('{0} elements · {1} nets', sheet.elements.length, new Set(sheet.elements.flatMap((e) => e.terminals.map((p) => p.net))).size),
         large: t('This circuit has {0} elements and {1} wires. The drawing can take a minute and be hard to read.', '{0}', '{1}'),
         empty: t('Nothing to draw. This circuit has no elements.'), placing: t('Placing the elements…'), cancel: t('Cancel'),
@@ -358,6 +412,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].m
         drawAgain: t('Draw Again'), drawAnyway: t('Draw Anyway'), open: t('Open This Subcircuit'), noMatch: t('No match'),
         ground: t('Ground'), port: t('port'), net: t('Net'), resultName: t('Name in the results'), terminals: t('Terminals'),
         different: t('The drawing does not agree with the netlist, so it is not shown. The table has the connections that kirimaspice reported.'),
+        named: t('No wire fits: {0}', '{0}'),
         notDrawn: t('{0} is not drawn', '{0}'), split: t('The net {0} is drawn in several parts: {1}', '{0}', '{1}'),
         joined: t('The nets {0} and {1} are drawn as one', '{0}', '{1}'),
       } });
@@ -384,7 +439,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].m
     if (end) {
       const count = (value: unknown) => typeof value === 'number' ? value : undefined;
       this.ended.fire({ type: end, symbols: count(message.symbols), wires: count(message.wires), problems: count(message.problems), ms: count(message.ms),
-        ...(typeof message.reason === 'string' ? { reason: message.reason } : {}) });
+        ...(typeof message.reason === 'string' ? { reason: message.reason } : {}),
+        ...(message.placed === true ? { placed: true, named: count(message.named) } : {}) });
     } else if (message.type === 'select') {
       const selection = this.selection(level, message.selection);
       if (selection || message.selection === null) {
@@ -398,7 +454,87 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].m
       this.go(level.trail.slice(0, message.index + 1));
     } else if (message.type === 'goto') {
       await this.goto();
+    } else if (typeof message.step === 'number' && Number.isSafeInteger(message.step)) {
+      const { step } = message;
+      this.step = step;
+      const act = message.type === 'moved' ? checked(message.places, level.sheet) : undefined;
+      if (act || message.type === 'automatic') {
+        await this.inOrder(() => this.move(level, step, act));
+      } else if (message.type === 'undo' || message.type === 'redo') {
+        await this.inOrder(() => this.retrace(message.type === 'undo'));
+      }
     }
+  }
+
+  // The places of the symbols
+
+  private places(level: Level): Places | null {
+    return this.layout ? placesFor(this.layout.layout, level.circuit, level.sheet) : null;
+  }
+
+  private steps(): object {
+    const { layout } = this;
+    return { fixed: !layout || layout.problem !== undefined, undo: !!layout?.undoable, redo: !!layout?.redoable };
+  }
+
+  private inOrder(act: () => Promise<void>): Promise<void> {
+    this.moving = this.moving.then(act).catch((error) => warn(String(error)));
+    return this.moving;
+  }
+
+  /** Tell the page the places that hold now. Without `step` it takes them in any case. */
+  private showPlaces(step?: number): void {
+    const { shown } = this;
+    if (shown?.level) {
+      this.send({ type: 'placed', request: shown.request, step, places: this.places(shown.level), ...this.steps() });
+    }
+  }
+
+  /** Something was moved, or everything is placed automatically again. The page shows it already. */
+  private async move(level: Level, step: number, places?: Places): Promise<void> {
+    const { layout, shown } = this;
+    if (!layout || !shown || step <= this.dropped || !vscode.workspace.isTrusted) {
+      return;
+    }
+    const before = layout.layout.get(level.circuit.name.toLowerCase())?.value;
+    const file = path.posix.join(path.posix.dirname(shown.path), layout.name);
+    if (places && !layout.exists && layout.problem === undefined && !await this.approveFile(shown.folder, shown.path, file)) {
+      this.dropped = this.step; // Also what was moved while the question was open
+      return this.showPlaces();
+    }
+    const reason = this.layout === layout ? await layout.make({ circuit: level.circuit.name, trail: level.trail, before,
+      after: places && placed(level.circuit, level.sheet, places, before) }) : undefined;
+    if (reason !== undefined) {
+      this.dropped = this.step;
+      warn(reason);
+      this.tell();
+      return this.showPlaces();
+    }
+    if (this.shown?.level === level) {
+      this.send({ type: 'placed', request: this.shown.request, step, ...this.steps() });
+    }
+  }
+
+  /** Undo or repeat a step, on the sheet where it was made. */
+  private async retrace(back: boolean): Promise<void> {
+    const { layout } = this;
+    if (!layout || !vscode.workspace.isTrusted) {
+      return;
+    }
+    const { change, reason } = await layout.step(back);
+    if (reason !== undefined) {
+      this.dropped = this.step;
+      warn(reason);
+      this.tell();
+    }
+    const level = this.shown?.level;
+    if (change && level && reason === undefined && change.circuit !== level.circuit.name) {
+      const there = follow(level.netlist, change.trail);
+      if (there.circuit.name === change.circuit) {
+        return this.go(there.trail);
+      }
+    }
+    this.showPlaces();
   }
 
   private selection(level: Level, value: unknown): Selection | undefined {
@@ -571,7 +707,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].m
   // Changes
 
   private tell(note = this.note): void {
-    const text = note ?? this.unsaved();
+    const text = note ?? this.unsaved() ?? this.layout?.trouble();
     this.note = note;
     if (this.shown && this.stale !== text) {
       this.stale = text;
@@ -615,19 +751,13 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'page.js'].m
         continue;
       }
       const target = vscode.Uri.joinPath(shown.folder.uri, file.rel);
-      const name = path.posix.basename(target.path);
-      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(target, '..'), /[*?[\]{}]/.test(name) ? '*' : name));
-      const check = async (uri: vscode.Uri) => {
-        if (uri.toString() !== target.toString()) {
-          return;
-        }
+      this.watchers.push(watchFile(target, async () => {
         const bytes = await Promise.resolve(vscode.workspace.fs.readFile(target)).catch(() => undefined);
         const changed = !bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256;
         if (changed && this.shown?.files === shown.files && !this.running && !this.timer) {
           this.tell(t('{0} changed on disk. Choose Open SPICE Schematic to draw it again.', file.path));
         }
-      };
-      this.watchers.push(watcher, watcher.onDidChange(check), watcher.onDidCreate(check), watcher.onDidDelete(check));
+      }));
     }
   }
 

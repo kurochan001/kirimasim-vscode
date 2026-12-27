@@ -3,9 +3,10 @@
 
 // The page of a SPICE schematic: elkjs in a worker, an SVG drawing with the symbols of the elements, and
 // the table of connections. A drawing whose connections differ from the netlist is never shown (SPICE-02).
+// Once the user moved a symbol, all places are given, and elkjs is not asked (SPICE-12).
 // Every name comes from the netlist. It is only ever set as text.
 'use strict';
-/* global acquireVsCodeApi, ELK, schematicCanvas, schematicLayouts, spiceArrange, spiceCheck, spiceLayout, spiceSheet */
+/* global acquireVsCodeApi, ELK, schematicCanvas, schematicLayouts, spiceArrange, spiceCheck, spiceLayout, spiceMover, spicePlace, spiceSheet */
 (() => {
   const vscode = acquireVsCodeApi();
   const NS = 'http://www.w3.org/2000/svg';
@@ -14,6 +15,7 @@
   const at = (id) => document.getElementById(id);
   const svg = at('drawing');
   const canvas = schematicCanvas(svg);
+  const mover = spiceMover({ canvas, make, put: putDown });
   let workerUrl;
   let shown; // the last sheet of the extension
   let drawn = false; // whether its drawing is on the page
@@ -22,6 +24,9 @@
   let keyed = false; // whether the keyboard was used last, and not the pointer
   let next; // the element that takes the focus after the drawing, and whether its button does
   let selected; // by the user, here or in the netlist
+  let held; // the number of the symbol that the keys and buttons move: an element or, after the elements, a port
+  let runs = 0; // counts the drawings that were begun
+  let step = 0; // counts what the user moved, turned or undid
   let lit = []; // the parts of the drawing and the table that show the selection
   let parts = { elements: [], nets: new Map(), pins: new Map() }; // of the drawing, by what they stand for
   let rows = new Map(); // of the table, by net
@@ -93,10 +98,25 @@
 
   function select(selection, reveal) {
     selected = selection;
+    hold(selection?.element);
     light();
     if (reveal && selection && drawn) {
       const spot = selection.element === undefined ? parts.nets.get(selection.net)?.[0]?.spot : parts.elements[selection.element];
       if (spot) { canvas.reveal(spot); }
+    }
+  }
+
+  /** The symbol that the next key or button moves. */
+  function hold(symbol) {
+    held = symbol;
+    buttons();
+  }
+
+  function buttons() {
+    const fixed = !shown || shown.fixed;
+    const none = fixed || !drawn || !mover.has(held);
+    for (const [id, off] of Object.entries({ turn: none, mirror: none, undo: fixed || !shown.undo, redo: fixed || !shown.redo, automatic: fixed || !shown.places })) {
+      at(id).disabled = off;
     }
   }
 
@@ -111,7 +131,7 @@
     const sheet = shown; // While an update is placed, the old drawing stays without effect.
     element.addEventListener('click', (event) => {
       event.stopPropagation();
-      if (!canvas.dragged() && shown === sheet) { action(); }
+      if (!canvas.dragged() && !mover.dragged() && shown === sheet) { action(); }
     });
     if (keys) {
       element.addEventListener('keydown', (event) => {
@@ -139,6 +159,9 @@
       const ey = dy ? y + 8 * dy : y + 8;
       make('path', { d: `M${x} ${y}L${ex} ${dy ? ey : y}L${ex} ${ey}M${ex - 9} ${ey}h18M${ex - 6} ${ey + 4 * way}h12M${ex - 2} ${ey + 8 * way}h4` }, g);
       make('rect', { class: 'touch', x: ex - 9, y: Math.min(y, ey + 8 * way), width: 18, height: Math.abs(ey + 8 * way - y) }, g);
+    } else if (dy && pin.tall) {
+      make('path', { d: `M${x} ${y}v${6 * dy}` }, g);
+      make('text', { transform: `translate(${x + 4} ${y + 9 * dy}) rotate(-90)`, class: dy > 0 ? 'end' : '' }, g, pin.text);
     } else if (dy) {
       make('path', { d: `M${x} ${y}v${8 * dy}M${x - 9} ${y + 8 * dy}h18` }, g);
       make('text', { x, y: dy < 0 ? y - 12 : y + 20, class: 'middle' }, g, pin.text);
@@ -149,19 +172,19 @@
     return g;
   }
 
-  function draw(drawing, keep) {
+  function draw(drawing, keep, still) {
     const { sheet, texts } = shown;
     svg.replaceChildren();
     parts = { elements: [], nets: new Map(), pins: new Map() };
     const scene = make('g', { class: 'scene' }, svg);
     const wires = make('g', {}, scene);
     /** Everything that shows a net can be chosen for it. */
-    const belongs = (element, net, spot) => {
+    const belongs = (element, net, spot, then) => {
       element.spot = spot;
       if (!parts.nets.has(net)) { parts.nets.set(net, []); }
       parts.nets.get(net).push(element);
       make('title', {}, element, net === GROUND ? texts.ground : fullName(net));
-      onPress(element, () => choose({ net }));
+      onPress(element, () => { choose({ net }); then?.(); });
     };
     for (const { net, points } of drawing.wires) {
       const g = make('g', { class: 'net wire' }, wires);
@@ -175,8 +198,11 @@
       belongs(make('text', { class: 'net', x, y: y + 10 }, wires, text), net, { x, y, width, height });
     }
     for (const symbol of drawing.symbols) {
-      const { x, y, size: [width, height] } = symbol;
-      const spot = { x, y, width, height };
+      const { x, y, way, body: [left, top, right, bottom] } = symbol;
+      const edge = (k) => symbol.rects.map((r) => r[k]);
+      const [x0, y0] = [Math.min(...edge(0)), Math.min(...edge(1))];
+      const spot = { x: x + x0, y: y + y0, width: Math.max(...edge(2)) - x0, height: Math.max(...edge(3)) - y0 };
+      const number = symbol.element ?? sheet.elements.length + sheet.ports.indexOf(symbol.port);
       const element = sheet.elements[symbol.element];
       const g = make('g', element ? { class: 'element', tabindex: 0, role: 'button', 'aria-label': describe({ element: symbol.element }) } : { class: 'port' }, scene);
       if (element) {
@@ -184,31 +210,33 @@
         parts.elements[symbol.element] = { g, ...spot };
       }
       const body = make('g', { class: element ? '' : 'net' }, g);
-      const [left, top] = [x + symbol.at[0], y + symbol.at[1]];
-      make('rect', { class: 'touch', x: left, y: top, width: symbol.symbol[0], height: symbol.symbol[1] }, body);
+      make('rect', { class: 'touch', x: x + left, y: y + top, width: right - left, height: bottom - top }, body);
       make('path', { class: symbol.box ? 'body box' : 'body', d: symbol.path,
-        transform: `translate(${left} ${top})${symbol.lying ? ` translate(0 ${symbol.lying}) rotate(-90)` : ''}` }, body);
+        transform: `translate(${x} ${y})${way.turn ? ` rotate(${90 * way.turn})` : ''}${way.mirror ? ' scale(-1 1)' : ''} translate(${-symbol.from[0]} ${-symbol.from[1]})` }, body);
       if (symbol.leads) { make('path', { class: 'body', d: symbol.leads, transform: `translate(${x} ${y})` }, body); }
       for (const text of symbol.texts) {
-        const written = make('text', { x: x + text.at[0], y: y + text.at[1],
-          class: [text.net !== undefined && element ? 'net' : '', text.name ? 'name' : '', text.pin ? 'pin' : '', text.end ? 'end' : ''].join(' ') }, body, text.text);
+        const [tx, ty] = [x + text.at[0], y + text.at[1]];
+        const written = make('text', { ...(text.tall ? { transform: `translate(${tx} ${ty}) rotate(-90)` } : { x: tx, y: ty }),
+          class: [text.net !== undefined && element ? 'net' : '', ...['name', 'pin', 'end', 'middle'].filter((name) => text[name])].join(' ') }, body, text.text);
         if (text.net !== undefined && element) { belongs(written, text.net, spot); }
       }
       if (element) {
         onPress(g, () => { g.focus(); choose({ element: symbol.element }); }, true);
+        g.addEventListener('focusin', () => hold(number));
         if (element.opens) {
           const open = () => post('open', { element: symbol.element });
           g.addEventListener('dblclick', () => { if (shown?.sheet === sheet) { open(); } });
           const button = make('g', { class: 'open', tabindex: 0, role: 'button', 'aria-label': `${texts.open}: ${element.name}`,
-            transform: `translate(${left + symbol.symbol[0] - 19},${top + 3})` }, g);
+            transform: `translate(${x + symbol.open[0] - 8},${y + symbol.open[1] - 8})` }, g);
           make('title', {}, button, texts.open);
           make('rect', { width: 16, height: 16, rx: 2 }, button);
           make('path', { d: 'M5,11L11,5M6,5H11V10' }, button);
           onPress(button, open, true);
         }
       } else {
-        belongs(body, symbol.port, spot);
+        belongs(body, symbol.port, spot, () => hold(number));
       }
+      if (!shown.fixed) { g.addEventListener('pointerdown', (event) => { if (shown?.sheet === sheet) { mover.press(event, number, g, symbol); } }); }
       for (const pin of symbol.pins) {
         if (pin.flag && element) { belongs(flag(pin, g), pin.net, { x: pin.at[0], y: pin.at[1], width: 1, height: 1 }); }
         if (!element) { continue; }
@@ -226,10 +254,15 @@
       onPress(g, () => { g.focus(); choose({ element }); }, true);
     }
     drawn = true;
-    canvas.show(scene, drawing, keep);
+    mover.take({ sheet, drawing, scene, wires: (net) => (parts.nets.get(net) ?? []).filter((part) => wires.contains(part)) });
+    canvas.show(scene, drawing, keep || still, still);
+    const { lost = [] } = drawing;
+    at('counts').textContent = [texts.counts, ...(lost.length ? [fill(texts.named, lost.slice(0, 3).join(', ') + (lost.length > 3 ? '…' : ''))] : [])].join(' · ');
+    at('counts').title = lost.join(', ');
     at('find').disabled = false;
     search(false);
     light();
+    buttons();
     refocus();
   }
 
@@ -249,6 +282,13 @@
     const left = shown.path[message.path.length];
     const element = left === undefined ? 0 : elements.findIndex(({ name, circuit }) => circuit !== undefined && (left === name || left === `${name} (${circuit})`));
     return { element: Math.max(0, element), button: element >= 0 && left !== undefined };
+  }
+
+  /** The element that has the focus keeps it in the drawing of the same sheet that comes next. */
+  function stay() {
+    const active = document.activeElement;
+    const element = svg.contains(active) ? parts.elements.findIndex((part) => part?.g.contains(active)) : -1;
+    if (element >= 0) { next = { element, button: active !== parts.elements[element].g }; }
   }
 
   /** The new drawing took the focus away with the old one. Leave it alone if the user has moved on. */
@@ -356,6 +396,7 @@
     ending?.('replaced');
     svg.replaceChildren();
     canvas.clear();
+    mover.take(undefined);
     drawn = false;
     lit = [];
     parts = { elements: [], nets: new Map(), pins: new Map() };
@@ -378,17 +419,19 @@
     }
   }
 
-  async function run(message, anyway) {
-    const { sheet, texts } = message;
-    const current = () => shown === message;
+  /** With `still` the view stays where it is, under the pointer that moved something. */
+  async function run(message, anyway, still = false) {
+    const { sheet, texts, places } = message;
+    const number = ++runs;
+    const current = () => shown === message && number === runs;
     if (!sheet.elements.length) {
       clear();
       notice(texts.empty);
       post('empty');
       return;
     }
-    const wires = spiceLayout.convert(sheet).graph.edges.length;
-    if ((sheet.elements.length > message.limit.nodes || wires > message.limit.edges) && !anyway) {
+    const wires = places ? 0 : spiceLayout.convert(sheet).graph.edges.length;
+    if (!places && (sheet.elements.length > message.limit.nodes || wires > message.limit.edges) && !anyway) {
       clear();
       notice(fill(texts.large, sheet.elements.length, wires), texts.drawAnyway, () => { agreed = true; void run(message, true); });
       post('asked');
@@ -396,11 +439,15 @@
     }
     const begin = performance.now();
     // An update keeps the drawing until the new one is ready.
-    if (!drawn) { notice(texts.placing, texts.cancel, () => ending?.('cancelled')); }
+    if (!drawn) { if (places) { notice(texts.placing); } else { notice(texts.placing, texts.cancel, () => ending?.('cancelled')); } }
+    const pause = async () => {
+      await new Promise((done) => { setTimeout(done); });
+      if (!current()) { throw new Error('replaced'); }
+    };
     let drawing;
     let problems;
     try {
-      drawing = await place(sheet);
+      drawing = await (places ? spicePlace.draw(sheet, places, { pause }) : place(sheet));
       if (!current()) { return; }
       if (typeof drawing !== 'string') { problems = spiceCheck.compare(drawing, sheet); }
     } catch (error) {
@@ -424,9 +471,35 @@
       post('different', { problems: problems.length });
       return;
     }
-    draw(drawing, message.keep);
-    post('drawn', { symbols: drawing.symbols.length, wires: drawing.wires.length, ms: Math.round(performance.now() - begin) });
+    draw(drawing, message.keep, still);
+    post('drawn', { symbols: drawing.symbols.length, wires: drawing.wires.length, ms: Math.round(performance.now() - begin),
+      ...(places ? { placed: true, named: drawing.lost.length } : {}) });
   }
+
+  // What the user moves. The extension keeps the places and what can be undone.
+
+  /** Draw other places, or let elkjs place everything. */
+  function redraw(places) {
+    stay();
+    ending?.('replaced');
+    shown.places = places;
+    showTable(!at('table').hidden && !at('connections').disabled); // Other places can end a difference.
+    void run(shown, agreed, !!places);
+  }
+
+  function rearrange(type, places) {
+    post(type, { step: ++step, places });
+    redraw(places ?? null);
+  }
+
+  /** What was moved stays selected, so that the next key turns or moves it. */
+  function putDown(places, number) {
+    if (number >= shown.sheet.elements.length) { hold(number); } else if (selected?.element !== number || selected.terminal !== undefined) { choose({ element: number }); }
+    rearrange('moved', places);
+  }
+
+  const trace = (type) => { if (!at(type).disabled) { post(type, { step: ++step }); } };
+  const turn = (id) => { if (!at(id).disabled) { mover.turn(held, id === 'mirror'); } };
 
   function crumbs(names) {
     const path = at('path');
@@ -490,14 +563,25 @@
 
   addEventListener('keydown', () => { keyed = true; }, true);
   addEventListener('pointerdown', () => { keyed = false; }, true);
-  svg.addEventListener('click', () => { if (shown && !canvas.dragged()) { choose(undefined); } });
+  svg.addEventListener('pointerdown', () => mover.rest(), true);
+  svg.addEventListener('click', () => { if (shown && !canvas.dragged() && !mover.dragged()) { choose(undefined); } });
   addEventListener('keydown', (event) => {
     if (event.target === at('find')) { return; }
     const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey;
+    const letter = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[letter];
     if (event.key === 'Backspace' && plainKey && shown?.path.length > 1) {
       if (!event.repeat) { post('up', { index: shown.path.length - 2 }); }
+    } else if (event.key === 'Escape' && plainKey && mover.cancel()) {
+      // The symbol is back at its place.
     } else if (event.key === 'Escape' && plainKey && selected) {
       choose(undefined);
+    } else if ((event.ctrlKey || event.metaKey) && !event.altKey && (letter === 'z' || letter === 'y')) {
+      trace(letter === 'y' || event.shiftKey ? 'redo' : 'undo');
+    } else if (plainKey && !event.repeat && (letter === 'r' || letter === 'x') && at('table').hidden) {
+      turn(letter === 'r' ? 'turn' : 'mirror');
+    } else if (arrow && event.altKey && !event.ctrlKey && !event.metaKey && at('table').hidden) {
+      if (!at('turn').disabled) { mover.nudge(held, ...arrow); }
     } else if (drawn && (event.key === '/' || (event.ctrlKey || event.metaKey) && event.key === 'f')) {
       at('find').select();
     } else if (!at('table').hidden || !canvas.key(event)) { return; }
@@ -518,11 +602,20 @@
   at('out').onclick = () => canvas.zoom(0.8);
   at('fit').onclick = () => canvas.fit();
   at('goto').onclick = () => post('goto');
+  for (const id of ['turn', 'mirror']) { at(id).onclick = () => turn(id); }
+  for (const id of ['undo', 'redo']) { at(id).onclick = () => trace(id); }
+  at('automatic').onclick = () => rearrange('automatic');
   at('connections').onclick = () => shown && showTable(at('table').hidden);
 
   addEventListener('message', ({ data }) => {
     if (data.type === 'show') { show(data); } else if (data.type === 'say') { say(data); } else if (data.type === 'select') {
       if (shown?.request === data.request) { select(data.selection ?? undefined, true); }
+    } else if (data.type === 'placed') {
+      // An answer to an earlier step changes nothing: a later one is on its way.
+      if (shown?.request !== data.request || data.step < step) { return; }
+      Object.assign(shown, { fixed: data.fixed, undo: data.undo, redo: data.redo });
+      if (data.places !== undefined) { redraw(data.places); }
+      buttons();
     } else if (data.type === 'stale') {
       at('stale').hidden = !data.text;
       at('stale').textContent = data.text ?? '';

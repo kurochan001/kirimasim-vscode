@@ -2063,6 +2063,87 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(spice.current, undefined);
   });
 
+  await step('SPICE-12 and T52 keep the places of the symbols in a file beside the netlist, and undo each move', async () => {
+    const { spice } = api;
+    const [netlist, file] = [uri('spice/top.sp'), uri('spice/top.sp.layout.json')];
+    const original = await vscode.workspace.fs.readFile(netlist);
+    const drawn = (work: () => unknown) => new Promise<SpiceDrawn>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('the netlist was not drawn')), 30_000);
+      const done = spice.onDidEnd((result) => {
+        clearTimeout(timer);
+        done.dispose();
+        resolve(result);
+      });
+      void work();
+    });
+    const text = async () => Promise.resolve(vscode.workspace.fs.readFile(file)).then((bytes) => Buffer.from(bytes).toString(), () => undefined);
+    const line = async (name: string) => (await text())?.split('\n').find((l) => l.includes(`"${name}":`))?.trim();
+    const at = (x: number, more: object = {}) => ({ x, y: 0, turn: 0, mirror: false, ...more });
+    let step = 0;
+    /** As the page sends it: the places of all symbols, with the first one somewhere. */
+    const send = (type: string, x?: number) => {
+      const { sheet } = spice.current!.level!;
+      const places = x === undefined ? undefined : { elements: sheet.elements.map((_, i) => i ? at(100 + 20 * i) : at(x, { turn: 1, mirror: true })), ports: sheet.ports.map((_, i) => at(100 + 20 * i, { y: 30 })) };
+      return spice.receive({ request: spice.current?.request, type, step: ++step, places });
+    };
+    const { approve, approveFile } = spice;
+    const asked: string[] = [];
+    let answer = false;
+    spice.approve = async () => true;
+    spice.approveFile = async (_folder, path, name) => {
+      asked.push(`${path} ${name}`);
+      return answer;
+    };
+    try {
+      assert.equal((await drawn(() => vscode.commands.executeCommand('kirimasim.openSpiceSchematic', netlist))).placed, undefined);
+      const [name] = spice.current!.level!.sheet.elements.map((e) => e.name);
+      assert.equal((await drawn(() => send('moved', 5))).placed, undefined);
+      assert.deepEqual([asked, await text()], [['spice/top.sp spice/top.sp.layout.json'], undefined], 'nothing is written without the answer');
+      answer = true;
+      await send('moved', 6);
+      assert.equal(await line(name), `"${name}": {"x": 6, "y": 0, "turn": 90, "mirror": true},`);
+      await send('moved', 7);
+      assert.equal(asked.length, 2, 'the file is there, so nothing is asked');
+      await send('moved', 0.5);
+      assert.match((await line(name))!, /"x": 7,/, 'what is no place on the grid is not taken');
+      assert.equal((await drawn(() => send('undo'))).placed, true);
+      assert.match((await line(name))!, /"x": 6,/);
+      assert.equal((await drawn(() => send('undo'))).placed, undefined);
+      assert.equal(await text(), undefined, 'undoing the first move leaves no file');
+      await drawn(() => send('redo'));
+      await drawn(() => send('redo'));
+      assert.match((await line(name))!, /"x": 7,/);
+
+      // A subcircuit has places of its own, and undo leads back to the sheet of the step.
+      await drawn(() => spice.receive({ request: spice.current?.request, type: 'open', element: 1 }));
+      await send('moved', 9);
+      assert.equal(spice.current?.level?.trail.length, 2);
+      await drawn(() => spice.receive({ request: spice.current?.request, type: 'up', index: 0 }));
+      assert.equal((await drawn(() => send('undo'))).placed, undefined);
+      assert.equal(spice.current?.level?.trail.length, 2);
+      await drawn(() => spice.receive({ request: spice.current?.request, type: 'up', index: 0 }));
+
+      // Another program changes the file, and then breaks it.
+      const kept = (await text())!;
+      const outside = kept.replace('"x": 7,', '"x": 8,');
+      assert.equal((await drawn(() => vscode.workspace.fs.writeFile(file, Buffer.from(outside)))).placed, true);
+      assert.equal((await drawn(() => send('undo'))).placed, true);
+      assert.equal(await text(), outside, 'a change from elsewhere is not undone here');
+      assert.equal((await drawn(() => vscode.workspace.fs.writeFile(file, Buffer.from('{"schema": 1}')))).placed, undefined);
+      assert.equal((await drawn(() => send('moved', 10))).placed, undefined);
+      assert.equal(await text(), '{"schema": 1}', 'a file that cannot be read is never overwritten');
+      assert.equal((await drawn(() => vscode.workspace.fs.writeFile(file, Buffer.from(kept)))).placed, true);
+      await send('automatic');
+      assert.equal(await text(), undefined);
+      assert.deepEqual(await vscode.workspace.fs.readFile(netlist), original, 'the netlist is never changed');
+    } finally {
+      Object.assign(spice, { approve, approveFile });
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await Promise.resolve(vscode.workspace.fs.delete(file)).catch(() => undefined);
+    }
+    assert.equal(spice.current, undefined);
+  });
+
   await step('T13 keep a generate scope, escaped name and raw string bytes in 0.7.1', async () => {
     const entry = await api.open(uri('docs/example/byte-demo.json'));
     const run = (await children(api.design)).find(n => n.type === 'run' && n.entry === entry);

@@ -9,7 +9,7 @@
   function canvas(svg) {
     const view = { x: 0, y: 0, k: 1 };
     let scene; // the group that holds the drawing
-    let size = { width: 1, height: 1 };
+    let size = { x: 0, y: 0, width: 1, height: 1 };
     let moved = false; // by the user, since everything was shown
     let drag;
 
@@ -22,8 +22,8 @@
       const box = svg.getBoundingClientRect();
       if (!box.width || !box.height) { return; } // Hidden. The observer below fits it when it is shown.
       view.k = Math.min(1, (box.width - 24) / size.width, (box.height - 24) / size.height);
-      view.x = Math.max(12, (box.width - size.width * view.k) / 2);
-      view.y = Math.max(12, (box.height - size.height * view.k) / 2);
+      view.x = Math.max(12, (box.width - size.width * view.k) / 2) - size.x * view.k;
+      view.y = Math.max(12, (box.height - size.height * view.k) / 2) - size.y * view.k;
       apply(false);
     }
 
@@ -35,11 +35,12 @@
       apply();
     }
 
-    /** Take a new drawing. With `keep` the user goes on at the place and size of the last one. */
-    function show(group, extent, keep = false) {
+    /** Take a new drawing. With `keep` the user goes on at the place and size of the last one, and with `hold`
+        also if everything was shown until now, so that nothing moves under the pointer. */
+    function show(group, extent, keep = false, hold = false) {
       scene = group;
-      size = extent;
-      if (keep && moved) { apply(); } else {
+      size = { x: 0, y: 0, ...extent };
+      if (keep && (moved || hold)) { apply(); } else {
         moved = false;
         fit();
       }
@@ -71,10 +72,11 @@
     }
 
     svg.addEventListener('pointerdown', (event) => {
-      if (event.button === 0) { drag = { x: event.clientX, y: event.clientY, moved: false }; }
+      // Something in the drawing that takes the press for itself prevents the default.
+      if (event.button === 0) { drag = { x: event.clientX, y: event.clientY, moved: false, taken: event.defaultPrevented }; }
     });
     addEventListener('pointermove', (event) => {
-      if (!drag || !event.buttons || !scene) { return; }
+      if (!drag || drag.taken || !event.buttons || !scene) { return; }
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) { return; }
@@ -111,6 +113,11 @@
       clear: () => { scene = undefined; },
       fit: () => { if (scene) { fit(); } },
       zoom: (factor) => { if (scene) { zoom(factor); } },
+      /** Where the pointer is in the drawing. */
+      point: ({ clientX, clientY }) => {
+        const box = svg.getBoundingClientRect();
+        return [(clientX - box.left - view.x) / view.k, (clientY - box.top - view.y) / view.k];
+      },
       /** Whether the pointer has moved the drawing since it was pressed. Then a click is none. */
       dragged: () => drag?.moved === true,
     };

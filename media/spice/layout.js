@@ -1,21 +1,24 @@
 // Copyright (c) 2026 The kirimasim Authors
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// Places the symbols of a sheet. The rows come from the current paths, and elkjs orders the columns and
-// routes the wires. With `rows: false` elkjs chooses the rows as well. Every position in `drawing` is
-// absolute, so that check.js can read the finished drawing without knowing how it was made.
+// The symbols of a sheet with their names, and how elkjs places them. The rows come from the current
+// paths, and elkjs orders the columns and routes the wires. With `rows: false` elkjs chooses the rows as
+// well. place.js uses the same symbols where the user placed them. check.js reads a finished drawing of
+// either without knowing how it was made.
 (function (root) {
   'use strict';
 
   const node = typeof module === 'object';
-  const { SYMBOLS, lie } = node ? require('./symbols.js') : root.spiceSymbols;
-  const { GROUND, roles, plainBulk, heights, stand, isChain, distances } = node ? require('./sheet.js') : root.spiceSheet;
+  const { SYMBOLS, MIDDLE, GRID, face, sideOf } = node ? require('./symbols.js') : root.spiceSymbols;
+  const { GROUND, roles, standing, plainBulk, heights, stand, isChain, distances } = node ? require('./sheet.js') : root.spiceSheet;
 
   const CHAR = 6.7; // the width of a character in the 11 px font of page.css
   const LINE = 13;
+  const GAP = 4; // between a name and a wire beside it
   const FLAG = 26; // the room of a supply or ground symbol
   const MAX_TEXT = 20;
-  const PORT_ROW = 16;
+  const PORT_ROW = 20;
+  const OUT = { NORTH: [0, -1], EAST: [1, 0], SOUTH: [0, 1], WEST: [-1, 0] };
   /** A net with more pins than this is named at each of them instead of being wired. */
   const WIRED_PINS = 8;
 
@@ -49,102 +52,136 @@
     return [model, value];
   }
 
-  /** The symbol of an element, its pins and its flags, in a box that keeps other things away. */
-  function block(part, wired) {
-    const { element, role, net, upright } = part;
-    if (!role) { return box(part, wired); }
-    const { letter } = role;
-    const kind = role.p ? `${letter}p` : upright[0] !== role.ends[0] && SYMBOLS[`${letter}turned`] ? `${letter}turned` : letter;
-    const symbol = SYMBOLS[kind];
-    const [width, height] = symbol.size;
-    const pins = [{ index: upright[0], at: symbol.pins.up, side: 'NORTH' }, { index: upright[1], at: symbol.pins.down, side: 'SOUTH' }];
-    if (role.side !== undefined) { pins.push({ index: role.side, at: symbol.pins.side, side: 'WEST' }); }
-    const bulk = role.bulk !== undefined && !plainBulk(role, element.terminals, wired.rails);
-    const hidden = role.bulk !== undefined && !bulk ? [role.bulk] : [];
-    if (bulk) { pins.push({ index: role.bulk, at: symbol.pins.bulk, side: 'EAST' }); }
-    for (const pin of pins) {
-      pin.net = net(pin.index);
-      pin.flag = pin.side === 'EAST' || !wired.net(pin.net);
-    }
-    const texts = [{ text: short(element.name), name: true }, ...notesOf(element, letter).filter(Boolean).map((text) => ({ text: short(text) })),
-      ...(element.controls?.length ? [{ text: short(element.controls.join(' ')) }] : []),
-      ...role.labels.map((i) => ({ text: `${element.terminals[i].name} ${wired.shown(net(i))}`, index: i, net: net(i) }))];
-    const flagged = (side) => pins.find((p) => p.side === side && p.flag);
-    const left = flagged('WEST') ? 12 + textWidth(wired.shown(flagged('WEST').net)) : 0;
-    const top = flagged('NORTH') ? FLAG : 0;
-    const first = Math.max(10, 34 - (texts.length - 1) * LINE / 2); // The lines stand in the middle of the symbol.
-    const bottom = Math.max(flagged('SOUTH') ? FLAG : 0, first + (texts.length - 1) * LINE + 4 - height);
-    const beside = bulk ? 12 + textWidth(wired.shown(net(role.bulk))) : 0;
-    // The name of a supply is centred on its pin, which is near the right edge of a transistor.
-    const over = Math.max(0, ...pins.filter((p) => p.flag && 'NORTH SOUTH'.includes(p.side))
-      .map((p) => p.at[0] + Math.max(24, textWidth(wired.shown(p.net))) / 2 - width));
-    const wide = Math.max(beside + 4 + Math.max(...texts.map((t) => textWidth(t.text))), over) + 6;
-    const under = Math.max(left, ...pins.filter((p) => p.flag && 'NORTH SOUTH'.includes(p.side))
-      .map((p) => Math.max(24, textWidth(wired.shown(p.net))) / 2 - p.at[0]));
-    const leads = [];
-    for (const pin of pins) {
-      pin.at = [pin.at[0] + under, pin.at[1] + top];
-      // elkjs wants a port at the edge of the box, also where a name or a text needs room there.
-      if (pin.flag) { continue; }
-      if (pin.side === 'WEST' && under) { leads.push(`M0 ${pin.at[1]}h${under}`); pin.at[0] = 0; }
-      if (pin.side === 'SOUTH' && bottom) { leads.push(`M${pin.at[0]} ${pin.at[1]}v${bottom}`); pin.at[1] += bottom; }
-    }
-    return { path: symbol.path + (role.typed ? symbol.arrow ?? '' : '') + (bulk ? symbol.bulk : ''), at: [under, top], symbol: [width, height],
-      leads: leads.join(''),
-      size: [under + width + wide, top + height + bottom], pins, hidden,
-      texts: texts.map((text, i) => ({ ...text, at: [under + width + beside + 4, top + first + i * LINE] })) };
+  // A shape is a symbol with its pins and names, seen from its middle, which is on the grid when the user
+  // places it. `rects` are the places that wires and other symbols have to leave free: first the symbol,
+  // then its names, and the names of the nets at the pins that are not wired. A rectangle is
+  // [left, top, right, bottom].
+
+  /** The rectangle that two opposite corners span. */
+  const span = ([ax, ay], [bx, by]) => [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+
+  /** The room for the sign or the name at a pin that is not wired. */
+  function flagRoom({ at: [x, y], side, net, tall }, wired) {
+    const width = textWidth(wired.shown(net));
+    const [dx, dy] = OUT[side];
+    if (dx) { return span([x, y - 8], [x + dx * (12 + width), y + (net === GROUND ? 17 : 6)]); }
+    return tall && net !== GROUND ? span([x - 8, y], [x + 6, y + dy * (12 + width)])
+      : span([x - Math.max(24, width) / 2, y], [x + Math.max(24, width) / 2, y + dy * FLAG]);
   }
 
-  /** A resistor, inductor, capacitor or diode in a chain of signals lies between its nets. */
-  function lying({ element, role, net, upright }, wired) {
-    const turned = role.letter === 'D' && upright[0] !== role.ends[0];
-    const symbol = SYMBOLS[role.letter + (turned ? 'turned' : '')];
-    const [left, right] = upright.map((i) => wired.net(net(i)) ? 0 : 12 + textWidth(wired.shown(net(i))));
-    const above = [short(element.name)];
-    const below = [...notesOf(element, role.letter).filter(Boolean).map((text) => ({ text: short(text) })),
+  /** The pins of a symbol as it stands. */
+  const facing = (pins, { net, way }, wired, tall = false) => pins.map(({ index, at, side }) => {
+    const pin = { index, at: face(at, way), side: sideOf(side, way), net: net(index) };
+    return { ...pin, flag: !wired.net(pin.net), ...(tall && OUT[pin.side][1] ? { tall } : {}) };
+  });
+
+  const rooms = (pins, wired) => pins.filter((p) => p.flag).map((p) => flagRoom(p, wired));
+
+  /** The symbol of an element. Its names stay level however it stands. */
+  function symbolOf(part, wired) {
+    const { element, role, net, way } = part;
+    const { letter } = role;
+    const symbol = SYMBOLS[letter + (role.p ? 'p' : '')];
+    const from = ([x, y]) => [x - MIDDLE[0], y - MIDDLE[1]];
+    const ends = standing(role);
+    const bulk = role.bulk !== undefined && !plainBulk(role, element.terminals, wired.rails);
+    const pins = facing([{ index: ends[0], at: from(symbol.pins.up), side: 'NORTH' }, { index: ends[1], at: from(symbol.pins.down), side: 'SOUTH' },
+      ...(role.side === undefined ? [] : [{ index: role.side, at: from(symbol.pins.side), side: 'WEST' }]),
+      ...(bulk ? [{ index: role.bulk, at: from(symbol.pins.bulk), side: 'EAST' }] : [])], part, wired);
+    const beside = bulk ? pins[pins.length - 1] : undefined;
+    if (beside) { beside.flag = true; } // A bulk is never wired.
+    const body = span(face(from([0, 0]), way), face(from(symbol.size), way));
+    const notes = [...notesOf(element, letter).filter(Boolean).map((text) => ({ text: short(text) })),
+      ...(element.controls?.length ? [{ text: short(element.controls.join(' ')) }] : []),
       ...role.labels.map((i) => ({ text: `${element.terminals[i].name} ${wired.shown(net(i))}`, index: i, net: net(i) }))];
-    const width = Math.max(symbol.size[1], ...above.map(textWidth), ...below.map((t) => textWidth(t.text)));
-    const half = role.letter === 'R' ? 8 : 14; // from the wire to the edge of the symbol
-    const middle = 14 + half;
-    const pins = upright.map((index, i) => ({ index, net: net(index), flag: !wired.net(net(index)), side: i ? 'EAST' : 'WEST',
-      at: [i ? left + width : left, middle] }));
-    const pad = (width - symbol.size[1]) / 2;
-    const [, up] = lie(symbol.pins.up, symbol.size);
-    const centred = (text) => left + (width - textWidth(text)) / 2;
-    return { path: symbol.path, lying: symbol.size[0], at: [left + pad, middle - up], symbol: [symbol.size[1], symbol.size[0]],
-      leads: pad ? `M${left} ${middle}h${pad}M${left + width} ${middle}h${-pad}` : '',
-      size: [left + width + right, middle + half + 4 + below.length * LINE], pins, hidden: [],
-      texts: [{ text: above[0], name: true, at: [centred(above[0]), 11] },
-        ...below.map((t, i) => ({ ...t, at: [centred(t.text), middle + half + 12 + i * LINE] }))] };
+    const { texts, rects } = way.turn % 2 ? namesAcross(part, body, notes, beside) : namesBeside(part, body, notes, beside, wired);
+    return { path: symbol.path + (role.typed ? symbol.arrow ?? '' : '') + (bulk ? symbol.bulk : ''), from: MIDDLE, way, body,
+      rects: [body, ...rects, ...rooms(pins, wired)], pins, hidden: role.bulk !== undefined && !bulk ? [role.bulk] : [], texts };
+  }
+
+  const widest = (texts) => Math.max(...texts.map((t) => textWidth(t.text)));
+
+  /** Of a symbol whose current runs up or down: at the side away from the gate or base, around the middle. */
+  function namesBeside({ element, way }, body, notes, bulk, wired) {
+    const right = way.mirror === (way.turn === 2);
+    const all = [{ text: short(element.name), name: true }, ...notes];
+    const away = 4 + (bulk ? 12 + textWidth(wired.shown(bulk.net)) : 0);
+    const x = right ? body[2] + away : body[0] - away;
+    const first = body[1] + Math.max(10, 34 - (all.length - 1) * LINE / 2);
+    const texts = all.map((text, i) => ({ ...text, at: [x, first + i * LINE], ...(right ? {} : { end: true }) }));
+    return { texts, rects: [span([x, first - 10], [x + (right ? 1 : -1) * (widest(all) + GAP), first + (all.length - 1) * LINE + 4])] };
+  }
+
+  /** Of a symbol that lies: the name above and the rest below, or all of them away from the gate or base. */
+  function namesAcross({ element, role, way }, body, notes, bulk) {
+    const name = { text: short(element.name), name: true };
+    const stack = (all, first) => ({ texts: all.map((text, i) => ({ ...text, at: [0, first + i * LINE], middle: true })),
+      rects: all.length ? [[-widest(all) / 2 - GAP, first - 11, widest(all) / 2 + GAP, first + (all.length - 1) * LINE + 3]] : [] });
+    if (role.side === undefined) {
+      const half = role.letter === 'R' ? 8 : 'LCD'.includes(role.letter) ? 14 : 18; // from the wire to the edge of the symbol
+      const [above, below] = [stack([name], -half - 3), stack(notes, half + 13)];
+      return { texts: [...above.texts, ...below.texts], rects: [...above.rects, ...below.rects] };
+    }
+    const all = [name, ...notes];
+    const room = bulk ? FLAG : 0;
+    return stack(all, face([1, 0], way)[1] > 0 ? body[3] + room + 12 : body[1] - room - 4 - (all.length - 1) * LINE);
+  }
+
+  /** The names in a box turn with it, but are never upside down. They begin at `at` and lead away in `dir`. */
+  function turned({ at, dir, ...text }, way) {
+    const [x, y] = face(at, way);
+    const [dx, dy] = face([dir, 0], way);
+    return dx ? { ...text, at: [x, y + 4], ...(dx < 0 ? { end: true } : {}) } : { ...text, at: [x + 4, y], tall: true, ...(dy > 0 ? { end: true } : {}) };
   }
 
   /** An element without a symbol of its own: a box with its pins at both sides. */
-  function box({ element, net }, wired) {
+  function box(part, wired) {
+    const { element, way } = part;
     const count = element.terminals.length;
     if (!count) { return undefined; } // It is written as a note.
     const half = Math.ceil(count / 2);
-    const pins = element.terminals.map((t, index) => ({ index, net: net(index), flag: !wired.net(net(index)), side: index < half ? 'WEST' : 'EAST' }));
-    const room = (side) => Math.max(0, ...pins.filter((p) => p.side === side && p.flag).map((p) => 14 + textWidth(wired.shown(p.net))));
-    const [left, right] = [room('WEST'), room('EAST')];
     const labels = element.terminals.map((t) => short(t.name));
     const title = [short(element.name), short(element.circuit ?? element.model ?? element.value ?? '')];
     const width = Math.max(50, 2 * Math.max(...labels.map(textWidth)) + 16, textWidth(title[0]) + (element.opens ? 28 : 10), textWidth(title[1]) + 10);
+    const right = Math.ceil(width / 2 / GRID) * GRID;
     const height = half * PORT_ROW + 30;
-    const leads = [];
-    pins.forEach((pin, i) => {
-      const west = pin.side === 'WEST';
-      const y = 28 + PORT_ROW / 2 + (west ? i : i - half) * PORT_ROW;
-      // elkjs wants a port at the edge, also where the names of other pins need room beside the box.
-      pin.at = [west ? (pin.flag ? left : 0) : left + width + (pin.flag ? 0 : right), y];
-      if (!pin.flag && (west ? left : right)) { leads.push(west ? `M0 ${y}H${left}` : `M${left + width} ${y}H${left + width + right}`); }
-    });
-    return { box: true, path: `M0 0H${width}V${height}H0Z`, leads: leads.join(''), at: [left, 0], symbol: [width, height],
-      size: [left + width + right, height], pins, hidden: [],
-      texts: [{ text: title[0], name: true, at: [left + 5, 12] }, ...(title[1] ? [{ text: title[1], at: [left + 5, 24] }] : []),
-        ...pins.map((p, i) => ({ text: labels[i], pin: true, end: p.side === 'EAST', at: [p.side === 'WEST' ? left + 4 : left + width - 4, p.at[1] + 4] }))] };
+    const top = -Math.round(height / 2 / GRID) * GRID;
+    const y = (index) => top + 40 + (index < half ? index : index - half) * PORT_ROW;
+    const pins = facing(element.terminals.map((_, index) => ({ index, at: [index < half ? -right : right, y(index)], side: index < half ? 'WEST' : 'EAST' })),
+      part, wired, true);
+    const body = span(face([-right, top], way), face([right, top + height], way));
+    const texts = [{ text: title[0], name: true, at: [5 - right, top + 8], dir: 1 }, ...(title[1] ? [{ text: title[1], at: [5 - right, top + 20], dir: 1 }] : []),
+      ...labels.map((text, i) => ({ text, pin: true, at: [i < half ? 4 - right : right - 4, y(i)], dir: i < half ? 1 : -1 }))];
+    return { box: true, path: `M${-right} ${top}H${right}V${top + height}H${-right}Z`, from: [0, 0], way, body, rects: [body, ...rooms(pins, wired)],
+      pins, hidden: [], texts: texts.map((text) => turned(text, way)), ...(element.opens ? { open: face([right - 11, top + 11], way) } : {}) };
   }
 
-  /** What is wired, and how the elements stand and stack. */
+  /** The arrow of a port. Its pin is the middle, so it stays where it is when the name changes. */
+  function portOf(port, way, wired) {
+    const text = wired.shown(port);
+    const width = textWidth(text) + 16;
+    const body = span(face([-width, -9], way), face([0, 9], way));
+    return { port, path: `M${-width} -9H-8L0 0L-8 9H${-width}Z`, from: [0, 0], way, body, rects: [body], hidden: [],
+      pins: [{ net: port, at: [0, 0], side: sideOf('EAST', way), flag: !wired.net(port) }], texts: [turned({ text, net: port, at: [5 - width, 0], dir: 1 }, way)] };
+  }
+
+  /** The room of a shape for elkjs, which wants every wired pin at the edge: a lead brings it there. */
+  function framed(shape) {
+    const frame = shape.rects.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+    let leads = '';
+    const pins = shape.pins.map((pin) => {
+      if (pin.flag) { return pin; }
+      const [x, y] = pin.at;
+      const at = { NORTH: [x, frame[1]], EAST: [frame[2], y], SOUTH: [x, frame[3]], WEST: [frame[0], y] }[pin.side];
+      if (at[0] !== x || at[1] !== y) { leads += `M${x} ${y}L${at.join(' ')}`; }
+      return { ...pin, at };
+    });
+    return { ...shape, pins, leads, frame, rects: [frame] };
+  }
+
+  const UPRIGHT = { turn: 0, mirror: false };
+
+  /** What is wired, and how the elements stand. `upright` holds the ends that are at the top and at the bottom, or left and right. */
   function plan(sheet, labels = WIRED_PINS) {
     const rails = new Map(sheet.rails);
     const ports = new Set(sheet.ports);
@@ -166,6 +203,7 @@
     const chain = isChain(parts, rails);
     const steps = chain ? distances(parts, sheet.ports) : undefined;
     for (const part of parts) {
+      part.way = UPRIGHT;
       if (!part.role) { continue; }
       part.upright = stand(part, height);
       const [a, b] = part.upright;
@@ -173,9 +211,18 @@
         part.lying = true;
         part.upright = (steps.get(part.net(a)) ?? 0) <= (steps.get(part.net(b)) ?? 0) ? [a, b] : [b, a];
       }
+      // Turned over, the names stay at the right.
+      const over = part.upright[0] !== standing(part.role)[0];
+      part.way = { turn: part.lying ? over ? 1 : 3 : over ? 2 : 0, mirror: over };
     }
     return { parts, wired: { net, rail, rails, shown: namer(nets) }, height, chain };
   }
+
+  const shapeOf = (part, wired) => (part.role ? symbolOf : box)(part, wired);
+
+  /** A coupling has no pins. It is written below the drawing, as is any other element without them. */
+  const notesUnder = (parts) => parts.filter((p) => !p.element.terminals.length).map(({ index, element }) => ({ element: index,
+    text: [element.name, ...(element.controls ?? []), element.value ?? ''].filter(Boolean).join(' ') }));
 
   /** The row of each element: below everything that feeds it. */
   function stack({ parts, wired, height }) {
@@ -209,20 +256,13 @@
     if (byRows) { stack(planned); }
     const blocks = [];
     for (const part of parts) {
-      const symbol = part.lying ? lying(part, wired) : block(part, wired);
-      if (symbol) { blocks.push({ ...symbol, element: part.index, row: part.row ?? 0, feeds: part.role?.letter !== 'C' }); }
+      const shape = shapeOf(part, wired);
+      if (shape) { blocks.push({ ...framed(shape), element: part.index, row: part.row ?? 0, feeds: part.role?.letter !== 'C' }); }
     }
     for (const port of sheet.ports) {
       if (wired.rail(port)) { continue; }
-      const text = wired.shown(port);
-      const width = textWidth(text) + 16;
-      blocks.push({ port, path: `M0 0H${width - 8}L${width} 9L${width - 8} 18H0Z`, at: [0, 0], symbol: [width, 18], size: [width, 18],
-        hidden: [], texts: [{ text, net: port, at: [5, 13] }],
-        pins: [{ net: port, at: [width, 9], side: 'EAST', flag: !wired.net(port) }], row: 0, feeds: true });
+      blocks.push({ ...framed(portOf(port, UPRIGHT, wired)), row: 0, feeds: true });
     }
-    // A coupling has no pins. It is written below the drawing, as is any other element without them.
-    const notes = parts.filter((p) => !p.element.terminals.length).map(({ index, element }) => ({ element: index,
-      text: [element.name, ...(element.controls ?? []), element.value ?? ''].filter(Boolean).join(' ') }));
 
     const nets = new Map();
     const children = blocks.map((b, i) => {
@@ -230,11 +270,11 @@
       b.pins.forEach((pin, k) => {
         if (pin.flag) { return; }
         const id = `${i}.${k}`;
-        ports.push({ id, x: pin.at[0], y: pin.at[1], width: 0, height: 0, layoutOptions: { 'elk.port.side': pin.side } });
+        ports.push({ id, x: pin.at[0] - b.frame[0], y: pin.at[1] - b.frame[1], width: 0, height: 0, layoutOptions: { 'elk.port.side': pin.side } });
         if (!nets.has(pin.net)) { nets.set(pin.net, []); }
         nets.get(pin.net).push({ id, side: pin.side, row: b.row, feeds: b.feeds });
       });
-      return { id: String(i), width: b.size[0], height: b.size[1], ports, layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+      return { id: String(i), width: b.frame[2] - b.frame[0], height: b.frame[3] - b.frame[1], ports, layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
         ...(byRows ? { x: 0, y: b.row * ROW } : {}) };
     });
     const edges = [];
@@ -261,7 +301,7 @@
     });
     const layoutOptions = { ...OPTIONS, 'elk.randomSeed': String(seed), ...(chain ? { 'elk.direction': 'RIGHT' } : {}),
       ...(byRows ? { 'elk.layered.layering.strategy': 'INTERACTIVE', 'elk.layered.cycleBreaking.strategy': 'INTERACTIVE' } : {}) };
-    return { graph: { id: 'root', layoutOptions, children, edges }, blocks, notes, shown: wired.shown };
+    return { graph: { id: 'root', layoutOptions, children, edges }, blocks, notes: notesUnder(parts), shown: wired.shown };
   }
 
   /** Where three or more lines of one net meet, counting the pins. Each such place gets a dot. */
@@ -301,13 +341,18 @@
     return found;
   }
 
-  /** The placed graph as things to draw, in absolute coordinates. */
+  const round = (v) => Math.round(v * 100) / 100; // elkjs leaves errors of rounding.
+
+  /** A shape with its middle at a place of the drawing. Only its pins are given in the coordinates of the drawing. */
+  const put = (shape, x, y, shown) => ({ ...shape, x: round(x), y: round(y),
+    pins: shape.pins.map((p) => ({ ...p, text: shown(p.net), at: [round(p.at[0] + x), round(p.at[1] + y)] })) });
+
+  /** The placed graph as things to draw. */
   function drawing({ blocks, notes, shown, graph }, placed) {
-    const round = (v) => Math.round(v * 100) / 100; // elkjs leaves errors of rounding.
     const at = new Map(placed.children.map((c) => [c.id, c]));
-    const symbols = blocks.map(({ row, feeds, ...b }, i) => {
+    const symbols = blocks.map(({ row, feeds, frame, ...b }, i) => {
       const { x, y } = at.get(String(i));
-      return { ...b, x: round(x), y: round(y), pins: b.pins.map((p) => ({ ...p, text: shown(p.net), at: [round(p.at[0] + x), round(p.at[1] + y)] })) };
+      return put(b, x - frame[0], y - frame[1], shown);
     });
     const netOf = new Map([...graph.edges, ...graph.children].map((e) => [e.id, e.net]));
     const wires = placed.edges.map((edge) => ({ net: netOf.get(edge.id),
@@ -315,12 +360,16 @@
     const label = (net, l, dx = 0, dy = 0) => ({ net, text: l.text, x: round(dx + l.x + 2), y: round(dy + l.y), width: l.width - 4, height: l.height });
     const names = [...placed.children.filter((c) => netOf.get(c.id) !== undefined).flatMap((c) => (c.labels ?? []).map((l) => label(netOf.get(c.id), l, c.x, c.y))),
       ...placed.edges.flatMap((e) => (e.labels ?? []).map((l) => label(netOf.get(e.id), l)))];
-    // A note has a line of its own below the circuit.
-    const below = placed.height + 10;
-    return { width: Math.max(placed.width, ...notes.map((n) => textWidth(n.text)), 1), height: notes.length ? below + notes.length * LINE : placed.height,
-      symbols, wires, dots: dots(wires, symbols), names, notes: notes.map((n, i) => ({ ...n, at: [0, below + (i + 1) * LINE - 3] })) };
+    return { symbols, wires, dots: dots(wires, symbols), names, ...withNotes([0, 0, placed.width, placed.height], notes) };
   }
 
-  const api = { convert, drawing, short, textWidth, FLAG, LINE };
+  /** The extent of a drawing with its notes. Each has a line of its own below the circuit. */
+  function withNotes([left, top, right, bottom], notes) {
+    const below = bottom + 10;
+    return { x: left, y: top, width: Math.max(right - left, ...notes.map((n) => textWidth(n.text)), 1),
+      height: (notes.length ? below + notes.length * LINE : bottom) - top, notes: notes.map((n, i) => ({ ...n, at: [left, below + (i + 1) * LINE - 3] })) };
+  }
+
+  const api = { convert, drawing, plan, shapeOf, portOf, put, dots, withNotes, notesUnder, textWidth, OUT, UPRIGHT };
   if (node) { module.exports = api; } else { root.spiceLayout = api; }
 })(typeof self === 'object' ? self : this);
