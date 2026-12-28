@@ -743,7 +743,7 @@ Each entry of `files` gets `rel` if it is inside the root, or `library` if it is
 **SPICE-05**　A run of the kind `spice` starts `kirimaspice` in the new directory `runs/<id>/`:
 
 ```text
-kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf [--set=<name>=<value> …] ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<name>=<value> …] ../../<netlist>
 ```
 
 The netlist must be a regular file inside the root and no link. [The runner](../service/kirimasim_reader/spice_run.py) adds to the rules of [the other runs](#4-proposed-internal-protocol-between-the-extension-and-the-python-service):
@@ -753,10 +753,13 @@ The netlist must be a regular file inside the root and no link. [The runner](../
 | After the confirmation | `kirimaspice --help` is asked for `--control stdio`. Without it, that argument is left out, the run takes no requests, and the snapshot and the record get `controlRefused=true`. With `paused`, nothing is started then |
 | Before the launch | `kirimaspice inspect` names the files that the netlist reads. `request.json` gets them as `inputFiles`, relative path to SHA-256. A file outside the root keeps its absolute path |
 | After a natural exit | `waves.raw` and the tables `waves_ac…csv` and `waves_disto…csv` are hashed, up to 4 GiB each. `completion.json` gets them as `waves` |
+| After that | `kirimaspice.json`, the [report](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.md) of the program, is hashed too. `completion.json` gets `report`, its SHA-256. A program without `--result <file>` in the output of `--help` starts without this argument and leaves no report |
 | After that | `inspect` runs once more. `sourcesVerified=true` means that it named the same files with the same hashes |
 | After a stop | A run that takes requests gets `finish` and has three seconds to complete its file. After that it is ended like any other. In both cases `waves` and `inputFiles` are recorded. Without requests no waveform is recorded |
 
 A program without `inspect`, or a netlist with an error, leaves `inputFiles` out. The run still starts, so that the message of the simulation is seen. When a saved record is opened, the reader builds the argument list anew from the netlist and compares it. With a difference it sets `inputMismatch=true` and offers no waveform. The summary carries `waves` and `inputFiles` as lists of `path` and `sha256`.
+
+**S5, measures.** If the report still has the recorded hash and the schema `kirimaspice.result/1`, the summary gets the first 1,000 entries of its `measures`, with `measuresTotal` if there are more. Each has `name`, `analysis` and `value`, and where the program gives them `error`, `outer`, `step` and `temperature`. The numbers `at`, `with`, `trig`, `targ`, `from` and `to` stand together in `more`. If the report has changed or cannot be read, the summary has `reportRefused` with the reason, and the rest of the record still opens. Records made before this argument existed remain valid.
 
 **SPICE-06 and SPICE-07**　[The runner](../service/kirimasim_reader/spice_control.py) speaks [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md) with the program over its standard input and output. No port is opened.
 

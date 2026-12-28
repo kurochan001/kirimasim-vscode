@@ -242,8 +242,8 @@ These are requests to the [kirimaspice repository](https://github.com/kurochan00
 | K2, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md) | A binary raw file that grows with every accepted point. The number of points in its header is brought up to date at each pause and at the end | S3 |
 | K3, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md) | `--control=stdio` with `run`, `pause`, `step`, `pace`, `finish` and events, for fixed and adaptive steps | S3 |
 | K4, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md#settings-during-a-run) | One function of the transient solver that changes settings at an accepted point, used by `get` and `set` and later by the C interface. For a run from the start, [`--set`](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.md#other-values-than-in-the-netlist) gives the same settings in place of those of the netlist | S4 |
-| K5 | `--result=<file>` with the version, arguments, exit code, hashes of the files read, measures and the reason of a failure | S5, useful from S1 |
-| K6 | `--probe=<signal>` to record further voltages, currents and operating values without editing the netlist | S5 |
+| K5, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.md) | `--result=<file>` with the version, arguments, exit code, hashes of the files read, measures and the reason of a failure | S5 |
+| K6, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.md#further-signals-in-the-output-files) | `--probe=<signal>` to record further voltages, currents and operating values without editing the netlist | S5 |
 | K7 | `inspect --stdin`, which reads the text of a netlist that is not saved yet, a list of the model cards with their places, and the end of every element. [Done](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) with [`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) | S7b |
 
 K1 came with [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) and is in version 0.0.4 of kirimaspice. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines the format. Shortened, with one element of [cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp), it looks as follows. Every element of the circuit appears, and `files` lists what was read. Lines and columns count from 1, and columns count bytes, as in kirimasim.
@@ -286,7 +286,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | `request.json`, `completion.json`, logs | The runner, [as today](reference.md#files-of-a-run) | S1 |
 | `waves.raw`, AC table | kirimaspice | S1 |
 | `changes.jsonl` | The runner, from the answers to `set` | S4 |
-| `result.json` | kirimaspice | S5 |
+| `kirimaspice.json` | kirimaspice | S5 |
 
 ## Stages
 
@@ -297,7 +297,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | S2, implemented | K1, the schematic, cross-probing with the netlist, the language `spice` | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits. Works on the systems named for S1. Checked so far: [macOS](history.md#the-schematic-of-a-spice-netlist-s2) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S3, implemented | K2, K3, pause, resume, step, pace, live waveforms, stopping without loss | 100 pauses at random points leave the values identical, bit for bit, for fixed and adaptive steps. A stopped run can be opened. [Checked](history.md#pausing-and-watching-runs-of-spice-netlists-s3) on macOS |
 | S4, implemented | K4, settings during a run, `changes.jsonl` | For every setting of SPICE-08, the points before the change are identical to those of the unchanged run, and the error against an exact solution stays within the limit set in the proposal. Refused values change nothing. [Checked](history.md#settings-during-a-run-of-spice-netlists-s4) on macOS |
-| S5, values implemented | K5, K6, operating values and [cursor values on the schematic](#waveforms), marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point. [Checked](history.md#values-of-a-run-on-the-schematic-s5) on macOS |
+| S5, values and measures implemented | K5, K6, operating values and [cursor values on the schematic](#waveforms), marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point. [Checked](history.md#values-of-a-run-on-the-schematic-s5) on macOS, and so is [the table of measures](history.md#measures-of-a-spice-run-s5) |
 | S6 | Later, each with its own decision: comparing two methods from the same pause, mixed-signal runs through [kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) | Set in its proposal |
 | S7a, implemented | [Moving symbols](#drawing-a-circuit): drag, rotate, mirror, the file with the places | Every drawing from places passes the read-back, whatever was moved. The netlist never changes. Checked so far: [macOS](history.md#moving-the-symbols-of-a-spice-schematic-s7a) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S7b, implemented | K7, [editing the netlist](#drawing-a-circuit): adding, connecting and deleting elements, editing values | Every step passes the read-back and leaves all other lines of the netlist as they were. A drawn circuit gives the same result as the same netlist written by hand. [Checked so far](history.md#editing-a-netlist-in-its-schematic-s7b): macOS |
@@ -308,7 +308,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 2. **S2**, implemented, shows the circuit of a netlist, placed as [S0](spice-s0.md#schematics) tried it. S1 then links it to the waveforms.
 3. **S7** adds drawing to the page of S2. **S7a** moves the symbols, and **S7b** edits the netlist with the help of **K7** in kirimaspice. All three are implemented.
 
-**S1** followed on 2026-12-28. It needs nothing from kirimaspice beyond K1. The same holds for the **values on the schematic**, the first part of S5, which followed on the same day. The rest of S5 waits for K5 and K6. **S3**, with K2 and K3, came next, and then **S4** with K4, both also on 2026-12-28. The order of the other stages is not decided. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
+**S1** followed on 2026-12-28. It needs nothing from kirimaspice beyond K1. The same holds for the **values on the schematic**, the first part of S5, which followed on the same day. **S3**, with K2 and K3, came next, then **S4** with K4, and then the **table of measures** of S5 with K5, all also on 2026-12-28. K6 is there too, so the rest of S5 waits for nothing in kirimaspice. The order of the other stages is not decided. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
 
 ## Tests
 

@@ -5,6 +5,7 @@ It knows a title, comments, continuation lines, ``.include``, ``.subckt``, ``.mo
 R, C, V, M and X. Everything else ends as the real program ends for a netlist that it cannot read.
 A run solves nothing: ``.tran`` and ``.ac`` give a fixed ramp for each node of the top level, and ``.op`` its last point.
 With ``--control=stdio`` it speaks the protocol ``kirimaspice.control/1`` for this ramp.
+``.measure <analysis> <name> <number>`` measures this number, and anything else in its place fails. ``--result`` writes them.
 """
 
 import hashlib
@@ -32,6 +33,7 @@ class Reader:
     def __init__(self, netlist, text=None):
         self.files = []
         self.analyses = []
+        self.measures = []
         self.circuits = [{"name": "", "ports": [], "models": [], "elements": []}]
         self.current = self.circuits[0]
         self.read(netlist, title=True, data=text)
@@ -86,6 +88,10 @@ class Reader:
             self.current = self.circuits[0]
         elif first in (".op", ".tran", ".ac"):
             self.analyses.append(first[1:])
+        elif first == ".measure":
+            number = re.fullmatch(r"[-+.\de]+", words[3])
+            self.measures.append({"name": words[2], "analysis": words[1], **(
+                {"value": float(words[3]), "at": 1e-3} if number else {"value": None, "error": "No crossing found matching criteria"})})
         elif first not in (".end", ".print"):
             if any(e["name"].lower() == first for e in self.current["elements"]):
                 raise Unreadable(f"Element '{words[0]}' is already defined", {k: places[0][k] for k in ("file", "line")})
@@ -236,17 +242,26 @@ class Control:
         return going
 
 
-def run(netlist, controlled=False, given=()):
+def run(netlist, controlled=False, result=None, given=()):
     """The arguments are those of the extension, which starts the program in the folder of the run."""
     source = netlist.read_text()
     control = Control(source, given) if controlled else None
-    code = solve(netlist, source, control)
+    measures = []
+
+    def report(code):
+        if result:
+            Path(result).write_text(json.dumps({"schema": "kirimaspice.result/1", "tool": {"name": "kirimaspice", "version": "0.0.0"}, "arguments": sys.argv[1:],
+                                                "exitCode": code, "files": [], "measures": measures, "messages": []}) + "\n")
+
+    report(None)
+    code = solve(netlist, source, control, measures)
+    report(code)
     if control and not control.ended:
         control.tell(event="finished", reason="error" if code else "end", exit=code)
     return code
 
 
-def solve(netlist, source, control):
+def solve(netlist, source, control, measures):
     reader = Reader.__new__(Reader)
     try:
         reader.__init__(netlist)
@@ -289,6 +304,7 @@ def solve(netlist, source, control):
         columns = [f"v({n})_{part}" for n in nets for part in ("real", "imag", "mag_dB", "phase_deg")]
         Path("waves_ac.csv").write_text("# AC Analysis Result\n" + ",".join(["frequency", *columns]) + "\n"
                                         + "".join(",".join([f"{f}", *["1", "0", "0", "0"] * len(nets)]) + "\n" for f in (1, 10, 100)))
+    measures += reader.measures
     if "* fail" in source:
         print("kirimaspice: error: the transient analysis did not converge", file=sys.stderr)
         return 1
@@ -297,14 +313,17 @@ def solve(netlist, source, control):
 
 def main():
     if sys.argv[1:] == ["--help"]:
-        print("Usage: kirimaspice [options] <netlist.cir>\n  --control stdio             Take requests\n  --set NAME=VALUE            Another value")
+        print("Usage: kirimaspice [options] <netlist.cir>\n  --control stdio             Take requests\n  --set NAME=VALUE            Another value\n  --result <file>             A summary of the run")
         return 0
     arguments = ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf"]
-    if sys.argv[1:1 + len(arguments) + 1] == ["--control=stdio", *arguments]:
-        given = [word.removeprefix("--set=").split("=") for word in sys.argv[len(arguments) + 2:-1]]
-        return run(Path(sys.argv[-1]), controlled=True, given=given)
-    if sys.argv[1:-1] == arguments:
-        return run(Path(sys.argv[-1]))
+    words = sys.argv[1:-1]
+    controlled = words[:1] == ["--control=stdio"]
+    if words[controlled:controlled + len(arguments)] == arguments:
+        more = words[controlled + len(arguments):]
+        given = [word.removeprefix("--set=").split("=") for word in more if word.startswith("--set=")]
+        result = next((word.removeprefix("--result=") for word in more if word.startswith("--result=")), None)
+        if len(more) == len(given) + (result is not None) and (controlled or not given):
+            return run(Path(sys.argv[-1]), controlled, result, given)
     if sys.argv[1:-1] not in (["inspect", "--format=json"], ["inspect", "--format=json", "--stdin"]):
         print("Invalid command-line option", file=sys.stderr)
         return 2

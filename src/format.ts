@@ -9,6 +9,7 @@ import { isObject } from './protocol';
 import { shellWords, Translate } from './text';
 import { logText, processState } from './records';
 import { changeText, givenText, isControl, isGiven, seconds } from './spiceControl';
+import { recordedMeasures } from './spiceMeasures';
 import { entry, str, table } from './tables';
 
 /** Exit codes the specification gives for each overall formal verdict (IO-03). */
@@ -814,9 +815,13 @@ function spiceFields(o: Fields, t: Translate): RunField[] {
   const names = (files: unknown) => Array.isArray(files) ? files.filter(isObject).map((f) => logText(str(f.path))) : [];
   const read = names(o.inputFiles);
   const { time, stop, changes = [] } = isControl(o.control) ? o.control : {};
+  const measures = recordedMeasures(o);
+  const failed = measures?.list.filter(({ value }) => value === null).length;
   return [[t('Netlist'), logText(str(o.netlist))],
     [t('Files read'), read.length ? read.join(', ') : t('not obtained')],
     ...(Array.isArray(o.waves) ? [[t('Waveforms'), names(o.waves).map((path) => path.slice(path.lastIndexOf('/') + 1)).join(', ') || t('none')] as RunField] : []),
+    ...(measures ? [[t('Measures'), measures.refused !== undefined ? t('not obtained') : !measures.list.length ? t('none')
+      : [String(measures.total ?? measures.list.length), ...(failed && measures.total === undefined ? [t('{0} failed', failed)] : [])].join(', ')] as RunField] : []),
     ...(isGiven(o.set) ? [[t('In place of the values of the netlist'), logText(givenText(o.set, t))] as RunField] : []),
     ...changes.map((change) => [t('Changed during the run'), `${seconds(change.time)}: ${logText(changeText(change, t))}`] as RunField),
     ...(time !== undefined && stop !== undefined ? [[t('Simulated time'), t('{0} of the requested {1}', seconds(time), seconds(stop))] as RunField] : [])];

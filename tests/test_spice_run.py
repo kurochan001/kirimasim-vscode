@@ -76,7 +76,7 @@ class SpiceRunTests(ReaderCase):
     def test_a_run_starts_in_its_own_folder_and_names_what_it_read_and_wrote(self):
         plan, end, folder = self.run_it(NETLIST.replace(".end", "* write\n.end"))
         self.assertEqual(plan["cwd"], str(folder.resolve()))
-        self.assertEqual(plan["args"], [CONTROL, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "../../deck/top one.sp"])
+        self.assertEqual(plan["args"], [CONTROL, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "--result=kirimaspice.json", "../../deck/top one.sp"])
         self.assertEqual((end["state"], end["exitCode"], end["version"], end["sourcesVerified"]), ("finished", 0, "0.0.0", True))
         self.assertEqual(end["waves"], {name: sha(folder / name) for name in ("waves.raw", "waves_ac.csv")})
         self.assertEqual(end["inputFiles"], {"deck/top one.sp": sha(self.netlist), "lib/parts.inc": sha(self.project / "lib/parts.inc")})
@@ -85,7 +85,7 @@ class SpiceRunTests(ReaderCase):
         self.assertNotIn("result", end)
         self.assertEqual(sorted(p.name for p in self.project.iterdir()), ["deck", "lib", "runs"], "nothing beside the folder of the run")
         self.assertEqual(sorted(p.name for p in folder.iterdir()),
-                         ["completion.json", "extra.raw", "request.json", "stderr.log", "stdout.log", "waves.raw", "waves_ac.csv"])
+                         ["completion.json", "extra.raw", "kirimaspice.json", "request.json", "stderr.log", "stdout.log", "waves.raw", "waves_ac.csv"])
 
         opened = self.record(plan)
         self.assertEqual((opened["kind"], opened["operation"], opened["netlist"], opened["state"], opened["recordedExitCode"]),
@@ -402,6 +402,53 @@ class SpiceRunTests(ReaderCase):
         with self.assertRaises(ReaderError):
             self.job(args=["--help"])
 
+    def test_the_measures_of_a_run_are_in_its_record(self):
+        plan, end, folder = self.run_it(NETLIST.replace(".end", ".measure tran half 9.19e-07\n.measure ac none x\n.end"))
+        file = folder / "kirimaspice.json"
+        self.assertEqual(end["report"], sha(file))
+        opened = self.record(plan)
+        self.assertEqual(opened["measures"], [{"name": "half", "analysis": "tran", "value": 9.19e-07, "more": {"at": 1e-3}},
+                                              {"name": "none", "analysis": "ac", "value": None, "error": "No crossing found matching criteria"}])
+        self.assertEqual(("measuresTotal" in opened, "reportRefused" in opened), (False, False))
+
+        # What the program can add for sweeps, and more of it than is shown
+        completion = json.loads((folder / "completion.json").read_text())
+        def told(measures, **fields):
+            file.write_text(json.dumps({"schema": "kirimaspice.result/1", "measures": measures, **fields}))
+            (folder / "completion.json").write_text(json.dumps({**completion, "report": sha(file)}))
+            return self.record(plan)
+        swept = {"name": "a", "analysis": "dc", "value": 1, "outer": {"name": "V2", "value": 2}, "step": {"name": "r", "value": 1e3}, "temperature": 85}
+        self.assertEqual(told([swept])["measures"], [swept])
+        opened = told([swept] * 1001)
+        self.assertEqual((len(opened["measures"]), opened["measuresTotal"]), (1000, 1001))
+
+        # The run opens without the measures if their file is not as the run left it or is not understood.
+        for opened in (told([], schema="kirimaspice.result/2"), told([swept | {"value": "1"}]), told([swept | {"value": True}]), told([{"name": "a"}]), told({}), told([swept | {"step": 1}])):
+            self.assertEqual(("measures" in opened, "reportRefused" in opened, len(opened["waves"])), (False, True, 2))
+        told([swept])
+        file.write_text(file.read_text() + "\n")
+        self.assertIn("has changed", self.record(plan)["reportRefused"])
+        file.unlink()
+        self.assertIn("reportRefused", self.record(plan))
+
+    def test_a_program_without_a_report_still_runs(self):
+        self.binary.write_text(self.binary.read_text().replace("--result <file>", "--other <file>"))
+        plan, end, folder = self.run_it(NETLIST.replace(".end", ".measure tran half 1\n.end"))
+        self.assertEqual((end["exitCode"], end["control"]["reason"], "report" in end, (folder / "kirimaspice.json").exists()), (0, "end", False, False))
+        opened = self.record(plan)
+        self.assertEqual(("inputMismatch" in opened, "measures" in opened, "reportRefused" in opened, len(opened["waves"])), (False, False, False, 2))
+
+    def test_records_from_before_the_report_still_open(self):
+        plan, _, folder = self.run_it()
+        request, completion = folder / "request.json", folder / "completion.json"
+        doc, ended = json.loads(request.read_text()), json.loads(completion.read_text())
+        ended.pop("report")
+        for left_out, more in ((["--result=kirimaspice.json"], {}), (["--result=kirimaspice.json", CONTROL], {"control": ..., "controlRefused": True})):
+            request.write_text(json.dumps({**doc, "args": [arg for arg in doc["args"] if arg not in left_out]}))
+            completion.write_text(json.dumps({k: v for k, v in {**ended, **more, "requestSha256": sha(request)}.items() if v is not ...}))
+            opened = self.record(plan)
+            self.assertEqual(("inputMismatch" in opened, "measures" in opened, len(opened["waves"])), (False, False, 2))
+
     def test_a_record_that_does_not_fit_is_refused_or_shows_no_waveform(self):
         plan, _, folder = self.run_it()
         request, completion = folder / "request.json", folder / "completion.json"
@@ -415,7 +462,7 @@ class SpiceRunTests(ReaderCase):
         change(request, args=["--raw-binary-out=../x"])
         opened = self.record(plan)
         self.assertEqual((opened["inputMismatch"], "waves" in opened), (True, False))
-        for where, fields in ((completion, {"waves": {"../waves.raw": "0" * 64}}), (completion, {"waves": {"waves.raw": "x"}}), (completion, {"waves": {"request.json": "0" * 64}}),
+        for where, fields in ((completion, {"waves": {"../waves.raw": "0" * 64}}), (completion, {"waves": {"waves.raw": "x"}}), (completion, {"waves": {"request.json": "0" * 64}}), (completion, {"report": "x"}), (completion, {"report": None}),
                               (completion, {"inputFiles": {"../x": "0" * 64}}), (completion, {"inputFiles": ["x"]}), (request, {"netlist": "../top.sp"}), (request, {"sources": {}}),
                               (request, {"result": plan["output"] + "/other.raw"}), (completion, {"control": {}}), (completion, {"control": {"state": "ended"}}), (completion, {"control": {"state": "ended", "reason": "end", "points": "5"}}),
                               (completion, {"controlRefused": True}), (completion, {"controlRefused": False}),

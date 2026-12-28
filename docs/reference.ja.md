@@ -136,7 +136,7 @@
 | `native/report.json` または `informal/report.json` | — | — | — | — | — | — | あり | — |
 | `scan/manifest.json` とほか3ファイル | — | — | — | — | — | — | — | あり |
 
-SPICE の実行では、`request.json`、`completion.json`、2つのログ、`waves.raw`、`waves.ssf` ができます。AC 解析と歪み解析では `waves_ac.csv` と `waves_disto.csv` も、[設定を変えた](../README.ja.md#実行中に設定を変えるs4)ときは `changes.jsonl` もできます。ネットリストのコマンドが書くファイルもここに入ります。
+SPICE の実行では、`request.json`、`completion.json`、2つのログ、`waves.raw`、`waves.ssf`、測定結果の入った `kirimaspice.json` ができます。AC 解析と歪み解析では `waves_ac.csv` と `waves_disto.csv` も、[設定を変えた](../README.ja.md#実行中に設定を変えるs4)ときは `changes.jsonl` もできます。ネットリストのコマンドが書くファイルもここに入ります。
 
 失敗した試行の再実行では、`request.json`、`completion.json`、2つのログのほかに `regression/` ができます。その中の `regression.json`、`results.jsonl`、`plan.json`、試行ごとのディレクトリは `kirimasim-regress` が書きます。
 

@@ -645,6 +645,8 @@ Select an element or a terminal first. If you chose the element, a menu asks for
 - **Stopping a run keeps the points** computed so far, if kirimaspice is newer than 0.0.4. Up to 0.0.4 it writes the file at the end, so a stop discards the waveform.
 - **A saved file** opens with **Open SPICE Waveform** from Explorer: a SPICE3 raw file in ASCII or binary form (`.raw`), or a table of kirimaspice (`…_ac.csv`, `…_disto.csv`). It has no link to a schematic. Raw files of LTspice have another format and are refused.
 
+**Measures.** What `.measure` lines of the netlist give stands in a table below the waveforms: the value, the analysis, the condition in a sweep, and details such as the time at which it was found or why it failed. Hover over a value to see all its digits. The table appears when the run has ended. It needs a kirimaspice newer than 0.0.4, built from its branch `main` from commit [`b8125f5`](https://github.com/kurochan001/kirimaspice/commit/b8125f5) on. With an older one, read `stdout.log`.
+
 What transfer function, pole-zero and sensitivity analyses print is in `stdout.log`, and so are the results of noise up to kirimaspice 0.0.4. Later versions write them into the raw file.
 
 ### Pausing and watching a run (S3)

@@ -16,7 +16,7 @@ from typing import Any
 from . import check, spice_control, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .paths import FileBytes, Root
-from .records import SPICE_CONTROL, SPICE_WAVES, spice_arguments
+from .records import SPICE_CONTROL, SPICE_REPORT, SPICE_WAVES, spice_arguments
 
 INSPECT_SCHEMA = "kirimaspice.inspect/1"
 INSPECT_SECONDS = 60
@@ -59,14 +59,17 @@ def _ask(plan: Record, args: list[str], limit: int, seconds: int, stopped: Calla
     return bytes(output) if end["state"] == "finished" else None
 
 
-def controllable(plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> bool:
-    """Whether the program takes requests while it runs, and the values that this run gives. Releases up to 0.0.4 know neither option."""
+def arguments(plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> tuple[list[str], bool]:
+    """Those of the plan that the program knows, and whether it takes requests while it runs and the values that this run gives.
+    Releases up to 0.0.4 know neither ``--control`` nor ``--set`` nor ``--result``."""
     usage = _ask(plan, ["--help"], 1 << 20, HELP_SECONDS, stopped, watch) or b""
-    return all(re.search(rb"^\s*" + option + rb"\s", usage, re.MULTILINE) for option in (rb"--control stdio", *[rb"--set NAME=VALUE"] * ("set" in plan)))
 
+    def knows(option: bytes) -> bool:
+        return re.search(rb"^\s*" + option + rb"\s", usage, re.MULTILINE) is not None
 
-def uncontrolled(args: list[str]) -> list[str]:
-    return [arg for arg in args if arg != SPICE_CONTROL]
+    controlled = knows(rb"--control stdio") and ("set" not in plan or knows(rb"--set NAME=VALUE"))
+    unknown = {*[SPICE_CONTROL] * (not controlled), *["--result=" + SPICE_REPORT] * (not knows(rb"--result <file>"))}
+    return [arg for arg in plan["args"] if arg not in unknown], controlled
 
 
 def inputs(root: Root, plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> Record:
@@ -107,3 +110,11 @@ def waves(root: Root, plan: Record) -> dict[str, str]:
             except ReaderError:
                 pass  # An empty file, for example. The logs remain.
     return found
+
+
+def report(root: Root, plan: Record) -> Record:
+    """The file in which the program tells the measures and how the run ended."""
+    try:
+        return {"report": root.waveform_digest(os.path.join(root.real, plan["output"], SPICE_REPORT), limit=root.max_file_bytes)}
+    except ReaderError:
+        return {}  # An older program, or a file that is too large to be read again

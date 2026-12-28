@@ -2726,7 +2726,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
   await step('SPICE-08, SPICE-09, T48 and T49 change settings during a run, show where, and run again with them', async () => {
     const { waves } = api;
     const netlist = uri('spice/settings.sp');
-    await vscode.workspace.fs.writeFile(netlist, Buffer.from('RC\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n.tran 1m 4m\n.end\n'));
+    await vscode.workspace.fs.writeFile(netlist, Buffer.from('RC\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n.tran 1m 4m\n.measure tran half 9.19e-07\n.measure tran none x\n.end\n'));
     const before = new Set(api.registry.all());
     const runs = () => api.registry.all().filter((entry) => !before.has(entry) && entry.opened?.operation === 'spice');
     const details: string[] = [];
@@ -2778,6 +2778,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await drawn('the end', () => send(panel, { type: 'control', action: 'run' }), ({ panel: { result } }) => !result.live);
       await run;
       assert.equal(changes(panel)?.length, 1, 'the changes stay with the result');
+      assert.deepEqual(panel.result.measures?.list.map(({ name, value, error }) => [name, value, error]), [['half', 9.19e-7, undefined], ['none', null, 'No crossing found matching criteria']], 'S5');
       assert.match(panel.panel.title, /changed during the run/);
       const [record] = runs();
       assert.deepEqual((record.opened!.control as { changes: unknown }).changes, changes(panel));

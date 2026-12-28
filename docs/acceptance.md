@@ -185,6 +185,7 @@ This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../te
 9. Undo the change of step 7, add the line `.options savecurrents` before `.end`, save and run the netlist again. Press **O** in the schematic. The voltage at `out` and the current of `M6` must be those of the operating point in the panel.
 10. Choose the AC analysis in the panel and click in the waveform. The values in the schematic must change to magnitudes and phases, and the line above the drawing must name the frequency of cursor A. Press **Left**. Both must follow.
 11. Change a value in the netlist and save it. The values must disappear, and the line must say why.
+12. With a kirimaspice built from its branch `main` at [`b8125f5`](https://github.com/kurochan001/kirimaspice/commit/b8125f5) or later, run a copy of its example [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) with the added line `.measure tran late WHEN v(out)=7`. Below the waveforms, **Measures** must list `vpeak` with the value in `stdout.log`, and `late` as failed with the reason.
 
 | ID | Case | Where |
 | --- | --- | --- |
@@ -192,6 +193,7 @@ This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../te
 | T42 | 4 million points with a spike of one point: visible at every zoom level, and only the visible range is read | [Service tests](../tests/test_waves.py), [page tests](../test/spice-waves.test.ts) |
 | T51 | Restricted Mode starts nothing and opens no file, and a message of the wrong form is refused | [Desktop suite](../test/vscode/suite.ts) |
 | — | The values on the schematic are those of the file at the cursor, bit for bit. They cover nothing, follow the cursor and go after an edit | [Extension tests](../test/spice-values.test.ts), [page tests](../test/spice-page.test.ts), [desktop suite](../test/vscode/suite.ts) |
+| — | The measures of a run, also of sweeps and more than 1,000 of them, a report that was changed or is missing, a program without `--result`, records from before it | [Service tests](../tests/test_spice_run.py), [extension tests](../test/spice-measures.test.ts), [page tests](../test/spice-waves.test.ts), [desktop suite](../test/vscode/suite.ts) |
 | — | A run with an included file, a stop, a timeout, a netlist that changes meanwhile, a program without `inspect`, a record that was edited | [Service tests](../tests/test_spice_run.py) |
 | — | From a net, an element and a terminal to the signal and back, in a subcircuit too, and not after an edit | [Extension tests](../test/spice.test.ts), [desktop suite](../test/vscode/suite.ts) |
 

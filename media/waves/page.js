@@ -345,6 +345,24 @@
     return sign;
   }
 
+  // What the run measured
+
+  function measures({ rows, cut = '' }) {
+    $('measures').hidden = !rows.length;
+    $('cut').textContent = cut;
+    $('results').className = rows.some(({ of }) => of) ? '' : 'plain'; // Without a sweep there is no condition.
+    $('rows').replaceChildren();
+    $('rows').append(...rows.map(({ name, value, exact, analysis, of, more }) => {
+      const row = element('tr');
+      const head = element('th', name);
+      head.scope = 'row';
+      const number = element('td', value);
+      if (exact !== undefined) { number.title = exact; }
+      row.append(head, number, ...[analysis, of, more].map((text) => element('td', text)));
+      return row;
+    }));
+  }
+
   // What was changed during the run
 
   function log({ changes: told, fresh, given, again }) {
@@ -617,6 +635,7 @@
     if (data.request !== request) { return; }
     if (data.type === 'run') { control(data); return; }
     if (data.type === 'changes') { log(data); return; }
+    if (data.type === 'measures') { measures(data); return; }
     if (data.type === 'grow') { grow(data.plots); return; }
     if (data.type === 'plot') { open(data); }
     if (data.type === 'failed') {

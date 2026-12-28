@@ -743,7 +743,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 **SPICE-05**　種類 `spice` の実行は、新しいディレクトリ `runs/<id>/` で `kirimaspice` を起動します。
 
 ```text
-kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf [--set=<名前>=<値> …] ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<名前>=<値> …] ../../<netlist>
 ```
 
 ネットリストは、ルートの中にある通常のファイルに限ります。リンクは使えません。[実行サービス](../service/kirimasim_reader/spice_run.py)は、[ほかの実行](#4-拡張機能と-python-サービスの内部通信案)の規則に次の処理を加えます。
@@ -753,10 +753,13 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 | 確認の後 | `kirimaspice --help` に `--control stdio` があるかを調べる。なければ、その引数を付けずに実行する。要求は受け付けず、状態と記録に `controlRefused=true` を入れる。`paused` が付いていれば、何も起動しない |
 | 起動の前 | `kirimaspice inspect` が、ネットリストの読み込むファイルを報告する。`request.json` の `inputFiles` に、相対パスと SHA-256 を入れる。ルートの外のファイルは絶対パスのまま |
 | 自然に終了した後 | `waves.raw` と、表 `waves_ac…csv`、`waves_disto…csv` のハッシュを計算する。上限は各 4 GiB。`completion.json` の `waves` に入れる |
+| その後 | プログラムの[報告](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.ja.md) `kirimaspice.json` のハッシュも計算し、`completion.json` の `report` に入れる。`--help` に `--result <file>` がないプログラムは、この引数なしで起動する。報告は残らない |
 | その後 | もう一度 `inspect` を実行する。同じファイルと同じハッシュを報告すれば `sourcesVerified=true` |
 | 停止した後 | 要求を受け付ける実行には `finish` を送り、ファイルを完成させる時間を3秒与える。その後は、ほかの実行と同じように終わらせる。どちらの場合も `waves` と `inputFiles` を記録する。要求を受け付けない実行では、波形は記録しない |
 
 プログラムに `inspect` がないか、ネットリストに誤りがあると、`inputFiles` は入りません。シミュレーションのメッセージを見られるように、実行はそのまま始めます。保存した記録を開くときは、ネットリストから引数を組み立て直して比べます。違っていれば `inputMismatch=true` とし、波形は開きません。概要には、`waves` と `inputFiles` が、`path` と `sha256` のリストとして入ります。
+
+**S5 の測定結果**　報告のハッシュが記録と同じで、スキーマが `kirimaspice.result/1` なら、概要に `measures` の最初の 1,000 件が入ります。それより多ければ、全体の数が `measuresTotal` に入ります。各項目には `name`、`analysis`、`value` があり、プログラムが出力していれば `error`、`outer`、`step`、`temperature` も入ります。数値 `at`、`with`、`trig`、`targ`、`from`、`to` は、`more` にまとめます。報告が変わっているか読めないときは、`reportRefused` に理由が入ります。その場合も、記録のほかの部分は開きます。この引数ができる前の記録も有効です。
 
 **SPICE-06・SPICE-07**　[実行サービス](../service/kirimasim_reader/spice_control.py)は、プログラムの標準入出力を通して [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md) でやり取りします。ポートは開きません。
 

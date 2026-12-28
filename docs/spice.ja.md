@@ -242,8 +242,8 @@ S2 では、`.sp`、`.cir`、`.ckt`、`.spice` に言語 `spice` を登録し、
 | K2（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)） | 点が確定するたびに伸びるバイナリの raw ファイル。ヘッダーの点数は、一時停止のたびと終了時に更新 | S3 |
 | K3（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)） | `--control=stdio`。`run`、`pause`、`step`、`pace`、`finish` とイベント。固定刻みと可変刻みの両方に対応 | S3 |
 | K4（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)） | 確定した点で設定を変える、過渡解析ソルバーの1つの関数。`get` と `set` が使い、後に C インターフェースからも使う。最初から実行するときは、[`--set`](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.ja.md#ネットリストと異なる値) で、同じ設定をネットリストの値の代わりに渡せる | S4 |
-| K5 | `--result=<ファイル>`。版、引数、終了コード、読んだファイルのハッシュ、測定結果、失敗の理由を出力 | S5。S1 からあると役立つ |
-| K6 | `--probe=<信号>`。ネットリストを変えずに、電圧、電流、動作点の値を追加で記録 | S5 |
+| K5（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.ja.md)） | `--result=<ファイル>`。版、引数、終了コード、読んだファイルのハッシュ、測定結果、失敗の理由を出力 | S5 |
+| K6（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.ja.md#出力ファイルに加える信号)） | `--probe=<信号>`。ネットリストを変えずに、電圧、電流、動作点の値を追加で記録 | S5 |
 | K7（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)） | `inspect --stdin`。まだ保存していないネットリストの文書を読む。モデルカードとその場所の一覧、各素子の終わりの位置も出力。[`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) で追加 | S7b |
 
 K1 は [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) で kirimaspice に入り、バージョン 0.0.4 から使えます。形式は[専用のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)で定めています。次は、[cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp) の素子を1つだけ残した例です。実際には回路の全素子を出し、`files` に読んだファイルを並べます。行と桁は1から数え、桁は kirimasim と同じくバイト単位です。
@@ -286,7 +286,7 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 | `request.json`、`completion.json`、ログ | 実行サービス（[現在と同じ](reference.ja.md#実行ごとのファイル)） | S1 |
 | `waves.raw`、AC の表 | kirimaspice | S1 |
 | `changes.jsonl` | 実行サービス（`set` への応答から作る） | S4 |
-| `result.json` | kirimaspice | S5 |
+| `kirimaspice.json` | kirimaspice | S5 |
 
 ## 段階
 
@@ -297,7 +297,7 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 | S2（実装済み） | K1、回路図、ネットリストとのクロスプロービング、言語 `spice` | 全例題の全素子を描き、どの図も読み戻しの照合に合格する。素子とノード名から、読み込んだファイルやサブサーキットの中も含めて正しい位置に移れる。S1 に挙げた環境で動く。確認済みの環境は [macOS](history.ja.md#spice-のネットリストの回路図s2) と [Ubuntu](history.ja.md#ubuntu-で確認した-spice-の回路図と-kirimasim-075s2s7av3) |
 | S3（実装済み） | K2、K3、一時停止、再開、1点進める、進む速さ、実行中の波形、波形を失わない停止 | 固定刻みと可変刻みの両方で、無作為な100か所で止めても、値がビット単位で変わらない。停止した実行を開ける。macOS で[確認済み](history.ja.md#spice-の実行の一時停止と途中の波形s3) |
 | S4（実装済み） | K4、実行中の設定変更、`changes.jsonl` | SPICE-08 の全設定で、変更前の点が、変更しない実行と一致する。厳密解との誤差が、提案で決めた範囲に収まる。拒否した値は何も変えない。macOS で[確認済み](history.ja.md#spice-の実行中の設定変更s4) |
-| S5（値の表示は実装済み） | K5、K6、動作点の値と[カーソル位置の値の回路図への表示](#波形)、収束しなかったノードの印、測定結果の表 | 回路図に出した値が、ファイルのその点の値と一致する。macOS で[確認済み](history.ja.md#実行の結果の値の回路図への表示s5) |
+| S5（値の表示と測定結果の表は実装済み） | K5、K6、動作点の値と[カーソル位置の値の回路図への表示](#波形)、収束しなかったノードの印、測定結果の表 | 回路図に出した値が、ファイルのその点の値と一致する。macOS で[確認済み](history.ja.md#実行の結果の値の回路図への表示s5)。[測定結果の表](history.ja.md#spice-の実行の測定結果s5)も同じ |
 | S6 | 将来。項目ごとに判断する。同じ一時停止点からの2つの積分法の比較、[kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) を使うミックスドシグナルの実行 | それぞれの提案で決める |
 | S7a（実装済み） | [記号の移動](#作図)。ドラッグ、回転、反転、位置のファイル | 何を動かしても、位置から描いた図が読み戻しの照合に合格する。ネットリストは変わらない。確認済みの環境は [macOS](history.ja.md#spice-の回路図の記号の移動s7a) と [Ubuntu](history.ja.md#ubuntu-で確認した-spice-の回路図と-kirimasim-075s2s7av3) |
 | S7b（実装済み） | K7 と、[ネットリストの編集](#作図)。素子の追加、接続、削除、値の編集 | 操作のたびに読み戻しの照合に合格し、ネットリストのほかの行が変わらない。描いた回路の結果が、手で書いた同じネットリストの結果と一致する。[確認済みの環境](history.ja.md#回路図からのネットリストの編集s7b)は macOS |
@@ -308,7 +308,7 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 2. **S2**（実装済み）で、ネットリストの回路を [S0](spice-s0.ja.md#回路図) で試した配置で表示します。波形との結び付けは S1 で加えました。
 3. **S7** で、S2 の画面に作図を加えます。**S7a** では記号を動かせます。**S7b** では、kirimaspice の **K7** を使ってネットリストを編集できます。3つとも実装済みです。
 
-続いて、2026年12月28日に **S1** を実装しました。kirimaspice に必要なのは K1 だけです。S5 の最初の部分である **回路図への値の表示** も K1 だけで足りるため、同じ日に実装しました。S5 の残りには K5 と K6 が必要です。続いて、同じ日に **S3** を K2・K3 とともに、**S4** を K4 とともに実装しました。ほかの段階の順番は決まっていません。S7 と P14 の M2 は、別の画面を変えます。SPICE の回路図は専用の画面です。
+続いて、2026年12月28日に **S1** を実装しました。kirimaspice に必要なのは K1 だけです。S5 の最初の部分である **回路図への値の表示** も K1 だけで足りるため、同じ日に実装しました。続いて、同じ日に **S3** を K2・K3 とともに、**S4** を K4 とともに、S5 の **測定結果の表** を K5 とともに実装しました。K6 も完了したので、S5 の残りのために kirimaspice で待つものはありません。ほかの段階の順番は決まっていません。S7 と P14 の M2 は、別の画面を変えます。SPICE の回路図は専用の画面です。
 
 ## 試験
 

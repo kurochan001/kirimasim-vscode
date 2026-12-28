@@ -22,7 +22,7 @@ from . import (check, design, formal, regress_plan, regression, rerun, scan, spi
                uvm_regression, uvm_run)
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, refuse_pattern, same_version
-from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, TERMINAL, UVM_OPTIONS, WAVE_DIGEST,
+from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, SPICE_REPORT, TERMINAL, UVM_OPTIONS, WAVE_DIGEST,
                       formal_arguments, planned_waveform, simulator_args)
 
 Record = dict[str, Any]
@@ -277,7 +277,7 @@ def _outputs_available(folder: int, plan: Record) -> bool:
         if wave := planned_waveform(plan["output"], plan["args"]):
             names.append(os.path.basename(wave))
     if plan["kind"] == "spice":
-        names += ["waves.ssf", "changes.jsonl"]
+        names += ["waves.ssf", "changes.jsonl", SPICE_REPORT]
     for name in names:
         try:
             os.stat(name, dir_fd=folder, follow_symlinks=False)
@@ -645,8 +645,7 @@ class Execution:
                 result["outputConflict"] = True
                 return
             known = spice_run.inputs(self.root, plan, self.stop.is_set, monitor_process) if spice else {}
-            controlled = spice and spice_run.controllable(plan, self.stop.is_set, monitor_process)
-            args = plan["args"] if controlled else spice_run.uncontrolled(plan["args"])
+            args, controlled = spice_run.arguments(plan, self.stop.is_set, monitor_process) if spice else (plan["args"], False)
             # A long input list must not delay accepting a stop or disconnect.
             current = not self.stop.is_set() and inputs.files_current() and inputs.tools_current()
             # Serialize launch with cancel and EOF. After launch only the monitor
@@ -691,7 +690,7 @@ class Execution:
                 candidate = result.copy()
                 design_sha256 = capture.hashes["design.json"].hexdigest() if inspection else None
                 if spice:
-                    candidate.update(known, waves=spice_run.waves(self.root, plan))
+                    candidate.update(known, waves=spice_run.waves(self.root, plan), **spice_run.report(self.root, plan))
                     if "inputFiles" in known:
                         # The program names and hashes its files again. A library can lie where the service opens nothing.
                         again = spice_run.inputs(self.root, plan, self.closing.is_set, monitor_process)

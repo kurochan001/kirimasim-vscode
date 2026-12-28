@@ -17,6 +17,7 @@ import { SchematicView } from './schematic';
 import type { Preview } from './execution';
 import { sameFiles, Shown, SpiceView } from './spice';
 import { recordedOrigin } from './spiceControl';
+import { recordedMeasures } from './spiceMeasures';
 import { SpiceValues } from './spiceValues';
 import { Result, WaveView } from './spiceWaves';
 import { str } from './tables';
@@ -626,7 +627,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const files = (list: unknown) => Object.fromEntries((Array.isArray(list) ? list : []).filter(isObject).map((file) => [str(file.path), str(file.sha256)]));
     const written = files(o.waves);
     return { folder, paths: Object.keys(written), title: `${path.posix.basename(o.netlist)} · ${new Date(str(o.started)).toLocaleString(vscode.env.language)}`, run: str(o.directory),
-      netlist: o.netlist, written, ...recordedOrigin(o), read: o.sourcesVerified === true && Array.isArray(o.inputFiles) ? files(o.inputFiles) : undefined };
+      netlist: o.netlist, written, ...recordedOrigin(o), measures: recordedMeasures(o), read: o.sourcesVerified === true && Array.isArray(o.inputFiles) ? files(o.inputFiles) : undefined };
   }
 
   waves.goto = (panel, signal) => {

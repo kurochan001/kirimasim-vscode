@@ -31,14 +31,15 @@ main { display: flex; }
 #bottom { max-height: 40%; overflow: auto; padding: 4px 12px; border-top: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
 #bottom.alone { flex: 1; max-height: none; border-top: 0; } /* An operating point has values and no lines. */
 #more, #note { color: var(--vscode-descriptionForeground); }
-#values { border-collapse: collapse; font-family: var(--vscode-editor-font-family, monospace); }
-#values th, #values td { padding: 2px 20px 2px 0; text-align: right; font-weight: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#values th:first-child { text-align: left; }
-#values thead th { color: var(--vscode-descriptionForeground); }
+#values, #results { border-collapse: collapse; font-family: var(--vscode-editor-font-family, monospace); }
+#values th, #values td, #results th, #results td { padding: 2px 20px 2px 0; text-align: right; font-weight: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#values th:first-child, #results th:first-child, #results :is(th, td):nth-child(n+3) { text-align: left; }
+#values thead th, #results thead th { color: var(--vscode-descriptionForeground); }
 #values button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
-#changes { margin-top: 6px; }
+#results.plain :is(th, td):nth-child(4) { display: none; }
+#changes, #measures { margin-top: 6px; }
 #changes .tools { align-items: center; }
-#changed { color: var(--vscode-descriptionForeground); }
+#changed, #measured, #cut { color: var(--vscode-descriptionForeground); }
 #log { margin: 4px 0; padding-left: 2.5em; font-variant-numeric: tabular-nums; }
 #log button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; text-align: left; }
 .sign { width: 22px; height: 12px; margin-right: 6px; vertical-align: middle; }

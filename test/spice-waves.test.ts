@@ -124,6 +124,7 @@ function openPage(paths: string[], root = resolve('test/fixtures/waves')) {
     readonly classList = { add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name) };
     readonly attributes = new Map<string, string>();
     readonly listeners = new Map<string, Listener[]>();
+    className = '';
     get textContent(): string { return this.text + this.children.map((child) => child.textContent).join(''); }
     set textContent(value: string) { this.children = []; this.text = value; }
     setAttribute(name: string, value: string) { this.attributes.set(name, value); }
@@ -495,6 +496,25 @@ test('SPICE-08 the list of the changes says what was changed where, and leads th
   assert.deepEqual(log().map(([, leads]) => leads), [true, false], 'the other plot leads to its own places');
   told([], { again: true });
   assert.deepEqual([shown(), log()], [['changes', 'copy', 'again'], []], 'a run that began with other values');
+});
+
+test('S5 the measures of a run stand in a table below its waveforms', () => {
+  const page = openPage(['step.raw']);
+  page.show();
+  const told = (rows: object[], cut?: string) => page.hear({ request: 1, type: 'measures', rows, cut });
+  const table = () => page.part('rows').children.map((row) => row.children.map((cell) => cell.textContent));
+  const row = { name: 'half', value: '9.19e-7', exact: '9.190123e-7', analysis: 'TRAN', of: '', more: 'at = 0.001' };
+  told([row, { ...row, value: 'failed', exact: undefined }], 'Only the first 2 of 9');
+  assert.deepEqual([page.part('measures').hidden, page.part('cut').textContent, table()],
+    [false, 'Only the first 2 of 9', [['half', '9.19e-7', 'TRAN', '', 'at = 0.001'], ['half', 'failed', 'TRAN', '', 'at = 0.001']]]);
+  assert.deepEqual(page.part('rows').children.map(({ children }) => children[1].title), ['9.190123e-7', '']);
+  assert.equal(page.part('results').className, 'plain', 'no column for conditions that nothing has');
+  told([{ ...row, of: 'r = 1000' }]);
+  assert.deepEqual([page.part('results').className, table()[0][3]], ['', 'r = 1000']);
+  page.hear({ request: 0, type: 'measures', rows: [] });
+  assert.equal(page.part('measures').hidden, false, 'an older message changes nothing');
+  told([]);
+  assert.deepEqual([page.part('measures').hidden, page.part('cut').textContent, table()], [true, '', []]);
 });
 
 test('SPICE-08 another end of the analysis changes the room for its points', (context) => {

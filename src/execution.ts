@@ -57,6 +57,8 @@ export interface Snapshot {
   waveDigestRefused?: boolean;
   /** What a run of kirimaspice wrote, by the names in its directory, and which files it read. */
   waves?: Record<string, string>;
+  /** The SHA-256 of the file in which kirimaspice tells the measures. */
+  report?: string;
   inputFiles?: Record<string, string>;
   /** Where a run of kirimaspice stands that can be paused, or that the program is too old for it. */
   control?: Control;
@@ -270,6 +272,9 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
         || !Object.entries(files).every(([file, hash]) => name.test(file) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)))) {
       return false;
     }
+  }
+  if (snapshot.report !== undefined && (plan.kind !== 'spice' || !written || typeof snapshot.report !== 'string' || !/^[0-9a-f]{64}$/.test(snapshot.report))) {
+    return false;
   }
   if (snapshot.attemptsSha256 !== undefined && (!regresses(plan) || !result || !/^[0-9a-f]{64}$/.test(snapshot.attemptsSha256))) {
     return false;

@@ -185,6 +185,7 @@ kirimaspice 0.0.4 以降が必要です。[試験用のネットリスト](../te
 9. 手順7の変更を元に戻し、`.end` の前に `.options savecurrents` の行を加え、保存して、もう一度実行します。回路図で **O** を押します。`out` の電圧と `M6` の電流が、パネルの動作点の値と同じです。
 10. パネルで AC 解析を選び、波形をクリックします。回路図の値が大きさと位相に変わり、図の上の行にカーソル A の周波数が出ます。**←** を押すと、どちらも変わります。
 11. ネットリストの値を変えて保存します。値が消え、その理由が図の上の行に出ます。
+12. `main` ブランチの [`b8125f5`](https://github.com/kurochan001/kirimaspice/commit/b8125f5) 以降からビルドした kirimaspice で、その例題 [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) の写しに `.measure tran late WHEN v(out)=7` の行を加えて実行します。波形の下の **測定結果** に、`stdout.log` と同じ値の `vpeak` と、失敗とその理由の付いた `late` が出ます。
 
 | ID | 条件 | 場所 |
 | --- | --- | --- |
@@ -192,6 +193,7 @@ kirimaspice 0.0.4 以降が必要です。[試験用のネットリスト](../te
 | T42 | 1点だけのスパイクを含む400万点。どの倍率でもスパイクが見え、表示範囲だけを読む | [サービスの試験](../tests/test_waves.py)、[ページの試験](../test/spice-waves.test.ts) |
 | T51 | 制限モードでは何も起動せず、ファイルも開かない。形式の違うメッセージを拒否する | [デスクトップの試験](../test/vscode/suite.ts) |
 | — | 回路図の値は、カーソルの点のファイルの値とビット単位で一致する。何も隠さず、カーソルに従い、編集した後は消える | [拡張機能の試験](../test/spice-values.test.ts)、[ページの試験](../test/spice-page.test.ts)、[デスクトップの試験](../test/vscode/suite.ts) |
+| — | 実行の測定結果。掃引の結果、1,000 件を超える結果、変わったか失われた報告、`--result` のないプログラム、この機能より前の記録を含む | [サービスの試験](../tests/test_spice_run.py)、[拡張機能の試験](../test/spice-measures.test.ts)、[ページの試験](../test/spice-waves.test.ts)、[デスクトップの試験](../test/vscode/suite.ts) |
 | — | 取り込んだファイルのある実行、中止、時間切れ、途中で変わるネットリスト、`inspect` のないプログラム、書き換えられた記録 | [サービスの試験](../tests/test_spice_run.py) |
 | — | ネット、素子、端子から信号へ、信号から回路図へ移る。サブサーキットの中でも動き、編集した後は移らない | [拡張機能の試験](../test/spice.test.ts)、[デスクトップの試験](../test/vscode/suite.ts) |
 

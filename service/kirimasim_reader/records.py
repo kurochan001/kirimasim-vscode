@@ -32,6 +32,9 @@ ANTECEDENTS = "--antecedents"
 WAVE_DIGEST = "--wave-digest=sha256"
 TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")  # As kirimasim-regress reads the name of a test.
 SPICE_CONTROL = "--control=stdio"
+SPICE_REPORT = "kirimaspice.json"  # What the program says of its run: the measures, for example
+SPICE_REPORT_SCHEMA = "kirimaspice.result/1"
+MOST_MEASURES = 1000  # A sweep repeats them.
 SPICE_WAVES = re.compile(r"waves(?:\.raw|_(?:ac|disto)[^/\\\x00-\x1f\x7f]{0,200}\.csv)")
 RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
@@ -235,7 +238,7 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
         _require(state == "failedToStart" and not summary.get("outputConflict"), "inputsChanged")
         summary["inputsChanged"] = True
     metadata = {"result", "resultSha256", "waveformSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch",
-                "jobsMayRemain", "waves", "inputFiles",
+                "jobsMayRemain", "waves", "inputFiles", "report",
                 "control"}
     if _before_launch(doc):
         _require(not doc.get("truncated") and not doc.get("logSha256") and metadata.isdisjoint(doc), "state")
@@ -285,7 +288,7 @@ def _spice_files(doc: Record, summary: Record) -> None:
     if "controlRefused" in doc:
         _require("control" not in doc and check.boolean(doc, "controlRefused"), "controlRefused")
         summary["controlRefused"] = True
-    if "waves" in doc or "inputFiles" in doc:
+    if "waves" in doc or "inputFiles" in doc or "report" in doc:
         # Of a program that takes requests, the points up to a stop are kept.
         stopped = summary["state"] == "cancelled" and "control" in summary
         _require(summary["operation"] == "spice" and (summary["state"] == "finished" or stopped), "waves")
@@ -298,6 +301,46 @@ def _spice_files(doc: Record, summary: Record) -> None:
         found = check.obj(doc["inputFiles"], "inputFiles")
         _require(all(is_child_path(path) or os.path.isabs(path) for path in found), "inputFiles")
         summary["inputFiles"] = [{"path": path, "sha256": _hash(digest, "inputFiles")} for path, digest in found.items()]
+
+
+def _spice_report(doc: Record, summary: Record, read: Callable[[], FileBytes]) -> None:
+    """The measures of a run. The record opens without them too: they are only a part of what the run wrote."""
+    digest = _hash(doc["report"], "report")
+    try:
+        file = read()
+        if file.sha256 != digest:
+            raise ReaderError(STALE_REFERENCE, f"{SPICE_REPORT} has changed", field="report")
+        report = _record(file)
+        if report.get("schema") != SPICE_REPORT_SCHEMA:
+            raise ReaderError(INVALID_INPUT, f"{SPICE_REPORT} has another schema", field="schema")
+        found = check.array(report, "measures")
+        summary["measures"] = [_measure(check.obj(value, f"measures[{i}]")) for i, value in enumerate(found[:MOST_MEASURES])]
+        if len(found) > MOST_MEASURES:
+            summary["measuresTotal"] = len(found)
+    except ReaderError as exc:
+        summary["reportRefused"] = exc.message[:200]
+
+
+def _measure(doc: Record) -> Record:
+    """``value`` is null when the measure failed. ``more``: the places that belong to it, ``at`` for example."""
+    def number(owner: Record, key: str) -> float | None:
+        value = owner.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+            raise ReaderError(INVALID_INPUT, f"{key} is no number", field=key)
+        return None if value is None else float(value)
+
+    measure: Record = {"name": check.text(doc, "name")[:200], "analysis": check.text(doc, "analysis")[:40], "value": number(doc, "value")}
+    if "error" in doc:
+        measure["error"] = check.text(doc, "error", empty=True)[:500]
+    if more := {key: number(doc, key) for key in ("at", "with", "trig", "targ", "from", "to") if doc.get(key) is not None}:
+        measure["more"] = more
+    for key in ("outer", "step"):
+        if key in doc:
+            of = check.obj(doc[key], key)
+            measure[key] = {"name": check.text(of, "name")[:200], "value": number(of, "value")}
+    if doc.get("temperature") is not None:
+        measure["temperature"] = number(doc, "temperature")
+    return measure
 
 
 def matches(record: Opened, result: Opened) -> bool:
@@ -350,10 +393,15 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
         completion = _record(file)
         _completion(completion, summary, request, doc["result"])
         sources.append(Source.from_file(file, execution_record=True))
-        if summary["operation"] == "spice" and doc.get("args") not in (
-                spice_arguments(summary["netlist"], given=summary.get("set")), spice_arguments(summary["netlist"], control=False)):
-            summary["inputMismatch"] = True
-            summary.pop("waves", None)
+        if summary["operation"] == "spice":
+            netlist, given = summary["netlist"], summary.get("set")
+            # Records of earlier versions of this service have no report, and older ones no requests.
+            if doc.get("args") not in (spice_arguments(netlist, given=given), spice_arguments(netlist, report=False, given=given),
+                                       spice_arguments(netlist, control=False, report=False)):
+                summary["inputMismatch"] = True
+                summary.pop("waves", None)
+            elif "report" in completion:
+                _spice_report(completion, summary, lambda: read(os.path.join(base, SPICE_REPORT)))
         if "artifact" in summary:
             if summary["operation"] in ("inspect", "simulation"):
                 args = doc.get("args")
@@ -438,12 +486,13 @@ def regression_arguments(plan: str, place: str, tests: list[str], tags: list[str
             *[option for name, option in REGRESSION_OPTIONS.items() if options.get(name)], "--out", output + "/regression"]
 
 
-def spice_arguments(netlist: str, *, control: bool = True, given: Record | None = None) -> list[str]:
+def spice_arguments(netlist: str, *, control: bool = True, report: bool = True, given: Record | None = None) -> list[str]:
     """For a start in ``runs/<id>``. With this base name, the tables of .AC and .DISTO stay there too.
     ``given``: settings and values of elements in place of those of the netlist."""
     values = {**(given or {}).get("settings", {}), **(given or {}).get("elements", {})}
     words = [f"--set={name}={int(value) if isinstance(value, bool) else value}" for name, value in values.items()]
-    return [*[SPICE_CONTROL] * control, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", *words, "../../" + netlist]
+    return [*[SPICE_CONTROL] * control, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf",
+            *["--result=" + SPICE_REPORT] * report, *words, "../../" + netlist]
 
 
 def scan_arguments(plan: str, output: str) -> list[str]:
@@ -593,7 +642,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     elif summary["operation"] in REGRESS_KINDS:
         reserved += tuple("regression/" + name for name in (*RERUN_FILES, "summary.json"))
     elif summary["operation"] == "spice":
-        reserved += ("waves.ssf", "changes.jsonl")
+        reserved += ("waves.ssf", "changes.jsonl", SPICE_REPORT)
     items: list[Item] = []
     for name in streams:
         path = directory + "/" + name

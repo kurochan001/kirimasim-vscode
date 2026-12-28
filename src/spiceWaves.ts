@@ -10,6 +10,7 @@ import { watchFile } from './layoutFile';
 import { isObject, Json, ServiceError } from './protocol';
 import { folderPath, rootKey, Services } from './services';
 import { Action, ACTIONS, Change, changeText, Control, Given, lastValues, optionLines, originOf, seconds, standing } from './spiceControl';
+import { measureRows, Measures } from './spiceMeasures';
 import { noLinks } from './text';
 
 const t = vscode.l10n.t;
@@ -72,6 +73,8 @@ export interface Result {
   /** The values that the run had in place of those of the netlist, and what was changed during it. */
   set?: Given;
   changes?: Change[];
+  /** What `.measure` gave, once the run has ended. */
+  measures?: Measures;
   /** Of a run that goes on: where it stands, and what takes the requests of the user. */
   live?: { control: Control; act: (action: Action) => void };
 }
@@ -225,6 +228,11 @@ export class WavePanel implements vscode.Disposable {
       changes: this.changes.map((change) => ({ plot: change.plot, time: change.time, at: seconds(change.time), text: changeText(change, t), restart: change.restart })) });
   }
 
+  private showMeasures(): void {
+    const { list = [], total } = this.result.measures ?? {};
+    this.send({ type: 'measures', rows: measureRows(list, t), ...(total === undefined ? {} : { cut: t('Only the first {0} of {1} are listed.', list.length, total) }) });
+  }
+
   /** The run has ended. What it wrote is read again and checked, and the view stays as it is. */
   async finish(result: Result): Promise<void> {
     this.result = result;
@@ -276,9 +284,10 @@ export class WavePanel implements vscode.Disposable {
   }
 
   private notes({ notes, plots }: Opened): string[] {
-    return notes.map((note) => note.kind === 'failed' ? t('{0} cannot be read: {1}', note.path ?? '', note.message ?? '')
+    const { refused } = this.result.measures ?? {};
+    return [...(refused === undefined ? [] : [t('The measures cannot be shown: {0}', refused)]), ...notes.map((note) => note.kind === 'failed' ? t('{0} cannot be read: {1}', note.path ?? '', note.message ?? '')
       : note.kind === 'plots' ? t('Only the first {0} plots are shown.', note.limit ?? plots.length)
-      : t('{0} has {1} bytes behind its last plot, which are not shown.', note.path ?? '', note.bytes ?? 0));
+      : t('{0} has {1} bytes behind its last plot, which are not shown.', note.path ?? '', note.bytes ?? 0))];
   }
 
   private show(keep = false): void {
@@ -295,6 +304,7 @@ export class WavePanel implements vscode.Disposable {
       plots: this.opened.plots.map((plot) => ({ ...plot, name: files ? `${plot.name} (${path.posix.basename(this.opened!.files[plot.file].path)})` : plot.name })) });
     this.showRun();
     this.showChanges();
+    this.showMeasures();
     this.send({ type: 'stale', text: this.stale });
     this.shownOnce = true;
   }
@@ -606,6 +616,8 @@ export class WaveView implements vscode.Disposable {
 <div id="view"><canvas id="plot" tabindex="0" role="application" aria-label="${
   text(t('Waveforms. Left and Right move the cursor, + and − zoom, Page Up and Page Down go along the axis, A and B choose the cursor.'))}" hidden></canvas><div id="band" hidden></div><div id="notice" role="status"></div></div></main>
 <div id="bottom"><span id="note"></span> <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table>
+<section id="measures" aria-labelledby="measured" hidden><span id="measured">${text(t('Measures'))}</span> <span id="cut"></span><table id="results" aria-labelledby="measured"><thead><tr>${
+  [t('Name'), t('Value'), t('Analysis'), t('Condition'), t('Details')].map((label) => `<th scope="col">${text(label)}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></section>
 <section id="changes" aria-label="${text(t('Changed during the run'))}" hidden><div class="tools"><span id="changed">${text(t('Changed during the run'))}</span>${
   button('again', t('Run Again from the Start with These Values'), t('Run Again from the Start…'))}${button('copy', t('Copy the Values as Lines for the Netlist'), t('Copy as .OPTIONS'))}</div><ol id="log"></ol></section></div><div id="said" role="status"></div>
 ${['scale.js', 'plot.js', 'page.js'].map((name) => `<script nonce="${nonce}" src="${uri('media', 'waves', name)}"></script>`).join('\n')}

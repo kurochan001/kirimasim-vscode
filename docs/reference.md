@@ -136,7 +136,7 @@ Each run gets a new directory `runs/<id>/` in the workspace folder. `<id>` has 3
 | `native/report.json` or `informal/report.json` | — | — | — | — | — | — | Yes | — |
 | `scan/manifest.json` and three more files | — | — | — | — | — | — | — | Yes |
 
-A SPICE run writes `request.json`, `completion.json`, both logs, `waves.raw`, `waves.ssf`, for AC and distortion `waves_ac.csv` and `waves_disto.csv`, after a [change of its settings](../README.md#changing-settings-during-a-run-s4) `changes.jsonl`, and what commands of the netlist write.
+A SPICE run writes `request.json`, `completion.json`, both logs, `waves.raw`, `waves.ssf`, `kirimaspice.json` with the measures, for AC and distortion `waves_ac.csv` and `waves_disto.csv`, after a [change of its settings](../README.md#changing-settings-during-a-run-s4) `changes.jsonl`, and what commands of the netlist write.
 
 A rerun writes `request.json`, `completion.json` and both logs, and `kirimasim-regress` fills `regression/` with `regression.json`, `results.jsonl`, `plan.json` and the directories of the attempts.
 

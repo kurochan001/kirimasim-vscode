@@ -1176,5 +1176,14 @@
   "required {0} → {1}": "必要値 {0} → {1}",
   "The plan requires another value than before. That alone can change the state of a goal.": "計画が求める値が前回と違います。それだけで目標の状態が変わることがあります。",
   "The entries of the formal report that this version cannot read. They may limit its verdicts.": "フォーマルレポートのうち、この版で読めない項目。判定の範囲を狭めている可能性があります。",
-  "Within the depth no legal path triggers this assertion and completes it. The verdict may have tested nothing.": "深さの範囲で、このアサーションを起動して最後まで進む合法な経路はありません。この判定は、何も検査していない可能性があります。"
+  "Within the depth no legal path triggers this assertion and completes it. The verdict may have tested nothing.": "深さの範囲で、このアサーションを起動して最後まで進む合法な経路はありません。この判定は、何も検査していない可能性があります。",
+  "Measures": "測定結果",
+  "{0} failed": "失敗 {0}",
+  "failed": "失敗",
+  "Only the first {0} of {1} are listed.": "{1} 件のうち最初の {0} 件だけを表示しています。",
+  "The measures cannot be shown: {0}": "測定結果を表示できません：{0}",
+  "Name": "名前",
+  "Analysis": "解析",
+  "Condition": "条件",
+  "Details": "詳細"
 }

@@ -1889,7 +1889,7 @@ The largest memory use stays the same within 2 %.
 
 ### Values of a run on the schematic (S5)
 
-The first part of [S5](spice.md#waveforms) followed on 2026-12-28. The schematic of a netlist can show [the voltages and currents of its last run](../README.md#values-on-the-schematic-s5), at cursor A of the waveform panel or at the operating point. This needs nothing new from kirimaspice. The rest of S5 waits for K5 and K6.
+The first part of [S5](spice.md#waveforms) followed on 2026-12-28. The schematic of a netlist can show [the voltages and currents of its last run](../README.md#values-on-the-schematic-s5), at cursor A of the waveform panel or at the operating point. This needs nothing new from kirimaspice.
 
 **The drawing stays as it is, and the values take what room is left.** Placing the symbols again with room for every value would have moved the circuit under the eyes of its reader. A current keeps a distance from other elements, because one that stood above the name of a neighbor could be read as belonging to it.
 
@@ -1905,6 +1905,20 @@ The first part of [S5](spice.md#waveforms) followed on 2026-12-28. The schematic
 **Two faults of S1 are corrected.** The desktop suite of S1 stopped in most runs, because the panel gave no answer when all the signals that the schematic asked for were shown already. And if several points shared the time at the edge of the visible range, as after a jump at time 0, only one of them was drawn.
 
 **Not run:** the new [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
+
+### Measures of a SPICE run (S5)
+
+On 2026-12-28 the [table of measures](../README.md#running-a-spice-netlist-s1) of [S5](spice.md#stages) followed. kirimaspice has had [`--result`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.md) (K5) since `b8125f5` on the same day. The service has the program write this report into the directory of the run and records its hash. Nothing is read from the text on standard output.
+
+| Check on macOS 27.3, Apple M5 Max | Result |
+|---|---|
+| The 7 examples of kirimaspice with `.measure`, run through the service with a real kirimaspice `b8125f5` | All 25 measures in the records have the values that the program printed |
+| The table with measures from this kirimaspice, one of them failed, drawn in a browser in English and Japanese | Looked at. The reason of a failure then moved from the value to the details, and small numbers got an exponent |
+| `npm test` with Node.js 26.13.1 | 265 tests passed |
+| Python tests with Python 3.14.7 | 562 passed |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All steps and Restricted Mode passed |
+
+**Not run:** step 12 of the [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
 
 ### Waveforms of SPICE netlists inside VS Code on macOS and Ubuntu (S1)
 
