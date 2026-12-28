@@ -2014,7 +2014,7 @@ The first run on macOS with 1.90.0 stopped at the step that pauses a SPICE run, 
 
 The first version of the desktop step failed in all four runs, because an earlier step had removed the second workspace folder. The step now adds the folder itself.
 
-[check-v1.py](../scripts/check-v1.py) also passed on macOS with a build of kirimasim's `main` at `c89090dba`, with all its options. The format of the schematics is unchanged. A complete run of `functional` with the evidence and the formal checks, 252 runs, was still going on when this was written. **Not run:** WSL2, Remote SSH, a regression with `--uvm kirima` or `--sync-random`, which the command does not offer, and the [steps by hand](acceptance.md#regression-attempts-t15-and-t36).
+[check-v1.py](../scripts/check-v1.py) also passed on macOS with a build of kirimasim's `main` at `c89090dba`, with all its options. The format of the schematics is unchanged. A complete run of `functional` with the evidence and the formal checks, 252 runs, [ended later](#a-review-of-the-regression-runs-run-01run-03-io-06-u8). **Not run:** WSL2, Remote SSH, a regression with `--uvm kirima` or `--sync-random`, which the command does not offer, and the [steps by hand](acceptance.md#regression-attempts-t15-and-t36).
 
 ### Designs without a clock in native reports (IO-03)
 
@@ -2038,3 +2038,31 @@ The desktop suite ran on macOS with VS Code 1.151.1 only. All 104 steps and Rest
 34 of the new reports have `before_start` among their choices, which no report had before.
 
 The [18 plans of kirimasim-unr](#unr-analyses-with-the-current-tools-io-04-t16) ran again with this checker and gave the same numbers: 36 outputs with 160 points, 61 replays, and nine native reports without a warning.
+
+### A review of the regression runs (RUN-01–RUN-03, IO-06, U8)
+
+On 2026-12-28 the code behind [**Run Regression…**](../README.md#running-a-regression) and [**Run UVM Regression…**](../README.md#running-the-regression-of-a-uvm-project) was reviewed once more, by a second reader without the arguments of the first. No released version contains these faults.
+
+| Fault | Now |
+|---|---|
+| After a stop of a UVM regression, nothing said that jobs may still run, because `dv.py` writes its summary last | The reader looks at each part, so the warning needs no summary |
+| Of a CSV plan only the file itself was hashed and shown. kirimasim-regress reads `builds.csv` and four more files beside it | They are named in the dialog and hashed. A change after the preview, or a new one of them, asks for a new confirmation |
+| `nightly` was offered for a table without tests for the evidence or the formal checks. `dv.py` then leaves that part out, and the result was withheld as one of another table | `nightly` and the two options need tests of their own |
+| When `dv.py` died by itself, the tools below it kept running, and **Cancel** no longer reached them | The group gets one signal after 3 seconds, and the runner waits for the jobs to end |
+| Plans with a number as a name, or with a repeated key in JSON, were refused | They are read as kirimasim-regress reads them |
+| A plan with very long lists of tags could not be run, and above 2,000 tests the dialog did not name what starts | The dialog names the first 20 scripts and simulators in every case, and says when the tests cannot be chosen |
+| The `interpreter` of a script was not shown | It stands before the script |
+
+| Check | Result |
+|---|---|
+| A CSV plan with `defaults.csv` and `about.csv`, run with kirimasim-regress `33024fa` on macOS | All nine runs passed, and the record names the three files |
+| `dv.py` of the real template killed after the first of 217 runs of `functional` | 4.5 seconds later the run had ended with exit code −9 and no process was left. The part `sim` opens as interrupted, with 1 `pass` and 216 `not run` |
+| The complete run of `functional` with `--wave-rerun`, the evidence and the formal checks, with the template `acbef59` | 252 runs in 95 minutes on a busy machine. It opens without a warning. `f_acc_02` failed in the formal part. `t_sq_wrap_4sq` ran into its limit of 25 minutes, and so did its diagnostic rerun |
+| **Rerun Failed Attempt…** for `t_sq_wrap_4sq` through the service, at first on an idle machine | Passed after 17 minutes, so the load is the likely cause of the timeout. The rerun took the options of the template from the saved run |
+| [`check-formal.py`](../scripts/check-formal.py) with kirimasim-formal `7f1b31b`. The builds before were older | Passed |
+| Python and TypeScript tests | 551 and 249 passed |
+| Desktop suite with VS Code 1.151.1 and 1.90.0 on macOS and on Ubuntu | All 104 steps and Restricted Mode passed in each combination, on macOS with 1.90.0 after a correction of the suite |
+
+On macOS with 1.90.0 one of two runs stopped at the step that pauses a SPICE run, as [once before](#the-regression-of-a-uvm-project-from-the-extension-u8-run-01run-03). The number of points can arrive before the pause, and the step did not wait for the pause. With the wait it passed three times in a row.
+
+**Not run:** WSL2, Remote SSH and a plan above the limits with the real tools.

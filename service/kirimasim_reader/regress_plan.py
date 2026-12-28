@@ -7,6 +7,7 @@ because a mapping file can give its columns any meaning.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tomllib
@@ -15,21 +16,34 @@ from typing import Any
 from . import check, regression, rerun, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .paths import FileBytes, Root
-from .records import PLAN_FORMS, REGRESSION_OPTIONS, TEST_NAME, regression_arguments
+from .records import PLAN_FORMS, REGRESSION_OPTIONS, TEST_NAME, companions, regression_arguments
 
 PLAN_LIMIT = 8 * 1024 * 1024
 PROGRESS_BLOCK = 4 * 1024 * 1024
-MOST_TESTS = 2000  # The list goes to the extension in one message.
+MOST_TESTS = 2000  # The list goes to the extension in one message,
+LIST_LIMIT = 512 * 1024  # which has a limit of its own.
+MOST_STARTS = 20
 Record = dict[str, Any]
 
 
 def document(file: FileBytes) -> Record:
-    if file.rel.lower().endswith(".json"):
-        return check.obj(strictjson.loads(file.data), "")
+    """The plan as kirimasim-regress reads it. Of a repeated key in JSON it takes the last one."""
+    form = "JSON" if file.rel.lower().endswith(".json") else "TOML"
     try:
-        return tomllib.loads(file.data.decode("utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError, RecursionError) as exc:
-        raise ReaderError(INVALID_INPUT, f"not a TOML file ({exc})"[:300]) from None
+        text = file.data.decode("utf-8")
+        return check.obj(json.loads(text) if form == "JSON" else tomllib.loads(text), "")
+    except (ValueError, RecursionError) as exc:  # Also what both parsers and the decoder raise
+        raise ReaderError(INVALID_INPUT, f"not a {form} file ({exc})"[:300]) from None
+
+
+def _text(row: Record, key: str, at: str) -> str:
+    """A text of the plan. kirimasim-regress reads a number as one, such as the name 100."""
+    value = row.get(key)
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return check.text(row, key, at)
 
 
 def _runs(test: Record, defaults: Record) -> int | None:
@@ -58,23 +72,25 @@ def tests(doc: Record) -> list[Record]:
     simulators = {}
     for i, build in enumerate(check.array(doc, "build", optional=True) or []):
         row = check.obj(build, f"build[{i}]")
-        if isinstance(row.get("name"), str) and isinstance(row.get("simulator"), str):
-            simulators[row["name"].casefold()] = row["simulator"]
+        if "name" in row and isinstance(row.get("simulator"), str):
+            simulators[_text(row, "name", f"build[{i}]").casefold()] = row["simulator"]
     found: list[Record] = []
     names: set[str] = set()
     for i, item in enumerate(check.array(doc, "item")):
         for j, test in enumerate(check.array(check.obj(item, f"item[{i}]"), "test", f"item[{i}]", optional=True) or []):
             at = f"item[{i}].test[{j}]"
             row = check.obj(test, at)
-            name = check.text(row, "name", at)
+            name = _text(row, "name", at)
             if not TEST_NAME.fullmatch(name) or name.casefold() in names:
                 raise ReaderError(INVALID_INPUT, f"{at} has no name of its own", field=at)
             names.add(name.casefold())
             entry: Record = {"name": name, "runs": _runs(row, defaults)}
             if "script" in row:
-                entry["script"] = check.text(row, "script", at)
+                entry["script"] = _text(row, "script", at)
+                if isinstance(found_by := row.get("interpreter", defaults.get("interpreter")), str):
+                    entry["interpreter"] = found_by
             else:
-                entry["build"] = check.text(row, "build", at)
+                entry["build"] = _text(row, "build", at)
                 entry["simulator"] = simulators.get(entry["build"].casefold())
             if row.get("skip", defaults.get("skip")) is not None:
                 entry["skipped"] = True
@@ -84,6 +100,17 @@ def tests(doc: Record) -> list[Record]:
     if not found:
         raise ReaderError(INVALID_INPUT, "the plan has no test", field="item")
     return found
+
+
+def described(listed: list[Record], chosen: list[Record]) -> Record:
+    """What the confirmation needs to know of the tests. A list that is too long for one message stays here."""
+    starts = dict.fromkeys((test["interpreter"], test["script"]) if "interpreter" in test
+                           else (test.get("script") or test["simulator"] or test["build"],) for test in chosen)
+    result: Record = {"testCount": len(listed), "selectedCount": len(chosen), "startCount": len(starts),
+                      "starts": [list(words) for words in list(starts)[:MOST_STARTS]]}
+    if len(listed) <= MOST_TESTS and len(strictjson.dumps(listed).encode()) <= LIST_LIMIT:
+        result["planTests"] = listed
+    return result
 
 
 def _selected(params: Record, key: str, known: set[str]) -> list[str]:
@@ -156,6 +183,14 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     if not path.lower().endswith(PLAN_FORMS):
         raise ReaderError(INVALID_INPUT, f"a plan is one of {', '.join(PLAN_FORMS)}", path=path, field="plan")
     file = read(real, field="plan", limit=PLAN_LIMIT)
+    sources = {path: file.sha256}
+    for beside in companions(path):
+        # Its own digest in regression.json covers the plan alone, so what else it reads is bound here.
+        if beside != path and os.path.lexists(os.path.join(root.real, beside)):
+            real = root.resolve(beside, field="plan")
+            if root.rel(real) != beside:
+                raise ReaderError(REFUSED, f"{beside} belongs to the plan and must be a file itself, not a link", path=beside, field="plan")
+            sources[beside] = read(real, field="plan", limit=PLAN_LIMIT).sha256
     listed = None
     if path.lower().endswith((".toml", ".json")):
         try:
@@ -169,18 +204,16 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     chosen = [test for test in listed or []
               if not (names or tags) or test["name"] in names or not set(tags).isdisjoint(test.get("tags", []))]
     runs = [test["runs"] for test in chosen if not test.get("skipped")]
-    result: Record = {"plan": path, "root": place, "sources": {path: file.sha256}, "tests": names, "tags": tags,
+    result: Record = {"plan": path, "root": place, "sources": sources, "tests": names, "tags": tags,
                       **options, "stopSeconds": rerun.stop_wait({}, os.cpu_count() or 1),
                       "args": regression_arguments(path, place, names, tags, options, output),
                       "result": f"{output}/regression/{regression.META}"}
     if listed is not None:
-        result.update(testCount=len(listed), selectedCount=len(chosen))
+        result.update(described(listed, chosen))
         if missing := _missing(root, place, chosen):
             result["missingScripts"] = missing[:5]
         if None not in runs:
             result["runs"] = sum(runs)
-        if len(listed) <= MOST_TESTS:
-            result["planTests"] = listed
     return result
 
 

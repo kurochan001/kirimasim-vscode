@@ -2606,6 +2606,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 
       const second = await drawn('the second run', () => { run = jobs.runSpice(netlist, true); }, (drawing) => drawing.panel !== panel);
       await drawn('its step', () => click(second.panel, 'step'), (drawing) => points(drawing) === 2);
+      await until('its next pause', () => second.panel.result.live?.control.state === 'paused'); // The points can come first.
       await click(panel, 'run');
       await jobs.control('run', panel.result.run);
       assert.deepEqual([second.panel.result.live?.control.state, second.panel.result.live?.control.points], ['paused', 2], 'the panel of an ended run leaves this one alone');

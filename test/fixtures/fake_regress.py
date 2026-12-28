@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Repeat the failed attempts of a saved regression as `kirimasim-regress run --rerun` does, without a simulator.
 # With a plan in TOML instead, run its tests as `kirimasim-regress run` does. The first seed of a test passes.
-# Files in the root of the plan choose the behaviour: fixed, slow, stubborn, refuse, other, crash, grace.
+# Files in the root of the plan choose the behaviour: fixed, slow, stubborn, leftover, refuse, other, crash, grace.
 
 import hashlib
 import json
@@ -67,7 +67,7 @@ def finish(finished, interrupted=False):
                       "random_seeds": whole and "--random-seeds" in options},
         "places": {"root": str(root.resolve()), "out": str(output.resolve()), "home": None},
         "start": start, "end": datetime.now(timezone.utc).isoformat(timespec="seconds") if finished or interrupted else None,
-        "finished": finished, "interrupted": interrupted, "cleanup_error": False, "jobs": 8, "settings": settings,
+        "finished": finished, "interrupted": interrupted, "cleanup_error": interrupted and (root / "leftover").exists(), "jobs": 8, "settings": settings,
         **replay}))
 
 
@@ -94,6 +94,7 @@ for row in failed:
         if ((root / "slow").exists() or (root / "stubborn").exists()) and not (whole and row is failed[0]):
             # Each job has a session of its own, so a signal to this process never reaches it.
             job = subprocess.Popen(["sleep", "60"], start_new_session=True)
+            (root / "group").write_text(str(os.getpgrp()))
             (root / "pid").write_text(str(job.pid))
             print("started", flush=True)
             while not stopped or (root / "stubborn").exists():

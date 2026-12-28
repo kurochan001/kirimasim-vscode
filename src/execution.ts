@@ -68,6 +68,8 @@ export interface PlanTest {
   script?: string;
   build?: string;
   simulator?: string | null;
+  /** The command before the script. */
+  interpreter?: string;
   skipped?: boolean;
   tags?: string[];
 }
@@ -95,6 +97,9 @@ export interface Preview extends Snapshot {
   formal?: boolean;
   testCount?: number;
   selectedCount?: number;
+  /** The first of the scripts, each after its interpreter, and simulators that the selected tests start. */
+  starts?: string[][];
+  startCount?: number;
   missingScripts?: string[];
   runs?: number;
   /** What the saved plan starts for the test. */
@@ -266,7 +271,9 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
   if (snapshot.attemptsSha256 !== undefined && (!regresses(plan) || !result || !/^[0-9a-f]{64}$/.test(snapshot.attemptsSha256))) {
     return false;
   }
-  if (snapshot.jobsMayRemain !== undefined && (!regresses(plan) || !result || typeof snapshot.jobsMayRemain !== 'boolean')) {
+  // The summary of a UVM project comes last, so its jobs can remain without a result.
+  if (snapshot.jobsMayRemain !== undefined && (typeof snapshot.jobsMayRemain !== 'boolean' || !regresses(plan)
+      || !(result || (plan.kind === 'uvmRegression' && endedWithResult(plan, snapshot))))) {
     return false;
   }
   const { progress } = snapshot;

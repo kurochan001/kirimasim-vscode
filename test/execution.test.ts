@@ -334,6 +334,11 @@ test('RUN-03 only a stopped rerun keeps a result, and only a rerun names a file 
     [rerun, { ...complete, state: 'endUnconfirmed' }, 'endUnconfirmed'],
     [rerun, { ...stopped, jobsMayRemain: true }, 'cancelled'], [rerun, { ...stopped, jobsMayRemain: 1 as never }, 'endUnconfirmed'],
     [{ ...rerun, kind: 'scan' }, { ...complete, jobsMayRemain: true }, 'endUnconfirmed'],
+    [rerun, { state: 'finished', exitCode: 1, jobsMayRemain: true }, 'endUnconfirmed'],
+    // dv.py of a UVM project writes its summary last, so its jobs can remain without a result.
+    [{ ...rerun, kind: 'uvmRegression' }, { state: 'cancelled', stopReason: 'requested', exitCode: -15, jobsMayRemain: true }, 'cancelled'],
+    [{ ...rerun, kind: 'uvmRegression' }, { state: 'finished', exitCode: -9, jobsMayRemain: true }, 'finished'],
+    [{ ...rerun, kind: 'uvmRegression' }, { state: 'endUnconfirmed', exitCode: -9, jobsMayRemain: true }, 'endUnconfirmed'],
     [{ ...rerun, kind: 'simulation' }, stopped, 'endUnconfirmed'],
     [{ ...rerun, kind: 'scan' }, { ...complete, attemptsSha256: '2'.repeat(64) }, 'endUnconfirmed']] as const) {
     const final = await simulateFor(preview, { state: 'running' }, end).job.run(() => undefined);

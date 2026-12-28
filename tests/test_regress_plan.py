@@ -6,7 +6,7 @@ import shutil
 import signal
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from support import ROOT, ReaderCase, sha, write_json
 from kirimasim_reader import execution, regress_plan
@@ -181,10 +181,54 @@ class RegressPlanTests(ReaderCase):
             self.assertTrue({"testCount", "runs", "planTests"}.isdisjoint(plan))
             self.refused("INVALID_INPUT", "tests", plan="検証 project/" + name, tests=["a"])
 
+    def test_the_files_beside_a_csv_plan_belong_to_it(self):
+        def write(name, text):
+            (self.project / name).write_text(text, encoding="utf-8")
+        write("plan.csv", "ID,Test\n")
+        write("builds.csv", "Name,Simulator\nfifo,kirimasim\n")
+        write("other.csv", "")
+        paths = ["検証 project/plan.csv", "検証 project/builds.csv"]
+        job, plan, ref = self.prepare(plan=paths[0])
+        self.assertEqual(plan["sources"], {path: sha(self.root / path) for path in paths})
+        self.assertEqual(list(self.prepare()[1]["sources"]), [self.path])  # Nothing lies beside a plan in TOML.
+        for name, text in (("builds.csv", "Name,Simulator\nfifo,verilator\n"), ("defaults.csv", "Field,Value\n")):
+            job, _, ref = self.prepare(plan=paths[0])
+            write(name, text)
+            with self.assertRaises(ReaderError) as raised:
+                job.start(ref)
+            self.assertEqual(raised.exception.code, "STALE_REFERENCE", name)
+        (self.project / "about.csv").symlink_to(self.project / "other.csv")
+        self.refused("REFUSED", "plan", plan=paths[0])
+        self.assertFalse((self.root / "runs").exists())
+
+    def test_numbers_and_repeated_keys_are_read_as_the_tool_does(self):
+        names = [(test["name"], test["build"], test["simulator"]) for test in listed(
+            '[[build]]\nname = 1\nsimulator = "kirimasim"\n[[item]]\n[[item.test]]\nname = 100\nbuild = 1\n[[item.test]]\nname = 2.0\nbuild = "1"\n')]
+        self.assertEqual(names, [("100", "1", "kirimasim"), ("2", "1", "kirimasim")])
+        for name in ("true", "[1]", "-1"):
+            with self.assertRaises(ReaderError):
+                listed(f'[[item]]\n[[item.test]]\nname = {name}\nbuild = "a"\n')
+        (self.project / "twice.json").write_text('{"item": [], "item": [{"test": [{"name": "a", "name": "b", "script": "b.py"}]}]}')
+        self.assertEqual([test["name"] for test in self.prepare(plan="検証 project/twice.json")[1]["planTests"]], ["b"])
+        for text in ("{", "[]", "\ufeff{}", "[" * 100_000):
+            (self.project / "broken.json").write_text(text, encoding="utf-8")
+            self.assertEqual(self.refused("INVALID_INPUT", ANY, plan="検証 project/broken.json").path, "検証 project/broken.json")
+
     def test_a_long_list_keeps_its_count_only(self):
-        with patch.object(regress_plan, "MOST_TESTS", 1):
+        for limit in ("MOST_TESTS", "LIST_LIMIT"):
+            with patch.object(regress_plan, limit, 1):
+                _, plan, _ = self.prepare()
+            self.assertEqual((plan["testCount"], "planTests" in plan), (2, False))
+            self.assertEqual((plan["starts"], plan["startCount"]), ([["tb/run.py"], ["tb/level.py"]], 2))
+
+    def test_the_confirmation_names_what_the_selected_tests_start(self):
+        self.plan.write_text(PLAN.replace("seeds = 2", 'seeds = 2\ninterpreter = "uv run"').replace(
+            'script = "tb/level.py"', 'script = "tb/level.py"\ninterpreter = "bash -e"') + '[[item.test]]\nname = "built"\nbuild = "fifo"\n', encoding="utf-8")
+        self.assertEqual(self.prepare()[1]["starts"], [["uv run", "tb/run.py"], ["bash -e", "tb/level.py"], ["kirimasim"]])
+        self.assertEqual(self.prepare(tests=["level"])[1]["starts"], [["bash -e", "tb/level.py"]])
+        with patch.object(regress_plan, "MOST_STARTS", 1):
             _, plan, _ = self.prepare()
-        self.assertEqual((plan["testCount"], "planTests" in plan), (2, False))
+        self.assertEqual((plan["starts"], plan["startCount"]), ([["uv run", "tb/run.py"]], 3))
 
     def test_requests_that_no_plan_can_answer(self):
         self.refused("INVALID_INPUT", "tests", tests=["other"])
@@ -324,8 +368,16 @@ class RegressPlanTests(ReaderCase):
             self.assertTrue(changed["inputMismatch"], change)
             self.assertNotIn("artifact", changed)
         for name, value in (("plan", "../plan.toml"), ("plan", "plan.txt"), ("root", "../elsewhere"), ("tests", ["--out"]),
-                            ("tests", ["level", "level"]), ("tags", ["-j"]), ("tags", None), ("sources", {}), ("result", "runs/other"), ("waveRerun", "yes")):
+                            ("tests", ["level", "level"]), ("tags", ["-j"]), ("tags", None), ("sources", {}),
+                            ("sources", {**plan["sources"], "検証 project/builds.csv": "0" * 64}), ("result", "runs/other"), ("waveRerun", "yes")):
             self.assertIn("error", saved(**{name: value}), (name, value))
+        # Beside a plan in CSV other files belong to it, but no file of another name or place.
+        path = "検証 project/plan.csv"
+        known = {path: "0" * 64, "検証 project/builds.csv": "1" * 64}
+        self.assertEqual(saved(plan=path, sources=known)["result"]["sourcePaths"], list(known))
+        for sources in ({**known, "builds.csv": "2" * 64}, {**known, "検証 project/other.csv": "2" * 64}, {**known, "検証 project/about.csv": "x"},
+                        dict(reversed(known.items())), {"検証 project/builds.csv": "1" * 64}):
+            self.assertIn("error", saved(plan=path, sources=sources), sources)
 
     def test_the_tool_is_stopped_by_its_own_signal_only(self):
         (self.project / "slow").touch()

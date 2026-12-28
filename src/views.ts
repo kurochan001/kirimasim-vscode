@@ -678,7 +678,7 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
   }
   const parts: string[] = [];
   if (o.kind === 'execution') {
-    parts.push(entry.rootName, str(o.operation), str(o.top ?? o.test ?? o.netlist ?? o.plan), processState(o.state, t, o.cancelledBeforeLaunch === true));
+    parts.push(entry.rootName, str(o.operation), str(o.top ?? o.test ?? o.netlist ?? o.plan ?? o.table), processState(o.state, t, o.cancelledBeforeLaunch === true));
     if (typeof o.recordedExitCode === 'number') {
       parts.push(t('exit code {0}', o.recordedExitCode));
     }

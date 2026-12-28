@@ -876,7 +876,7 @@ The notification counts the runs that have ended and those that did not pass. Th
 | Draw new seeds for tests with a number of seeds | `--random-seeds`. The result records them, so a failure can be repeated |
 
 - **The root of the plan** is the folder that its paths start from. The extension takes the nearest folder, from the plan upwards, that has all scripts of the plan. If there is none, it asks. The dialog names the scripts that are missing.
-- **Workbooks and CSV files** are read by kirimasim-regress only. The extension shows no names of tests for them and runs all tests. For a choice, make a TOML copy with `kirimasim-regress plan export`. If the workbook is not directly in the workspace folder, the extension asks for the root.
+- **Workbooks and CSV files** are read by kirimasim-regress only. The extension shows no names of tests for them and runs all tests. For a CSV plan the dialog also names the files beside it that kirimasim-regress reads with it, such as `builds.csv`. For a choice, make a TOML copy with `kirimasim-regress plan export`. If the workbook is not directly in the workspace folder, the extension asks for the root.
 - The plan decides which programs start, and they run with your permissions. Run only plans that you trust. The configuration files of kirimasim-regress apply too.
 - The jobs find their simulator as they do in a terminal, by the plan, those configuration files and the environment of VS Code. `kirimasim.executablePath` is not handed to them.
 - `kirimasim.regressionTimeoutSeconds` limits the whole regression, to four hours by default. The time limit of each test is in the plan.
@@ -887,9 +887,9 @@ The notification counts the runs that have ended and those that did not pass. Th
 **▶ Run UVM Regression…** in the title of **Project** runs `scripts/dv.py regress` of a project made from the [UVM template](docs/uvm.md), and opens its summary. The command is also in the Command Palette. It is the same command as in a terminal, so the verdicts are the same.
 
 1. Open the project itself as the workspace folder, the folder that contains `scripts/dv.py` and `vplan/`. [**Open UVM Project**](docs/uvm.md#open-an-existing-project) does this.
-2. Choose the tests by a tag of the item table. `smoke` comes first. `nightly` stands for the functional tests with new seeds, followed by the evidence and the formal checks.
+2. Choose the tests by a tag of the item table. `smoke` comes first. `nightly` stands for the functional tests with new seeds, followed by the evidence and the formal checks. It is offered if the table has tests for all three.
 3. Choose the options. **Repeat each failure once with waveforms** is already selected if the item table says how a test writes them.
-4. Check the dialog. It names the item table, the tag, the number of runs and the full command. Then choose **Run**.
+4. Check the dialog. It names the item table, the tag, the number of runs, the scripts and simulators, and the full command. Then choose **Run**.
 
 | Option | Argument of `dv.py regress` |
 |---|---|

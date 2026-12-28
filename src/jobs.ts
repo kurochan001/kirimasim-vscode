@@ -33,26 +33,32 @@ function rerunDetail(plan: Preview): string[] {
     t('Test  {0}', quote(plan.test ?? '')),
     t('Failed seeds, all of which run again  {0}', seedList(plan.seeds, t)),
     script !== undefined ? t('Script of the saved plan  {0}', quote(script))
-      : t('Build of the saved plan  {0} ({1})', quote(build ?? ''), simulator ?? '-'),
+      : t('Build of the saved plan  {0} ({1})', quote(build ?? ''), simulator === undefined ? '-' : quote(simulator)),
     t('Root of the plan  {0}', quote(plan.root ?? '')),
     ...(plan.environment ? [t('Environment variables  {0}', variables(plan.environment))] : []),
   ];
 }
 
+/** The scripts and simulators, or nothing if only kirimasim-regress can read the plan. */
+function startDetail({ starts = [], startCount = starts.length }: Preview): string[] {
+  const names = starts.map((words) => words.map(quote).join(' '));
+  return names.length ? [t('Scripts and simulators  {0}', shortList(names, t, startCount))] : [];
+}
+
 /** What a plan starts. Only kirimasim-regress reads a workbook or a CSV file, so its tests have no names here. */
 function planDetail(plan: Preview): string[] {
-  const { planTests, tests = [], tags = [], testCount, selectedCount, runs, missingScripts } = plan;
-  const chosen = planTests?.filter((test) => !tests.length && !tags.length || tests.includes(test.name)
-    || test.tags?.some((tag) => tags.includes(tag))) ?? [];
-  const started = [...new Set(chosen.map((test) => test.script ?? test.simulator ?? test.build ?? ''))].filter(Boolean).map(quote);
+  const { tests = [], tags = [], testCount, selectedCount, runs, missingScripts } = plan;
+  const beside = Object.keys(plan.sources ?? {}).filter((file) => file !== plan.plan);
   return [
     t('Plan  {0}', quote(plan.plan ?? '')),
+    ...(beside.length ? [t('Files that belong to it  {0}', beside.map(quote).join(', '))] : []),
     tests.length ? t('Tests  {0} of {1}: {2}', tests.length, testCount ?? '-', shortList(tests.map(quote), t))
       : tags.length ? t('Tests  {0} of {1}, with the tag {2}', selectedCount ?? '-', testCount ?? '-', shortList(tags.map(quote), t))
       : testCount === undefined ? t('Tests  all. Their names are unknown before the run, because only kirimasim-regress reads this kind of file.')
       : t('Tests  all {0} of the plan', testCount),
     ...(runs === undefined ? [] : [t('Runs  {0}, without repetitions', runs)]),
-    ...(started.length ? [t('Scripts and simulators  {0}', shortList(started, t))] : []),
+    ...startDetail(plan),
+    ...(testCount !== undefined && !plan.planTests ? [t('The plan has too many tests to choose from them here, so all of them run.')] : []),
     t('Root of the plan  {0}', quote(plan.root ?? '')),
     ...(missingScripts ? [t('Not found below this root  {0}', missingScripts.map(quote).join(', '))] : []),
   ];
@@ -64,6 +70,7 @@ function projectDetail(plan: Preview): string[] {
     t('Item table  {0}', quote(plan.table ?? '')),
     t('Tests  {0} of {1}, with the tag {2}', plan.selectedCount ?? '-', plan.testCount ?? '-', shortList((plan.tags ?? []).map(quote), t)),
     ...(plan.runs === undefined ? [] : [t('Runs  {0}, without repetitions', plan.runs)]),
+    ...startDetail(plan),
   ];
 }
 

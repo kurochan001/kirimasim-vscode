@@ -1037,6 +1037,8 @@
   "Tests  all {0} of the plan": "テスト  計画の {0} 個すべて",
   "Runs  {0}, without repetitions": "実行回数  {0}（波形付きの再実行を除く）",
   "Scripts and simulators  {0}": "スクリプトとシミュレーター  {0}",
+  "Files that belong to it  {0}": "計画の一部として読むファイル  {0}",
+  "The plan has too many tests to choose from them here, so all of them run.": "テストが多すぎてここでは選べないため、すべて実行します。",
   "The plan decides what is started, with your permissions. The configuration files of kirimasim-regress apply too.": "起動するプログラムは計画で決まり、あなたの権限で動きます。kirimasim-regress の設定ファイルも使われます。",
   "Run this regression with kirimasim-regress?": "この回帰テストを kirimasim-regress で実行しますか？",
   "Verification Plan": "検証計画",

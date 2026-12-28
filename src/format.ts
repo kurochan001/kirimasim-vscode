@@ -757,9 +757,9 @@ export function seedList(seeds: unknown, t: Translate): string {
   return shortList(all.map((seed) => seed === null ? t('unseeded') : str(seed)), t);
 }
 
-export function shortList(all: string[], t: Translate): string {
+export function shortList(all: string[], t: Translate, total = all.length): string {
   const shown = all.slice(0, 20).join(', ');
-  return all.length > 20 ? t('{0} and {1} more', shown, all.length - 20) : shown;
+  return total > 20 ? t('{0} and {1} more', shown, total - 20) : shown;
 }
 
 /** The variables that a rerun sets for its jobs. The reader takes only known names with checked values. */

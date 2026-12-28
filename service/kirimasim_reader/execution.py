@@ -464,6 +464,14 @@ def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str
                 reason = pending
                 kill_at = time.monotonic() + (jobs.seconds() if jobs else grace)
             if end_by is not None and now >= end_by:
+                if jobs and jobs.orphans and not (reason or forwarded or killed or _group_gone(process.pid)):
+                    # A script died and left the tool that it had started. That one still has to end its jobs.
+                    forwarded, end_by, kill_at = True, None, now + jobs.seconds()
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                    continue
                 state = "endUnconfirmed"
                 break
             if not io.get_map():
@@ -595,7 +603,7 @@ class Execution:
         start = _now()
         result: Record = {"state": "failedToStart", "stopReason": None}
         # The list of tests served the confirmation. The hash of the plan stays.
-        kept = {key: value for key, value in plan.items() if key not in ("planTests", "knownTags")}
+        kept = {key: value for key, value in plan.items() if key not in ("planTests", "knownTags", "starts", "startCount")}
         request = strictjson.dumps({**kept, "started": start}).encode()
         written = None
         collected = None
@@ -716,6 +724,8 @@ class Execution:
     def _artifact(self, plan: Record, result: Record, design_sha256: str | None) -> None:
         """Extract the recorded tool version without an extra unconfirmed CLI invocation."""
         inspection = plan["kind"] == "inspect"
+        if plan["kind"] == "uvmRegression" and uvm_run.jobs_may_remain(self.root, plan):
+            result["jobsMayRemain"] = True
         try:
             # All planned destinations are fixed paths below runs/<id>. Open without following links.
             file = self.root.read(os.path.join(self.root.real, plan["result"]), preview=inspection)
@@ -784,9 +794,7 @@ class Execution:
             if isinstance(version, str):
                 result["version"] = version[:128]
             if parts:
-                result["attemptsSha256"], remain = parts
-                if remain:
-                    result["jobsMayRemain"] = True
+                result["attemptsSha256"] = parts
             elif plan["kind"] in REGRESS_KINDS:
                 if rerun.jobs_may_remain(doc):
                     result["jobsMayRemain"] = True

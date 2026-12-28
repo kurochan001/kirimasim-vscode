@@ -37,6 +37,7 @@ RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
 REGRESS_KINDS = ("rerun", "regression", "uvmRegression")  # Runs of kirimasim-regress, the last one through dv.py
 PLAN_FORMS = (".toml", ".json", ".xlsx", ".csv")
+PLAN_COMPANIONS = ("builds.csv", "defaults.csv", "about.csv", "coverage.csv", "exclusions.csv")
 REGRESSION_OPTIONS = {"randomSeeds": "--random-seeds", "coverage": "--coverage", "waveRerun": "--wave-rerun"}
 UVM_SCRIPT = "scripts/dv.py"
 UVM_OPTIONS = {"waveRerun": "--wave-rerun", "evidence": "--evidence", "formal": "--formal"}
@@ -159,6 +160,13 @@ def _rerun_fields(doc: Record, directory: str) -> Record:
     return fields
 
 
+def companions(plan: str) -> list[str]:
+    """What kirimasim-regress reads beside a plan in CSV, where a workbook has further sheets."""
+    if not plan.lower().endswith(".csv"):
+        return []
+    return [os.path.join(os.path.dirname(plan), name) for name in PLAN_COMPANIONS]
+
+
 def _regression_fields(doc: Record, directory: str) -> Record:
     """The plan and the selection. The plan itself can have changed since, so it is not opened."""
     path = check.text(doc, "plan")
@@ -166,13 +174,14 @@ def _regression_fields(doc: Record, directory: str) -> Record:
     place = check.text(doc, "root")
     _require(place == "." or is_child_path(place), "root")
     sources = check.obj(doc.get("sources"), "sources")
-    _require(list(sources) == [path], "sources")
-    _hash(sources[path], "sources")
+    _require(bool(sources) and next(iter(sources)) == path and set(sources) <= {path, *companions(path)}, "sources")
+    for digest in sources.values():
+        _hash(digest, "sources")
     selection = {key: check.strings(doc, key) for key in ("tests", "tags")}
     for key, names in selection.items():
         _require(len(set(names)) == len(names) and all(TEST_NAME.fullmatch(name) for name in names), key)
     _require(doc.get("result") == directory + "/regression/regression.json", "result")
-    return {"plan": path, "planRoot": place, **selection, "sourcePaths": [path],
+    return {"plan": path, "planRoot": place, **selection, "sourcePaths": list(sources),
             **{name: True for name in REGRESSION_OPTIONS if name in doc and check.boolean(doc, name)}}
 
 
@@ -254,7 +263,9 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
         _require("artifact" in summary and summary["operation"] in REGRESS_KINDS, "attemptsSha256")
         summary["attemptsSha256"] = _hash(doc["attemptsSha256"], "attemptsSha256")
     if "jobsMayRemain" in doc:
-        _require("artifact" in summary and summary["operation"] in REGRESS_KINDS, "jobsMayRemain")
+        # The summary of a UVM project comes last, so a stop leaves jobs without a result.
+        ended = "artifact" in summary or (summary["operation"] == "uvmRegression" and state in ("finished", "cancelled"))
+        _require(ended and summary["operation"] in REGRESS_KINDS, "jobsMayRemain")
         summary["jobsMayRemain"] = check.boolean(doc, "jobsMayRemain")
 
 

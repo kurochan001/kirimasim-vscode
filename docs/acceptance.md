@@ -361,6 +361,7 @@ The attempt with seed 1 passed and offers only its log and result. No attempt of
 | Rename `tb` and choose the plan again | The extension asks where the files of the plan are. The dialog names `tb/run.py` as not found |
 | Create the file `slow`, run the plan and choose **Cancel** | **Unfinished** and **Interrupted**. The process whose number is in the file `pid` has ended |
 | Make a workbook with `kirimasim-regress plan export plan.toml --xlsx plan.xlsx` and run it | No choice of tests. The dialog says that their names are unknown. The verdicts are the same |
+| Choose a CSV plan with `defaults.csv` beside it. Change `defaults.csv` while the dialog is open, then **Run** | The dialog names both files. Nothing starts, and a new confirmation is needed |
 
 The [desktop test](../test/vscode/suite.ts) does most of these steps, and the [service tests](../tests/test_regress_plan.py) add malformed plans, links, a changed plan, another selection in the result and saved records.
 

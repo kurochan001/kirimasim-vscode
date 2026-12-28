@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import sys
 import time
 import unittest
@@ -182,6 +183,43 @@ class UvmRunTests(ReaderCase):
         part = self.ok("results.open", path=plan["output"] + "/regression/sim")
         self.assertTrue(part["interrupted"])
         self.assertEqual(self.ok("results.open", path=plan["output"])["state"], "cancelled")
+
+    def test_jobs_that_a_stop_left_behind_are_named_without_a_summary(self):
+        for name in ("slow", "leftover"):
+            (self.root / name).touch()
+        job, plan, ref = self.prepare(tags=["functional"])
+        end, _ = self.finish(job, ref, stop_at=1)
+        self.assertEqual((end["state"], "result" in end, end["jobsMayRemain"]), ("cancelled", False, True))
+        self.assertTrue(self.ok("results.open", path=plan["output"])["jobsMayRemain"])
+
+    def test_the_tool_still_ends_its_jobs_when_dv_py_dies(self):
+        (self.root / "slow").touch()
+        job, plan, ref = self.prepare(tags=["functional"])
+        job.start(ref)
+        end = time.monotonic() + 60
+        while not (self.root / "pid").exists() and time.monotonic() < end:
+            time.sleep(0.02)
+        os.kill(int((self.root / "group").read_text()), signal.SIGKILL)
+        state = {}
+        while state.get("state") not in TERMINAL and time.monotonic() < end:
+            state = job.status(ref)
+            time.sleep(0.02)
+        self.assertEqual((state["state"], state["exitCode"], state["stopReason"], "jobsMayRemain" in state),
+                         ("finished", -signal.SIGKILL, None, False))
+        self.assertEqual((self.root / "signals").read_text(), "1")
+        for pid in ("pid", "group"):
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int((self.root / pid).read_text()), 0)
+        self.assertEqual(self.ok("results.open", path=plan["output"])["state"], "finished")
+
+    def test_a_part_without_a_test_of_its_own_is_not_offered(self):
+        text = self.table.read_text()
+        for tag in ("evidence", "formal"):
+            self.table.write_text(text.replace(f'tags = ["{tag}"]', 'tags = ["other"]'))
+            self.assertNotIn("nightly", self.prepare()[1]["knownTags"])
+            self.refused("INVALID_INPUT", "tags", tags=["nightly"])
+            self.refused("INVALID_INPUT", tag, **{tag: True})
+            self.assertTrue(self.prepare(**{"formal" if tag == "evidence" else "evidence": True})[1]["runs"])
 
     def test_the_wait_follows_the_part_that_is_running(self):
         job, plan, ref = self.prepare(evidence=True)

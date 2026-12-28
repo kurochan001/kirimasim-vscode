@@ -59,9 +59,10 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     except ReaderError as exc:
         raise exc.at(table)
     # Without the merged coverage the evidence has nothing to judge, and the formal checks alone leave no summary.
-    known = dict.fromkeys(tag for test in listed for tag in test.get("tags", []) if tag not in OWN_PARTS.values())
-    if "functional" in known:
-        known[NIGHTLY] = None
+    found = dict.fromkeys(tag for test in listed for tag in test.get("tags", []))
+    known = {tag: None for tag in found if tag not in OWN_PARTS.values()}
+    if found.keys() >= {"functional", *OWN_PARTS.values()}:
+        known[NIGHTLY] = None  # Without a test of its own, a part fails and leaves nothing in the summary.
     if not known:
         raise ReaderError(INVALID_INPUT, "no test of the item table has a tag", path=table, field="tags")
     if "tags" in params:
@@ -71,6 +72,9 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     else:
         tags = ["smoke"] if "smoke" in known else [next(iter(known))]
     options = {name: True for name in UVM_OPTIONS if name in params and check.boolean(params, name)}
+    for part, tag in OWN_PARTS.items():
+        if part in options and tag not in found:
+            raise ReaderError(INVALID_INPUT, f"no test of the item table has the tag {tag}", path=table, field=part)
     waveforms = any("wave_arg" in entry for entry in (
         doc.get("defaults", {}), *(test for item in doc["item"] for test in item.get("test", []))))
     if "waveRerun" in options and not waveforms:
@@ -81,13 +85,12 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     chosen = {test["name"] for part in parts for test in part}
     runs = [test["runs"] for part in parts for test in part if not test.get("skipped")]
     result: Record = {"table": table, "sources": {path: file.sha256 for path, file in files.items()}, "tags": tags, **options,
-                      "knownTags": list(known), "waveforms": waveforms, "testCount": len(listed), "selectedCount": len(chosen),
+                      "knownTags": list(known), "waveforms": waveforms,
+                      **regress_plan.described(listed, [test for test in listed if test["name"] in chosen]),
                       "stopSeconds": rerun.stop_wait({}, os.cpu_count() or 1), "args": uvm_arguments(tags, options, output),
                       "result": f"{output}/regression/{uvm_regression.SUMMARY}"}
     if None not in runs:
         result["runs"] = sum(runs)
-    if len(listed) <= regress_plan.MOST_TESTS:
-        result["planTests"] = listed
     return result
 
 
@@ -103,10 +106,21 @@ def matches(request: Record, doc: Record) -> bool:
     return doc.get("schema") == uvm_regression.SCHEMA and doc.get("run") == "regression" and found == _parts(request["tags"], request)
 
 
-def collect(root: Root, plan: Record) -> tuple[str, bool] | None:
-    """The digest of the parts, and whether a job may be left. None if a part does not come from the confirmed table."""
+def jobs_may_remain(root: Root, plan: Record) -> bool:
+    """Whether a part names a job that it could not end. This needs no summary, which dv.py writes last."""
+    base = os.path.join(root.real, os.path.dirname(plan["result"]))
+    for part in _parts(plan["tags"], plan):
+        try:
+            if rerun.jobs_may_remain(check.obj(strictjson.loads(root.read(os.path.join(base, part, regression.META)).data), "")):
+                return True
+        except ReaderError:
+            continue  # The run ended before this part began.
+    return False
+
+
+def collect(root: Root, plan: Record) -> str | None:
+    """The digest of the parts. None if one of them does not come from the confirmed table."""
     hashes: dict[str, str] = {}
-    remain = False
     base = os.path.join(root.real, os.path.dirname(plan["result"]))
     try:
         for part in _parts(plan["tags"], plan):
@@ -114,12 +128,11 @@ def collect(root: Root, plan: Record) -> tuple[str, bool] | None:
             doc = check.obj(strictjson.loads(meta.data), "")
             if check.obj(doc.get("plan"), "plan").get("sha256") != plan["sources"][plan["table"]]:
                 return None
-            remain = remain or rerun.jobs_may_remain(doc)
             hashes[f"{part}/{regression.META}"] = meta.sha256
             hashes[f"{part}/{regression.LINES}"] = root.read(os.path.join(base, part, regression.LINES)).sha256
     except ReaderError:
         return None
-    return uvm_regression.parts_digest(hashes), remain
+    return uvm_regression.parts_digest(hashes)
 
 
 class Progress:
