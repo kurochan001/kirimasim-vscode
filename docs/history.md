@@ -1814,3 +1814,21 @@ On 2026-12-28 formal runs got a third choice, [**Native with antecedents**](../R
 | Desktop suite with kirimasim 0.7.5 | All 98 steps and Restricted Mode passed in VS Code 1.151.1 and 1.90.0, without a skipped step |
 
 **The step for editing a netlist (T52) had failed in VS Code 1.151.1**, four times in four runs of the suite, also at `d11303d` without this change. It took back a typed line with the command `undo`, which did not reach the netlist in a window that was not in front. VS Code sends this command to whatever has the focus. What received it here is not known. The step now deletes the line with an edit of its own. The extension never uses this command, so its own **Undo** was not affected.
+
+### Editing a netlist inside VS Code on macOS and Ubuntu (S7b)
+
+On 2026-12-28 the [steps for editing](acceptance.md#schematics-of-spice-netlists-s2) ran inside VS Code, which [the first record](#editing-a-netlist-in-its-schematic-s7b) still lacked. A script sent mouse and key events to the window and answered the questions, as a user would. kirimaspice was built from its `main` at `0b2ae43`. The hosts were macOS 27.3 and Ubuntu 24.04.5 (arm64) in a container on the same Mac.
+
+| Check | VS Code 1.151.1 and 1.90.0 on macOS | The same versions on Ubuntu |
+|---|---|---|
+| The eight steps for editing (S7b) | Passed | Passed |
+| The steps for moving symbols (S7a) and for the drawing (S2), again with the changed code | Passed | Passed, without the two points that need kirimaspice 0.0.3 |
+| Desktop suite with kirimasim 0.7.5, at `f08dda5` | [Passed](#assertions-that-nothing-triggers-io-03-run-01) | All 98 steps and Restricted Mode passed, without a skipped step |
+| `check-spice.py` | All six netlists are the same | Not run |
+
+- **Undo in the editor works with the keys**, also in 1.151.1. Only the command `undo` of the desktop suite had missed the netlist.
+- **Step 5 showed no message.** In this netlist no line besides the elements names `cz`, so that is right.
+- **Step 7 named `R1`**, which step 6 had just taken away. It now names `RZ`.
+- **One run on Ubuntu stopped after 80 steps.** It had reached the time limit of 180 seconds while a build ran beside it. Without the build, all steps passed in less than two minutes.
+
+WSL2 and Remote SSH are still open.

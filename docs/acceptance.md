@@ -153,7 +153,7 @@ For editing (S7b), with a kirimaspice that has `inspect --stdin`, go on with a f
 4. Double-click `M6`, write `W=80u L=0.5u` and press **Enter**. Only its width may change. Do the same with `W=80u L=` for a value that is not complete: a message must give the reason, and nothing may change.
 5. Select `CC` and press **Delete**. A message must appear if a line still names the net `cz`.
 6. Press **Ctrl+Z**, on macOS **Cmd+Z**, in the schematic until **Undo** is disabled. The text must be the original one.
-7. Type a letter in the netlist and try to delete `R1` in the schematic. A message must say that the netlist has changes. Undo it in the editor. The edit must work again.
+7. Type a letter in the netlist and try to delete `RZ` in the schematic. (`R1` went away with step 6.) A message must say that the netlist has changes. Undo it in the editor. The edit must work again.
 8. Open `editing.sp`, enter `X1` and change the value of `Rl`. A question must say that `inv` is used twice.
 
 | ID | Case | Where |
