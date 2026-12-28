@@ -43,6 +43,11 @@ export interface Opened {
   plots: PlotInfo[];
 }
 
+/** kirimaspice can record device parameters in these real analyses. */
+export function supportsOperating(plot: PlotInfo | undefined): boolean {
+  return !!plot?.points && !plot.complex && /^(?:DC Sweep|(?:DC )?Operating Point|Transient Analysis)$/i.test(plot.name);
+}
+
 interface PlotPage {
   plot: number;
   total: number;
@@ -345,11 +350,24 @@ export class WavePanel implements vscode.Disposable {
   }
 
   private giveAsked(): void {
+    // The schematic can show the operating point while the panel starts on AC.
+    const plots = this.opened?.plots;
+    if (plots && !supportsOperating(plots[this.plot]) && this.asked.some((group) => probeOf(group)?.startsWith('@'))) {
+      const plot = plots.findIndex(supportsOperating);
+      if (plot >= 0) {
+        void this.receive({ type: 'plot', request: this.request, plot });
+        return;
+      }
+    }
     for (const groups of this.asked.splice(0)) {
       const probe = probeOf(groups);
-      const { netlist, live } = this.result;
-      this.send({ type: 'add', plot: this.plot, groups, record: !!probe && netlist !== undefined && !live && !this.result.probe?.includes(probe) });
+      this.send({ type: 'add', plot: this.plot, groups, record: this.canRecord(probe) });
     }
+  }
+
+  private canRecord(probe: string | undefined): probe is string {
+    const { netlist, live, probe: previous = [] } = this.result;
+    return !!probe && netlist !== undefined && !live && previous.length < 64 && !previous.some((name) => name.toLowerCase() === probe);
   }
 
   /** The page can only name plots and signals by their numbers, and places on the axis. */
@@ -386,7 +404,7 @@ export class WavePanel implements vscode.Disposable {
     }
     if (message.type === 'record') {
       const probe = probeOf(this.latest);
-      if (probe && !this.result.live && this.result.netlist !== undefined) {
+      if (this.canRecord(probe)) {
         await this.owner.record(this.result, probe, this.latest);
       }
       return;
@@ -632,7 +650,7 @@ export class WaveView implements vscode.Disposable {
 <div id="list" role="group" aria-label="${text(t('Signals'))}"></div><span id="found" role="status"></span></div>
 <div id="view"><canvas id="plot" tabindex="0" role="application" aria-label="${
   text(t('Waveforms. Left and Right move the cursor, + and − zoom, Page Up and Page Down go along the axis, A and B choose the cursor.'))}" hidden></canvas><div id="band" hidden></div><div id="notice" role="status"></div></div></main>
-<div id="bottom"><span id="note"></span> ${button('record', t('Run Again and Record This Current'), t('Run Again and Record It…'), ' hidden')} <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table>
+<div id="bottom"><span id="note"></span> ${button('record', t('Run Again and Record This Signal'), t('Run Again and Record It…'), ' hidden')} <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table>
 <section id="measures" aria-labelledby="measured" hidden><span id="measured">${text(t('Measures'))}</span> <span id="cut"></span><table id="results" aria-labelledby="measured"><thead><tr>${
   [t('Name'), t('Value'), t('Analysis'), t('Condition'), t('Details')].map((label) => `<th scope="col">${text(label)}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></section>
 <section id="changes" aria-label="${text(t('Changed during the run'))}" hidden><div class="tools"><span id="changed">${text(t('Changed during the run'))}</span>${

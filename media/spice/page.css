@@ -2,6 +2,14 @@
    SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
 /* The frame of the page (header, notice, buttons) comes from media/schematic/page.css. */
 #connections[aria-pressed="true"] { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#operating { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-height: 22vh; overflow: auto; padding: 4px 12px 8px; }
+#operating span { color: var(--vscode-descriptionForeground); }
+#operating button { padding: 3px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; font: inherit;
+  font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums;
+  border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+  color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+#operating button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+#operating button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
 .tools button:disabled { opacity: 0.5; cursor: default; }
 footer { min-height: 1.4em; padding: 4px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent));
   font-family: var(--vscode-editor-font-family, monospace); }

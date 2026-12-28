@@ -128,7 +128,29 @@
       lit.forEach((part) => part.classList.add('lit'));
     }
     at('selected').textContent = shown ? [describe(selected), selected && valueOf(selected)].filter(Boolean).join(' · ') : '';
+    operating();
     at('goto').disabled = at('wave').disabled = !selected;
+  }
+
+  /** Keep the parameters off the wires, even on a dense drawing. */
+  function operating() {
+    const line = at('operating');
+    const focus = document.activeElement?.dataset?.parameter;
+    const entries = shown && valued && !at('stale').textContent && selected?.terminal === undefined
+      ? values?.operating?.filter((v) => v.element === selected?.element) : undefined;
+    line.replaceChildren();
+    line.hidden = !entries?.length;
+    if (line.hidden) { return; }
+    tag('span', line, shown.texts.operating);
+    for (const { element, parameter, unit, value } of entries) {
+      const measured = value !== undefined;
+      const label = measured ? phrase(waveScale.numbers(value), unit) : '—';
+      const title = fill(measured ? shown.texts.recorded : shown.texts.missing, parameter);
+      const button = tag('button', line, `${parameter} ${label}`, { title, 'aria-label': `${parameter} ${label}. ${title}` });
+      button.dataset.parameter = parameter;
+      button.onclick = () => post('operating', { element, parameter });
+      if (focus === parameter) { button.focus({ preventScroll: true }); }
+    }
   }
 
   function select(selection, reveal) {
@@ -819,6 +841,7 @@
     } else if (data.type === 'stale') {
       at('stale').hidden = !data.text;
       at('stale').textContent = data.text ?? '';
+      operating();
     }
   });
   vscode.postMessage({ type: 'ready' });

@@ -2180,3 +2180,19 @@ On 2026-12-28, nine [CI](../.github/workflows/ci.yml) runs after `07a9e0a` still
 | Workflow, shell scripts and documentation | actionlint and ShellCheck passed. All local links resolved |
 
 The desktop and external tool suites were not run for this change to CI. The manual macOS 26 run is for release time.
+
+### Operating values of transistors (S5)
+
+On 2026-12-28 the maintainer approved [showing operating values on the schematic](../README.md#values-on-the-schematic-s5) and asking before recording a missing parameter in another run. The schematic reads only the selected transistor's parameters alongside the usual voltages and currents. A dash marks a missing column. Zero has a value and a unit.
+
+| Check on macOS 27.3 arm64 | Result |
+|---|---|
+| `./check.sh` with Python 3.14.7 and Node.js 24.24.0 | 564 Python and 271 TypeScript tests passed, including a parameter in column 201. Japanese translations and the VSIX passed |
+| [Six fixtures](../scripts/check-spice.py) with kirimaspice built at `47b9ee23` | All six circuits matched |
+| A temporary circuit inspected and run with that build through the service | The extension named 52 parameters of a MOSFET, another inside an instance, a power MOSFET, a JFET, a MESFET and a bipolar transistor. All led back to the right device. The names and units matched the columns at the first and last points of a DC sweep, operating point and transient. The record kept all 52 requests and the input was unchanged |
+| [Two-stage amplifier](../test/fixtures/spice/opamp_two_stage.sp) with the same build | `@m6[gm]` gave 461.124 µS at the operating point |
+| Desktop suite with VS Code 1.151.1 and 1.90.0, kirimasim 0.7.5 and a stand-in for kirimaspice | Both passed all 108 steps including Restricted Mode. With an AC plot and an operating point, a second confirmed run kept `gm`, added `vth` and left the netlist unchanged |
+
+The first run with 1.151.1 timed out while selecting an existing terminal in the netlist. The test now returns to the editor after opening the schematic before moving the cursor. The next runs passed.
+
+The [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), Linux desktop, WSL2 and Remote SSH remain open.

@@ -7,7 +7,7 @@ import type { ServiceClient } from './client';
 import type { Quantity } from './netlist';
 import { Services } from './services';
 import { originOf } from './spiceControl';
-import { Opened, openResult, READ_MS, reasonOf, Result, WaveView } from './spiceWaves';
+import { Opened, openResult, READ_MS, reasonOf, Result, supportsOperating, WaveView } from './spiceWaves';
 
 const t = vscode.l10n.t;
 
@@ -30,6 +30,8 @@ export interface Values {
   nets: Array<[net: string, value: string]>;
   /** `terminal` is -1 for the current through the whole element. */
   currents: Array<[element: number, terminal: number, value: string]>;
+  /** For the transistor selected on the sheet. A missing column stays distinct from zero. */
+  operating: Array<{ element: number; parameter: string; unit: string; value?: string }>;
 }
 
 interface Point {
@@ -63,15 +65,23 @@ export class SpiceValues {
         return t('The results of this run have no points.');
       }
       const size = plot.complex ? 16 : 8;
-      const values: Values = { title: result.title, origin: originOf(result, t), plot: plot.name, axis: plot.axis, x: '', cursor: at.cursor, nets: [], currents: [] };
+      const values: Values = { title: result.title, origin: originOf(result, t), plot: plot.name, axis: plot.axis, x: '', cursor: at.cursor, nets: [], currents: [], operating: [] };
       for (let i = 0; i < wanted.length || !values.x; i += MOST_NAMES) {
         const part = wanted.slice(i, i + MOST_NAMES);
         const answer = await client.request<Point & { [key: string]: never }>('waves.point', { plot: at.plot, index: at.index, names: part.map(({ name }) => name) }, READ_MS);
         const bytes = Buffer.from(answer.values, 'base64');
         values.x = answer.x;
-        answer.found.forEach((place, k) => {
-          const what = part[place];
-          const value = bytes.subarray(k * size, (k + 1) * size).toString('base64');
+        const found = new Map(answer.found.map((place, k) => [place, bytes.subarray(k * size, (k + 1) * size).toString('base64')]));
+        part.forEach((what, place) => {
+          const value = found.get(place);
+          if ('parameter' in what) {
+            if (supportsOperating(plot)) {
+              const { element, parameter, unit } = what;
+              values.operating.push({ element, parameter, unit, value });
+            }
+            return;
+          }
+          if (!value) { return; }
           if ('net' in what) { values.nets.push([what.net, value]); } else { values.currents.push([what.element, what.terminal ?? -1, value]); }
         });
       }

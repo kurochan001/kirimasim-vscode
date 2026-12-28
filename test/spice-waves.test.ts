@@ -61,6 +61,12 @@ test('SPICE-04 the marks of an axis are round and lie inside it', () => {
   assert.ok(scale.logTicks(1e-12, 1e12, 5).length <= 6);
 });
 
+test('S5 a raw operating value has the unit of its column', () => {
+  assert.equal(scale.unitOf({ name: '@m1[gm]', kind: 'admittance' }), 'S');
+  assert.equal(scale.unitOf({ name: '@m1[cgs]', kind: 'capacitance' }), 'F');
+  assert.equal(scale.unitOf({ name: 'v(@q1[vce])', kind: 'voltage' }), 'V');
+});
+
 test('SPICE-04 a place on the axis leads to its value and back, also on a logarithmic axis', () => {
   for (const view of [{ begin: 0, end: 1e-3, log: false }, { begin: 10, end: 1e5, log: true }]) {
     const { x, value, left, right } = plot.across(view, 800);
@@ -302,6 +308,34 @@ test('SPICE-04 the curves of a nested sweep are told apart, and an operating poi
   assert.deepEqual(page.rows(), [['Signal', 'Value'], ['v(d)', '1.5 V'], ['i(vd)', '−2 mA']]);
   assert.deepEqual(seen.at(-1), { request: 1, type: 'drawn', plot: 1, signals: ['v(d)', 'i(vd)'] });
   assert.ok(page.part('main').hidden && page.part('fit').disabled);
+  page.hear({ request: 1, type: 'add', plot: 1, groups: [['@m1[gm]']], record: true });
+  assert.deepEqual([page.part('note').textContent, page.part('record').hidden], ['No @m1[gm]', false]);
+  page.hear({ request: 1, type: 'add', plot: 1, groups: [['i(vd)']] });
+  page.serve();
+  assert.deepEqual(page.rows()[1], ['i(vd)', '−2 mA']);
+  assert.ok(page.part('record').hidden);
+});
+
+test('S5 the selected parameter reaches the table even after the first 200 columns', (context) => {
+  const root = mkdtempSync(join(tmpdir(), 'kirimasim-vscode-'));
+  context.after(() => rmSync(root, { recursive: true }));
+  const columns = Array.from({ length: 200 }, (_, i) => `\t${i}\tv(n${i})\tvoltage\n`);
+  columns.push('\t200\t@m1[gm]\tadmittance\n');
+  const data = new Float64Array(columns.length);
+  data[200] = 0.002;
+  writeFileSync(join(root, 'op.raw'), Buffer.concat([
+    Buffer.from(`Title: t\nPlotname: DC Operating Point\nFlags: real\nNo. Variables: 201\nNo. Points: 1\nVariables:\n${columns.join('')}Binary:\n`),
+    Buffer.from(data.buffer),
+  ]));
+  const page = openPage(['op.raw'], root);
+  page.show();
+  assert.equal(page.rows().length, 201);
+  for (const name of ['@m1[gm]', 'v(n199)', '@m1[gm]']) {
+    page.hear({ request: 1, type: 'add', plot: 0, groups: [[name]] });
+  }
+  page.serve();
+  assert.deepEqual(page.rows()[1], ['@m1[gm]', '2 mS']);
+  assert.equal(page.rows().length, 201);
 });
 
 test('SPICE-04 at most eight signals share the panel, and each keeps its colour', () => {

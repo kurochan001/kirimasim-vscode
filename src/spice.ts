@@ -406,6 +406,7 @@ export class SpiceView implements vscode.Disposable {
 <div id="table" hidden><div id="problems" role="alert" hidden></div><table id="nets"></table></div>
 <div id="notice" role="status" hidden><div id="text"></div><div id="choices"></div><button id="action" hidden></button></div></main>
 <footer id="selected" role="status"></footer>
+<div id="operating" role="group" aria-label="${text(t('Transistor operating values'))}" hidden></div>
 ${['elk-api.js'].map((name) => script('node_modules', 'elkjs', 'lib', name)).join('\n')}
 ${['layout.js', 'canvas.js'].map((name) => script('media', 'schematic', name)).join('\n')}
 ${script('media', 'waves', 'scale.js')}
@@ -474,6 +475,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
         notDrawn: t('{0} is not drawn', '{0}'), split: t('The net {0} is drawn in several parts: {1}', '{0}', '{1}'),
         joined: t('The nets {0} and {1} are drawn as one', '{0}', '{1}'),
         value: t('Value'), reading: t('Reading…'), cursor: t('Cursor A'), first: t('First point'), noRoom: t('Values without room: {0}. Select a net or element to read its value.', '{0}'),
+        operating: t('Operating values'), recorded: t('Show {0} in the waveform panel', '{0}'),
+        missing: t('{0} is missing from this plot. Open the waveform panel for recording options.', '{0}'),
       } });
     }
     this.send({ type: 'stale', text: this.stale });
@@ -497,10 +500,10 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
         if (!shown || !level) {
           return;
         }
-        const wanted = level.quantities();
+        const wanted = level.quantities(shown.selection);
         const answer = wanted.length ? await this.readValues(shown, wanted, ask) : t('No instance of this subcircuit is shown, so the results have no values for it.');
         ask = false;
-        if (this.valued && this.shown === shown) {
+        if (this.valued && this.shown === shown && !this.more) {
           this.send({ type: 'values', request: shown.request, ...(typeof answer === 'string' ? { reason: answer } : answer) });
         }
       } while (this.more && this.valued);
@@ -544,6 +547,10 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       this.go(level.trail.slice(0, message.index + 1));
     } else if (message.type === 'goto') {
       await this.goto();
+    } else if (message.type === 'operating' && this.valued && !this.stale && !shown.error) {
+      // The page can choose a parameter but never supplies a signal name or a CLI argument.
+      const value = level.operating(shown.selection).find((v) => v.element === message.element && v.parameter === message.parameter);
+      if (value) { await this.showWaveform(shown, [[value.name]]); }
     } else if (message.type === 'wave' && shown.selection) {
       const groups = level.signals(shown.selection);
       if (groups.length) {
@@ -933,6 +940,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     if (this.shown) {
       this.shown.selection = selection;
       this.showMarks(true);
+      if (this.valued && this.shown.level?.operating(selection).length) { void this.updateValues(); }
     }
   }
 
@@ -957,6 +965,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       shown.selection = found;
       this.showMarks();
       this.send({ type: 'select', request: shown.request, selection: found });
+      if (this.valued && level.operating(found).length) { void this.updateValues(); }
     }
   }
 

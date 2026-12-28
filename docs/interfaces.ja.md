@@ -761,6 +761,8 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 
 **S5 の追加の信号**　種類が `spice` のプレビューには、`probe` も渡せます。`i(x1.m3)` のような互いに異なる名前のリストで、64 件までです。1件ごとに、引数に `--probe=<名前>` を加えます。`set` と同じように、リストは `request.json` と概要に残り、リーダーはそこから引数を組み立て直します。`--help` に `--probe SIGNAL` がなければ、何も起動せず `controlRefused=true` を入れます。回路にない名前は、kirimaspice が記録から省き、`stderr.log` に書きます。
 
+トランジスターの動作点の値には、選んだインスタンスと素子の種類に合うパラメーターから、回路図が信号名を組み立てます。サービスでも両方を検査します。階層名は小文字で200文字までです。0個以上の `x` のインスタンスと、`m`、`j`、`z`、`q` のいずれかの素子を点で区切ります。名前には ASCII の英数字、`_`、`$`、`#`、`+`、`-` を使えます。電圧は、引数と実行記録では `@x1.m1[vth]`、raw ファイルでは `v(@x1.m1[vth])` です。コンダクタンスと容量には、どちらも `@x1.m1[gm]` など同じ名前を使います。電流には引き続き端子名を使います。`waves.point` に列がない項目は、値を未記録として扱います。
+
 **S5 の測定結果**　報告のハッシュが記録と同じで、スキーマが `kirimaspice.result/1` なら、概要に `measures` の最初の 1,000 件が入ります。512 KiB を超えるときは、もっと少なくなります。入りきらなければ、全体の数が `measuresTotal` に入ります。各項目には `name`、`analysis`、`value` があり、プログラムが出力していれば `error`、`outer`、`step`、`temperature` も入ります。数値 `at`、`with`、`trig`、`targ`、`from`、`to` は、`more` にまとめます。報告が変わっているか読めないときは、`reportRefused` に理由が入ります。その場合も、記録のほかの部分は開きます。この引数ができる前の記録も有効です。
 
 **SPICE-06・SPICE-07**　[実行サービス](../service/kirimasim_reader/spice_control.py)は、プログラムの標準入出力を通して [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md) でやり取りします。ポートは開きません。

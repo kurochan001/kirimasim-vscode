@@ -12,6 +12,7 @@
   const $ = (id) => document.getElementById(id);
   const canvas = $('plot');
   const MOST = SHAPES.length; // Signals at once: one colour and shape for each
+  const MOST_ROWS = 200; // Rows of an operating point
   const LISTED = 500;
   const PANE = 90; // The least height
   const PARTS = { db: ['db', 'phase'], mag: ['mag', 'phase'], real: ['real', 'imag'] };
@@ -465,7 +466,16 @@
   function add({ groups, record }) {
     note('');
     const known = groups.map((names) => names.filter((name) => indexOf(name) !== undefined)).find((names) => names.length) ?? [];
-    if (!plot.lone) { known.forEach((name) => choose(plot.signals[indexOf(name)].name, true)); } // An operating point shows all of them.
+    if (plot.lone && known.length) {
+      // A requested parameter can come after the first 200 signals.
+      const first = known.map((name) => plot.signals[indexOf(name)].name);
+      chosen = [...new Set([...first, ...chosen.map((c) => c.name)])].slice(0, MOST_ROWS).map((name) => ({ name }));
+      table();
+      values();
+      $('bottom').scrollTop = 0;
+    } else if (!plot.lone) {
+      known.forEach((name) => choose(plot.signals[indexOf(name)].name, true));
+    }
     list();
     if (known.length && view && !round) { report(); } // All of them were shown already.
     if (!known.length && groups.length) {
@@ -561,7 +571,7 @@
     const kept = chosen.filter(({ name }) => indexOf(name) !== undefined);
     chosen = kept;
     if (plot.lone) {
-      chosen = plot.signals.slice(0, 200).map(({ name }) => ({ name }));
+      chosen = plot.signals.slice(0, MOST_ROWS).map(({ name }) => ({ name }));
     } else {
       chosen = chosen.filter(({ slot }) => slot !== undefined);
       if (!chosen.length) {
@@ -604,6 +614,7 @@
     const rows = $('values').children[1].children;
     signals.forEach((signal, i) => {
       const row = rows[chosen.findIndex((c) => indexOf(c.name) === signal)];
+      if (!row || row.children.length > 1) { return; } // Another selection can rebuild the table during a read.
       const own = found.map((v) => numbers(v)[i]);
       const td = element('td', pair(own, signal));
       td.title = own.map(String).join(' · ');

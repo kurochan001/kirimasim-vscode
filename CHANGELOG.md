@@ -11,6 +11,7 @@
 - **Values on the schematic (S5):** the voltages and currents of the last run appear in the circuit, at the point of cursor A or at the operating point. They never cover anything.
 - **Measures of a SPICE run (S5):** a table below the waveforms shows what the `.measure` lines of the netlist gave, and why one failed. This needs a kirimaspice built from its branch `main` after 0.0.4.
 - **Missing currents (S5):** where a run has not recorded the current of an element, the waveform panel offers to run again with it. The netlist stays as it is. This needs the same kirimaspice.
+- **Transistor operating values (S5)** appear below the schematic for the selected transistor. Select a missing value to request it in a new run after confirmation. This needs kirimaspice with `--probe`.
 - **Pausing SPICE runs (S3):** the waveforms of a longer transient appear while it is computed. Pause, resume, go on point by point or until a time, and limit the pace, in the waveform panel or by command. A stopped run keeps its points, and a pause changes no result. This needs a kirimaspice built from its `main` branch after 0.0.4.
 - **Settings during a SPICE run (S4):** change the integration method, the steps, the tolerances, a source or a resistor in the middle of a transient. The waveforms and the record show where. Afterwards run again from the start with these values, or copy them for the netlist. This needs a kirimaspice built from its `main` branch after 0.0.4.
 - Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.

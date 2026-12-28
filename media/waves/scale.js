@@ -40,7 +40,7 @@
 
   const PREFIXES = { '-18': 'a', '-15': 'f', '-12': 'p', '-9': 'n', '-6': 'µ', '-3': 'm', 0: '', 3: 'k', 6: 'M', 9: 'G', 12: 'T' };
   /** Units that take a prefix. Decibels and degrees do not. */
-  const SCALED = new Set(['s', 'Hz', 'V', 'A']);
+  const SCALED = new Set(['s', 'Hz', 'V', 'A', 'S', 'F']);
 
   /** A value with a prefix, such as `1.25 mV`, and as many digits as asked for. */
   function written(value, unit, digits = 6) {
@@ -71,7 +71,7 @@
     return marks.map((v) => written(Math.abs(v) < step * 1e-6 ? 0 : v, unit, marks.length > 1 ? digits : 4));
   }
 
-  const UNITS = { time: 's', frequency: 'Hz', voltage: 'V', current: 'A' };
+  const UNITS = { time: 's', frequency: 'Hz', voltage: 'V', current: 'A', admittance: 'S', capacitance: 'F' };
   /** ngspice and kirimaspice name the kind of a variable. A sweep has the unit of its source. */
   function unitOf({ name, kind }) {
     return UNITS[kind.toLowerCase()] ?? (/^(v|v\(.*\)|v-sweep)$/i.test(name) || /^v/i.test(name) && /sweep/i.test(kind) ? 'V'

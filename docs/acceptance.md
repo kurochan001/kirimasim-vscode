@@ -187,6 +187,7 @@ This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../te
 11. Change a value in the netlist and save it. The values must disappear, and the line must say why.
 12. With a kirimaspice built from its branch `main` at [`b8125f5`](https://github.com/kurochan001/kirimaspice/commit/b8125f5) or later, run a copy of its example [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) with the added line `.measure tran late WHEN v(out)=7`. Below the waveforms, **Measures** must list `vpeak` with the value in `stdout.log`, and `late` as failed with the reason.
 13. Select `L1` in the schematic of the same netlist and press **W**. The panel must say that the plot has no `i(L1)`, with **Run Again and Record It…** beside it. Choose that. The dialog must name `i(l1)` as also recorded. After the run its panel must show this current, and the netlist must be unchanged.
+14. Run `opamp_two_stage.sp`. With **Values** on, select the symbol of `M6` and choose `gm —`. The waveform panel must offer **Run Again and Record It…** at the operating point. Cancel once and check that no run starts. Then confirm a run with `@m6[gm]`. Compare `gm` in S with the new operating point and check that the netlist is unchanged.
 
 | ID | Case | Where |
 | --- | --- | --- |

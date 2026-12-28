@@ -2355,7 +2355,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     try {
       const doc = await vscode.workspace.openTextDocument(netlist);
       assert.equal(doc.languageId, 'spice');
-      const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
+      await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
       await vscode.commands.executeCommand('kirimasim.openSpiceSchematic', netlist);
       assert.deepEqual([asked, spice.current], [['spice/top.sp'], undefined], 'nothing is shown without the answer');
       answer = true;
@@ -2365,6 +2365,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.equal(asked.length, 2, 'the answer is kept');
 
       const place = (text: string, more = 0) => doc.positionAt(doc.getText().indexOf(text) + more);
+      const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
       editor.selection = new vscode.Selection(place('X2 mid', 3), place('X2 mid', 3));
       await until('the terminal at the cursor', () => spice.current?.selection);
       assert.deepEqual(spice.current?.selection, { element: 2, terminal: 0 });
@@ -2628,6 +2629,57 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.workspace.fs.delete(netlist);
     }
     await until('the panels are closed', () => !waves.open.length && !spice.current);
+  });
+
+  await step('S5 a transistor leads to its operating value, and a confirmed new run records it', async () => {
+    const { spice, waves } = api;
+    const file = uri('spice/transistor.sp');
+    const text = 'Transistor\n.model N NMOS\nM1 d g 0 0 N\n.op\n.ac dec 1 1 100\n.end\n';
+    await vscode.workspace.fs.writeFile(file, Buffer.from(text));
+    const details: string[] = [];
+    const jobs = new Jobs(api.services, async () => assert.fail('a SPICE run opens its own record'), {
+      showOpenDialog: async () => undefined, showInputBox: async () => undefined, showQuickPick: async () => undefined,
+      showWarningMessage: async (_message, options, ...items) => { details.push(options.detail ?? ''); return items.at(-1); },
+    });
+    Object.assign(jobs, api.spiceRuns);
+    const { approve, showWaveform } = spice;
+    const { record } = waves;
+    const send = (message: object) => spice.receive({ request: spice.current?.request, ...message });
+    spice.approve = async () => true;
+    try {
+      await jobs.runSpice(file, false, undefined, ['@m1[gm]']);
+      const panel = await until('the first transistor run', () => waves.open.find((p) => p.source && !p.result.live));
+      await spice.open(file);
+      await send({ type: 'values', on: true });
+      await send({ type: 'select', selection: { element: 0 } });
+      const read = async () => {
+        const shown = spice.current!;
+        const got = await spice.readValues(shown, shown.level!.quantities(shown.selection), false);
+        assert.ok(typeof got === 'object', String(got));
+        return Object.fromEntries(got.operating.map(({ parameter, value }) => [parameter, value && Buffer.from(value, 'base64').readDoubleLE()]));
+      };
+      assert.deepEqual([(await read()).gm, (await read()).vth], [12, undefined]);
+      const asked: string[][][] = [];
+      spice.showWaveform = async (shown, groups) => { asked.push(groups); await showWaveform(shown, groups); };
+      await send({ type: 'operating', element: 1, parameter: 'gm' });
+      await send({ type: 'operating', element: 0, parameter: 'gm] --set=bad' });
+      await send({ type: 'operating', element: 0, parameter: 'vth' });
+      assert.deepEqual(asked, [[['v(@m1[vth])']]]);
+      await until('the operating point instead of the AC plot', () => panel.place?.plot === 0);
+      waves.record = async (result, signal) => jobs.runSpice(file, false, result.set, [...result.probe ?? [], signal]);
+      await panel.receive({ request: 1, type: 'record' });
+      assert.match(details[1], /Also recorded  @m1\[gm\], @m1\[vth\]/);
+      assert.deepEqual([(await read()).gm, (await read()).vth], [12, 16]);
+      assert.equal(Buffer.from(await vscode.workspace.fs.readFile(file)).toString(), text);
+    } finally {
+      Object.assign(spice, { approve, showWaveform });
+      waves.record = record;
+      await send({ type: 'values', on: false });
+      jobs.dispose();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(file);
+    }
+    await until('the transistor panels are closed', () => !waves.open.length && !spice.current);
   });
 
   await step('SPICE-06, SPICE-07 and T47 pause a run, go on step by step, and keep its points after a stop', async () => {

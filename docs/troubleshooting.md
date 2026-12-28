@@ -123,6 +123,8 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | **Undo** does not take back an edit of the netlist | You typed in the netlist and saved it after that edit | Use the undo of the editor |
 | **Undo** is disabled although you moved a symbol | Another program wrote the file, or the panel was closed since then | Move the symbol back, or choose **Auto** |
 | The bulk of a MOSFET is missing | It is tied to the source or to the rail that you expect | Select the transistor. The line at the bottom names all its nets |
+| No **Operating values** | The selection is a terminal, the subcircuit has no instance, or the analysis has no operating values | Turn on **Values**, open an instance and select the transistor symbol. Use an operating point, DC sweep or transient analysis |
+| `gm` or another value shows **—** | The plot has no such signal | Select it and use **Run Again and Record It…** with a kirimaspice that has `--probe`. If already requested, check `stderr.log` for a parameter the model cannot supply |
 | A net has another name in the results than in the drawing | It belongs to a subcircuit. The drawing uses the names of the body | Read **Name in the results** in **Connections** |
 | **Show in Netlist** refuses a library | The file is outside the workspace folder | Add its folder to `kirimasim.spiceLibraryFolders` |
 

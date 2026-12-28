@@ -64,10 +64,25 @@ def settings_of(value: Any, field: str) -> Record:
     return out
 
 
+FET = {"gm", "gds", "vth", "vgs", "vds", "cgs", "cgd"}
+OPERATING = {
+    "m": FET | {"vdsat", "gmb", "vbs", "cgb"},
+    "j": FET, "z": FET,
+    "q": {"gm", "go", "gpi", "gmu", "vbe", "vbc", "vce", "cpi", "cmu"},
+}
+
+
+def _signal(name: str) -> bool:
+    if re.fullmatch(r"[iv]\([^()\x00-\x20\x7f]{1,200}\)", name):
+        return True
+    match = re.fullmatch(r"@((?:x[\w$#+-]*\.)*([mjqz])[\w$#+-]*)\[([a-z]+)\]", name, re.ASCII)
+    return bool(match and len(match[1]) <= 200 and match[3] in OPERATING[match[2]])
+
+
 def signals_of(value: Any, field: str) -> list[str]:
-    """Voltages and currents that a run records in addition to those of its netlist. The program knows which there are."""
+    """Extra voltages, currents and transistor operating values. The program knows which the model supplies."""
     names = check.strings({field: value}, field)
-    if not 1 <= len(names) <= 64 or len(set(names)) != len(names) or not all(re.fullmatch(r"[iv]\([^()\x00-\x20\x7f]{1,200}\)", name) for name in names):
+    if not 1 <= len(names) <= 64 or len(set(names)) != len(names) or not all(map(_signal, names)):
         raise ReaderError(INVALID_INPUT, f"{field} must have up to 64 different signals such as i(r1)", field=field)
     return names
 

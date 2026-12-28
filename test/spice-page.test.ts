@@ -16,7 +16,8 @@ const devices: Netlist = JSON.parse(readFileSync('test/fixtures/spice/devices.js
 const TEXTS = { counts: '', large: 'Large: {0} elements, {1} wires', drawAnyway: 'Draw Anyway', drawAgain: 'Draw Again', placing: 'Placing', cancel: 'Cancel',
   timeout: 'Too long', empty: 'Empty', failed: 'Failed', open: 'Open', noMatch: 'No match', ground: 'Ground', port: 'port', net: 'Net', resultName: 'Result',
   named: 'No wire: {0}', terminals: 'Terminals', different: 'Different', notDrawn: '{0} is not drawn', split: '{0} is split: {1}', joined: '{0} and {1} are one',
-  value: 'Value', reading: 'Reading', cursor: 'Cursor A', first: 'First point', noRoom: 'Without room: {0}' };
+  value: 'Value', reading: 'Reading', cursor: 'Cursor A', first: 'First point', noRoom: 'Without room: {0}',
+  operating: 'Operating values', recorded: 'Show {0}', missing: 'Missing {0}' };
 /** Doubles as the service sends them. */
 const packed = (...values: number[]) => Buffer.from(Float64Array.from(values).buffer).toString('base64');
 
@@ -617,6 +618,33 @@ test('SPICE-13 the values of the last run stand on the drawing, in the table and
   assert.deepEqual([page.posted.at(-1), drawing(), page.part('place').hidden], [{ type: 'values', request: 1, on: false }, [], true]);
   assert.equal(page.part('selected').textContent, 'M1:d → d');
   assert.equal(page.part('nets').children[0].children[0].children.length, 3, 'the column is gone');
+});
+
+test('SPICE-13 the selected transistor shows measured values, zero and missing columns separately', async () => {
+  const page = openPage();
+  const element = index(whole, 'M1');
+  await page.show(whole, 'drawn', { selection: { element }, values: true });
+  const row = page.part('operating');
+  const at = (gm: number) => page.send({ type: 'values', request: 1, plot: 'DC Sweep', title: '', cursor: true, nets: [], currents: [], operating: [
+    { element, parameter: 'gm', unit: 'S', value: packed(gm) }, { element, parameter: 'vth', unit: 'V', value: packed(-0.72) },
+    { element, parameter: 'cgs', unit: 'F', value: packed(2.5e-15) }, { element, parameter: 'gds', unit: 'S' }] });
+  at(0);
+  assert.deepEqual(row.children.map((e) => e.textContent), ['Operating values', 'gm 0 S', 'vth −720 mV', 'cgs 2.5 fF', 'gds —']);
+  assert.equal(row.children[4].getAttribute('title'), 'Missing gds');
+  page.click(row.children[4]);
+  assert.deepEqual(page.posted.at(-1), { type: 'operating', request: 1, element, parameter: 'gds' });
+  at(250e-6);
+  assert.equal(row.children[1].textContent, 'gm 250 µS');
+  page.send({ type: 'stale', text: 'Edited' });
+  assert.ok(row.hidden);
+  page.send({ type: 'stale' });
+  assert.ok(!row.hidden);
+  page.send({ type: 'select', request: 1, selection: { element: index(whole, 'Q1') } });
+  at(1);
+  assert.ok(row.hidden, 'the old answer cannot label a new device');
+  page.send({ type: 'select', request: 1, selection: { element } });
+  page.key('o');
+  assert.ok(row.hidden);
 });
 
 test('SPICE-13 values end with their drawing, and a reason stands in their place', async () => {

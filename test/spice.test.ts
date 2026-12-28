@@ -202,8 +202,38 @@ test('SPICE-03 a selection has names in the results, and each of them leads back
     for (const { name, ...selection } of wanted) { assert.equal(level.signals(selection)[0][0], name); }
   }
   assert.deepEqual(cells.quantities(), []);
-  for (const signal of ['v(nowhere)', 'v(x1.nowhere)', 'i(x9.r1)', 'frequency', 'v()', '@m1[gm]', 'v(0)']) {
+  for (const signal of ['v(nowhere)', 'v(x1.nowhere)', 'i(x9.r1)', 'frequency', 'v()', '@m1[go]', 'v(0)']) {
     assert.equal(find(devices, 'devices.sp', signal), undefined, signal);
+  }
+});
+
+test('S5 operating values keep their terminal, device family and instance distinct', () => {
+  const [whole] = levels(devices);
+  const mos = { element: named(whole, 'M1') };
+  const inner = new Level(devices, [...top('devices.sp'), X1]);
+  const stage = new Level(devices, inner.inside(0)!);
+  const bjt = { element: named(stage, 'Q1') };
+  const actual = (level: Level, selection: Selection) => Object.fromEntries(level.operating(selection).map(({ parameter, name, unit }) => [parameter, [name, unit]]));
+  assert.deepEqual(actual(whole, mos).gm, ['@m1[gm]', 'S']);
+  assert.deepEqual(actual(whole, mos).vth, ['v(@m1[vth])', 'V']);
+  assert.deepEqual(actual(whole, mos).cgb, ['@m1[cgb]', 'F']);
+  assert.deepEqual(actual(stage, bjt).vce, ['v(@x1.x1.q1[vce])', 'V']);
+  assert.equal(actual(stage, bjt).gds, undefined);
+  assert.equal(actual(whole, { element: named(whole, 'J1') }).gmb, undefined);
+  assert.deepEqual(whole.operating({ ...mos, terminal: 0 }), []);
+  assert.deepEqual(whole.operating({ element: named(whole, 'Rpar') }), []);
+  assert.deepEqual(whole.quantities(mos).slice(whole.quantities().length), whole.operating(mos));
+  for (const level of levels(devices)) {
+    for (const [element] of level.circuit.elements.entries()) {
+      for (const { name } of level.operating({ element })) {
+        const back = find(devices, 'devices.sp', name.toUpperCase());
+        assert.deepEqual([back?.trail.at(-1)?.path, back?.selection], [level.trail.at(-1)?.path, { element }], name);
+        assert.equal(probeOf([[name]]), name.startsWith('v(') ? name.slice(2, -1) : name);
+      }
+    }
+  }
+  for (const bad of ['@m1[gpi]', '@q1[vbe]', 'v(@m1[gm])', '@r1[gm]', '@m1[gm] --set', '@m1[gm]\n', '@x1..m1[gm]']) {
+    assert.equal(probeOf([[bad]]), undefined, bad);
   }
 });
 

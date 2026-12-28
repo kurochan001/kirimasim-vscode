@@ -643,7 +643,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) { return; }
     const before = new Set(waves.open);
     await jobs.runSpice(vscode.Uri.joinPath(folder.uri, netlist), false, set, [...probe, signal]);
-    waves.open.find((panel) => !before.has(panel) && panel.result.netlist === netlist && panel.result.probe?.includes(signal))?.add(...groups);
+    waves.open.find((panel) => !before.has(panel) && rootKey(panel.result.folder) === rootKey(folder)
+      && panel.result.netlist === netlist && panel.result.probe?.includes(signal))?.add(...groups);
   };
   /** The last run of the netlist that read the files of the drawing: an open panel, or a record that is open. If
       there is none, whether another one is known. */

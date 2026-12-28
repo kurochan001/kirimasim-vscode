@@ -435,6 +435,27 @@ class SpiceRunTests(ReaderCase):
         file.unlink()
         self.assertIn("reportRefused", self.record(plan))
 
+    def test_operating_values_are_probes_and_the_raw_voltage_has_an_outer_v(self):
+        text = "Transistor\n.model N NMOS\nM1 d g 0 0 N\n.op\n.end\n"
+        self.netlist.write_text(text)
+        signals = ["@m1[gm]", "@m1[vth]", "@m1[cgs]", "@x1.x2.q1[go]", "@z1[gds]", "@j2[cgd]"]
+        job, plan = self.job(probe=signals)
+        self.assertEqual(plan["args"][-7:-1], ["--probe=" + signal for signal in signals])
+        job.start({"runId": plan["runId"]})
+        self.assertEqual(self.end(job, plan)["exitCode"], 0)
+        opened = self.record(plan)
+        self.assertEqual(opened["probe"], signals)
+        self.assertNotIn("inputMismatch", opened)
+        waves = Waves(Root(str(self.project)))
+        self.addCleanup(waves.close)
+        waves.open({"paths": [plan["result"]]})
+        self.assertEqual(waves.point({"plot": 0, "index": 0, "names": [*signals, "v(@m1[vth])"]})["found"], [0, 2, 6])
+        self.assertEqual(self.netlist.read_text(), text)
+        for name in ("@m1[bad]", "@q1[gds]", "@r1[gm]", "@m1[gm]\n", "@m1[gm] --set=a", "@m1[gm][1]",
+                     "@j1[gmb]", "@x1..m1[gm]", "@m[gm]x", "@m1[vth]()", "@m" + "x" * 200 + "[gm]"):
+            with self.subTest(name=name), self.assertRaises(ReaderError):
+                self.job(probe=[name])
+
     def test_a_run_can_record_further_signals(self):
         job, plan = self.job(probe=["i(v1)", "i(x9.r1)"], set={"elements": {"V1": 2}})
         self.assertEqual(plan["args"][-4:], ["--set=V1=2", "--probe=i(v1)", "--probe=i(x9.r1)", "../../deck/top one.sp"])

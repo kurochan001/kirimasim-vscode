@@ -103,8 +103,33 @@ export interface Sheet {
 
 export type Selection = { element: number; terminal?: number } | { net: string };
 
-/** A net, an element or a terminal, with the name of its signal in the results. */
-export type Quantity = Selection & { name: string };
+/** One operating value, with the name of its column in the results. */
+export type Operating = { element: number; parameter: string; unit: string; name: string };
+/** A net, an element, a terminal or a transistor parameter. */
+export type Quantity = (Selection & { name: string }) | Operating;
+
+// kirimaspice writes terminal currents separately. The model determines which
+// of the other operating values it can actually supply.
+const FET = ['gm', 'gds', 'vth', 'vgs', 'vds', 'cgs', 'cgd'];
+const MOS = [...FET, 'vdsat', 'gmb', 'vbs', 'cgb'];
+const BJT = ['gm', 'go', 'gpi', 'gmu', 'vbe', 'vbc', 'vce', 'cpi', 'cmu'];
+
+function parameters(kind: string): string[] {
+  if (kind === 'npn' || kind === 'pnp') { return BJT; }
+  if (kind === 'nmos' || kind === 'pmos') { return MOS; }
+  return ['njf', 'pjf', 'nmf', 'pmf', 'power_nmos', 'power_pmos'].includes(kind) ? FET : [];
+}
+
+/** A raw voltage is v(@m1[vth]), but the option is --probe=@m1[vth]. */
+function operatingSignal(signal: string): { device: string; probe: string } | undefined {
+  const lower = signal.toLowerCase();
+  const voltage = lower.startsWith('v(') && lower.endsWith(')');
+  const probe = voltage ? lower.slice(2, -1) : lower;
+  const [, device, kind, parameter] = /^@((?:x[\w$#+-]*\.)*([mjqz])[\w$#+-]*)\[([a-z]+)\]$/.exec(probe) ?? [];
+  if (!device || device.length > 200 || voltage !== parameter.startsWith('v')) { return; }
+  const allowed = kind === 'q' ? BJT : kind === 'm' ? MOS : FET;
+  return allowed.includes(parameter) ? { device, probe } : undefined;
+}
 
 const GROUND = '0';
 
@@ -166,11 +191,26 @@ export class Level {
     return groups.filter((group) => group.length);
   }
 
+  /** Only the selected transistor needs extra columns from the file. */
+  operating(selection?: Selection): Operating[] {
+    if (!selection || !('element' in selection) || selection.terminal !== undefined) { return []; }
+    const { path } = this.trail[this.trail.length - 1];
+    const device = this.circuit.elements[selection.element];
+    if (path === undefined || !device) { return []; }
+    const own = ((path ? `${path}.` : '') + device.name).toLowerCase();
+    return parameters(device.kind).flatMap((parameter) => {
+      const probe = `@${own}[${parameter}]`;
+      const unit = parameter.startsWith('v') ? 'V' : parameter.startsWith('g') ? 'S' : 'F';
+      const name = unit === 'V' ? `v(${probe})` : probe;
+      return operatingSignal(name) ? [{ element: selection.element, parameter, unit, name }] : [];
+    });
+  }
+
   /**
    * Everything on the sheet of which a result can hold a value: the voltage of each net, and the current of
    * each element, as a whole or at each terminal. Empty in a subcircuit that no instance was chosen for.
    */
-  quantities(): Quantity[] {
+  quantities(selection?: Selection): Quantity[] {
     const { path } = this.trail[this.trail.length - 1];
     if (path === undefined) {
       return [];
@@ -181,7 +221,7 @@ export class Level {
       ...this.circuit.elements.flatMap(({ name, terminals }, element) => {
         const own = (path ? `${path}.` : '') + name;
         return [{ element, name: `i(${own})` }, ...terminals.map((t, terminal) => ({ element, terminal, name: `i(${own}:${t.name})` }))];
-      })];
+      }), ...this.operating(selection)];
   }
 
   /** The way into the body of an X element. */
@@ -253,16 +293,20 @@ export function follow(netlist: Netlist, trail: Step[]): Level {
   return level;
 }
 
-/** The signal with which kirimaspice records the current of an element that one of these names belongs to: `i(x1.m3)` for its drain too. */
+/** The signal to ask kirimaspice for, including all terminals for a missing current. */
 export function probeOf(groups: string[][]): string | undefined {
+  const operating = operatingSignal(groups[0]?.[0] ?? '');
+  if (operating) { return operating.probe; }
   const [, name] = /^i\(([^()\s]+?)(?::[^:()\s]+)?\)$/i.exec(groups[0]?.[0] ?? '') ?? [];
   return name && `i(${name.toLowerCase()})`;
 }
 
 /** Where the circuit has a signal of its results, such as `v(x1.mid)`, `i(v1)` or `i(x1.m3:d)`. */
 export function find(netlist: Netlist, file: string, signal: string): { trail: Step[]; selection: Selection } | undefined {
-  const [, kind, name] = /^([vi])\((.+)\)$/.exec(signal.toLowerCase()) ?? [];
-  let trail: Step[] | undefined = name ? top(file) : undefined;
+  const operating = operatingSignal(signal);
+  const [, kind, name] = operating ? ['', '@', operating.device] : /^([vi])\((.+)\)$/.exec(signal.toLowerCase()) ?? [];
+  if (!name) { return undefined; }
+  let trail: Step[] | undefined = top(file);
   while (trail) {
     const level: Level = new Level(netlist, trail);
     const { path } = trail[trail.length - 1];
@@ -275,6 +319,12 @@ export function find(netlist: Netlist, file: string, signal: string): { trail: S
     } else {
       const own = path ? name.slice(path.length + 1) : name;
       for (const [element, { name: device, terminals }] of level.circuit.elements.entries()) {
+        if (operating) {
+          if (device.toLowerCase() === own && level.operating({ element }).some((v) => v.name === signal.toLowerCase())) {
+            return { trail, selection: { element } };
+          }
+          continue;
+        }
         const terminal = terminals.findIndex((t) => `${device}:${t.name}`.toLowerCase() === own);
         if (terminal >= 0 || device.toLowerCase() === own) {
           return { trail, selection: terminal < 0 ? { element } : { element, terminal } };

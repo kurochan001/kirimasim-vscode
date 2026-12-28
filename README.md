@@ -712,6 +712,10 @@ A numbered line marks each change in the waveforms. The list below them gives th
 - **The boxes are rounded**, voltages to four digits and currents to three. Everywhere else a value has six digits.
 - **After an edit there are no values** until you run the netlist again. Currents of elements need `.options savecurrents`, as in the panel.
 
+**Select a transistor symbol** with **Values** on. **Operating values** at the bottom shows quantities such as transconductance (`gm` in S), threshold voltage (`vth` in V) and capacitance (`cgs` in F). They follow the same point as the voltages in an operating point, DC sweep or transient analysis. Select a value to see it in the waveform panel. For a terminal current, select the terminal and press **W**.
+
+**A dash (—) means the plot has no value for that parameter.** Select the dash and choose **Run Again and Record It…** in the waveform panel. Check the additional signal, such as `@m1[gm]`, and confirm the run. It keeps earlier requests and leaves the netlist alone. This needs a build of kirimaspice from `main` after 0.0.4 with `--probe`. The parameters available depend on the model.
+
 ## Viewing coverage (V1)
 
 Open [coverage.json](docs/example/coverage.json) with **Open Results…**. In **Coverage / UNR**, expand **Functional bins** to see the two counts for `value` against a threshold of 2. A default bin has a count but contributes nothing to the score. The `unused` item has no regular bins. With kirimasim 0.7.5 or later each bin also has its name, such as `mid[4]` or `<low,auto[IDLE]>`. In **Code coverage**, filter by `branch` and `coverage_demo` to see both arms on line 24. The false arm has count 0. The continuous assignment on line 6 is unmeasured.

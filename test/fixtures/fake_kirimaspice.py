@@ -281,6 +281,12 @@ def solve(netlist, source, control, measures, probes=()):
         Path("extra.raw").write_text("a file of a .control block")
     top = [f"i({e['name']})".lower() for e in reader.circuits[0]["elements"]]
     signals = [*((f"v({n})", "voltage") for n in nets), *((name, "current") for name in probes if name in top)]
+    for element in reader.circuits[0]["elements"]:
+        if element["kind"] in ("nmos", "pmos"):
+            for key, unit in (("gm", "admittance"), ("vth", "voltage"), ("cgs", "capacitance")):
+                name = f"@{element['name'].lower()}[{key}]"
+                if name in probes:
+                    signals.append((f"v({name})" if unit == "voltage" else name, unit))
     ramps = [struct.pack(f"={len(signals) + 1}d", t * 1e-3, *(t * (i + 1) for i in range(len(signals)))) for t in range(5)]
     plots = [("Operating Point", ramps[4][8:], 1, []), ("Transient Analysis", b"".join(ramps), 5, [("time", "time")])]
     raw = b""

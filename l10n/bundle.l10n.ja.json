@@ -1189,6 +1189,10 @@
   "Also recorded": "追加で記録した信号",
   "Also recorded  {0}": "追加で記録する信号  {0}",
   "This kirimaspice records no other signals than those of the netlist. Use a version newer than 0.0.4.": "この kirimaspice は、ネットリストで指定した信号以外を記録できません。0.0.4 より新しい版を使ってください。",
-  "Run Again and Record This Current": "もう一度実行して、この電流を記録",
+  "Transistor operating values": "トランジスターの動作点の値",
+  "Operating values": "動作点の値",
+  "Show {0} in the waveform panel": "波形パネルで {0} を表示",
+  "{0} is missing from this plot. Open the waveform panel for recording options.": "このプロットには {0} がありません。波形パネルで追加記録の可否を確認できます。",
+  "Run Again and Record This Signal": "もう一度実行して、この信号を記録",
   "Run Again and Record It…": "記録して再実行…"
 }
