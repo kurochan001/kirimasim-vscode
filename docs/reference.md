@@ -6,7 +6,7 @@ Updated 2026-12-28
 
 Look up commands, settings, files and messages here. The [README](../README.md) shows each workflow step by step. Where this page disagrees with the [specification](spec.md), the specification holds.
 
-[Commands](#commands) · [Settings](#settings) · [What starts a program](#what-starts-a-program) · [Files of a run](#files-of-a-run) · [Checks around a run](#checks-around-a-run) · [Messages](#messages) · [Features by host](#features-by-host)
+[Commands](#commands) · [Settings](#settings) · [What starts a program](#what-starts-a-program) · [Files of a run](#files-of-a-run) · [Checks around a run](#checks-around-a-run) · [Messages](#messages) · [Features by host](#features-by-host) · [Developer checks](#developer-checks)
 
 ## Commands
 
@@ -397,3 +397,11 @@ They appear under the result in **Runs**. The result stays readable.
 | Open a file as text | Yes | Yes | Yes | Yes | Yes |
 
 Native Windows, the browser version of VS Code and virtual workspaces are [not supported](faq.md#where-can-i-use-it).
+
+## Developer checks
+
+| Command at the repository root | What it checks |
+|---|---|
+| `./check.sh` | The working tree with the selected Python. Run `npm ci` first to include the extension |
+| `./scripts/check-macos.sh [revision]` | The committed tree, by default `HEAD`, on a local Mac with Node.js 24 and Python 3.12 and 3.14. See [hook setup](../README.md#building-and-testing) |
+| `gh workflow run ci.yml --ref main` | Starts the macOS 26 release check on GitHub for the remote `main`. Pushes run on Ubuntu 24.04 |

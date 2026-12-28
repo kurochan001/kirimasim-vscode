@@ -2,13 +2,13 @@
 
 [日本語](troubleshooting.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Glossary](glossary.md)
 
-Draft specification 0.2 · Updated 2026-12-27
+Draft specification 0.2 · Updated 2026-12-28
 
 Find the text you see on the screen, then follow the last column. Nothing here requires you to edit a result file. Editing one removes the evidence that the extension checks.
 
 The reference explains the messages in capital letters and those of **Go to Source**: [error codes](reference.md#error-codes), [warnings on a simulation](reference.md#warnings-on-a-simulation) and [when the RTL does not open](reference.md#when-the-rtl-does-not-open).
 
-[Three things to try first](#three-things-to-try-first) · [Results do not open](#results-do-not-open) · [Marks in Runs](#marks-in-runs) · [After a file changed](#after-a-file-changed) · [Runs do not start or end as expected](#runs-do-not-start-or-end-as-expected) · [Counts are missing](#counts-are-missing) · [Schematics](#schematics) · [SPICE schematics](#spice-schematics) · [Waveforms and Surfer](#waveforms-and-surfer) · [Formal verification and UNR](#formal-verification-and-unr) · [Regressions](#regressions) · [UVM projects](#uvm-projects) · [Reporting a problem](#reporting-a-problem)
+[Three things to try first](#three-things-to-try-first) · [Results do not open](#results-do-not-open) · [Marks in Runs](#marks-in-runs) · [After a file changed](#after-a-file-changed) · [Runs do not start or end as expected](#runs-do-not-start-or-end-as-expected) · [Counts are missing](#counts-are-missing) · [Schematics](#schematics) · [SPICE schematics](#spice-schematics) · [Waveforms and Surfer](#waveforms-and-surfer) · [Formal verification and UNR](#formal-verification-and-unr) · [Regressions](#regressions) · [UVM projects](#uvm-projects) · [A push from a Mac stopped](#a-push-from-a-mac-stopped) · [Reporting a problem](#reporting-a-problem)
 
 ## Three things to try first
 
@@ -201,6 +201,10 @@ More messages are in the reference, for [drawing](reference.md#when-a-spice-netl
 ## UVM projects
 
 The [UVM guide](uvm.md#troubleshooting) has its own table for project creation.
+
+## A push from a Mac stopped
+
+If the [local hook](../README.md#building-and-testing) stopped a push, run `./scripts/check-macos.sh` with the commit printed after `macOS: checking`. Check that the shell running Git can find Node.js 24, npm and both Python 3.12 and 3.14. If you fixed a test in the working tree, commit the fix before trying the push again.
 
 ## Reporting a problem
 

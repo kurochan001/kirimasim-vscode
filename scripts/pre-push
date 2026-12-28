@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# Install in .git/hooks/pre-push in the main macOS checkout only.
+set -euo pipefail
+[[ -d .git ]] || exit 0  # Leave linked worktrees alone.
+
+checked=" "
+while read -r _ oid _ _; do
+  [[ $oid =~ ^0+$ ]] && continue  # A deletion has no new tree.
+  commit=$(git rev-parse --verify "$oid^{commit}")
+  [[ $checked == *" $commit "* ]] && continue
+  ./scripts/check-macos.sh "$commit" </dev/null
+  checked+="$commit "
+done

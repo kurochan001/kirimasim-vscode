@@ -16,7 +16,7 @@
 
 | 引き継ぎの時点で残っていること | すること |
 |---|---|
-| `07a9e0a` 以降の CI | まだランナーの空きを待っていた。`gh run list` で結果を確かめる。両方の環境で合格した最後のコミットは [`3cc5ca3`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52259152543) |
+| `4bd8ad4` までの CI | [`07a9e0a`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52262496674) は両環境で合格した。その後の9件は `gh run list` で確かめる。この9件には以前のワークフローが適用される |
 | 0.1.0 の次のリリース | 保守者はまだ決めていない。追加した内容は [CHANGELOG.ja.md](CHANGELOG.ja.md) にある。0.1.0 には、`main` で修正済みの不具合が2つ残っている。[選んでいないファイルを読み込むこと](docs/history.ja.md#kirimasim-がパターンとして扱うソースのパスt09t12)と、[独自版検証器の正しいレポートを開けない場合があること](docs/history.ja.md#読み取りの見直しio-03io-06ui-09)。その前に WSL2 でデスクトップ試験を行うのがよい |
 | WSL2 と Remote SSH | 0.1.0 より後に加えたものは、まだ試験していない。項目 3 を参照 |
 | SPICE | コードはすべて `main` にある。S5 の残りと、その前提は項目 5 を参照。kirimaspice 側のことは[そのリポジトリの引き継ぎ](https://github.com/kurochan001/kirimaspice/blob/main/HANDOFF.md)にある |
@@ -81,7 +81,9 @@ npm run test:vscode
 
 ### CI と結合試験
 
-[CI](.github/workflows/ci.yml) は VS Code の外で `./check.sh` を実行します。V2 として受け入れたコード [`e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897) は、Ubuntu と macOS の両方で合格しました。`0102dca` の1回目や `2918221` のように、macOS のジョブが最初のステップに入る前に GitHub にキャンセルされることがあります。最新の `main` で結果が得られていなければ、該当ジョブを再実行してください。統合したコードは [macOS のローカル試験](docs/history.ja.md#macos-での統合試験)で確認済みです。
+macOS からプッシュする前に、[ローカル検査](README.ja.md#ビルドと試験)で送信するコミットの `./check.sh` を Node.js 24、Python 3.12 と 3.14 で実行します。フックはクローンごとに設定します。追加の作業ツリーやフックのない環境では、最後のリベース後に `./scripts/check-macos.sh HEAD` を実行してください。
+
+[GitHub Actions](.github/workflows/ci.yml) はプッシュとフォークからのプルリクエストで、同じ検査を Ubuntu 24.04 で実行します。リリース前には `gh workflow run ci.yml --ref main` で macOS 26 の検査も実行し、公開するコミットで両方が合格したことを確かめます。VS Code 内の試験は別に行います。
 
 [統合試験の結果](docs/acceptance.ja.md#統合試験の結果)に試験済みの組み合わせがあります。実ツールでのデスクトップ試験は `KIRIMASIM_TEST_SIMULATOR` に信頼できる kirimasim 0.7.1、0.7.2、0.7.4、0.7.5 のいずれかの実行ファイルの絶対パス、`KIRIMASIM_UVM_TEMPLATE` に信頼できるローカルのテンプレートクローンを指定して `npm run test:vscode` を実行します。[U3](docs/acceptance.ja.md#uvm-プロジェクト連携)と [U0 の互換性](docs/history.ja.md#kirimasim-071-での-u0-スキャンt38)も参照してください。
 

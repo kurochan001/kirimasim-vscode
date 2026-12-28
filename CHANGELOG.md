@@ -28,6 +28,7 @@
 - **Correction:** kirimasim takes a source whose path contains `*` or `?`, or a name that starts with `...`, as a pattern. A run then read files that were not chosen. The extension now refuses such a source before the confirmation.
 - **Correction:** a line break inside a name or message of a result file could look like a line of its own in the details. The text after it now stands behind a bar.
 - **Correction:** in a narrow panel, the buttons above a schematic could lie outside it. They now move to a line of their own. A click on the drawing no longer puts a frame around it.
+- **Development**　[Check the commit on a local Mac](README.md#building-and-testing) before pushing. GitHub checks pushes and fork pull requests on Ubuntu and runs macOS checks on request before a release.
 
 ## 0.1.0 (2026-12-27)
 

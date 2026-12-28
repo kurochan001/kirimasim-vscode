@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
-# Every job runs check.sh, the check to run before a push: the reader
-# service and the fixed data on Python, then the extension on Node.js.
-# One job per OS checks both Python versions. A second macOS job used to
-# wait for a runner separately and was often cancelled before it started.
-# The suite inside VS Code (npm run test:vscode) is run locally.
+# Pushes and fork pull requests run on Ubuntu. Use Run workflow for the
+# independent macOS check before a release. The local Mac runs the same
+# checks before a push (scripts/check-macos.sh). VS Code tests are separate.
 
 name: CI
 on:
@@ -17,13 +15,9 @@ jobs:
   check:
     # A branch of this repository is checked on push. Pull requests add only those from forks.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ github.event_name == 'workflow_dispatch' && 'macos-26' || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

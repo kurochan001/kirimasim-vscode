@@ -2168,3 +2168,15 @@ kirimasim after 0.7.5 also runs commands of the host with `$system`, but only wi
 | Desktop suite on Ubuntu: both versions with 0.7.5 | All 107 steps and Restricted Mode passed with both |
 
 **Not run:** WSL2 and Remote SSH.
+
+### Checking a commit on a Mac before a push
+
+On 2026-12-28, nine [CI](../.github/workflows/ci.yml) runs after `07a9e0a` still lacked a macOS result. Pushes and fork pull requests now run on Ubuntu 24.04. The [local hook](../scripts/pre-push) checks the commits being pushed on the Mac. A manual run on GitHub checks macOS 26 before a release.
+
+| Check on macOS 27.3 arm64 | Result |
+|---|---|
+| [Local script](../scripts/check-macos.sh) on `4bd8ad4`, Node.js 24.24.0, Python 3.12.14 and 3.14.7 | Each passed 563 Python and 267 TypeScript tests, the translations and the VSIX check. Editing the script during this first run caused a shell parse error after the two passes |
+| Pushes to a temporary local Git repository with stand-ins for npm and the test suite | Two commits and a tag for one of them gave two checks. Local edits stayed out. A failure for either Python stopped the push and both versions ran. Node.js 26 and missing dependencies each stopped a push. Deletion and a linked worktree skipped the checks |
+| Workflow, shell scripts and documentation | actionlint and ShellCheck passed. All local links resolved |
+
+The desktop and external tool suites were not run for this change to CI. The manual macOS 26 run is for release time.

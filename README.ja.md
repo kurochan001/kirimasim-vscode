@@ -148,7 +148,12 @@ npm run test:vscode    # VS Code が必要な試験を、信頼した状態と�
 | `npm test` | TypeScript をコンパイルし、クライアントと比較を試験し、すべてのメッセージに日本語訳があることを検査する | `npm ci` |
 | `npm run test:vscode` | インストール済みの VS Code を新しいプロファイルで起動し、`docs/example` の一時コピー2つを2つのワークスペースフォルダーとして開き、[統合試験](test/vscode/suite.ts)を信頼した状態と制限モードで実行する。VS Code のダウンロードはしない | VS Code。通常の場所にない場合は `VSCODE_BINARY` を設定する |
 | `npm run package` | コンパイルし、[package.py](scripts/package.py) で `kirimasim-vscode-<version>.vsix` を作る。`check.sh` も同じパッケージをメモリー上に作って検査する。デスクトップ試験をパッケージに対して行うには、`KIRIMASIM_TEST_VSIX` に絶対パスを指定する | `npm ci`、Python 3.12 以降 |
-| [CI](.github/workflows/ci.yml) | push と、フォークからのプルリクエストで `check.sh` を実行する。Ubuntu 24.04 と macOS 26 の各1ジョブで、Python 3.12、3.14 の順に検査する。VS Code の中で動かす試験は実行しない | — |
+| [`./scripts/check-macos.sh`](scripts/check-macos.sh) | プッシュ前に最新のコミット（`HEAD`）を検査する。別のコミットを検査するには引数で指定する | macOS、Node.js 24、npm、Python 3.12 と 3.14 |
+| [CI](.github/workflows/ci.yml) | プッシュとフォークからのプルリクエストでは Ubuntu 24.04 で実行する。リリース前には **Run workflow** で macOS 26 の検査を始める。どちらも Node.js 24 を使い、Python 3.12 と 3.14 で `./check.sh` を実行する | — |
+
+**Mac からプッシュする前に**　信頼できるクローンで、Git のフックの保存先が既定のまま、かつ `pre-push` が未設定なら、主作業ツリーで一度だけ `cp -n scripts/pre-push .git/hooks/pre-push` を実行します。[フック](scripts/pre-push)は送信するブランチやタグの先頭のコミットを、重複を除いて検査します。削除と、追加の作業ツリーからのプッシュは対象外です。コミットごとに一時フォルダーに展開し、`npm ci` と両版の Python での `./check.sh` を実行します。作業中の変更やインストール済みのパッケージはそのまま残ります。検査に失敗するとプッシュは止まります。VS Code の中での試験は別に実行します。
+
+Node.js 24 は `work/node24/bin` にあればそれを使い、なければ `PATH` から探します。`python3.12` と `python3.14` は `PATH` から探し、見つからない版は `uv` でインストール済みのものをオフラインで探します。リリース前の検査は **Actions → CI → Run workflow** で対象のブランチを選びます。`main` なら `gh workflow run ci.yml --ref main` でも実行できます。
 
 拡張機能を試すには、リポジトリを VS Code で開いて **Run Extension**（F5）を起動します。開発用のウィンドウで `docs/example` が開くので、**Kirimasim: 結果を開く…** で `report.json`、`runs/example/idle-result.json`、フォルダー `scan` を読めます。読取サービスは単独でも使えます。標準入力に1行1件の JSON の要求を渡します。
 

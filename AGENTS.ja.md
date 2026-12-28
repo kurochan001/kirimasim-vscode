@@ -9,6 +9,7 @@
 | 時期 | コマンド |
 |---|---|
 | 変更のたび | `./check.sh`。CI と同じ内容で、型検査、Python と TypeScript のテスト、翻訳、パッケージを確かめる |
+| macOS からのプッシュ前 | 主作業ツリーでは [pre-push フック](scripts/pre-push)が [`./scripts/check-macos.sh`](scripts/check-macos.sh) を実行する。追加の作業ツリーやフックのない環境ではリベース後の最終コミットに対して自分で実行する。[設定方法](README.ja.md#ビルドと試験)を参照 |
 | 拡張機能かサービスを変えた後 | `npm run test:vscode`。変数は [CI と結合試験](HANDOFF.ja.md#ci-と結合試験)のとおりに指定する。VS Code のウィンドウが開くので、同時に動かすのは1つだけにする |
 | 実物のツールとの受け渡しを変えた後 | [`scripts/`](scripts) の `check-*.py` を、信頼できるツールで実行する |
 

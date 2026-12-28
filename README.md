@@ -148,7 +148,12 @@ npm run test:vscode    # the tests that need VS Code, trusted and in Restricted 
 | `npm test` | Compiles the TypeScript code, tests the client and the comparison, and checks that every message has a Japanese translation | `npm ci` |
 | `npm run test:vscode` | Starts the installed VS Code with a new profile, opens two temporary copies of `docs/example` as two workspace folders, and runs [the suite](test/vscode/suite.ts) trusted and in Restricted Mode. It does not download VS Code | VS Code. Set `VSCODE_BINARY` if it is not in its usual place |
 | `npm run package` | Compiles the extension and writes `kirimasim-vscode-<version>.vsix` with [package.py](scripts/package.py). `check.sh` builds the same package in memory and checks it. To run the suite against a package, set `KIRIMASIM_TEST_VSIX` to its absolute path | `npm ci`, Python 3.12 or later |
-| [CI](.github/workflows/ci.yml) | Runs `check.sh` on every push and on pull requests from forks. One job each on Ubuntu 24.04 and macOS 26 checks Python 3.12 and then 3.14. It does not run the suite inside VS Code | — |
+| [`./scripts/check-macos.sh`](scripts/check-macos.sh) | Checks the latest commit (`HEAD`) before a push. Give a revision as the argument to check another commit | macOS, Node.js 24, npm, Python 3.12 and 3.14 |
+| [CI](.github/workflows/ci.yml) | Pushes and pull requests from forks run on Ubuntu 24.04. **Run workflow** runs on macOS 26 before a release. Both use Node.js 24 and run `./check.sh` with Python 3.12 and 3.14 | — |
+
+**Before pushing from a Mac**　In a trusted clone with the default Git hooks directory and no existing `pre-push` hook, run `cp -n scripts/pre-push .git/hooks/pre-push` once from the main worktree. The [hook](scripts/pre-push) checks each distinct commit at the tip of a branch or tag being pushed. It skips deletions and linked worktrees. Each check runs `npm ci` and both passes of `./check.sh` in a temporary copy of the commit. Local edits and installed packages stay in place. A failed check stops the push. Run the VS Code suite separately.
+
+The script uses Node.js 24 from `work/node24/bin` if present, otherwise from `PATH`. It looks for `python3.12` and `python3.14` on `PATH`, then asks `uv` for installed interpreters offline. For the separate release check, select the release branch in **Actions → CI → Run workflow** or run `gh workflow run ci.yml --ref main` for `main`.
 
 To try the extension, open the repository in VS Code and start **Run Extension** (F5). The development window opens `docs/example`, where **Kirimasim: Open Results…** reads `report.json`, `runs/example/idle-result.json` or the folder `scan`. The reader service can also be used alone, one JSON request per line on its standard input:
 

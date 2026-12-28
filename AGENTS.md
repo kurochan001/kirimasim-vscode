@@ -9,6 +9,7 @@ Read [HANDOFF.md](HANDOFF.md) before changing anything. It holds the current sta
 | When | Command |
 |---|---|
 | After each change | `./check.sh`, which is what CI runs: type check, Python and TypeScript tests, translations and the package |
+| Before pushing from macOS | The [pre-push hook](scripts/pre-push) runs [`./scripts/check-macos.sh`](scripts/check-macos.sh) in the main worktree. In a linked worktree or without the hook, run the script yourself on the final commit after rebasing. See [setup](README.md#building-and-testing) |
 | After a change to the extension or the service | `npm run test:vscode` with the variables of [the integration checks](HANDOFF.md#ci-and-integration-checks). It opens windows of VS Code, so run one suite at a time |
 | After a change to what a real tool writes or reads | The scripts `check-*.py` in [`scripts/`](scripts) with a trusted tool |
 

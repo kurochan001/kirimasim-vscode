@@ -16,7 +16,7 @@
 
 | Open at the handover | What to do |
 |---|---|
-| CI of `07a9e0a` and later | The runs were still waiting for a runner. Read `gh run list`. The last commit that passed on both hosts is [`3cc5ca3`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52259152543) |
+| CI through `4bd8ad4` | [`07a9e0a`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52262496674) passed on both hosts. Check the nine later runs with `gh run list`. They still use the earlier workflow |
 | A release after 0.1.0 | The maintainer has not decided yet. [CHANGELOG.md](CHANGELOG.md) lists what is new. 0.1.0 still has two faults that `main` corrects: it [reads files that were not chosen](docs/history.md#sources-whose-paths-kirimasim-takes-as-patterns-t09-t12) and [refuses some valid native reports](docs/history.md#a-review-of-the-readers-io-03-io-06-ui-09). WSL2 should run the desktop suite first |
 | WSL2 and Remote SSH | What was added after 0.1.0 has not been tested there, see item 3 |
 | SPICE | All code is on `main`. Item 5 names the rest of S5 and what it needs. The side of kirimaspice is in [its own handoff](https://github.com/kurochan001/kirimaspice/blob/main/HANDOFF.md) |
@@ -81,7 +81,9 @@ Launch **Run Extension** with F5. Add a trusted temporary folder containing copi
 
 ### CI and integration checks
 
-[CI](.github/workflows/ci.yml) runs `./check.sh` outside VS Code. Both Ubuntu and macOS passed for [`e305ac5`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/51225024897), the code accepted as V2. GitHub sometimes cancels the macOS job before its first step, as it did at first for `0102dca` and for `2918221`. Rerun that job if the latest `main` lacks a result. The [local macOS results](docs/history.md#macos-integration-checks) cover the merged code.
+Before a push from macOS, the [local check](README.md#building-and-testing) runs `./check.sh` on the commit with Node.js 24 and Python 3.12 and 3.14. The hook is local to a clone. In a linked worktree or without the hook, run `./scripts/check-macos.sh HEAD` after the final rebase.
+
+[GitHub Actions](.github/workflows/ci.yml) runs the same checks on Ubuntu 24.04 for pushes and fork pull requests. Before a release, also run `gh workflow run ci.yml --ref main` for macOS 26 and verify both results for the release commit. The VS Code suite is separate.
 
 [Integration results](docs/acceptance.md#integration-results) list the latest tested combinations. For the real desktop checks set `KIRIMASIM_TEST_SIMULATOR` to the absolute path of a trusted kirimasim 0.7.1, 0.7.2, 0.7.4 or 0.7.5 executable and `KIRIMASIM_UVM_TEMPLATE` to a trusted local template clone before running `npm run test:vscode`. See [U3](docs/acceptance.md#uvm-project-integration) and [U0 compatibility](docs/history.md#u0-scan-with-kirimasim-071-t38).
 
