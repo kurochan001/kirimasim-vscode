@@ -56,7 +56,7 @@ The extension watches the files of every open result. A result is not marked **c
 |---|---|---|
 | A file was saved or copied again with the same content | No change | Nothing |
 | A file was edited, replaced or deleted | **changed** | Wait until the file is stable, then choose **Reopen Results** |
-| A file changed, but VS Code did not report it, for example because the setting `files.watcherExclude` covers its folder | No change at first. The next evidence that you open from the result is compared again and marks it **changed** | Choose **Reopen Results** |
+| A file changed, but VS Code did not report it, for example because the setting `files.watcherExclude` covers its folder. VS Code 1.90 on Linux can also lose its file watcher when a workspace folder is removed. Then it reports nothing until the window is reloaded | No change at first. The next evidence that you open from the result is compared again and marks it **changed** | Choose **Reopen Results** |
 | A file that could not be read at opening was reported | **changed**, because there is nothing to compare | Choose **Reopen Results** |
 | A changed file was restored | **changed** stays | Choose **Reopen Results** |
 | You have unsaved edits to a file of the result | The evidence is hidden | Revert the edits, or save and reopen the result |

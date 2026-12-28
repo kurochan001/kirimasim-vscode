@@ -114,6 +114,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 - The reader handles one request at a time. Opening a large file takes seconds, [about two for 55 MB](docs/history.md#faster-reading-of-large-files-io-01), and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
 - On macOS the main process of a test window can stay for minutes after its checks, mostly on a busy machine. The runner stops it 20 seconds after the extension host has ended, says so and takes the result from the report. A window whose extension host does not end still fails.
+- VS Code 1.90 on Linux can [lose its file watcher](docs/history.md#a-review-of-the-readers-io-03-io-06-ui-09) when a workspace folder is removed, and then reports no change until the window is reloaded. If a step of the desktop suite fails because of this, the runner prints `REPEATED` and runs the suite once more.
 - A log or coverage file that could not be read at opening has nothing to compare with. Any notification for it marks the result as changed, even if the file is the same. **Reopen Results** clears it.
 
 ## Boundaries and future work

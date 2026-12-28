@@ -17,6 +17,7 @@ import { matchEditor } from '../../src/services';
 import { memberText, type Node } from '../../src/views';
 import { momentText, openWaveform, suggested } from '../../src/waveform';
 import { changeFolders as updateFolders } from './t21';
+import { WATCHER_LOST } from './watcher';
 import { checkProjectRoots, checkProjects } from './projects';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
@@ -170,7 +171,7 @@ async function drawAll(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 }
 
 /** Wait until VS Code reports a change of a file in this folder. */
-async function watched(folder: vscode.WorkspaceFolder): Promise<void> {
+async function watched(folder: vscode.WorkspaceFolder, ms = 120_000): Promise<void> {
   const probe = vscode.Uri.joinPath(folder.uri, 'watched');
   let seen = false;
   const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, 'watched'));
@@ -179,7 +180,7 @@ async function watched(folder: vscode.WorkspaceFolder): Promise<void> {
     await until('the file watcher', async () => {
       await vscode.workspace.fs.writeFile(probe, Buffer.from(String(Date.now())));
       return seen || undefined;
-    }, 120_000);
+    }, ms);
   } finally {
     listeners.forEach((listener) => listener.dispose());
     watcher.dispose();
@@ -187,7 +188,7 @@ async function watched(folder: vscode.WorkspaceFolder): Promise<void> {
   }
 }
 
-/** The watcher of VS Code 1.90 can crash when a folder is removed. No change is reported until the next one has started. */
+/** The watcher of VS Code 1.90 can crash when a folder is removed. The current VS Code starts another one, and until then reports no change. */
 async function changeFolders(...change: Parameters<typeof updateFolders>): Promise<void> {
   await updateFolders(...change);
   const [folder] = vscode.workspace.workspaceFolders ?? [];
@@ -5544,7 +5545,13 @@ export async function run(): Promise<void> {
   } else if (process.env.KIRIMASIM_TEST_SCHEMATICS) {
     await drawAll(api, folder);
   } else {
-    await trusted(api, folder);
+    try {
+      await trusted(api, folder);
+    } catch (error) {
+      // VS Code 1.90 does not start another watcher after a crash. The runner knows this line.
+      await watched(folder, 10_000).catch(() => say(WATCHER_LOST));
+      throw error;
+    }
   }
   say('ALL PASSED');
 }

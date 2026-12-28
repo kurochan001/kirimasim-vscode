@@ -2008,7 +2008,7 @@ Two of the formal checks of the template failed. One found that kirimasim-formal
 
 The button in **Project**, both lists, the dialog, **Cancel** and a missing tool were also used in a window on macOS, driven by a script with mouse and key events. A stop during the build named a directory that did not exist yet. The message now names it only when it is there.
 
-**Two steps of the desktop suite could stop without a defect in the extension.** In an earlier round Ubuntu with 1.90.0 waited in vain for the notification of a changed waveform. Its log shows that the process of VS Code that watches files had crashed when a workspace folder was removed. In a separate experiment on Ubuntu this process was crashed on purpose. Both versions of VS Code then lost a change written directly after it and reported changes again within about three seconds. The suite now waits for the watcher after each removed folder. The extension checks a file [once more](spec.md#5-running-and-storing) before it opens the evidence, so such a loss leaves only the lists out of date. And the step that chooses a formal trace opens its list again if the list has closed. That step once stopped [an earlier run](#running-a-plan-from-the-view-regression-run-01run-03-io-06).
+**Two steps of the desktop suite could stop without a defect in the extension.** In an earlier round Ubuntu with 1.90.0 waited in vain for the notification of a changed waveform. Its log shows that the process of VS Code that watches files had crashed when a workspace folder was removed. In a separate experiment on Ubuntu this process was crashed on purpose. Both versions of VS Code then lost a change written directly after it and reported changes again within about three seconds. For 1.90.0 that experiment had stopped another process, and [the result is different](#a-review-of-the-readers-io-03-io-06-ui-09). The suite now waits for the watcher after each removed folder. The extension checks a file [once more](spec.md#5-running-and-storing) before it opens the evidence, so such a loss leaves only the lists out of date. And the step that chooses a formal trace opens its list again if the list has closed. That step once stopped [an earlier run](#running-a-plan-from-the-view-regression-run-01run-03-io-06).
 
 The first run on macOS with 1.90.0 stopped at the step that pauses a SPICE run, which this change does not touch. The step had passed there in the round before. These rounds also ran that step for the first time with 1.90.0 and on Ubuntu, with the stand-in for kirimaspice.
 
@@ -2108,6 +2108,17 @@ On 2026-12-28 a second reader also reviewed what was added after 0.1.0 to read r
 
 The review also compared the faster reading of large files with the way of 0.1.0, on about 150,000 random texts. Both gave the same results.
 
-In the first of these two runs the process of VS Code that watches files had crashed, as [once before](#the-regression-of-a-uvm-project-from-the-extension-u8-run-01run-03). 16 seconds later the step that changes a waveform waited in vain for the notification, although the suite had waited for the watcher after the removed folder. The cause is under investigation.
+In the first of these two runs the process of VS Code that watches files had crashed, as [once before](#the-regression-of-a-uvm-project-from-the-extension-u8-run-01run-03). 16 seconds later the step that changes a waveform waited in vain for the notification, although the suite had waited for the watcher after the removed folder.
+
+**VS Code 1.90.0 does not always start another watcher.** In copies of the suite on Ubuntu the watching process alone was crashed on purpose, right after the folder was removed.
+
+| VS Code | Result |
+|---|---|
+| 1.90.0 | Lost in eight of eleven runs. The log then has only the line `crashed` for this process. In the other three the line `terminated unexpectedly` came first, VS Code started the process again, and changes were reported |
+| 1.151.1 | Started again in all four runs |
+
+After such a loss the window reports no change until it is reloaded. The extension compares the files of a result again before it shows evidence, so old evidence does not appear, but the lists stay as they were. When a step fails, the suite now checks whether VS Code still reports changes. If not, it says so, and the runner repeats the suite once and prints `REPEATED`. This was tried with a crash in the first round: the second round passed.
+
+With this change the suite ran again on both hosts and versions. Three combinations passed at once. On Ubuntu 1.151.1 stopped after 103 steps without a failed one, because the runner allowed a window 300 seconds and the computer was busy with other work. A repeat with the time of each step passed all 106. Its trusted part took 264 seconds, and no step took longer than 27. The runner now allows 600 seconds, and the limits within the steps are unchanged.
 
 **Not run:** WSL2 and Remote SSH.

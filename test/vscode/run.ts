@@ -11,6 +11,7 @@ import { once } from 'node:events';
 import { chmodSync, cpSync, existsSync, linkSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { WATCHER_LOST } from './watcher';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const REGRESS = process.env.KIRIMASIM_TEST_REGRESS;
@@ -144,7 +145,7 @@ function prepareRerun(root: string): void {
     places: { root: realpathSync(root), out: '/elsewhere', home: null }, finished: true, interrupted: false, cleanup_error: false }));
 }
 
-async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
+async function runMode(mode: 'trusted' | 'untrusted', repeated = false): Promise<boolean> {
   const tmp = mkdtempSync(path.join(tmpdir(), `kirimasim-vscode-${mode}-`));
   try {
     // Two roots holding the same files (T21), opened as one multi-root workspace.
@@ -287,18 +288,21 @@ async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
       `--extensionTestsPath=${path.join(EXTENSION, 'out', 'test', 'vscode', 'suite.js')}`,
       '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--locale=en',
       ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
-    ], report, { KIRIMASIM_TEST_MODE: mode }, process.env.KIRIMASIM_TEST_SCHEMATICS ? 600_000 : 300_000);
+    ], report, { KIRIMASIM_TEST_MODE: mode }, 600_000);
     const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
     process.stdout.write(`--- ${mode} ---\n${text}\n`);
     if (reason) {
       console.error(`VS Code (${mode}) failed to exit cleanly: ${reason}`);
-      return false;
     }
-    return text.includes('ALL PASSED') &&
-      (mode !== 'trusted' || !process.env.KIRIMASIM_UVM_TEMPLATE || await openGenerated(tmp, user));
+    if (repeated || !text.includes(WATCHER_LOST)) {
+      return !reason && text.includes('ALL PASSED') &&
+        (mode !== 'trusted' || !process.env.KIRIMASIM_UVM_TEMPLATE || await openGenerated(tmp, user));
+    }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+  console.log(`REPEATED: VS Code lost its file watcher, so the ${mode} suite runs once more.`);
+  return runMode(mode, true);
 }
 
 const modes = (process.argv[2] ? [process.argv[2]] : ['trusted', 'untrusted']) as Array<'trusted' | 'untrusted'>;
