@@ -521,8 +521,11 @@ class Execution:
 
     def start(self, params: Record) -> Record:
         paused = check.boolean(params, "paused") if "paused" in params else False
-        params = {k: v for k, v in params.items() if k != "paused"}
+        retry_step = check.boolean(params, "retryStep") if "retryStep" in params else False
+        params = {k: v for k, v in params.items() if k not in ("paused", "retryStep")}
         plan = self._check(params)
+        if retry_step and plan["kind"] != "spice":
+            raise ReaderError(INVALID_INPUT, "only kirimaspice can retry a step", field="retryStep")
         if paused and plan["kind"] != "spice":
             raise ReaderError(INVALID_INPUT, "only a run of kirimaspice can start paused", field="paused")
         if self.worker or self.stop.is_set() or self.snapshot["state"] != "waiting":
@@ -531,6 +534,7 @@ class Execution:
         if _plan(inputs, self.configured, plan["runId"], self.settings) != plan:
             raise ReaderError(STALE_REFERENCE, "inputs changed after preview, confirm a new preview")
         self.paused = paused
+        self.retry_step = retry_step
         folder = _reserve(self.root, plan["runId"])
         self.worker = threading.Thread(target=self._run, args=(plan, folder, inputs), name="kirimasim-run")
         self.worker.start()
@@ -672,7 +676,9 @@ class Execution:
                     self.progress = (uvm_run.Progress(place) if plan["kind"] == "uvmRegression"
                                      else regress_plan.Progress(os.path.join(place, regression.LINES)))
                 if controlled:
-                    self.control = control = spice_control.Control(process.stdin, self.paused, self._follow, note)
+                    self.control = control = spice_control.Control(
+                        process.stdin, self.paused, self._follow, note, retry_step=self.retry_step,
+                        root=self.root.real, cwd=plan["cwd"], inputs=known.get("inputFiles", {}))
                 self._update(state="running", **({"control": control.view} if control else {"controlRefused": True} if spice else {}))
             inspection = plan["kind"] == "inspect"
             jobs = (JobTool(lambda: rerun.current_stop_wait(self.root, plan)) if plan["kind"] in REGRESS_KINDS
@@ -729,6 +735,9 @@ class Execution:
                 if process is not None:
                     result.update(logSha256=capture.logs(), truncated=sorted(capture.truncated))
                 self.snapshot.pop("progress", None)
+                if control and "failure" in control.view:
+                    # A killed process may never send finished. Its pause is no longer actionable.
+                    self.snapshot["control"] = {k: v for k, v in control.view.items() if k not in ("failure", "reason")}
                 self._update(**result, started=start, ended=_now(), requestSha256=hashlib.sha256(request).hexdigest())
                 try:
                     if not result.get("recordError"):

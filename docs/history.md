@@ -2205,3 +2205,12 @@ The [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), Linu
 - With the actual simulator, all six saved inspections matched. In a separate VS Code run the failed bias of a subcircuit produced no waveform. Its name in the list led to node `b` in `x1`. An unsaved change to an included file cleared the mark, and so did a change to the report. The service also read the last accepted time of a failed transient step. A warning followed by recovery and a singular matrix both gave no marks.
 - In the same VS Code check the MOS amplifier gave 319.8044 µS for `gm`, 0.7 V for `vth`, zero for `cgs` and no value for the unrecorded `gds`. Cancelling the preview made no new record. The service read ASCII and binary files, including two different transistors named `m1` in separate instances.
 - The webview check covered the wire, the table, a name with no known location and a late message about the previous drawing. This change has not been checked by hand, with VS Code 1.90, on Linux, WSL2 or Remote SSH.
+
+## Retrying a failed transient step (T50, 2026-12-29)
+
+Local development builds based on kirimaspice `b77303b9` and this extension at `4657700` were checked on macOS arm64.
+
+- The simulator passed 2,555 CTest tests. A second failed trial left identical binary waveform data in fixed and adaptive runs with an RC circuit, delay line, switch and random source. The six saved inspections matched.
+- `./check.sh` passed 572 Python tests on 3.14.7, 277 TypeScript tests on Node.js 24, the translations and the package check. The VS Code 1.151.1 suite passed 108 checks.
+- In separate VS Code runs, the [T50 circuit](acceptance.md#retrying-the-same-step-t50) paused with node `a` marked. Changing `ITL4` from 1 to 2 failed again. Raising it to 50 accepted one step and cleared the mark. Resume ran to completion. This worked with 13 stored points for fixed steps and zero before recording for adaptive steps.
+- With a build from the published v0.0.5 archive, the new service kept the original exit 1 in all four combinations of step mode and recording start. Linux, WSL2, Remote SSH, VS Code 1.90 and a manual keyboard-only pass remain unchecked for this change.

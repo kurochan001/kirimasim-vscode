@@ -335,7 +335,7 @@ export class Job {
   private readonly stop = new AbortController();
   private wake: () => void = () => undefined;
 
-  constructor(readonly plan: Preview, private readonly client: Pick<ServiceClient, 'request'>) {}
+  constructor(readonly plan: Preview, private readonly client: Pick<ServiceClient, 'request'> & Partial<Pick<ServiceClient, 'features'>>) {}
 
   cancel(): void {
     this.stop.abort();
@@ -370,6 +370,8 @@ export class Job {
   async run(report: (state: State, reason: Snapshot['stopReason'], progress?: Snapshot['progress'], control?: Control) => void,
     paused = false): Promise<Snapshot> {
     const ref = { runId: this.plan.runId };
+    const retryStep = this.plan.kind === 'spice' && this.client.features?.includes('spice.retryStep/1');
+    const start = { ...ref, ...(paused ? { paused } : {}), ...(retryStep ? { retryStep } : {}) };
     const signal = this.stop.signal;
     let stopping = signal.aborted;
     let method = stopping ? 'runs.cancel' : 'runs.start';
@@ -379,7 +381,7 @@ export class Job {
       const last = previous?.seq ?? -1;
       let next: Snapshot;
       try {
-        next = await this.client.request<Snapshot>(method, method === 'runs.start' && paused ? { ...ref, paused } : ref);
+        next = await this.client.request<Snapshot>(method, method === 'runs.start' ? start : ref);
       } catch (error) {
         if (method === 'runs.start' && error instanceof ServiceError &&
             ['INVALID_INPUT', 'STALE_REFERENCE', 'REFUSED', 'UNAVAILABLE', CLIENT_CODES.limitExceeded].includes(error.code)) {
@@ -390,6 +392,7 @@ export class Job {
       if (!next || next.runId !== ref.runId || !Number.isSafeInteger(next.seq) || next.seq < 0 || next.seq < last
           || (!previous && method === 'runs.cancel' && next.cancelledBeforeLaunch !== true)
           || (next.seq === last && (next.state !== previous?.state || next.stopReason !== previous?.stopReason))
+          || (next.control?.failure !== undefined && !retryStep)
           || !consistentDesign(next, this.plan.kind) || !consistentStatus(next, this.plan, ran, previous)) {
         return { ...ref, seq: last + 1, state: 'endUnconfirmed' };
       }

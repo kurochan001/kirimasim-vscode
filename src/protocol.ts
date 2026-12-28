@@ -12,6 +12,7 @@ export interface Issue {
 
 export interface HelloResult {
   capabilities: string[];
+  features?: string[];
 }
 
 export interface OpenResult {

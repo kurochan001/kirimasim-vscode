@@ -39,7 +39,7 @@ type Item = vscode.QuickPickItem & { apply?: true; setting?: string; element?: s
  * refuses it, the group stays as it is, so that the user can correct it. After Escape nothing has changed.
  */
 export async function changeSettings(dialogs: SettingDialogs, t: Translate, read: (elements: string[]) => Promise<Present>, apply: (group: Given) => Promise<void>,
-  refused: (error: ServiceError) => void): Promise<void> {
+  refused: (error: ServiceError) => void, retry = false): Promise<void> {
   const settings: NonNullable<Given['settings']> = {};
   const elements: NonNullable<Given['elements']> = {};
   const known: string[] = [];
@@ -54,12 +54,12 @@ export async function changeSettings(dialogs: SettingDialogs, t: Translate, read
         description: [...Object.entries(settings).map(([setting, value]) => `${setting} ${valueText({ setting }, value, t)}`),
           ...Object.entries(elements).map(([element, value]) => `${element} ${valueText({ element }, value, t)}`)].join(', ') }] : []),
       ...Object.entries(present.elements).map(([element, old]) => ({ label: element, description: arrow({ element }, old, elements[element]), element })),
-      { label: `$(add) ${t('Source or Resistor…')}`, detail: t('A source without a waveform or a resistor, by its name in the netlist, such as V1 or X1.R1'), other: true },
+      ...(retry ? [] : [{ label: `$(add) ${t('Source or Resistor…')}`, detail: t('A source without a waveform or a resistor, by its name in the netlist, such as V1 or X1.R1'), other: true as const }]),
       ...Object.entries(present.settings).filter(([name]) => name in present.types).map(([setting, old]) => ({ label: setting, description: arrow({ setting }, old, settings[setting]),
         detail: about(setting, t), setting })),
     ];
     const item = await dialogs.showQuickPick(items, { title, matchOnDescription: true, matchOnDetail: true,
-      placeHolder: t('Choose what to change. The changes apply together at the next computed point.') });
+      placeHolder: retry ? t('Change a Newton setting before retrying this step.') : t('Choose what to change. The changes apply together at the next computed point.') });
     if (!item) {
       return;
     }

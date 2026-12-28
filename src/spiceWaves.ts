@@ -229,7 +229,9 @@ export class WavePanel implements vscode.Disposable {
   private showRun(): void {
     const { live } = this.result;
     const { state, plot, stop } = live?.control ?? {};
-    this.send({ type: 'run', ...(live ? { state, plot, stop, text: standing(live.control, t) } : {}) });
+    const failure = live?.control.failure;
+    this.send({ type: 'run', ...(live ? { state, plot, stop, text: standing(live.control, t),
+      ...(failure ? { failureId: failure.failureId, canRetry: failure.canRetry } : {}) } : {}) });
   }
 
   private get changes(): Change[] {
@@ -397,7 +399,8 @@ export class WavePanel implements vscode.Disposable {
     }
     if (message.type === 'control') {
       const action = ACTIONS.find((name) => name === message.action);
-      if (action) { this.result.live?.act(action); }
+      const live = this.result.live;
+      if (action && live && (action === 'stop' || message.failureId === live.control.failure?.failureId)) { live.act(action); }
       return;
     }
     if (message.type === 'again' || message.type === 'copy') {
@@ -656,7 +659,7 @@ export class WaveView implements vscode.Disposable {
 <div class="tools">${button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
 <div id="run" class="tools" role="toolbar" aria-label="${text(t('Simulation'))}" hidden>${
   button('resume', t('Resume (Space)'), t('Resume'))}${button('pause', t('Pause (Space)'), t('Pause'))}${button('step', t('Compute One Point (S)'), t('Step'))}${
-  button('until', t('Run Until…'))}${button('pace', t('Pace…'))}${button('set', t('Change Settings…'), t('Settings…'))}${button('stop', t('Stop and Keep the Points'), t('Stop'))}<span id="state"></span></div>
+  button('retry', t('Retry the Same Step'), t('Retry the Same Step'), ' hidden')}${button('until', t('Run Until…'))}${button('pace', t('Pace…'))}${button('set', t('Change Settings…'), t('Settings…'))}${button('stop', t('Stop and Keep the Points'), t('Stop'))}<span id="state"></span></div>
 <div id="stale" role="alert" hidden><span id="why"></span>${button('reload', t('Reload'))}</div><div id="notes" role="status" hidden></div>
 <main id="main"><div id="signals"><input id="find" type="search" spellcheck="false" placeholder="${text(t('Find a signal'))}" aria-label="${text(t('Find a signal'))}">
 <div id="list" role="group" aria-label="${text(t('Signals'))}"></div><span id="found" role="status"></span></div>

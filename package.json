@@ -261,31 +261,37 @@
         "command": "kirimasim.pauseSpice",
         "title": "%command.pauseSpice%",
         "category": "Kirimasim",
-        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceContinue"
       },
       {
         "command": "kirimasim.resumeSpice",
         "title": "%command.resumeSpice%",
         "category": "Kirimasim",
-        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceContinue"
       },
       {
         "command": "kirimasim.stepSpice",
         "title": "%command.stepSpice%",
         "category": "Kirimasim",
-        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceContinue"
       },
       {
         "command": "kirimasim.runSpiceUntil",
         "title": "%command.runSpiceUntil%",
         "category": "Kirimasim",
-        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceContinue"
       },
       {
         "command": "kirimasim.paceSpice",
         "title": "%command.paceSpice%",
         "category": "Kirimasim",
         "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+      },
+      {
+        "command": "kirimasim.retrySpice",
+        "title": "%command.retrySpice%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceRetry"
       },
       {
         "command": "kirimasim.changeSpiceSettings",

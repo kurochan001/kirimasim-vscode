@@ -7,6 +7,7 @@ events on standard output. What the run prints is inside the events, so the log 
 from __future__ import annotations
 
 import math
+import os
 import re
 import threading
 import time
@@ -25,6 +26,8 @@ SETTING = re.compile("[A-Z][A-Z0-9_]{0,31}")
 MAX_LINE = 1 << 20
 STATES = ("running", "pausing", "paused")
 REASONS = ("start", "until", "step", "request")
+RETRY = "retryStep/1"
+FAILURE_ID = re.compile("[A-Za-z0-9]{1,64}")
 ENDS = ("end", "request", "error")
 ANALYSES = ("op", "dc", "tran", "ac", "noise", "tf", "pz", "sens", "sp", "disto")
 
@@ -96,6 +99,14 @@ def request(params: Record) -> tuple[str, Record]:
     """A request of the extension, checked before it goes to the program."""
     method = check.text(params, "method")
     given = check.obj(params.get("params", {}), "params")
+    if method == "retry" or (method == "set" and "failureId" in given):
+        token = check.text(given, "failureId")
+        expected = {"failureId", "settings"} if method == "set" else {"failureId"}
+        if given.keys() != expected or not FAILURE_ID.fullmatch(token):
+            raise ReaderError(INVALID_INPUT, "expected a failure identifier and only the allowed fields", field="params")
+        if method == "set":
+            settings_of({"settings": given["settings"]}, "params")
+        return method, given
     if method == "set":
         return method, settings_of(given, "params")
     known = {"run": {"until"}, "step": {"count"}, "pause": set(), "pace": {"rate"}}
@@ -129,11 +140,15 @@ def change_of(value: Any, field: str) -> Record:
     return {**({} if plot is None else {"plot": plot}), "time": time_, "points": points, "restart": check.boolean(change, "restart", field), "values": values}
 
 
-def view_of(value: Any, field: str = "control") -> Record:
+def view_of(value: Any, field: str = "control", *, live: bool = False) -> Record:
     """What is known of a run, as the runner reports and records it."""
     view = check.obj(value, field)
     out: Record = {}
-    for name, allowed in (("state", (*STATES, "ended")), ("reason", (*REASONS, *ENDS)), ("analysis", ANALYSES)):
+    reasons = REASONS
+    if live and view.get("reason") == "nonconvergence" and view.get("state") == "paused":
+        reasons = (*REASONS, "nonconvergence")
+        out["failure"] = check.obj(view.get("failure"), "failure")
+    for name, allowed in (("state", (*STATES, "ended")), ("reason", (*reasons, *ENDS)), ("analysis", ANALYSES)):
         if name in view or name == "state":
             out[name] = check.text(view, name, field)
             if out[name] not in allowed:
@@ -152,7 +167,7 @@ def view_of(value: Any, field: str = "control") -> Record:
         out["changes"] = [change_of(item, f"{field}.changes[{i}]") for i, item in enumerate(check.array(view, "changes", field))]
     if "refused" in view:
         out["refused"] = check.text(view, "refused", field)[:500]
-    if out["state"] == "ended" and out.get("reason") not in ENDS or out["state"] != "ended" and out.get("reason", "start") not in REASONS:
+    if out["state"] == "ended" and out.get("reason") not in ENDS or out["state"] != "ended" and out.get("reason", "start") not in reasons:
         raise ReaderError(INVALID_INPUT, f"{field}.reason does not fit", field=f"{field}.reason")
     return out
 
@@ -161,7 +176,8 @@ class Control:
     """The monitor of the process passes on what the program writes. Requests come from the connection.
     ``changed`` says that there is a new ``view``, which is never altered itself. ``note`` keeps each change of the settings."""
 
-    def __init__(self, stdin: IO[bytes], paused: bool, changed: Callable[[], None], note: Callable[[Record], None] = lambda change: None) -> None:
+    def __init__(self, stdin: IO[bytes], paused: bool, changed: Callable[[], None], note: Callable[[Record], None] = lambda change: None,
+                 *, retry_step: bool = False, root: str = "", cwd: str = "", inputs: Record | None = None) -> None:
         self.stdin = stdin
         self.changed = changed
         self.note = note
@@ -177,9 +193,21 @@ class Control:
         self.view: Record = {"state": "pausing" if paused else "running"}
         self.since: float | None = None  # When the pause began
         self.pauses = 0.0
-        if not paused:
-            with self.lock:
-                self._send("run", {})
+        self.start_paused = paused
+        self.handshake: tuple[int, str] | None = None
+        self.retry_settings: list[str] = []
+        self.retrying: str | None = None
+        self.pending: tuple[int, str, str] | None = None
+        self.seen: set[str] = set()
+        self.status_id: int | None = None
+        self.autorun: int | None = None
+        self.confirmed_at: float | None = None
+        self.inputs = inputs or {}
+        self.root, self.cwd = root, cwd
+        if retry_step:
+            self.handshake = (self._send("hello", {}), "discover")
+        elif not paused:
+            self.autorun = self._send("run", {})
 
     def _send(self, method: str, params: Record) -> int:
         self.last += 1
@@ -193,7 +221,20 @@ class Control:
     def ask(self, method: str, params: Record, seconds: float | None = None) -> Record | None:
         """Returns with the answer, or without one while the program computes a long step."""
         with self.lock:
-            if method == "set" and sum(len(c["values"]) for c in self.view.get("changes", [])) >= MOST_CHANGES:
+            failure = self.view.get("failure")
+            if self.handshake or (self.pending and method in ("retry", "set", "run", "step")):
+                raise ReaderError(REFUSED, "waiting for the previous request", field="control", retryable=True)
+            if method == "retry" or (method == "set" and ("failureId" in params or failure)):
+                if not failure or params.get("failureId") != failure["failureId"]:
+                    raise ReaderError(REFUSED, "this failure is no longer waiting", field="control")
+                if method == "retry" and not failure["canRetry"]:
+                    raise ReaderError(REFUSED, "change a Newton setting before retry", field="control")
+                if method == "set" and any(key not in self.retry_settings for key in params["settings"]):
+                    raise ReaderError(REFUSED, "this setting cannot change during a retry", field="control")
+            if failure and method in ("run", "step"):
+                raise ReaderError(REFUSED, "change settings and retry or stop", field="control")
+            count = sum(len(c["values"]) for c in self.view.get("changes", []))
+            if method == "set" and count + sum(len(params.get(k, {})) for k in ("settings", "elements")) > MOST_CHANGES:
                 raise ReaderError(REFUSED, f"a run takes up to {MOST_CHANGES} changes", field="control")
             if not self.open:
                 raise ReaderError(REFUSED, "the simulation has ended", field="control")
@@ -201,6 +242,8 @@ class Control:
                 raise ReaderError(REFUSED, "the program has not answered yet", field="control", retryable=True)
             number = self._send(method, params)
             self.waiting[number] = None
+            if failure and method in ("set", "retry"):
+                self.pending = number, method, failure["failureId"]
             if method == "set":
                 self.sets.add(number)
                 if "refused" in self.view:
@@ -208,6 +251,8 @@ class Control:
             self.lock.wait_for(lambda: self.waiting[number] is not None or not self.open, seconds or ANSWER_SECONDS)
             if self.waiting[number] is None:
                 self.left.add(number)
+                if self.open and self.pending and self.pending[0] == number:
+                    self.status_id = self._send("status", {})
                 return None
             answer = self.waiting.pop(number)
             error = answer.get("error")
@@ -244,10 +289,22 @@ class Control:
         if (not all(SETTING.fullmatch(name) and _scalar(value) for name, value in values.items()) or values.keys() != types.keys()
                 or list(found) != elements or not all(map(_number, found.values()))):
             raise ReaderError(INVALID_INPUT, "the settings of the program have a wrong form", field="settings")
+        if "failure" in self.view:
+            values = {k: v for k, v in values.items() if k in self.retry_settings}
+            types = {k: types[k] for k in values}
+            found = {}
         return {"types": types, "settings": values, "elements": found}
 
     def paused_seconds(self) -> float:
-        return self.pauses + (time.monotonic() - self.since if self.since is not None else 0.0)
+        # The monitor keeps polling even at the initial pause. Bound a lost
+        # handshake there without timing out an earlier analysis or a user's pause.
+        now = time.monotonic()
+        if self.handshake and self.open and self.since is not None and now - (self.confirmed_at or self.since) >= SETTINGS_SECONDS:
+            with self.lock:
+                self.confirmed_at = now
+                self._negotiate(None)
+            self.changed()
+        return self.pauses + (now - self.since if self.since is not None and self.open else 0.0)
 
     def finish(self) -> None:
         """The program completes the raw file and ends. The end of its input says the same."""
@@ -284,6 +341,8 @@ class Control:
                     self.lock.notify_all()
                 out += text.encode()
             except (ReaderError, UnicodeEncodeError):
+                with self.lock:
+                    self.lock.notify_all()
                 out += line + b"\n"
         if self.view != before:
             self.changed()
@@ -293,15 +352,123 @@ class Control:
         rest, self.rest = self.rest, b""
         return rest
 
+    def _negotiate(self, result: Any) -> None:
+        """Run on the reader thread. Waiting here would prevent the answer from being read."""
+        assert self.handshake
+        _, phase = self.handshake
+        self.handshake = None
+        hello = result if isinstance(result, dict) and result.get("schema") == "kirimaspice.control/1" else {}
+        extensions = hello.get("extensions")
+        feature = extensions.get(RETRY) if isinstance(extensions, dict) else None
+        if phase == "discover" and feature is None and hello:
+            pass  # The original control/1 protocol
+        elif phase == "discover" and isinstance(feature, dict) and feature.get("enabled") is False:
+            self.handshake = self._send("hello", {"enable": [RETRY]}), "enable"
+            return
+        elif (isinstance(feature, dict) and feature.get("enabled") is True
+              and isinstance(hello.get("methods"), list) and "retry" in hello["methods"]
+              and isinstance(names := feature.get("settings"), list) and 0 < len(names) <= 100
+              and isinstance(types := hello.get("settings"), dict)
+              and all(isinstance(k, str) and SETTING.fullmatch(k) and k in types for k in names)
+              and len(set(names)) == len(names)):
+            self.retry_settings = names
+            self.types = types
+        elif phase == "enable":
+            self.handshake = self._send("hello", {}), "confirm"
+            return
+        else:
+            self._change({"refused": "cannot confirm retry support"})
+            self.finish()
+            return
+        if not self.start_paused and self.open:
+            self.autorun = self._send("run", {})
+
+    def _same_inputs(self, files: Any) -> bool:
+        # A path supplied in an event is only data. Never follow or open it.
+        if not self.inputs or not isinstance(files, list) or len(files) != len(self.inputs):
+            return False
+        expected = {os.path.normpath(os.path.join(self.root, k)): v for k, v in self.inputs.items()}
+        seen = {}
+        for item in files:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+                return False
+            seen[os.path.normpath(os.path.join(self.cwd, item["path"]))] = item.get("sha256")
+        return len(seen) == len(files) and seen == expected
+
+    def _failure(self, message: Record, *, status: bool = False) -> None:
+        token = check.text(message, "failureId")
+        failure = check.obj(message.get("nonconvergence"), "nonconvergence")
+        when, dt = message.get("time"), failure.get("dt")
+        names = check.strings(failure, "nodes")
+        points = check.integer(message, "points")
+        current = self.view.get("failure", {}).get("failureId")
+        if (not self.retry_settings or not FAILURE_ID.fullmatch(token) or
+                (token in self.seen and not (status and token == current)) or
+                (not status and message.get("retryOf") != self.retrying) or
+                message.get("analysis") != "tran" or self.view.get("analysis") != "tran" or
+                message.get("plot") != self.view.get("plot") or
+                ("plot" in message and type(message["plot"]) is not int) or
+                failure.get("analysis") != "tran" or failure.get("phase") != "step" or
+                not _number(when) or when < self.view.get("time", 0) or not _number(failure.get("time")) or
+                failure["time"] != when or not _number(dt) or dt <= 0 or points < self.view.get("points", 0) or
+                len(names) > 3 or len(set(n.lower() for n in names)) != len(names) or
+                any(n.lower() in ("0", "gnd") or not re.fullmatch(r"[^\s\x00-\x1f\x7f]{1,1024}", n) for n in names)):
+            raise ReaderError(INVALID_INPUT, "invalid failed transient step", field="control")
+        item = {"failureId": token, "canRetry": check.boolean(message, "canRetry"), "nodes": names, "dt": dt}
+        if self._same_inputs(message.get("files")):
+            item["inputs"] = self.inputs
+        self._change({"state": "paused", "reason": "nonconvergence", "time": when, "points": points, "failure": item},
+                     drop=("step", "refused"))
+        self.seen.add(token)
+        self.retrying = None
+
     def _answer(self, message: Record) -> str:
         number = check.integer(message, "id")
         result = message.get("result")
+        if self.handshake and self.handshake[0] == number and self.open:
+            self._negotiate(result)
+            return ""
+        if number == self.status_id:
+            self.status_id = None
+            if isinstance(result, dict) and result.get("reason") == "nonconvergence":
+                self._failure(result, status=True)
+            elif isinstance(result, dict) and result.get("retryOf") == self.retrying and self.retrying:
+                if result.get("state") == "paused":
+                    self._event({**result, "event": "paused"})
+            return ""
+        if number == self.autorun:
+            self.autorun = None
+        elif number not in self.waiting or self.waiting[number] is not None:
+            return ""  # Unsolicited or duplicate reply
         late = number in self.left
         if late:
             self.left.remove(number)
             del self.waiting[number]
         elif number in self.waiting:
             self.waiting[number] = message
+        if self.pending and self.pending[0] == number:
+            _, operation, token = self.pending
+            self.pending = None
+            failure = self.view.get("failure")
+            if "error" in message:
+                if late:
+                    self._change({"refused": self._reason(message["error"])})
+            elif (not failure or token != failure["failureId"] or not isinstance(result, dict) or
+                  (operation == "retry" and (result.get("retryOf") != token or result.get("state") != "running")) or
+                  (operation == "set" and (result.get("failureId") != token or result.get("state") != "paused" or
+                   type(result.get("canRetry")) is not bool or result.get("time") != self.view["time"] or
+                   result.get("points") != self.view["points"] or result.get("restart") is not False))):
+                self.sets.discard(number)
+                if not late:
+                    self.waiting[number] = {"error": {"message": "invalid retry response"}}
+                self._change({"refused": "invalid retry response, checking status"})
+                self.status_id = self._send("status", {})
+                raise ReaderError(INVALID_INPUT, "invalid retry response", field="control")
+            elif operation == "retry":
+                self.retrying = token
+                self._change({"state": "running"}, drop=("failure", "reason", "refused"))
+            else:
+                self._change({"failure": {**failure, "canRetry": result["canRetry"]}})
         if number in self.sets:
             self.sets.remove(number)
             if isinstance(result, dict) and result.get("changes"):
@@ -321,19 +488,38 @@ class Control:
         if event == "output":
             return check.text(message, "text", empty=True)
         fields = {name: message[name] for name in ("analysis", "plot", "start", "stop", "time", "points", "step") if name in message}
-        if event == "started":
-            self._change(fields, drop=("analysis", "plot", "start", "stop", "time", "points", "step"))
+        if self.view["state"] == "ended":
+            return ""
+        if event == "paused" and message.get("reason") == "nonconvergence":
+            try:
+                self._failure(message)
+            except ReaderError:
+                if self.retry_settings:
+                    self._change({"refused": "invalid failed step, checking status"})
+                    self.status_id = self._send("status", {})
+                raise
+        elif event == "started":
+            self.retrying = None
+            self._change(fields, drop=("analysis", "plot", "start", "stop", "time", "points", "step", "failure"))
         elif event in ("progress", "completed"):
             self._change(fields)
         elif event == "paused":
-            self._change({**fields, "state": "paused", "reason": message.get("reason")})
+            if self.retrying and (message.get("retryOf") != self.retrying or message.get("reason") != "step"
+                                  or not _number(fields.get("time")) or fields["time"] <= self.view["time"]
+                                  or type(fields.get("points")) is not int
+                                  or fields["points"] not in (0, self.view["points"] + 1)
+                                  or fields["points"] < self.view["points"]):
+                self._change({"refused": "invalid retry result"})
+                raise ReaderError(INVALID_INPUT, "unexpected retry result", field="control")
+            self.retrying = None
+            self._change({**fields, "state": "paused", "reason": message.get("reason")}, drop=("failure",))
         elif event == "finished":
-            self._change({**fields, "state": "ended", "reason": message.get("reason")})
+            self._change({**fields, "state": "ended", "reason": message.get("reason")}, drop=("failure",))
             self.open = False
         return ""
 
     def _change(self, fields: Record, drop: tuple[str, ...] = ()) -> None:
-        view = view_of({**{k: v for k, v in self.view.items() if k not in drop}, **fields})
+        view = view_of({**{k: v for k, v in self.view.items() if k not in drop}, **fields}, live=True)
         if view.get("points") and "plot" in view:
             view["plots"] = view["plot"] + 1
         self.view = view

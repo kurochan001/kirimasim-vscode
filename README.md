@@ -698,6 +698,16 @@ A numbered line marks each change in the waveforms. The list below them gives th
 - **Everything else needs a new run:** the temperature, capacitors, inductors, model parameters and connections. Edit the netlist for these.
 - **This needs a kirimaspice newer than 0.0.4,** built from its branch `main` from commit [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa) on.
 
+### Retrying a failed step (T50)
+
+Use a kirimaspice build with `retryStep/1` after v0.0.5. When a transient reaches the Newton limit even after automatic recovery, the run pauses at its last accepted point. The notification shows the time there and the failed width. The schematic marks the unsettled nodes when the inputs match.
+
+1. Choose **Change Settings…** and apply a change, for example to the iteration limit `ITL4`. The simulator supplies the settings available at this pause.
+2. Choose **Retry the Same Step**. The first trial uses the failed width. The run pauses again after one accepted step. Check the waveform before resuming.
+3. If it fails again, change settings or choose **Stop**. The notification works even before the first point is recorded.
+
+There is no accepted point to return to at initial bias. With v0.0.5 the marks are available only after failure. [Try a small circuit](docs/acceptance.md#retrying-the-same-step-t50)
+
 ### Values on the schematic (S5)
 
 **Read the voltages and currents of a run in the circuit itself.** Press **O**, or **Values**, in the schematic. The voltage of each net appears beside its name, and the current of each element beside its symbol.

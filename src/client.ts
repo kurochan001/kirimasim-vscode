@@ -57,6 +57,7 @@ export class ServiceClient {
   readonly connection = ++connections;
   state: ClientState = 'new';
   capabilities: string[] = [];
+  features: string[] = [];
   private child: ChildProcess | undefined;
   private readonly pending = new Map<string, Pending>();
   private readonly expiredOpens = new Set<string>();
@@ -188,6 +189,7 @@ export class ServiceClient {
     if (!isObject(hello) || !Array.isArray(hello.capabilities)) {
       throw this.fail(ServiceError.of(CLIENT_CODES.unsupportedProtocol, 'hello did not return capabilities'));
     }
+    this.features = Array.isArray(hello.features) ? hello.features.filter((v): v is string => typeof v === 'string') : [];
     this.capabilities = hello.capabilities.filter((c): c is string => typeof c === 'string');
     this.state = 'ready';
     return hello;

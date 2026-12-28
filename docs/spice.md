@@ -230,7 +230,35 @@ The first part of S5 shows the nodes **after a failed run**. It takes `nonconver
 `kirimaspice.result/1` report when both exit codes are 1 and the inputs still match the drawing.
 Mark the exact nets of the instance by name and symbol. Keep the list accessible without a waveform or a mouse.
 Do not read names from warnings. Clear the marks on an edit or a new run. Older reports still open.
-T50 also requires pausing and retrying a step. That part needs a separate agreement on the control protocol.
+
+**Retrying a step (T50)**　Use the `retryStep/1` extension of
+[run control](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md). Version 0.0.5 does not have it.
+
+- Between the extension and service, add an optional `features` array to the service's `hello` reply.
+  Only if it includes `spice.retryStep/1` may the new extension send `retryStep:true` with `runs.start`.
+  Without this request the service does not opt in. Older combinations retain their previous controls.
+- Opt in only for an interactive run after confirmation. Keep the `--help` check for control.
+  If available, the service sends a plain `hello` before the first `run`. Only if advertised, enable the extension
+  with `hello` and check the answer. Honor a paused start. If the extension is absent, continue as before.
+  Keep reading events during negotiation. Never start with an uncertain opt-in. Always allow stopping.
+  On an uncertain opt-in reply check again with a plain `hello`. If still unknown, explain and stop without relaunching.
+- For a `paused` event with reason `nonconvergence`, show the pause, last accepted time, failed width and nodes.
+  No failed point enters the waveform. Make the list and actions available even with zero points or a closed panel.
+  Exclude time paused from the run timeout.
+- Only after negotiation may the service and extension accept this reason. Check the run, analysis, failure identifier
+  and notification order. Match the paths and hashes of every input from inspection, the actual `files` and the current
+  drawing, with no unsaved edits, before applying the existing instance matching rules for marks.
+  Never open a path from an event. Never guess missing names. Even if the list cannot be verified, keep settings,
+  retry and stop available. Clear live marks on edits, changed inputs, acceptance of a retry, termination or another run.
+- Offer keyboard access to “Change settings”, “Retry the same step” and “Stop”. Disable ordinary run and single step.
+  Take the list of settings from the program. Never loosen tolerances automatically. Send `set` and `retry` through
+  `runs.control` with the same `runId` and current `params.failureId`. Enable retry only after confirmation
+  of an effective difference. Record each confirmed change exactly once under SPICE-09.
+- Serialize changes and retries. On a delayed reply, reconcile with `status` and events without resending.
+  Show computation in progress on acceptance. Return to an ordinary pause on the first accepted step.
+  Another failure replaces the diagnostic. Refuse malformed notifications. If recovery is impossible, show
+  the reason and keep Stop available. Use SPICE-07 to stop. Verify final results separately from live marks.
+  A saved record cannot retry a step.
 
 **SPICE-11 Safety**　[ENV-01 to ENV-09](spec.md#6-execution-environments-and-behavior-on-failure) apply unchanged: nothing starts in Restricted Mode, nothing listens on a port, and the panels load no script from outside. The new settings `kirimasim.spicePath` and `kirimasim.spiceLibraryFolders` are user settings that a workspace cannot override.
 
@@ -316,7 +344,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | S2, implemented | K1, the schematic, cross-probing with the netlist, the language `spice` | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits. Works on the systems named for S1. Checked so far: [macOS](history.md#the-schematic-of-a-spice-netlist-s2) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S3, implemented | K2, K3, pause, resume, step, pace, live waveforms, stopping without loss | 100 pauses at random points leave the values identical, bit for bit, for fixed and adaptive steps. A stopped run can be opened. [Checked](history.md#pausing-and-watching-runs-of-spice-netlists-s3) on macOS |
 | S4, implemented | K4, settings during a run, `changes.jsonl` | For every setting of SPICE-08, the points before the change are identical to those of the unchanged run, and the error against an exact solution stays within the limit set in the proposal. Refused values change nothing. [Checked](history.md#settings-during-a-run-of-spice-netlists-s4) on macOS |
-| S5, including marks after failure. Retry in T50 remains open | K5, K6, operating values and [cursor values on the schematic](#waveforms), marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point. [Checked](history.md#values-of-a-run-on-the-schematic-s5) on macOS, and so is [the table of measures](history.md#measures-and-missing-currents-of-a-spice-run-s5) with the missing currents |
+| S5, including marks after failure and retry in T50 | K5, K6, operating values and [cursor values on the schematic](#waveforms), marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point. [Checked](history.md#values-of-a-run-on-the-schematic-s5) on macOS, and so is [the table of measures](history.md#measures-and-missing-currents-of-a-spice-run-s5) with the missing currents |
 | S6 | Later, each with its own decision: comparing two methods from the same pause, mixed-signal runs through [kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) | Set in its proposal |
 | S7a, implemented | [Moving symbols](#drawing-a-circuit): drag, rotate, mirror, the file with the places | Every drawing from places passes the read-back, whatever was moved. The netlist never changes. Checked so far: [macOS](history.md#moving-the-symbols-of-a-spice-schematic-s7a) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S7b, implemented | K7, [editing the netlist](#drawing-a-circuit): adding, connecting and deleting elements, editing values | Every step passes the read-back and leaves all other lines of the netlist as they were. A drawn circuit gives the same result as the same netlist written by hand. [Checked so far](history.md#editing-a-netlist-in-its-schematic-s7b): macOS |
@@ -335,7 +363,7 @@ The numbers continue those of the [acceptance tests](acceptance.md) and move the
 
 | ID | Stage | Case | Expected |
 | --- | --- | --- | --- |
-| T50 | S5 | A step that does not converge | The run pauses, the nodes are marked, and a second try after a change is possible |
+| T50 | S5 | A step that does not converge | For fixed and adaptive steps, pause at the accepted point and mark the matching drawing. Change settings, retry at the failed width and accept just one step. Check repeated failure, cancellation and legacy termination too |
 | T51 | S5 and later | Restricted Mode, a library outside the folder, control messages of the wrong form | Nothing starts, nothing outside is opened, and the message is refused |
 | T52 | S7b | Place, wire, move, delete and undo in a netlist with comments, continuation lines and a subcircuit used twice | Only the lines concerned change, each step passes the read-back, and undoing everything restores the text byte for byte |
 

@@ -607,13 +607,17 @@ export function activate(context: vscode.ExtensionContext): Api {
   // A failed bias has no waveform. Keep the identity of the chosen record even
   // after it becomes stale, so an older failure never takes its place.
   const selectedRuns = new Map<string, string>();
+  const liveFailures = new Map<string, { run: string; nodes: string[]; inputs?: Record<string, string> }>();
   const selectionKey = (root: string, netlist: string) => JSON.stringify([root, netlist]);
   const selectRun = (root: string, netlist: string, run: string) => {
     selectedRuns.set(selectionKey(root, netlist), run);
     spice.refreshRun();
   };
   jobs.startSpice = (folder, plan) => {
-    if (plan.netlist) { selectRun(rootKey(folder), plan.netlist, plan.output); }
+    if (plan.netlist) {
+      liveFailures.delete(selectionKey(rootKey(folder), plan.netlist));
+      selectRun(rootKey(folder), plan.netlist, plan.output);
+    }
   };
   registry.onChange((entry) => {
     const o = entry?.opened;
@@ -633,6 +637,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       && entry.opened.netlist === shown.path && entry.opened.operation === 'spice') : undefined;
   }
   spice.unsettled = (shown) => {
+    const key = selectionKey(rootKey(shown.folder), shown.path);
+    const live = liveFailures.get(key);
+    if (live && live.run === selectedRuns.get(key)) { return sameFiles(shown.files, live.inputs) ? live.nodes : []; }
     const entry = selectedRecord(shown);
     const failure = entry?.opened?.nonconvergence;
     if (!entry || !isObject(failure) || !sameFiles(shown.files, spiceResult(entry)?.read)) { return []; }
@@ -649,8 +656,25 @@ export function activate(context: vscode.ExtensionContext): Api {
   /** A run that goes on has no record yet that could link it to the schematic. */
   const goingOn = (folder: vscode.WorkspaceFolder, plan: Preview): Result => ({ folder, paths: [plan.result], run: plan.output, netlist: plan.netlist, set: plan.set, probe: plan.probe,
     title: `${path.posix.basename(plan.netlist ?? '')} · ${new Date().toLocaleString(vscode.env.language)}` });
-  jobs.followSpice = (folder, plan, control, act) => waves.follow(goingOn(folder, plan), control, act);
-  jobs.leaveSpice = (folder, plan) => waves.leave(goingOn(folder, plan));
+  function clearFailure(folder: vscode.WorkspaceFolder, plan: Preview): void {
+    const key = selectionKey(rootKey(folder), plan.netlist ?? '');
+    if (liveFailures.get(key)?.run === plan.output) {
+      liveFailures.delete(key);
+      spice.refreshRun();
+    }
+  }
+  jobs.followSpice = (folder, plan, control, act) => {
+    const key = selectionKey(rootKey(folder), plan.netlist ?? '');
+    if (control.failure && selectedRuns.get(key) === plan.output) {
+      liveFailures.set(key, { run: plan.output, nodes: control.failure.nodes, inputs: control.failure.inputs });
+      spice.refreshRun();
+    } else { clearFailure(folder, plan); }
+    waves.follow(goingOn(folder, plan), control, act);
+  };
+  jobs.leaveSpice = (folder, plan) => {
+    clearFailure(folder, plan);
+    waves.leave(goingOn(folder, plan));
+  };
 
   /** The waveforms of a run of kirimaspice, as its record names them. */
   function spiceResult(entry: RunEntry): Result | undefined {
@@ -742,6 +766,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.stepSpice', () => trusted() && jobs.control('step', waves.active));
   register('kirimasim.runSpiceUntil', () => trusted() && jobs.control('until', waves.active));
   register('kirimasim.paceSpice', () => trusted() && jobs.control('pace', waves.active));
+  register('kirimasim.retrySpice', () => trusted() && jobs.control('retry', waves.active));
   register('kirimasim.changeSpiceSettings', () => trusted() && jobs.control('set', waves.active));
   register('kirimasim.openSpiceSchematic', (uri?: unknown) => trusted() && spice.open(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.openSpiceWaveform', (uri?: unknown) => trusted() && waves.choose(uri instanceof vscode.Uri ? uri : undefined));

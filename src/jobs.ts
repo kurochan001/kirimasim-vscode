@@ -530,7 +530,19 @@ export class Jobs implements vscode.Disposable {
             if (control) {
               if (control.refused !== undefined && refused === undefined) { this.refuse(control.refused); }
               refused = control.refused;
+              const previous = session.control?.failure;
               this.controlled(session, control);
+              const failure = control.failure;
+              if (state === 'running' && failure && (failure.failureId !== previous?.failureId || failure.canRetry !== previous.canRetry)) {
+                // A transient can fail before TSTART, with no waveform panel at all.
+                const set = t('Change Settings…'), retry = t('Retry the Same Step'), stop = t('Stop');
+                void vscode.window.showWarningMessage(noLinks(subject(plan) + ' · ' + standing(control, t)),
+                  ...(failure.canRetry ? [retry, set, stop] : [set, stop])).then((choice) => {
+                  if (choice && session.job === job) {
+                    void this.control(choice === set ? 'set' : choice === retry ? 'retry' : 'stop', plan.output, failure.failureId);
+                  }
+                });
+              }
               this.followSpice(folder, plan, control, (action) => void this.control(action, plan.output));
             }
           }, paused);
@@ -567,14 +579,20 @@ export class Jobs implements vscode.Disposable {
   private controlled(session: Session, control: Control | undefined): void {
     const some = () => [...this.sessions.values()].some((s) => s.control);
     const before = some();
+    const paused = session.control?.failure;
     session.control = control;
+    if (paused !== control?.failure || some() !== before) {
+      const controls = [...this.sessions.values()].map((s) => s.control);
+      void vscode.commands.executeCommand('setContext', 'kirimasim.spiceRetry', controls.some((c) => c?.failure?.canRetry));
+      void vscode.commands.executeCommand('setContext', 'kirimasim.spiceContinue', controls.some((c) => c && !c.failure));
+    }
     if (some() !== before) {
       void vscode.commands.executeCommand('setContext', 'kirimasim.spiceControl', !before);
     }
   }
 
   /** Pause a run of kirimaspice, let it go on, or the like. `output` names the run of a panel. */
-  async control(action: Action, output?: string): Promise<void> {
+  async control(action: Action, output?: string, forFailure?: string): Promise<void> {
     const running = [...this.sessions.values()].flatMap(({ job, folder, control }) => job && control ? [{
       label: subject(job.plan), description: folder.name, detail: `${job.plan.output} · ${standing(control, t)}`, job, control }] : []);
     // A button of a run that has just ended must not reach another one.
@@ -587,13 +605,19 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     const { job, control } = chosen;
+    const failure = control.failure;
+    if (forFailure !== undefined && forFailure !== failure?.failureId) { return; }
+    if (failure && ['run', 'step', 'until', 'pause'].includes(action)) { return; }
+    if (action === 'retry' && !failure?.canRetry) { return; }
     if (action === 'stop') {
       job.cancel();
       return;
     }
     if (action === 'set') {
       try {
-        await changeSettings(this.dialogs, t, (elements) => job.settings(elements), (group) => job.control('set', group), (error) => this.refuse(error.body.message));
+        await changeSettings(this.dialogs, t, (elements) => job.settings(elements),
+          (group) => job.control('set', failure ? { ...group, failureId: failure.failureId } : group),
+          (error) => this.refuse(error.body.message), !!failure);
       } catch (error) {
         if (error instanceof ServiceError && error.body.code === 'UNAVAILABLE') {
           warn(t('This kirimaspice cannot change settings during a run. Use a version newer than 0.0.4.'));
@@ -604,7 +628,7 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     let method: string = action;
-    let params = {};
+    let params: Record<string, string | number | null> = action === 'retry' && failure ? { failureId: failure.failureId } : {};
     if (action === 'until' || action === 'pace') {
       const until = action === 'until';
       const now = control.time ?? 0;
@@ -624,7 +648,7 @@ export class Jobs implements vscode.Disposable {
       }
       const value = spiceTime(answer);
       method = until ? 'run' : 'pace';
-      params = until ? { until: value } : { rate: value ?? null };
+      params = until && value !== undefined ? { until: value } : { rate: value ?? null };
     }
     try {
       await job.control(method, params);

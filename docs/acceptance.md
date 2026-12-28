@@ -238,6 +238,26 @@ This needs a kirimaspice with `--set` in the output of `kirimaspice --help`. Beg
 | T49 | `TSTOP` extended with a `PULSE` source that has no width or period: the source keeps its waveform | With a real kirimaspice, and in its own tests |
 | T51, part of S4 | A message or a request of the wrong form is refused. A program without `--set` starts nothing | `tests/test_spice_run.py`, `test/spice-control.test.ts` |
 
+### Retrying the same step (T50)
+
+Save this input in a temporary folder. Open the schematic and run it. Repeat with `adaptive_step=1` for adaptive steps.
+
+```spice
+T50
+B1 0 a I=time>1n?1m:0
+R1 a 0 100k
+B3 a 0 I=1u*v(a)^3
+.options itl4=1 adaptive_step=0
+.tran 0.3n 3n
+.end
+```
+
+1. With a build supporting `retryStep/1`, check that it pauses just before 1 ns with 13 stored points and marks node `a`.
+2. Set `ITL4` to 2 and retry the same step. It must pause again with the same time and point count.
+3. Set `ITL4` to 50 and retry. Check the pause at point 14 and that the mark is gone. Resume and expect exit 0.
+4. Repeat with `.tran 0.3n 3n 2n`. Controls must work from the notification even with zero points. Stop keeps the accepted points.
+5. Run the same input with v0.0.5. Expect exit 1 without waiting for a setting change.
+
 ### Inspecting a definition (UI-04, T09 and T32)
 
 Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.

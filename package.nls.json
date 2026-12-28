@@ -65,6 +65,7 @@
   "command.stepSpice": "Step SPICE Simulation",
   "command.runSpiceUntil": "Run SPICE Simulation Until…",
   "command.paceSpice": "Set Pace of SPICE Simulation…",
+  "command.retrySpice": "Retry the Same SPICE Step",
   "command.changeSpiceSettings": "Change Settings of SPICE Simulation…",
   "command.openSpiceSchematic": "Open SPICE Schematic",
   "command.openSpiceWaveform": "Open SPICE Waveform",

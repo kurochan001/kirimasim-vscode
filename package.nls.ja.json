@@ -65,6 +65,7 @@
   "command.stepSpice": "SPICE シミュレーションを 1 点進める",
   "command.runSpiceUntil": "SPICE シミュレーションを指定時刻まで実行…",
   "command.paceSpice": "SPICE シミュレーションの進む速さを設定…",
+  "command.retrySpice": "同じ SPICE ステップを再試行",
   "command.changeSpiceSettings": "SPICE シミュレーションの設定を変更…",
   "command.openSpiceSchematic": "SPICE 回路図を開く",
   "command.openSpiceWaveform": "SPICE 波形を開く",

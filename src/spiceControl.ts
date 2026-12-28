@@ -5,7 +5,7 @@ import { isObject } from './protocol';
 import type { Translate } from './text';
 
 /** What the panel and the commands offer. `until`, `pace` and `set` ask for values first. */
-export const ACTIONS = ['pause', 'run', 'step', 'until', 'pace', 'set', 'stop'] as const;
+export const ACTIONS = ['pause', 'run', 'step', 'until', 'pace', 'set', 'retry', 'stop'] as const;
 export type Action = typeof ACTIONS[number];
 
 /** A setting can be a number, a switch, a word, or null where the netlist has none. */
@@ -35,10 +35,30 @@ export interface Change {
   values: ChangedValue[];
 }
 
+export interface FailedStep {
+  failureId: string;
+  dt: number;
+  nodes: string[];
+  canRetry: boolean;
+  /** The paths and hashes from inspection, only when the run read the same files. */
+  inputs?: Record<string, string>;
+}
+
+function isFailure(value: unknown): value is FailedStep {
+  return isObject(value) && typeof value.failureId === 'string' && /^[A-Za-z0-9]{1,64}$/.test(value.failureId)
+    && Number.isFinite(value.dt) && (value.dt as number) > 0 && typeof value.canRetry === 'boolean'
+    && Array.isArray(value.nodes) && value.nodes.length <= 3
+    && value.nodes.every((v) => typeof v === 'string' && /^[^\s\x00-\x1f\x7f]{1,1024}$/.test(v) && !/^(0|gnd)$/i.test(v))
+    && new Set(value.nodes.map((v) => String(v).toLowerCase())).size === value.nodes.length
+    && (value.inputs === undefined || (isObject(value.inputs) && Object.keys(value.inputs).length <= 1000
+      && Object.values(value.inputs).every((v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v))));
+}
+
 export interface Control {
+  failure?: FailedStep;
   /** `pausing`: a pause was requested, and the step before it is still being computed. */
   state: 'running' | 'pausing' | 'paused' | 'ended';
-  reason?: 'start' | 'until' | 'step' | 'request' | 'end' | 'error';
+  reason?: 'nonconvergence' | 'start' | 'until' | 'step' | 'request' | 'end' | 'error';
   analysis?: string;
   /** The place of the analysis in the raw file, and how many of its points are complete there. */
   plot?: number;
@@ -80,7 +100,10 @@ export function isControl(value: unknown): value is Control {
   const count = (v: unknown) => v === undefined || isCount(v);
   const number = (v: unknown) => v === undefined || Number.isFinite(v);
   const reasons = value.state === 'ended' ? REASONS.ended : REASONS.paused;
-  return (value.reason === undefined ? value.state !== 'ended' : reasons.includes(value.reason as string))
+  const failure = value.reason === 'nonconvergence';
+  if (failure ? (value.state !== 'paused' || value.analysis !== 'tran' || !Number.isFinite(value.time) || (value.time as number) < 0
+    || !isCount(value.points) || !isFailure(value.failure)) : value.failure !== undefined) { return false; }
+  return (failure || (value.reason === undefined ? value.state !== 'ended' : reasons.includes(value.reason as string)))
     && [value.analysis, value.refused].every((v) => v === undefined || typeof v === 'string')
     && (value.changes === undefined || Array.isArray(value.changes) && value.changes.every(isChange))
     && [value.plot, value.points, value.plots].every(count) && [value.start, value.stop, value.time, value.step, value.pace].every(number);
@@ -107,6 +130,11 @@ export const seconds = (value: number, digits = 6) => quantity(value, 's', digit
 /** Where a run stands, for the panel and the notification. */
 export function standing(control: Control, t: Translate): string {
   const { state, analysis, time, stop, pace } = control;
+  if (control.failure && time !== undefined) {
+    const { dt, nodes } = control.failure;
+    return [t('Paused after a failed step at {0} (step size {1})', seconds(time, 12), seconds(dt)),
+      nodes.length ? t('Did not converge') + ' · ' + nodes.join(', ') : t('No unsettled nodes were reported.')].join(' · ');
+  }
   const word = state === 'paused' ? t('Paused') : state === 'pausing' ? t('Pause requested') : state === 'ended' ? t('Simulation ended') : t('Running');
   const place = analysis !== 'tran' ? analysis && `.${analysis}` : time === undefined ? undefined
     : stop === undefined ? seconds(time) : t('at {0} of {1}', seconds(time), seconds(stop, 4));

@@ -28,6 +28,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Run SPICE Netlist Paused…](../README.md#pausing-and-watching-a-run-s3) | Yes | — | The same, but the run waits at the first point of its transient |
 | [Pause](../README.md#pausing-and-watching-a-run-s3), Resume and Step SPICE Simulation, Run SPICE Simulation Until…, Set Pace of SPICE Simulation… | Yes, during a run that can be paused | Waveform panel of the run | Nothing. They send a request to the running kirimaspice |
 | [Change Settings of SPICE Simulation…](../README.md#changing-settings-during-a-run-s4) | Yes, during a run that can be paused | Waveform panel of the run | Nothing. It sends a request to the running kirimaspice. **Run Again from the Start…** in the panel starts `kirimaspice` like **Run SPICE Netlist…** |
+| Retry the Same SPICE Step | Yes, after changing a setting at a failed step | Waveform panel, notification or Command Palette | No. Send a request to the same kirimaspice process |
 | [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a waveform, a trace or a diagnostic rerun in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 

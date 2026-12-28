@@ -631,7 +631,8 @@ def main(argv: list[str]) -> int:
         from .execution import Execution
         execution = Execution(root, args.runner)
         service.methods = {
-            "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
+            "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"],
+                                "features": ["spice.retryStep/1"]},
             "runs.preview": execution.preview, "runs.start": execution.start,
             "runs.cancel": execution.cancel, "runs.status": execution.status,
             "runs.control": execution.request, "runs.settings": execution.present_settings,

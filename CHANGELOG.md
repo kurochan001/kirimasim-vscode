@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- An interactive transient can now pause after a Newton failure. Change a Newton setting and choose **Retry the Same Step** to try the failed width again. This requires a kirimaspice build with `retryStep/1` after v0.0.5.
+
 - **SPICE netlists (S2):** draw the circuit of a netlist beside its text with **Open SPICE Schematic**. A selection is marked on both sides, and the drawing follows each save. Its connections are compared with the netlist before it is shown. This needs [kirimaspice](https://github.com/kurochan001/kirimaspice) 0.0.4 or later.
 - **Moving symbols (S7a):** drag, rotate and mirror the symbols of a SPICE schematic, with undo. The places are kept in `<netlist>.layout.json` beside the netlist, which itself is not changed.
 - **Editing in the schematic (S7b):** add, connect, disconnect and delete elements and edit their values in the drawing. Each step changes only the lines concerned in the open netlist and can be undone. kirimaspice reads the changed text first, and nothing is changed if the circuit would differ from what was asked for. This needs a kirimaspice built from its `main` branch after 0.0.4.

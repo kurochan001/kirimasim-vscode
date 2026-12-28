@@ -493,11 +493,11 @@
   }
 
   /** The buttons for a run that goes on, and where it stands. */
-  function control({ state, plot: number, stop, text }) {
+  function control({ state, plot: number, stop, text, failureId, canRetry }) {
     const before = run?.state;
     const all = view && view.begin === whole.begin && view.end === whole.end;
     const moved = state && run && plot?.points && !plot.lone && number === plot.plot && number === run.plot && stop !== run.stop;
-    run = state && { state, plot: number, stop, text };
+    run = state && { state, plot: number, stop, text, failureId, canRetry };
     if (moved) { // Another TSTOP
       const { begin, end } = view;
       everything();
@@ -511,14 +511,20 @@
     $('resume').hidden = !still;
     $('pause').hidden = still;
     if (focus === $(still ? 'pause' : 'resume')) { $(still ? 'resume' : 'pause').focus(); } // One takes the place of the other.
-    $('resume').disabled = false;
+    $('resume').disabled = !!failureId;
+    $('retry').hidden = !failureId;
+    $('retry').disabled = !canRetry;
     $('pause').disabled = state !== 'running';
-    for (const id of ['step', 'until', 'pace', 'set', 'stop']) { $(id).disabled = state === 'ended'; }
+    for (const id of ['step', 'until', 'pace', 'set', 'stop']) { $(id).disabled = state === 'ended' || (!!failureId && (id === 'step' || id === 'until')); }
     $('state').textContent = text;
     if (state !== before) { $('said').textContent = text; }
   }
 
-  const order = (action) => post({ type: 'control', action });
+  const order = (action) => {
+    if (run?.failureId && ['run', 'step', 'until', 'pause'].includes(action)) { return; }
+    if (action === 'retry' && !run?.canRetry) { return; }
+    post({ type: 'control', action, ...(run?.failureId ? { failureId: run.failureId } : {}) });
+  };
 
   /** The run has computed more points, or has begun another analysis. */
   function grow(plots) {
@@ -756,7 +762,7 @@
     $(id).setAttribute('aria-pressed', String(on));
     return on;
   };
-  for (const [id, action] of [['resume', 'run'], ['pause', 'pause'], ['step', 'step'], ['until', 'until'], ['pace', 'pace'], ['set', 'set'], ['stop', 'stop']]) {
+  for (const [id, action] of [['resume', 'run'], ['retry', 'retry'], ['pause', 'pause'], ['step', 'step'], ['until', 'until'], ['pace', 'pace'], ['set', 'set'], ['stop', 'stop']]) {
     $(id).onclick = () => order(action);
   }
   $('plots').onchange = () => post({ type: 'plot', plot: Number($('plots').value) });
