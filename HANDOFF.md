@@ -111,7 +111,7 @@ For T35 run `KIRIMASIM_TEST_GRANT_TRUST=1 npm run test:vscode`. In the temporary
 
 - T09 and T32 retain the limits in the table above. See [the acceptance criteria](docs/acceptance.md#3-overall-judgment).
 - The activity bar icon `media/kirimasim.svg` is provisional. The Marketplace also needs a PNG icon.
-- The reader handles one request at a time. Opening a large file still takes seconds and can delay other requests.
+- The reader handles one request at a time. Opening a large file takes seconds, [about two for 55 MB](docs/history.md#faster-reading-of-large-files-io-01), and can delay other requests.
 - The comparison picker lists up to 5,000 items per run and warns on truncation. The tree views continue to page through the full list.
 - On macOS the main process of a test window can stay for minutes after its checks, mostly on a busy machine. The runner stops it 20 seconds after the extension host has ended, says so and takes the result from the report. A window whose extension host does not end still fails.
 - A log or coverage file that could not be read at opening has nothing to compare with. Any notification for it marks the result as changed, even if the file is the same. **Reopen Results** clears it.

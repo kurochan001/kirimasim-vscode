@@ -14,6 +14,7 @@
 - **Native with antecedents:** a new choice for formal runs finds assertions that pass only because nothing triggers them. They are marked **never triggered**.
 - **Comparisons of two regressions:** the coverage goals of the plan are listed, those no longer reached first, and the diagnostic reruns with the verdict of their first run.
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
+- **Large files** open in about half the time. A coverage file of 55 MB takes about two seconds.
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
 - **Correction:** in a narrow panel, the buttons above a schematic could lie outside it. They now move to a line of their own. A click on the drawing no longer puts a frame around it.
 

@@ -7,6 +7,8 @@ contain parameters, environment variables or file contents (ENV-09).
 from __future__ import annotations
 
 import argparse
+import functools
+import gc
 import os
 import re
 import sys
@@ -49,6 +51,21 @@ def log(message: str) -> None:
     sys.stderr.flush()
 
 
+def _collector_paused(method: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """An opened result is up to millions of objects that stay, without cycles. While it is read, the
+    collector would walk over all of them again and again and never free one."""
+    @functools.wraps(method)
+    def paused(self: Service, params: dict[str, Any]) -> dict[str, Any]:
+        enabled = gc.isenabled()
+        gc.disable()
+        try:
+            return method(self, params)
+        finally:
+            if enabled:
+                gc.enable()
+    return paused
+
+
 class Service:
     def __init__(self, root: Root, *, max_frame_bytes: int, max_json_depth: int) -> None:
         self.root = root
@@ -71,6 +88,7 @@ class Service:
     def hello(self, params: dict[str, Any]) -> dict[str, Any]:
         return {"capabilities": list(CAPABILITIES)}
 
+    @_collector_paused
     def open(self, params: dict[str, Any]) -> dict[str, Any]:
         path = params.get("path")
         cwd = params.get("cwd")

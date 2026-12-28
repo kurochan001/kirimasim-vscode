@@ -24,11 +24,13 @@ class _Duplicate(ValueError):
 
 
 def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in out:
-            raise _Duplicate(key)
-        out[key] = value
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        seen: set[str] = set()
+        for key, _ in pairs:
+            if key in seen:
+                raise _Duplicate(key)
+            seen.add(key)
     return out
 
 
@@ -45,6 +47,8 @@ def _float(text: str) -> float:
 
 # json.loads joins escaped surrogate pairs, so any surrogate left in a string stands alone.
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+_SURROGATE_ESCAPE = re.compile(rb"\\u[dD][89a-fA-F]")
+_CONTAINERS = {dict, list}
 
 
 def _too_deep(limit: int) -> ReaderError:
@@ -56,31 +60,33 @@ def _too_deep(limit: int) -> ReaderError:
     )
 
 
-def _walk(value: Any, limit: int, check_surrogates: bool) -> None:
-    """One pass over the parsed value: the nesting limit, and no lone surrogate.
+def _check_depth(value: Any, limit: int) -> None:
+    depth = 0
+    level = [value] if type(value) in _CONTAINERS else []
+    while level:
+        depth += 1
+        if depth > limit:
+            raise _too_deep(limit)
+        level = [item for parent in level for item in (parent.values() if type(parent) is dict else parent)
+                 if type(item) in _CONTAINERS]
 
-    A lone surrogate such as ``"\\ud800"`` is not text and cannot be sent as UTF-8.
-    """
+
+def _check_text(value: Any) -> None:
+    """No lone surrogate. One such as ``"\\ud800"`` is not text and cannot be sent as UTF-8."""
     # Traverse one level at a time. A wide array should not allocate a stack entry per element.
     stack = [iter((value,))]
     while stack:
-        try:
-            item = next(stack[-1])
-        except StopIteration:
-            stack.pop()
-            continue
-        if isinstance(item, str):
-            if check_surrogates and _LONE_SURROGATE.search(item):
-                raise ReaderError(INVALID_INPUT, "a string contains a lone UTF-16 surrogate")
-        elif isinstance(item, (dict, list)):
-            if len(stack) > limit:
-                raise _too_deep(limit)
-            if isinstance(item, dict):
-                if check_surrogates and any(_LONE_SURROGATE.search(key) for key in item):
+        for item in stack[-1]:
+            if type(item) is str:
+                if _LONE_SURROGATE.search(item):
                     raise ReaderError(INVALID_INPUT, "a string contains a lone UTF-16 surrogate")
-                stack.append(iter(item.values()))
-            else:
-                stack.append(iter(item))
+            elif type(item) in _CONTAINERS:
+                if type(item) is dict and any(map(_LONE_SURROGATE.search, item)):
+                    raise ReaderError(INVALID_INPUT, "a string contains a lone UTF-16 surrogate")
+                stack.append(iter(item.values() if type(item) is dict else item))
+                break
+        else:
+            stack.pop()
 
 
 def loads(data: bytes, *, max_depth: int = DEFAULT_MAX_DEPTH) -> Any:
@@ -103,7 +109,9 @@ def loads(data: bytes, *, max_depth: int = DEFAULT_MAX_DEPTH) -> Any:
         raise ReaderError(INVALID_INPUT, f"unacceptable JSON value: {exc}") from None
     # Strict UTF-8 decoding already rejects surrogates. JSON escapes can introduce them.
     del text
-    _walk(value, max_depth, b"\\u" in data)
+    _check_depth(value, max_depth)
+    if _SURROGATE_ESCAPE.search(data):
+        _check_text(value)
     return value
 
 

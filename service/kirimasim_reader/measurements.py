@@ -322,18 +322,15 @@ def code(doc: Record, provenance: Record, info: Record) -> tuple[list[Item], lis
             arm = c.text(row, "arm", at, empty=True)
             if kind == "line" and arm:
                 raise c.inconsistent(at + ".arm", "a line cannot have a branch arm")
-            fields = {"kind": kind, "instance": instance, "name": instance, "source": source,
-                      "ordinal": ordinal, "arm": arm}
+            reason = ""
             if table == "points":
                 if "reason" in row:
                     raise c.inconsistent(at, "a measured code point cannot have an unmeasured reason")
                 count = c.counter(row, "count", at)
-                fields.update(count=count, status="zero" if count == "0" else "executed")
             else:
                 if "count" in row:
                     raise c.inconsistent(at, "an unmeasured code point cannot have a count")
-                fields.update(reason=c.text(row, "reason", at), status="unmeasured")
-            reason = fields.get("reason", "")
+                reason = c.text(row, "reason", at)
             if (not instance) != (reason == "no-instance"):
                 raise c.inconsistent(at + ".instance", "only no-instance rows have an empty instance path")
             if kind == "toggle":
@@ -362,6 +359,10 @@ def code(doc: Record, provenance: Record, info: Record) -> tuple[list[Item], lis
                 if number in site:
                     raise c.inconsistent(at, "duplicate code point")
                 site[number] = (arm, reason, at)
+            fields = {"kind": kind, "instance": instance, "name": instance, "source": source,
+                      "ordinal": ordinal, "arm": arm,
+                      **({"reason": reason, "status": "unmeasured"} if reason else
+                         {"count": count, "status": "zero" if count == "0" else "executed"})}
             counts[kind][fields["status"]] += 1
             items.append(_item(fields, "code", provenance, at))
             rows[i] = None

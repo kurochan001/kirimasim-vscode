@@ -1851,3 +1851,38 @@ WSL2 and Remote SSH are still open.
 | Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 99 steps and Restricted Mode passed, among them the two new ones for waveforms and runs |
 
 **Not run:** the [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
+
+### UNR analyses with the current tools (IO-04, T16)
+
+On 2026-12-28 all 18 plans in the documents of kirimasim-unr `cf3d3e5` ran again on macOS, each with `scan` and with `analyze` but without proofs. The tools were kirimasim 0.7.5, kirimasim-formal-native `87a0a30` and InFormal. The [last such run](#lines-branches-and-toggles-of-unr-plans-io-04-ui-09) used kirimasim 0.7.2 and an older native checker.
+
+| Check | Result |
+|---|---|
+| Opening the 36 outputs, with 160 points | All open. The only warning is the usual one that a later change of the sources cannot be detected |
+| The 61 witnesses that kirimasim-unr replayed | The reader confirms every replay and gives its samples times |
+| The nine native reports inside the outputs, with 88 properties | All open without a warning, and no evidence stays unverified |
+| [The U0 check](../scripts/check-unr.py) | Passed as before |
+
+Nothing in the extension had to change.
+
+### Faster reading of large files (IO-01)
+
+The reader answers one request at a time, so opening a large file keeps every other view waiting. Half of that time went into work without any use for a correct file, and it is gone:
+
+- The checks built the full name of every field, such as `code.points[7].count`, before they looked at its value. They now build it only for a failure.
+- Python's garbage collector walked over the growing result again and again. It now rests while a result is read. An opened result has no reference cycles, and closing it frees everything without the collector.
+- The search for a lone surrogate runs only in files with an escape that could be one, and the nesting limit is checked level by level.
+
+| CPU time on macOS, 2026-12-28 | Before | Now |
+|---|---|---|
+| A coverage file of 55 MB from kirimasim 0.7.5 with 546,027 rows, 492,018 of them toggles, Python 3.14.7 | 4.7 s | 2.3 s |
+| The same file with Python 3.12.14 | 5.0 s | 2.1 s |
+| An `inspect` file of 8 MB with 6,001 instances, Python 3.14.7 | 0.51 s | 0.24 s |
+
+The largest memory use stays the same within 2 %.
+
+| Check | Result |
+|---|---|
+| 34,000 files made from the examples and fixtures by random changes, opened by the old and the new reader | The same answers and the same errors. In 24 files with both a lone surrogate and too many levels, the other of the two errors may be named |
+| 978 real files: 908 formal reports, 70 files of kirimasim-unr and its simulations, and the two files above with the result | Every page is the same, and so are the compared details |
+| Python tests | 499 passed |

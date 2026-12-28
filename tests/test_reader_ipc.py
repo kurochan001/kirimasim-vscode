@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import unittest
@@ -358,10 +359,32 @@ class ExchangeTests(ReaderCase):
         self.assertIn("surrogate", self.fails("INVALID_INPUT", "results.open", path="key.json")["message"])
         self.put("s.json", {**self.report(), "top": "\udc80"})
         self.assertIn("surrogate", self.fails("INVALID_INPUT", "results.open", path="s.json")["message"])
+        for escape, accepted in ((r"\uD800", False), (r"\uDFFF x", False), (r"\uD83D\uDE00", True), (r"\\ud800", True)):
+            (self.root / "e.json").write_text(json.dumps({**self.report(), "top": "@"}).replace("@", escape))
+            if accepted:
+                self.ok("results.open", path="e.json")
+            else:
+                self.assertIn("surrogate", self.fails("INVALID_INPUT", "results.open", path="e.json")["message"])
         line = b'{"v":1,"id":"\\ud800","method":"hello","params":{}}'
         response = json.loads(self.service.encode(self.service.handle(line)))
         self.assertEqual((response["id"], response["error"]["code"]), (None, "INVALID_INPUT"))
         self.ok("hello")
+
+    def test_the_collector_rests_only_while_a_result_is_read(self):
+        path = self.put("r.json", self.report())
+        states = []
+        resolve = type(self.service.root).resolve
+        with patch.object(type(self.service.root), "resolve", autospec=True,
+                          side_effect=lambda *a, **k: (states.append(gc.isenabled()), resolve(*a, **k))[1]):
+            self.ok("results.open", path=path)
+            self.assertTrue(gc.isenabled())
+            self.fails("INVALID_INPUT", "results.open", path="missing.json")
+            self.assertTrue(gc.isenabled())
+        self.assertEqual(set(states), {False})
+        self.addCleanup(gc.enable)
+        gc.disable()  # An owner that turned it off keeps it off.
+        self.ok("results.open", path=path)
+        self.assertFalse(gc.isenabled())
 
     def test_json_depth_boundary_for_mixed_containers(self):
         for count in (63, 64):
