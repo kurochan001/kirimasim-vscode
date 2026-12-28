@@ -9,7 +9,7 @@ import { isObject } from './protocol';
 import { shellWords, Translate } from './text';
 import { logText, processState } from './records';
 import { changeText, givenText, isControl, isGiven, seconds } from './spiceControl';
-import { str, table } from './tables';
+import { entry, str, table } from './tables';
 
 /** Exit codes the specification gives for each overall formal verdict (IO-03). */
 export const FORMAL_EXIT: { [status: string]: number } = {
@@ -113,6 +113,14 @@ function conditionFields(value: unknown, t: Translate): Array<[string, string]> 
     [t('Delays in the RTL'), conditions.delays === undefined ? '' : conditions.delays === 'ignored' ? t('ignored') : str(conditions.delays)],
   ];
   return rows.filter(([, text]) => text);
+}
+
+/** Warnings of a formal report about what all its verdicts cover. */
+const CONDITION_WARNINGS = ['CONDITION_UNREADABLE', 'UNKNOWN_ENTRY'];
+
+/** Whether a formal report has conditions that this version cannot show. Its verdicts may then cover less than they seem to. */
+export function conditionsUnclear(opened: Fields): boolean {
+  return Array.isArray(opened.warnings) && opened.warnings.some((w) => isObject(w) && CONDITION_WARNINGS.includes(str(w.code)));
 }
 
 /** The replays the reader confirmed. Only these give a sample a time (MAP-03). */
@@ -264,6 +272,12 @@ export function issueLines(issues: unknown, t: Translate, kind?: unknown): strin
       : i.code === 'LOG_CAPTURE_FAILED' ? t('Log capture could not start. Check the output directory before running again.')
       : i.code === 'LOG_UNAVAILABLE' ? t('Could not read {0}.', str(i.message))
       : i.code === 'CONDITION_UNREADABLE' ? t('{0} has an unexpected form. The verdicts may cover less than it seems.', str(i.field))
+      : i.code === 'LEGAL_PATH_UNDECIDED'
+        ? t('Every target is decided, but the checker did not find out whether the assumptions allow a path of the full depth.')
+      : i.code === 'ANTECEDENT_NOT_REACHED'
+        ? t('Within the depth no legal path triggers this assertion and completes it. The verdict may have tested nothing.')
+      : i.code === 'ANTECEDENT_UNDECIDED'
+        ? t('The report does not say whether a legal path triggers this assertion. The verdict may have tested nothing.')
       : i.code === 'UNKNOWN_ENTRY' && Array.isArray(i.fields)
         ? t('This version does not know these entries: {0}. They may limit what the verdicts cover.', i.fields.map(str).join(', '))
       : str(i.message);
@@ -1107,6 +1121,8 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
     for (const [name, value] of conditionFields(run.opened.conditions, t)) {
       lines.push(t('{0}: {1}', name, value));
     }
+    const warnings = Array.isArray(run.opened.warnings) ? run.opened.warnings.filter(isObject) : [];
+    lines.push(...issueLines(warnings.filter((w) => [...CONDITION_WARNINGS, 'LEGAL_PATH_UNDECIDED'].includes(str(w.code))), t, 'formal'));
     if (detail.place !== undefined) {
       lines.push(t('No label in the source. Position (as written): {0}', str(detail.place)));
     }
@@ -1121,8 +1137,10 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       lines.push(t('Search: {0} samples checked, reason {1}', str(detail.checkedSamples), str(detail.reason)));
     }
     if (isObject(detail.antecedent)) {
-      const { status, sample } = detail.antecedent;
-      lines.push(sample === undefined ? t('Antecedent: {0}', str(status)) : t('Antecedent: {0} at sample {1}', str(status), str(sample)));
+      const { status, sample, reason, checkedSamples } = detail.antecedent;
+      lines.push(sample !== undefined ? t('Antecedent: {0} at sample {1}', str(status), str(sample))
+        : reason === undefined && checkedSamples === undefined ? t('Antecedent: {0}', str(status))
+          : t('Antecedent: {0}; {1} samples checked, reason {2}', str(status), str(checkedSamples), str(reason)));
     }
   } else if (run.kind === 'unr') {
     const counters = isObject(detail.counters) ? detail.counters : undefined;
@@ -1179,5 +1197,5 @@ export function detailDocument(run: RunView, detail: { [key: string]: unknown },
       lines.push(`- ${name}: ${typeof value === 'object' && value !== null ? JSON.stringify(value) : str(value)}`);
     }
   }
-  return lines.join('\n') + '\n';
+  return lines.map(entry).join('\n') + '\n';
 }

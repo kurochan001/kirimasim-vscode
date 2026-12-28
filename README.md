@@ -393,7 +393,7 @@ Below the table the details name what the evidence needs besides these values. T
 | `ap_retry` | `BOUNDED_SAFE` | `BOUNDED_SAFE`, and the antecedent is `REACHED` at sample 2 |
 | `ap_late` | `BOUNDED_SAFE` | `BOUNDED_SAFE` with a warning sign and **never triggered**. The counter goes from 0 to 2, and the assertion waits for 3 |
 
-A larger depth can still reach the antecedent. At depth 3 `ap_retry` counts as never triggered too, because its last sample would be sample 3.
+A larger depth can still reach the antecedent. At depth 3 `ap_retry` counts as never triggered too, because its last sample would be sample 3. If the search for the antecedent runs out of time, the row says **trigger undecided** instead.
 
 **Designs without a clock.** Since its version `acc26b4` the native checker also takes combinational designs. Put the checks into an `always_comb`. One sample is then one set of input values, and **Runs** says so in **Samples at**. Try [priority_pick.sv](test/fixtures/formal/priority_pick.sv), top `priority_pick`, depth 2. `as_lowest` fails at sample 0, because request 1 is served before request 0. An older checker stops with `missing input clk`.
 
@@ -846,8 +846,9 @@ Select a failure, or one side of a change, to open that attempt. Its regression 
 | **comparable** | kirimasim-regress found the same design, simulator version, points and exclusions on both sides |
 | **not comparable** | One of these differs, and the row names it. A lower number then need not mean a loss |
 | **comparability unverified** | One of them is not recorded, such as the design for a goal that is counted from a log |
+| **required 90 % → 50 %** | The plan asks for another value than before. If that alone can explain a new state of the goal, the row has a warning sign |
 
-A diagnostic rerun is listed with the verdict of its first run. Select it to open the rerun in the open regression. A failure that passes when it is repeated with waveforms can depend on timing or on the order of events.
+A diagnostic rerun is listed with the verdict of its first run. Reruns without a recorded first run have a list of their own. Select it to open the rerun in the open regression. A failure that passes when it is repeated with waveforms can depend on timing or on the order of events.
 
 Keep `regression.json` and `results.jsonl` together in the original run directory. The reader refuses a symbolic link in place of either file because it could associate another run's attempts with the wrong logs. You can select a link to the entire directory inside the same workspace folder. If you see `STALE_REFERENCE` while opening a regression, wait for the files to finish updating and choose **Reopen Results**.
 

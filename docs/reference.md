@@ -356,8 +356,10 @@ They appear under the result in **Runs**. The result stays readable.
 | Formal | `EVIDENCE_UNVERIFIED` | The verdict stays, but its trace or VCD cannot be used |
 | Formal | `TRACE_OMITTED` | The trace is too large for the details. Open the report as text to read it |
 | Formal | `ANTECEDENT_NOT_REACHED` | The assertion was never triggered and completed within the depth, so `BOUNDED_SAFE` may have tested nothing. The row says **never triggered** |
-| Formal | `CONDITION_UNREADABLE` | A condition of the verdicts, such as `free`, has an unexpected form. They may cover less than it seems |
-| Formal | `UNKNOWN_ENTRY` | The report of the native checker has entries newer than the extension, which may limit what the verdicts cover |
+| Formal | `ANTECEDENT_UNDECIDED` | The search for a path that triggers the assertion stopped early, so `BOUNDED_SAFE` may have tested nothing. The row says **trigger undecided**, and the details give the reason |
+| Formal | `LEGAL_PATH_UNDECIDED` | Every target is decided, and the overall verdict is still `INCONCLUSIVE`. The native checker stopped before it knew whether the assumptions allow a path of the full depth. The verdicts and witnesses stay |
+| Formal | `CONDITION_UNREADABLE` | A condition of the verdicts, such as `free`, has an unexpected form. They may cover less than it seems. **Runs** says **conditions unclear** |
+| Formal | `UNKNOWN_ENTRY` | The report of the native checker has entries newer than the extension, which may limit what the verdicts cover. **Runs** says **conditions unclear**, or the row of a single target says **unknown entries** |
 | Formal | `PLAN_MISMATCH` | The report and the plan name different targets or assumptions |
 | UNR | `REPLAY_UNVERIFIED` | A replay does not match its waveform, so the sample gets [no time](faq.md#what-does-replay-unverified-mean) |
 | UNR | `SOURCE_CHANGE_NOT_DETECTABLE` | U0 cannot tell whether the RTL changed after the simulation |

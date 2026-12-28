@@ -212,6 +212,17 @@ class FormalTests(ReaderCase):
         prop["antecedent"] = {"status": "NOT_REACHED"}
         run = self.ok("results.open", path=self.put("more.json", original))
         self.assertNotIn("issues", self.ok("results.detail", runId=run["runId"], itemId="p1"))
+        # A search for the trigger that stopped early leaves the bounded pass in doubt, and so does a form that is not known.
+        stopped = {"status": "INCONCLUSIVE", "reason": "query_timeout", "checked_samples": 1}
+        for antecedent, shown in ((stopped, {"status": "INCONCLUSIVE", "reason": "query_timeout", "checkedSamples": 1}),
+                                  ({"status": "MAYBE"}, {"status": "MAYBE"}), ("REACHED", None), (None, None)):
+            with self.subTest(antecedent=antecedent):
+                original["properties"][1]["antecedent"] = antecedent
+                run = self.ok("results.open", path=self.put("undecided.json", original))
+                held = self.ok("results.detail", runId=run["runId"], itemId="p2")
+                self.assertEqual((held["status"], held.get("antecedent")), ("BOUNDED_SAFE", shown))
+                self.assertEqual([i["code"] for i in held["issues"]], ["ANTECEDENT_UNDECIDED"])
+        original["properties"][1]["antecedent"] = {"status": "REACHED", "sample": 1, "completion_sample": 2, "trace": []}
         for key, value in (("reset_pulses", {}), ("reset_pulses", [{"input": "rst_n", "before_sample": 4}]),
                            ("reset_pulses", [{"input": "rst_n", "before_sample": 1, "moment": -1}]),
                            ("reset_pulses", [{"before_sample": 1}]), ("unknown_reads", [None]),
@@ -224,6 +235,9 @@ class FormalTests(ReaderCase):
                 self.assertEqual(detail["evidence"], "unverified")
                 self.assertFalse({"trace", "resetPulses", "unknownReads"} & detail.keys())
         # Entries that only describe the search never harm the verdict or the evidence.
+        for clocks in ([{"name": "ck", "edge": "negedge"}, {"name": "b", "edge": "both"}], [{"name": "ck"}], [1]):
+            run = self.ok("results.open", path=self.put("odd.json", {**original, "clocks": clocks}))
+            self.assertNotIn("clocks", run, "a part of the clocks must not look like all of them")
         original.update(stop_reason=1, clocks="ck")
         prop.update(reason=None, checked_samples="4", antecedent=[])
         run = self.ok("results.open", path=self.put("odd.json", original))
@@ -332,6 +346,20 @@ class FormalTests(ReaderCase):
                 self.assertEqual([(w["code"], w["field"]) for w in run["warnings"]], [("CONDITION_UNREADABLE", key)])
         run = self.ok("results.open", path=self.put("later.json", {**original, "assumed_twice": 1, "a_bound": 2}))
         self.assertEqual([(w["code"], w["fields"]) for w in run["warnings"]], [("UNKNOWN_ENTRY", ["a_bound", "assumed_twice"])])
+
+    def test_io03_unknown_entries_of_a_target_are_named(self):
+        original = json.loads((self.root / "docs/example/formal-vectors.json").read_bytes())
+        failed, held = original["properties"][:2]
+        failed.update(reset_pulses=[{"input": "rst_n", "before_sample": 1, "width": 3}],
+                      unknown_reads=[{"memory": "mem", "sample": 1, "also": "q"}, {"literal": "a.sv:3:7", "sample": 0}],
+                      simulation_ends={"call": "$finish", "place": "a.sv:8:3", "sample": 2, "maybe": True})
+        held["only_if"] = "en"
+        run = self.ok("results.open", path=self.put("target.json", original))
+        self.assertEqual(run["warnings"], [])
+        for item, fields in (("p1", ["reset_pulses.width", "simulation_ends.maybe", "unknown_reads.also"]), ("p2", ["only_if"])):
+            detail = self.ok("results.detail", runId=run["runId"], itemId=item)
+            self.assertEqual([(i["code"], i["fields"]) for i in detail["issues"]], [("UNKNOWN_ENTRY", fields)])
+        self.assertIn("trace", self.ok("results.detail", runId=run["runId"], itemId="p1"))
 
     def fork(self, directory: str, *, vcd: str | None = "work/fsm.cp_10.vcd", body: bytes = b"$date\n$end\n") -> str:
         doc = {"schema": "kirimasim-formal/1", "backend": "informal", "top": "fsm", "depth": 3,
@@ -459,6 +487,24 @@ class FormalTests(ReaderCase):
                     self.assertEqual(opened["firstIllegal"], 1)
                     items = self.all_items(opened["runId"], "formal")
                     self.assertEqual(items[0]["status"], "FAILED", "the early counterexample is kept")
+
+    def test_t03_the_native_checker_can_stop_after_every_target_is_decided(self):
+        """It also looks for a path of the full depth, so a report can be INCONCLUSIVE without an undecided target."""
+        covered = {"id": "c", "kind": "cover", "status": "COVERED", "sample": 0, "trace": [{"x": 1}]}
+        for properties in ([covered], [{"id": "a", "kind": "assert", "status": "BOUNDED_SAFE"}, covered]):
+            doc = {"schema": "kirimasim-formal/1", "backend": "native", "top": "m", "depth": 3, "assumptions": ["env"],
+                   "properties": properties, "status": "INCONCLUSIVE"}
+            for extra in ({}, {"stop_reason": "query_timeout"}):
+                with self.subTest(targets=len(properties), **extra):
+                    opened = self.ok("results.open", path=self.put("t03/stopped.json", {**doc, **extra}))
+                    self.assertEqual((opened["status"], opened.get("stopReason")), ("INCONCLUSIVE", extra.get("stop_reason")))
+                    self.assertEqual([w["code"] for w in opened["warnings"]], ["LEGAL_PATH_UNDECIDED"])
+                    self.assertIn("trace", self.ok("results.detail", runId=opened["runId"], itemId=f"p{len(properties)}"))
+        # The fork is undecided only through a target.
+        path = self.fork("t03/fork")
+        report = json.loads((self.root / path).read_text(encoding="utf-8"))
+        del report["properties"][1]
+        self.assertEqual(self.fails("INTEGRITY_ERROR", "results.open", path=self.put(path, report))["field"], "status")
 
     def test_t28_contradictions(self):
         path = self.variant("t28/covered.json", lambda d: d.update(status="COVERED"))

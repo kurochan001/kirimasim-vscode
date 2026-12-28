@@ -1,6 +1,7 @@
 // UI-09: lay out points of different runs, and say on what grounds they correspond.
 // A comparison creates no verification result; it only reads the details of each item.
 
+import { conditionsUnclear } from './format';
 import { isObject } from './protocol';
 import { endsWithLabel } from './names';
 import { Translate } from './text';
@@ -240,6 +241,9 @@ function withFormal(formal: Member, other: Member, t: Translate): Edge {
   // Targets that were left out say nothing about the ones that were checked.
   if ([formal, other].some((m) => isObject(m.run.conditions) && Object.keys(m.run.conditions).some((name) => name !== 'skipped'))) {
     missing.push(t('A check that the other conditions of the formal run, which its details list, hold on both sides.'));
+  }
+  if ([formal, other].some((m) => side(m) === 'formal' && conditionsUnclear(m.run))) {
+    missing.push(t('The entries of the formal report that this version cannot read. They may limit its verdicts.'));
   }
   return { a: formal, b: other, state: 'unverified', reasons: missing };
 }

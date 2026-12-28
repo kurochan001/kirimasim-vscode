@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { analysisAlert, analysisRow, analysisState, attemptFilter, findRegression } from '../src/analyses';
+import { analysisAlert, analysisRow, analysisState, attemptFilter, findRegression, goalTrend } from '../src/analyses';
 import { detailDocument, runFields } from '../src/format';
 import type { RunEntry } from '../src/runs';
 import { plain } from '../src/text';
@@ -59,6 +59,14 @@ test('IO-06: coverage goals and reruns of a comparison keep the words of the too
     selector: 'group', countedFrom: null, earlier: side, later: { ...side, status: 'not reached', counted: '2' }, comparison: 'same', reasons: [] };
   assert.deepEqual(analysisRow('diffGoals', group, plain), { label: 'FIFO-01 / tb.levels · depth 4 · levels · seed 7',
     description: 'reached 3/3 → not reached 2/3 · comparable' });
+  // A plan that asks for less can reach a goal with the same hits.
+  const less = { ...group, earlier: { ...side, status: 'not reached', required: '90', counted: '1', total: '2' },
+    later: { ...side, required: '10', counted: '1', total: '2' } };
+  assert.equal(analysisRow('diffGoals', less, plain).description, 'not reached 1/2 → reached 1/2 · required 90 % → 10 % · comparable');
+  const trend = (change: string, before: string, after: string) => goalTrend({ change, earlier: { ...side, required: before }, later: { ...side, required: after } });
+  assert.deepEqual([['9', '10'], ['10', '10'], ['10', '9']].map(([before, after]) =>
+    [trend('newly reached', before, after), trend('no longer reached', before, after), trend('other', before, after)]),
+  [['better', 'asked', undefined], ['better', 'worse', undefined], ['asked', 'worse', undefined]]);
   const code = { kind: 'code', build: 'fifo', scope: 'tb', metric: 'line', sources: 'rtl/fifo.sv', earlier: { ...side, raw_counted: '3', raw_total: '4' },
     later: null, comparison: 'unverified', reasons: ['missing evidence'] };
   assert.deepEqual(analysisRow('diffGoals', code, plain), { label: 'fifo / tb · rtl/fifo.sv · line',
@@ -74,7 +82,11 @@ test('IO-06: coverage goals and reruns of a comparison keep the words of the too
   assert.match(same, /^Counted over: run$/m);
   assert.match(same, /^Simulator: 0\.7\.5$/m);
   assert.match(detailDocument(run, { ...group, later: { ...side, version: '0.7.6' }, origin: 'diff.json:coverage[1]' }, plain), /^Simulator: 0\.7\.5 → 0\.7\.6$/m);
-  assert.doesNotMatch(same, /cannot be compared directly|Only the first run/);
+  assert.doesNotMatch(same, /cannot be compared directly|Only the first run|requires another value/);
+  assert.match(detailDocument(run, { ...less, origin: 'diff.json:coverage[1]' }, plain), /^The plan requires another value than before\. /m);
+  // A name with a line break adds no entry of its own.
+  const forged = detailDocument(run, { ...group, scope: 'run\ncomparable\r\nstatus: reached', origin: 'diff.json:coverage[1]' }, plain);
+  assert.match(forged, /^Counted over: run\n  \| comparable\n  \| status: reached$/m);
   // A file that changed since keeps the names alone.
   assert.match(detailDocument(run, { ...group, earlier: undefined, later: undefined, comparison: undefined, reasons: undefined,
     changed: { reason: 'x' } }, plain), /^FIFO-01 \/ tb\.levels/);

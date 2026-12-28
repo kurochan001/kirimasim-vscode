@@ -210,6 +210,10 @@ class UvmRegressionTests(ReaderCase):
         template = self.open()["template"]
         self.assertEqual(template["coverage"], {"cmd_dma": {"runs": 2, "shares": {"covergroups": [217, 721], "line": [576, 576]}}})
         self.assertEqual(template["formal"], {})
+        # The names of statuses are those of the checker.
+        self.write(formal={"assert": {"shares": 2}})
+        self.assertEqual(self.open()["template"]["formal"], {"assert": {"shares": 2}})
+        self.write(coverage={"cmd_dma": build}, formal={})
         # Older or shorter summaries lack them.
         for key in ("simulations", "formal", "coverage", "failures"):
             self.summary.pop(key)

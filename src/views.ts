@@ -4,12 +4,12 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
-  ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, changeLabel, findRegression, GOAL_CHANGES, goalChangeLabel, RERUN_STATES, rerunLabel,
+  ANALYSES, analysisAlert, analysisKind, analysisRow, analysisState, changeLabel, findRegression, GOAL_CHANGES, goalChangeLabel, goalTrend, RERUN_STATES, rerunLabel,
 } from './analyses';
 import { attemptLabel, attemptStatus, regressionParts } from './attempts';
 import { Comparison, Edge, Member } from './compare';
 import {
-  coverageFile, coverCounts, exitDisagrees, instanceStatus, issueLines, measurementLabel, measurementStatus, pointName,
+  conditionsUnclear, coverageFile, coverCounts, exitDisagrees, instanceStatus, issueLines, measurementLabel, measurementStatus, pointName,
   noteLines, partialMeasurements, regressionAlert, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
@@ -131,8 +131,8 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     const icon = kind === 'triage' ? item.class === 'known failure' ? themed('warning', WARN) : themed('error', FAIL)
       : kind === 'failures' ? themed('go-to-file')
       : kind === 'diffReruns' ? item.status === 'disagrees' ? themed('warning', WARN) : themed('circle-slash', QUIET)
-      : kind === 'diffGoals' ? item.change === 'no longer reached' ? themed('error', FAIL)
-        : item.change === 'newly reached' ? themed('pass', PASS) : themed('circle-slash', QUIET)
+      : kind === 'diffGoals' ? { asked: themed('warning', WARN), worse: themed('error', FAIL), better: themed('pass', PASS),
+        none: themed('circle-slash', QUIET) }[goalTrend(item) ?? 'none']
         : (kind === 'diff' ? item.change === 'newly failing' : item.outcome === 'fail') ? themed('error', FAIL)
           : (kind === 'diff' ? item.change === 'fixed' : item.outcome === 'pass') ? themed('pass', PASS)
             : themed('circle-slash', QUIET);
@@ -184,11 +184,17 @@ export function describeItem(kind: string, item: ListItem, opened?: Record<strin
     if (item.evidence === 'unverified') {
       parts.push(t('evidence unverified'));
     }
-    const untriggered = item.issues?.some((i) => i.code === 'ANTECEDENT_NOT_REACHED');
-    if (untriggered) {
+    const has = (code: string) => item.issues?.some((i) => i.code === code) === true;
+    if (has('ANTECEDENT_NOT_REACHED')) {
       parts.push(t('never triggered'));
+    } else if (has('ANTECEDENT_UNDECIDED')) {
+      parts.push(t('trigger undecided'));
     }
-    const icon = item.evidence === 'unverified' || untriggered ? themed('warning', WARN)
+    if (has('UNKNOWN_ENTRY')) {
+      parts.push(t('unknown entries'));
+    }
+    const icon = item.evidence === 'unverified' || has('ANTECEDENT_NOT_REACHED') || has('UNKNOWN_ENTRY') ? themed('warning', WARN)
+      : has('ANTECEDENT_UNDECIDED') ? themed('question', QUIET)
       : status === 'COVERED' ? themed('pass', PASS)
         : status === 'BOUNDED_SAFE' ? themed('shield')
           : status === 'FAILED' ? themed('error', FAIL)
@@ -689,6 +695,9 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
     if (o.warnings.some((w) => w.code === 'PLAN_MISMATCH')) {
       parts.push(t('plan mismatch'));
     }
+    if (conditionsUnclear(o)) {
+      parts.push(t('conditions unclear'));
+    }
   } else if (o.kind === 'regression') {
     parts.push(t('Regression'), regressionState(o, t));
     if (isObject(o.replay) && typeof o.replay.source === 'string') {
@@ -770,6 +779,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
           || entry.opened?.inputsChanged || entry.opened?.designChanged || entry.opened?.coveragePartial
           || (entry.opened?.kind === 'regression' && regressionAlert(entry.opened)) || (entry.opened && analysisAlert(entry.opened))
           || (entry.opened && exitDisagrees(entry.opened.kind, entry.opened))
+          || (entry.opened?.kind === 'formal' && conditionsUnclear(entry.opened))
           || entry.opened?.warnings.some((w) => w.code === 'PLAN_MISMATCH') ? themed('warning', WARN)
           : entry.state === 'disconnected' ? themed('debug-disconnect', WARN)
             : themed(entry.opened?.kind === 'formal' ? 'symbol-event' : entry.opened?.kind === 'unr' ? 'checklist' : 'pulse');

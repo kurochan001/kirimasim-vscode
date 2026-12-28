@@ -473,6 +473,37 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('IO-03 a report that this version cannot read in full does not look like a clean one', async () => {
+    const file = uri('formal-unclear.json');
+    const report = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri('docs/example/formal-conditions.json'))).toString());
+    const last = report.properties.length - 1;
+    Object.assign(report, { status: 'INCONCLUSIVE', incomplete: 'view', stop_reason: 'query_timeout', properties: report.properties.slice(1) });
+    Object.assign(report.properties[last - 1], { antecedent: { status: 'INCONCLUSIVE', reason: 'query_timeout', checked_samples: 1 } });
+    Object.assign(report.properties[0], { only_if: 'en' });
+    await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(report)));
+    try {
+      const entry = await api.open(file);
+      assert.deepEqual(entry?.opened?.warnings.map((w) => w.code), ['CONDITION_UNREADABLE', 'LEGAL_PATH_UNDECIDED']);
+      const run = (await children(api.formal)).find((node) => node.type === 'run' && node.entry === entry) as Node;
+      assert.equal(api.formal.getTreeItem(run).description, 'formal · bus_port · INCONCLUSIVE · conditions unclear');
+      assert.equal((api.formal.getTreeItem(run).iconPath as vscode.ThemeIcon).id, 'warning');
+      const groups = await children(api.formal, run);
+      const rows = await until('the properties', async () => {
+        const found = (await Promise.all(groups.map((group) => children(api.formal, group)))).flat().filter((node) => node.type === 'item');
+        return found.length === 3 ? found : undefined;
+      });
+      assert.deepEqual(rows.map((row) => api.formal.getTreeItem(row)).map((item) => [item.description, (item.iconPath as vscode.ThemeIcon).id]), [
+        ['BOUNDED_SAFE · bus_port.sv:25:3 · within depth 3 · trigger undecided', 'question'],
+        ['COVERED · sample 1 · unknown entries', 'warning'], ['COVERED · sample 1', 'pass']]);
+      const text = (await showDetails(rows[0])).getText();
+      assert.match(text, /^- CONDITION_UNREADABLE: incomplete has an unexpected form/m);
+      assert.match(text, /^Antecedent: INCONCLUSIVE; 1 samples checked, reason query_timeout$/m);
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+    } finally {
+      await vscode.workspace.fs.delete(file);
+    }
+  });
+
   await step('T24 counts and states read as text, also after filtering', async () => {
     assert.equal(vscode.window.activeColorTheme.kind, vscode.ColorThemeKind.HighContrast);
     const [run] = await children(api.formal);
@@ -1660,6 +1691,28 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.showDetails', rerun);
     await until('the row of the rerun', () => /^A rerun is for diagnosis\. The first run keeps its verdict\.$/m.test(active()));
     await vscode.commands.executeCommand('kirimasim.closeResults', goals);
+
+    // A plan that asks for less reaches a goal with the same hits, and a rerun can lack its first run.
+    const changed = uri(`${base}/coverage-changed.json`);
+    const doc = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(uri(`${base}/coverage-diff.json`))).toString());
+    const levels = doc.coverage.find((row: { goal?: string }) => row.goal === 'tb.levels');
+    doc.coverage = [{ ...levels, earlier: { ...levels.later, required: 100 }, later: { ...levels.later, required: 50, status: 'reached' } }];
+    Object.assign(doc.diagnostics[0], { primary: null, disagrees: false });
+    await vscode.workspace.fs.writeFile(changed, Buffer.from(JSON.stringify(doc)));
+    try {
+      const asked = await open('coverage-changed.json');
+      assert.deepEqual((await texts(asked)).slice(2), ['Diagnostic reruns without a first run', 'Coverage goals newly reached']);
+      const [goal] = await until('the goal', async () => {
+        const found = await children(api.regression, (await children(api.regression, asked))[3]);
+        return found.length ? found : undefined;
+      });
+      const item = api.regression.getTreeItem(goal);
+      assert.equal(item.description, 'not reached 2/3 → reached 2/3 · required 100 % → 50 % · comparable');
+      assert.equal((item.iconPath as vscode.ThemeIcon).id, 'warning');
+      await vscode.commands.executeCommand('kirimasim.closeResults', asked);
+    } finally {
+      await vscode.workspace.fs.delete(changed);
+    }
 
     const bisect = await open('');
     assert.match(String(api.regression.getTreeItem(bisect).description), /^Bisection · First failing commit [0-9a-f]{12}$/);

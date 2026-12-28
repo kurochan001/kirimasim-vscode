@@ -14,7 +14,7 @@
 - Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.
 - **Coverage:** bins are shown with their names, which kirimasim 0.7.5 or later writes.
 - **Reports of kirimasim-formal-native:** the details show what a verdict depends on besides the assumptions, such as `--free` or a C function. They also name more kinds of choices that the evidence needs. A trace with one of these was shown as **evidence unverified** before. Designs without a clock and checks in an `always_comb`, which its version `acc26b4` accepts, are named as such.
-- **Native with antecedents:** a new choice for formal runs finds assertions that pass only because nothing triggers them. They are marked **never triggered**.
+- **Native with antecedents:** a new choice for formal runs finds assertions that pass only because nothing triggers them. They are marked **never triggered**, or **trigger undecided** if the checker ran out of time.
 - **Comparisons of two regressions:** the coverage goals of the plan are listed, those no longer reached first, and the diagnostic reruns with the verdict of their first run.
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
 - **Running a regression:** **Run Regression…** runs a verification plan with kirimasim-regress, as a whole, by tests or by a tag. It shows the progress, can be stopped and opens the result.
@@ -22,6 +22,8 @@
 - **Large files** open in about half the time. A coverage file of 55 MB takes about two seconds.
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
 - **Correction:** a rerun of a failed attempt keeps the options `--uvm` and `--sync-random` of a regression of the UVM template. It ran with the Accellera UVM and fixed synchronizers before. **Runs** also shows how many simulations reported random synchronizer depths.
+- **Correction:** a report of kirimasim-formal-native could be refused although it was valid. This happened when every target was decided but the search for a path of the full depth ran out of time. It now opens with its witnesses and a warning.
+- **Correction:** a line break inside a name or message of a result file could look like a line of its own in the details. The text after it now stands behind a bar.
 - **Correction:** in a narrow panel, the buttons above a schematic could lie outside it. They now move to a line of their own. A click on the drawing no longer puts a frame around it.
 
 ## 0.1.0 (2026-12-27)

@@ -356,8 +356,10 @@ UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--f
 | Formal | `EVIDENCE_UNVERIFIED` | 判定は残るが、trace や VCD は使えない |
 | Formal | `TRACE_OMITTED` | トレースが大きく、詳細に表示できない。レポートをテキストとして開いて読む |
 | Formal | `ANTECEDENT_NOT_REACHED` | 深さの範囲で前件が成立して最後まで進む経路がない。`BOUNDED_SAFE` でも何も検査していない可能性がある。行には **一度も起動しない** と示す |
-| Formal | `CONDITION_UNREADABLE` | `free` など、判定の条件が想定外の形。判定の範囲は見かけより狭い可能性がある |
-| Formal | `UNKNOWN_ENTRY` | 独自版の検証器のレポートに、拡張機能が知らない新しい項目がある。判定の範囲を狭めている可能性がある |
+| Formal | `ANTECEDENT_UNDECIDED` | assert を起動する経路の探索が途中で終わった。`BOUNDED_SAFE` でも何も検査していない可能性がある。行には **起動するか不明** と示し、詳細に理由を示す |
+| Formal | `LEGAL_PATH_UNDECIDED` | すべての対象が決まったのに、全体の判定が `INCONCLUSIVE`。仮定を満たす経路が指定した深さまで続くか分かる前に、独自版の検証器が探索を終えた。判定と証拠はそのまま残る |
+| Formal | `CONDITION_UNREADABLE` | `free` など、判定の条件が想定外の形。判定の範囲は見かけより狭い可能性がある。**Runs** には **条件に不明な点あり** と示す |
+| Formal | `UNKNOWN_ENTRY` | 独自版の検証器のレポートに、拡張機能が知らない新しい項目がある。判定の範囲を狭めている可能性がある。**Runs** には **条件に不明な点あり**、対象1つだけの場合はその行に **不明な項目あり** と示す |
 | Formal | `PLAN_MISMATCH` | レポートと計画で、対象や仮定の名前が異なる |
 | UNR | `REPLAY_UNVERIFIED` | 再生と波形が合わないため、サンプルに[時刻を付けない](faq.ja.md#再生は未確認とは何ですか) |
 | UNR | `SOURCE_CHANGE_NOT_DETECTABLE` | シミュレーション後に RTL が変わったかを、U0 では判別できない |

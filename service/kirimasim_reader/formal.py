@@ -37,6 +37,10 @@ PLACED = ("unlabelled", "imported", "incomplete")
 NATIVE = frozenset(("schema", "backend", "top", "depth", "assumptions", "properties", "status", "first_illegal", "stop_reason",
                     "clock", "clocks", "signals", "arrays", "interfaces", "large_memories", "budget", "versions",
                     "periods", "delays", *LISTED, *PLACED))
+PROPERTY = frozenset(("id", "kind", "status", "reason", "checked_samples", "antecedent", "sample", "trace", "vcd", "reset_pulses",
+                      "unknown_reads", "may_be_canceled", "balanced_clocks", "high_clocks", "simulation_ends"))
+NESTED = {"reset_pulses": ("input", "before_sample", "moment", "bit"), "simulation_ends": ("call", "place", "sample"),
+          "unknown_reads": (*READS, "sample", "moment", "bit", "function", "value", "argument", "combinational")}
 EXPECTED_EXIT = {"BOUNDED_SAFE": 0, "COVERED": 0, "FAILED": 1, "INCONSISTENT": 2, "INCONCLUSIVE": 4}
 
 
@@ -215,28 +219,54 @@ def _trace_size(trace: list[dict[str, Any]], signals: dict[str, Any] | None) -> 
     return len(trace) * (len(strictjson.dumps(trace[0]).encode()) + 1) + len(strictjson.dumps(signals).encode())
 
 
+def _effort(raw: dict[str, Any]) -> dict[str, Any]:
+    """How far a search went and why it ended."""
+    return {**({"reason": raw["reason"]} if isinstance(raw.get("reason"), str) else {}),
+            **({"checkedSamples": raw["checked_samples"]} if is_int(raw.get("checked_samples")) else {})}
+
+
 def _search(prop: dict[str, Any], detail: dict[str, Any], issues: list[dict[str, Any]]) -> None:
-    """Entries that the native checker writes on request. One with an unexpected form adds nothing."""
-    if isinstance(prop.get("reason"), str):
-        detail["reason"] = prop["reason"]
-    if is_int(prop.get("checked_samples")):
-        detail["checkedSamples"] = prop["checked_samples"]
-    antecedent = prop.get("antecedent")
-    if isinstance(antecedent, dict) and isinstance(antecedent.get("status"), str):
-        detail["antecedent"] = {"status": antecedent["status"],
-                                **({"sample": antecedent["sample"]} if is_int(antecedent.get("sample")) else {})}
-        # An assertion can also fail before its last sample, so only a bounded pass is in doubt.
-        if antecedent["status"] == "NOT_REACHED" and prop.get("status") == "BOUNDED_SAFE":
-            issues.append(_issue("ANTECEDENT_NOT_REACHED",
-                                 "within the depth no legal path triggers this assertion and completes it, "
-                                 "so the verdict may have tested nothing"))
+    """Entries that the native checker writes on request. One with an unexpected form is not shown."""
+    detail.update(_effort(prop))
+    if "antecedent" not in prop:
+        return
+    raw = prop["antecedent"]
+    status = raw.get("status") if isinstance(raw, dict) else None
+    if isinstance(status, str):
+        detail["antecedent"] = {"status": status, **({"sample": raw["sample"]} if is_int(raw.get("sample")) else _effort(raw))}
+    # An assertion can also fail before its last sample, so only a bounded pass is in doubt.
+    if prop.get("status") != "BOUNDED_SAFE" or status == "REACHED":
+        return
+    if status == "NOT_REACHED":
+        issues.append(_issue("ANTECEDENT_NOT_REACHED",
+                             "within the depth no legal path triggers this assertion and completes it, "
+                             "so the verdict may have tested nothing"))
+    else:
+        issues.append(_issue("ANTECEDENT_UNDECIDED",
+                             "the report does not say whether a legal path triggers this assertion and completes it, "
+                             "so the verdict may have tested nothing"))
 
 
-def _clocks(report: dict[str, Any]) -> list[str]:
-    """The clocks as the checker names them. Without an entry the clock is the rising edge of clk."""
-    listed = report.get("clocks", [report["clock"]] if "clock" in report else [])
-    return [f"{c['edge']} {c['name']}" for c in listed if isinstance(c, dict) and isinstance(c.get("name"), str)
-            and c.get("edge") in ("posedge", "negedge")] if isinstance(listed, list) else []
+def _unknown(prop: dict[str, Any]) -> list[str]:
+    """Entries of a target that the reader does not know. They may say what a verdict or its evidence leaves out."""
+    found = prop.keys() - PROPERTY
+    for key, known in NESTED.items():
+        rows = prop.get(key)
+        found |= {f"{key}.{name}" for row in (rows if isinstance(rows, list) else [rows]) if isinstance(row, dict)
+                  for name in row.keys() - set(known)}
+    return sorted(found)
+
+
+def _clocks(report: dict[str, Any]) -> list[str] | None:
+    """The clocks as the checker names them, or None if it does not name all of them in a known form.
+
+    An empty list says that the design has no clock. Without an entry the clock is the rising edge of clk.
+    """
+    listed = report.get("clocks", [report["clock"]] if "clock" in report else None)
+    if not isinstance(listed, list) or not all(isinstance(c, dict) and isinstance(c.get("name"), str)
+                                               and c.get("edge") in ("posedge", "negedge") for c in listed):
+        return None
+    return [f"{c['edge']} {c['name']}" for c in listed]
 
 
 def _check_vcd(root: Root, base: str, vcd: Any, top: str, label: str, field: str,
@@ -374,12 +404,15 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
                     raise check.inconsistent(f"{prefix}.{key}", f"{label}: {state} has no witness, but {key} is given")
         if backend == "native":
             _search(prop, detail, issues)
+            if unknown := _unknown(prop):
+                issues.append(_issue("UNKNOWN_ENTRY", f"this target has entries that this version does not know: {', '.join(unknown)}. "
+                                     "They may limit what its verdict or its evidence says", fields=unknown))
         if issues:
             row["issues"] = issues
             detail["issues"] = issues
         items.append(Item(row=row, detail=detail, evidence=tuple(evidence_keys)))
 
-    _check_overall(status, seen_status, kinds, warnings)
+    _check_overall(backend, status, seen_status, kinds, warnings)
 
     summary: dict[str, Any] = {
         "backend": backend,
@@ -401,8 +434,7 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
         versions = report.get("versions")
         if isinstance(versions, dict) and all(isinstance(text, str) for text in versions.values()):
             summary["versions"] = versions
-        # An empty list says that the design has no clock. Without the entry the report only does not name it.
-        if (clocks := _clocks(report)) or report.get("clocks") == []:
+        if (clocks := _clocks(report)) is not None:
             summary["clocks"] = clocks
         if isinstance(report.get("stop_reason"), str):
             summary["stopReason"] = report["stop_reason"]
@@ -456,7 +488,7 @@ def check_plan(opened: Opened, doc: Any, source: FileBytes) -> None:
     opened.sources.append(Source.from_file(source))
 
 
-def _check_overall(status: str, states: list[str], kinds: list[str], warnings: list[dict[str, Any]]) -> None:
+def _check_overall(backend: str, status: str, states: list[str], kinds: list[str], warnings: list[dict[str, Any]]) -> None:
     """The overall verdict against the individual ones (IO-03, T28)."""
     if status not in OVERALL:
         warnings.append(_issue("UNKNOWN_STATUS", f"overall status {status!r} is not known; shown as written"))
@@ -472,6 +504,10 @@ def _check_overall(status: str, states: list[str], kinds: list[str], warnings: l
         problem = "overall FAILED without a FAILED property"
     elif status != "FAILED" and failed:
         problem = f"overall {status} with a FAILED property"
+    elif status == "INCONCLUSIVE" and not undecided and backend == "native":
+        # This checker also looks for a path of the full depth, and that search can end after the last target is decided.
+        warnings.append(_issue("LEGAL_PATH_UNDECIDED", "every target is decided, but the checker did not find out whether the "
+                               "assumptions allow a path of the full depth"))
     elif status == "INCONCLUSIVE" and not undecided:
         problem = "overall INCONCLUSIVE, but every property is decided"
     elif status in ("COVERED", "BOUNDED_SAFE") and undecided:

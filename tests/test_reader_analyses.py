@@ -84,7 +84,8 @@ class AnalysisTests(ReaderCase):
         doc["diagnostics"].append({**doc["diagnostics"][0], "side": "earlier", "primary": None})
         write_json(self.root / BASE / "changed.json", doc)
         same = self.open("changed.json")
-        self.assertEqual((same["reruns"], [row["primary"] for row in self.rows(same, "diffReruns", status="agrees")]), ({"agrees": 2}, ["fail", None]))
+        self.assertEqual((same["reruns"], [[row["primary"] for row in self.rows(same, "diffReruns", status=status)] for status in ("agrees", "unpaired")]),
+                         ({"agrees": 1, "unpaired": 1}, [["fail"], [None]]))
         # The origin of a log goal is not the origin of the row.
         detail = self.ok("results.detail", runId=run["runId"], itemId=lost[0]["itemId"])
         self.assertEqual((detail["origin"], detail["countedFrom"]), ("coverage-diff.json:coverage[1]", "build"))

@@ -150,8 +150,10 @@ More messages are in the reference, for [drawing](reference.md#when-a-spice-netl
 | What you see | Meaning | What to do |
 |---|---|---|
 | `INCONCLUSIVE` or `NOT_REACHED` | Nothing was found within the depth. This is no proof that the point is unreachable | Increase the depth, or use the other checker |
+| `INCONCLUSIVE` although every target is decided (`LEGAL_PATH_UNDECIDED`) | The native checker stopped before it found a path of the full depth that satisfies the assumptions | Use the witnesses as they are. For the overall verdict run the checker again on the command line with a longer `--query-timeout-ms`, or simplify the assumptions |
+| **trigger undecided** | The search for a path that triggers the assertion stopped early | Run the checker on the command line with `--antecedents` and a longer `--query-timeout-ms`. Until then the assertion may have tested nothing |
 | **evidence unverified** | The witness is missing or does not fit the report | Run the checker again. The verdict stays as recorded |
-| `CONDITION_UNREADABLE` or `UNKNOWN_ENTRY` | The report comes from a native checker newer than the extension | Update the extension. Until then read the named entries in the report itself |
+| **conditions unclear** or **unknown entries**, with `CONDITION_UNREADABLE` or `UNKNOWN_ENTRY` | The report comes from a native checker newer than the extension | Update the extension. Until then read the named entries in the report itself |
 | `TRACE_OMITTED` | The trace is larger than 512 KiB | Open the report as text, or check a smaller design or depth |
 | **replay unverified** | The samples of a replay do not match its waveform | Run `kirimasim-unr analyze` again into a new directory |
 | `NOT_RUN` after a U0 scan | A scan classifies counts and decides no reachability | Run formal verification for the point |

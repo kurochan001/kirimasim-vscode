@@ -64,7 +64,7 @@ export function changeLabel(change: string, t: Translate): string {
 
 /** The coverage goals of a comparison and its diagnostic reruns, in the order of the view. The first ones matter most. */
 export const GOAL_CHANGES = ['no longer reached', 'newly reached', 'other', 'unchanged'];
-export const RERUN_STATES = ['disagrees', 'agrees'];
+export const RERUN_STATES = ['disagrees', 'unpaired', 'agrees'];
 
 export function goalChangeLabel(change: string, t: Translate): string {
   return change === 'no longer reached' ? t('Coverage goals no longer reached') : change === 'newly reached' ? t('Coverage goals newly reached')
@@ -72,7 +72,8 @@ export function goalChangeLabel(change: string, t: Translate): string {
 }
 
 export function rerunLabel(state: string, t: Translate): string {
-  return state === 'disagrees' ? t('Diagnostic reruns with another verdict') : t('Diagnostic reruns with the same verdict');
+  return state === 'disagrees' ? t('Diagnostic reruns with another verdict') : state === 'unpaired' ? t('Diagnostic reruns without a first run')
+    : t('Diagnostic reruns with the same verdict');
 }
 
 const verdict = (value: unknown, t: Translate) => value === null ? t('missing') : logText(str(value));
@@ -94,6 +95,8 @@ function goalLabel(row: Fields, t: Translate): string {
     .map((key) => logText(str(row[key]))), ...(typeof row.seed === 'string' ? [t('seed {0}', row.seed)] : [])].join(' · ');
 }
 
+const isPercent = (row: Fields) => row.kind === 'code' || row.selector === 'group';
+
 const counted = (goal: Fields, prefix = '') => {
   const [reached, total] = [goal[`${prefix}counted`], goal[`${prefix}total`]];
   return typeof reached !== 'string' ? '' : typeof total === 'string' ? `${reached}/${total}` : reached;
@@ -101,6 +104,22 @@ const counted = (goal: Fields, prefix = '') => {
 
 function goalState(goal: unknown, t: Translate): string {
   return isObject(goal) ? [logText(str(goal.status)), counted(goal)].filter(Boolean).join(' ') : t('missing');
+}
+
+/** What the plan asked for before and after. The tool does not count a change of it as a difference. */
+const required = (row: Fields) => [row.earlier, row.later].map((side) => isObject(side) ? side.required : undefined);
+
+/** Whether a goal got better or worse. A new state says neither if the plan asks for less now, or for more, and that alone can explain it. */
+export function goalTrend(row: Fields): 'better' | 'worse' | 'asked' | undefined {
+  const [before, after] = required(row).map(Number);
+  return row.change === 'newly reached' ? after < before ? 'asked' : 'better'
+    : row.change === 'no longer reached' ? after > before ? 'asked' : 'worse' : undefined;
+}
+
+function requiredChange(row: Fields, t: Translate): string {
+  const [before, after] = required(row);
+  const unit = isPercent(row) ? ' %' : '';
+  return before === undefined || after === undefined || before === after ? '' : t('required {0} → {1}', str(before) + unit, str(after) + unit);
 }
 
 /** Whether the tool found the same conditions on both sides. Without them, two numbers say nothing about each other. */
@@ -121,7 +140,7 @@ export function analysisRow(kind: string, row: Fields, t: Translate): { label: s
     case 'diff':
       return { label: attemptLabel(row, t), description: `${verdict(row.earlier, t)} → ${verdict(row.later, t)} · ${experimentText(row, t)}` };
     case 'diffGoals':
-      return { label: goalLabel(row, t), description: `${goalState(row.earlier, t)} → ${goalState(row.later, t)} · ${comparisonText(row, t)}` };
+      return { label: goalLabel(row, t), description: [`${goalState(row.earlier, t)} → ${goalState(row.later, t)}`, requiredChange(row, t), comparisonText(row, t)].filter(Boolean).join(' · ') };
     case 'diffReruns':
       return { label: `${row.side === 'earlier' ? t('Earlier') : t('Later')}: ${attemptLabel(row, t)}`,
         description: t('first run {0}, rerun {1}', verdict(row.primary, t), verdict(row.diagnostic, t)) };
@@ -198,9 +217,8 @@ function goalDetail(d: Fields, t: Translate): string[] {
   if (!sides.some(Boolean)) {
     return [];   // The evidence is withheld.
   }
-  const percent = d.kind === 'code' || d.selector === 'group';
   const row = (name: string, value: (side: Fields) => string) => [name, ...sides.map((side) => side ? value(side) || '-' : t('missing'))];
-  const rows = [row('status', (side) => logText(str(side.status))), row('required', (side) => str(side.required) + (percent ? ' %' : '')),
+  const rows = [row('status', (side) => logText(str(side.status))), row('required', (side) => str(side.required) + (isPercent(d) ? ' %' : '')),
     row('counted', (side) => counted(side)), ...(d.kind === 'code' ? [row('before exclusions', (side) => counted(side, 'raw_'))] : []),
     ...(d.kind === 'log' ? [row('observed', (side) => str(side.observed))] : [])];
   // A version is long and mostly the same on both sides. It would push the second column out of the view.
@@ -209,6 +227,7 @@ function goalDetail(d: Fields, t: Translate): string[] {
     ...(typeof d.countedFrom === 'string' ? [t('Counted from: {0}', logText(d.countedFrom))] : [])];
   return [t('Kind: {0}', str(d.kind)), ...scope, '', ...table(['', 'earlier', 'later'], rows), '',
     ...(tools.length ? [t('Simulator: {0}', tools.map((tool) => logText(tool)).join(' → '))] : []), comparisonText(d, t),
+    ...(requiredChange(d, t) ? [t('The plan requires another value than before. That alone can change the state of a goal.')] : []),
     ...(d.comparison === 'same' ? [] : [t('The conditions differ or are not recorded. The two numbers cannot be compared directly.')])];
 }
 

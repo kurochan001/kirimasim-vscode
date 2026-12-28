@@ -121,7 +121,9 @@ def _figures(doc: Record) -> tuple[Record, list[Record]]:
             continue
         try:
             found = read_figure(doc[key], key)
-            if len(found) > MAX_FIGURES or any(isinstance(v, dict) and len(v.get("shares", v)) > MAX_FIGURES for v in found.values()):
+            # Only a build has shares of its own. A status of a checker could have the same name.
+            nested = [v["shares"] if name == "coverage" else v for v in found.values() if isinstance(v, dict)]
+            if len(found) > MAX_FIGURES or any(len(v) > MAX_FIGURES for v in nested):
                 raise c.inconsistent(key, f"more than {MAX_FIGURES} entries")
             shown[name] = found
         except ReaderError as exc:

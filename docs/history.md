@@ -2082,3 +2082,32 @@ On macOS with 1.90.0 one of two runs stopped at the step that pauses a SPICE run
 | Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 103 steps and Restricted Mode passed, among them the new one for settings |
 
 **Not run:** the [steps by hand](acceptance.md#settings-during-a-spice-run-s4), VS Code 1.90, Linux, WSL2 and Remote SSH.
+
+### A review of the readers (IO-03, IO-06, UI-09)
+
+On 2026-12-28 a second reader also reviewed what was added after 0.1.0 to read reports of the native checker, comparisons of regressions and summaries of the UVM template. It worked with kirimasim-formal-native `9a999e5`.
+
+| Fault | In 0.1.0 | Now |
+|---|---|---|
+| A valid native report was refused when every target was decided and the search for a path of the full depth ran out of time. Its witnesses were lost | Yes | It opens with all verdicts and witnesses, as [IO-03](interfaces.md#io-03-formal-verification) asks, and the warning `LEGAL_PATH_UNDECIDED` |
+| A bounded pass whose antecedent the checker could not decide looked like a clean one | Yes | The row says **trigger undecided**. The details name the reason and the samples checked |
+| Unknown entries of a single target were dropped without a word | Yes | The target gets `UNKNOWN_ENTRY` and a warning sign |
+| The warnings about conditions that cannot be read stood only among the fields of the run | No | The row of the run says **conditions unclear**. The details of each verdict and comparisons name them too |
+| If one of several clocks could not be read, the others looked like all of them | Yes | None is shown then |
+| A line break in a name or message of a result file could look like a line of its own in the details, for example a second verdict | Yes | What follows stands behind a bar |
+| A coverage goal that is reached only because the plan asks for less had a green check mark | No | The row names both values and has a warning sign. A goal that got worse although the plan asks for less keeps its red mark |
+| A diagnostic rerun without a recorded first run was listed as one with the same verdict | No | It stands in a list of its own |
+| A summary of the UVM template with a formal status named `shares` could not be opened | No | It opens |
+
+| Check | Result |
+|---|---|
+| 3,193 reports of the native checker with 10,942 witnesses: the [908](#reports-of-the-current-native-checker-io-03-t27) and [465](#designs-without-a-clock-in-native-reports-io-03) from before, and 1,820 that 26 of its test scripts wrote | All open, without a new warning, and all witnesses are shown |
+| Two designs whose multiplication the checker cannot solve in 2 seconds, one for each of the first two faults | They open as described |
+| Python and TypeScript tests | 556 and 261 passed |
+| Desktop suite with VS Code 1.151.1 and 1.90.0 on macOS and on Ubuntu | All 106 steps and Restricted Mode passed in each combination, on Ubuntu with 1.90.0 in the second of two runs |
+
+The review also compared the faster reading of large files with the way of 0.1.0, on about 150,000 random texts. Both gave the same results.
+
+In the first of these two runs the process of VS Code that watches files had crashed, as [once before](#the-regression-of-a-uvm-project-from-the-extension-u8-run-01run-03). 16 seconds later the step that changes a waveform waited in vain for the notification, although the suite had waited for the watcher after the removed folder. The cause is under investigation.
+
+**Not run:** WSL2 and Remote SSH.

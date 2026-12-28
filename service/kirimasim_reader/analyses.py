@@ -203,7 +203,7 @@ def _reruns(doc: Record, rel: str) -> list[Item]:
         if disagrees and primary is None:
             raise c.inconsistent(at, "a rerun disagrees with a first run that is missing")
         fields = {**identity, "side": side, "diagnostic": c.text(row, "diagnostic", at), "primary": primary,
-                  "status": "disagrees" if disagrees else "agrees"}
+                  "status": "unpaired" if primary is None else "disagrees" if disagrees else "agrees"}
         items.append(Item(fields, {**fields, "origin": f"{rel}:{at}"}, ("diagnostic", "primary")))
     return items
 

@@ -268,6 +268,18 @@ test('IO-03 conditions of the native checker stand beside each verdict and in a 
     '- CONDITION_UNREADABLE: free has an unexpected form. The verdicts may cover less than it seems.',
     '- UNKNOWN_ENTRY: This version does not know these entries: later. They may limit what the verdicts cover.']);
 
+  // Without its conditions a verdict seems to cover more, so the details of each verdict say that something is missing.
+  const unclear = detailDocument({ ...run, opened: { ...opened as object, warnings: [{ code: 'CONDITION_UNREADABLE', field: 'free', message: 'x' },
+    { code: 'LEGAL_PATH_UNDECIDED', message: 'x' }, { code: 'PLAN_MISMATCH', message: 'x' }] } as never }, members['vectors:ap_hold'].detail, plain);
+  assert.match(unclear, /^- CONDITION_UNREADABLE: free has an unexpected form/m);
+  assert.match(unclear, /^- LEGAL_PATH_UNDECIDED: Every target is decided, but/m);
+  assert.doesNotMatch(unclear, /PLAN_MISMATCH/);
+  const undecided = detailDocument(run, { ...members['vectors:ap_hold'].detail, place: 'x.sv:1:1\nVerdict: BOUNDED_SAFE',
+    antecedent: { status: 'INCONCLUSIVE', reason: 'query_timeout', checkedSamples: 1 }, issues: [{ code: 'ANTECEDENT_UNDECIDED', message: 'x' }] }, plain);
+  assert.match(undecided, /^Antecedent: INCONCLUSIVE; 1 samples checked, reason query_timeout$/m);
+  assert.match(undecided, /^- ANTECEDENT_UNDECIDED: The report does not say whether/m);
+  assert.equal(undecided.match(/^Verdict: /gm)?.length, 1);
+
   // A verdict under conditions of its own is not a check under the same conditions.
   const other = members['formal:cp_10'];
   const reason = /other conditions of the formal run/;
@@ -275,6 +287,8 @@ test('IO-03 conditions of the native checker stand beside each verdict and in a 
   assert.match(missing({ conditions }), reason);
   assert.doesNotMatch(missing({}), reason);
   assert.doesNotMatch(missing({ conditions: { skipped: ['ap_old'] } }), reason);
+  assert.match(missing({ warnings: [{ code: 'UNKNOWN_ENTRY', fields: ['later'], message: 'x' }] }), /that this version cannot read/);
+  assert.doesNotMatch(missing({ warnings: [{ code: 'PLAN_MISMATCH', message: 'x' }] }), /that this version cannot read/);
 });
 
 test('T28 a plan mismatch stays visible beside a raw COVERED verdict', () => {
