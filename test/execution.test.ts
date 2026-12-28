@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { ServiceClient } from '../src/client';
-import { Edit, endedWithResult, inputPaths, Job, Preview, review, Snapshot, subject } from '../src/execution';
+import { Edit, endedWithResult, inputPaths, Job, Preview, regresses, review, Snapshot, subject } from '../src/execution';
 import { OpenResult, ServiceError } from '../src/protocol';
 
 const plan: Preview = {
@@ -339,6 +339,27 @@ test('RUN-03 only a stopped rerun keeps a result, and only a rerun names a file 
     const final = await simulateFor(preview, { state: 'running' }, end).job.run(() => undefined);
     assert.equal(final.state, state, JSON.stringify(end));
     assert.equal(endedWithResult(preview, final), state !== 'endUnconfirmed');
+  }
+});
+
+test('RUN-01–03 a regression names its plan, keeps a result after a stop and counts only while it runs', async () => {
+  const regression: Preview = { ...plan, kind: 'regression', top: undefined, plan: 'dv/plan.toml', sources: { 'dv/plan.toml': 'abc' },
+    tests: [], runs: 4, result: 'runs/job1/regression/regression.json' };
+  assert.equal(subject(regression), 'dv/plan.toml');
+  assert.deepEqual(inputPaths(regression), ['dv/plan.toml']);
+  assert.deepEqual([regression, { ...plan, kind: 'rerun' } as Preview, plan].map(regresses), [true, true, false]);
+  const end = { state: 'cancelled', stopReason: 'requested', exitCode: 130, result: regression.result, resultSha256: '1'.repeat(64),
+    attemptsSha256: '2'.repeat(64) } as const;
+  const seen: unknown[] = [];
+  const { job } = simulateFor(regression, { state: 'running' }, { state: 'running', progress: { ended: 2, failed: 1 } }, end);
+  const final = await job.run((state, _, progress) => seen.push([state, progress]));
+  assert.equal(final.state, 'cancelled');
+  assert.ok(endedWithResult(regression, final));
+  assert.deepEqual(seen, [['running', undefined], ['running', { ended: 2, failed: 1 }], ['cancelled', undefined]]);
+  for (const [preview, change] of [[regression, { state: 'running', progress: { ended: 1, failed: 2 } }], [regression, { state: 'running', progress: null }],
+    [regression, { state: 'running', progress: { ended: 1.5, failed: 0 } }], [regression, { ...end, progress: { ended: 1, failed: 0 } }],
+    [{ ...regression, kind: 'scan' }, { state: 'running', progress: { ended: 1, failed: 0 } }]] as Array<[Preview, object]>) {
+    assert.equal((await simulateFor(preview, { state: 'running' }, change).job.run(() => undefined)).state, 'endUnconfirmed', JSON.stringify(change));
   }
 });
 

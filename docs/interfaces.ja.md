@@ -409,7 +409,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `waves.open` ・ `waves.plot` | `--waves` で起動した接続だけにある。`waves.open` は相対パス `paths` を1〜100個受け、`files` と SHA-256、点数・信号数・横軸の付いた `plots`、`notes` を返す。`waves.plot` は `plot` の番号と任意の `offset` を受け、最大 2,000 個の信号の名前と、横軸の範囲を返す |
 | `waves.read` ・ `waves.at` | `waves.read` は、1つの `signal`、値の `part`、範囲 `begin`〜`end`、列の数 `columns`、`log` を受ける。すべての点か、点が多ければ[列ごとに4つの値](#spice-のネットリスト)を返す。`waves.at` は最大64個の `signals` と位置 `x` を受け、いちばん近い計算点の値を返す |
 | `waves.point` | `plot`、点の番号 `index`、最大 2,000 個の名前 `names`（大文字と小文字は区別しない）を受ける。横軸の値 `x`、見つかった名前の質問の中での番号 `found`、その値 `values` を返す。複素数は1つにつき2個の倍精度。バイナリのファイルでは、この点だけを読む |
-| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`spice` はルート相対の `netlist` だけを受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
+| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`regression` は、ルート相対の `plan` と、任意でディレクトリ `root`、一覧 `tests` と `tags`、フラグ `waveRerun`・`coverage`・`randomSeeds` を受ける。`spice` はルート相対の `netlist` だけを受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
 
@@ -419,7 +419,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 
 手動で停止すると250ミリ秒の待機を打ち切ります。クライアントが送る `runs.cancel` は最大1回です。時間切れの場合も含め、`stopping` を受け取った後は `runs.status` だけを繰り返します。同じ `seq` で状態や停止理由が変わった応答は受け付けません。`running` から `waiting`、`stopping` から `waiting` や `running` には戻れません。最初の停止理由を別の理由に変更することもできません。`runs.start` を送らずにプレビューを取り消した場合、起動前の取消だけを確定できます。
 
-`finished` と起動後の取消には符号付き32ビット整数の終了コードが必要です。実行中の応答には終了コードを含められません。`endUnconfirmed` にはグループリーダーの終了コードが入る場合があります。結果を返せるのは、`finished`（再実行では `cancelled` も可）で入力の不一致がなく、プレビューしたパスと SHA-256（小文字16進数64桁）がそろっている場合だけです。未知の状態や矛盾した応答を受け取ると、クライアントは状態の問い合わせを終え、`endUnconfirmed` として未確認の結果と終了コードを破棄します。自然終了が確認できた場合は引き続き停止要求よりも優先します。
+`finished` と起動後の取消には符号付き32ビット整数の終了コードが必要です。実行中の応答には終了コードを含められません。`endUnconfirmed` にはグループリーダーの終了コードが入る場合があります。結果を返せるのは、`finished`（回帰テストと再実行では `cancelled` も可）で入力の不一致がなく、プレビューしたパスと SHA-256（小文字16進数64桁）がそろっている場合だけです。未知の状態や矛盾した応答を受け取ると、クライアントは状態の問い合わせを終え、`endUnconfirmed` として未確認の結果と終了コードを破棄します。自然終了が確認できた場合は引き続き停止要求よりも優先します。
 
 `runs.start` の前にプレビューを取り消すと、その ID で起動できなくなり、ディレクトリは作りません。新しいプレビューは取得できます。すでに出力先を確保した場合、実行サービスは要求を保存し、起動前に停止要求や切断の有無を確認します。起動前の取消では `state=cancelled`、`cancelledBeforeLaunch=true`、`stopReason=requested`、`exitCode=null` を返します。保存した記録の `started` は要求の時刻です。読取サービスはこの記録にログや結果へのリンクを表示しません。起動後に停止が確定した場合はプロセスの終了コードが必要です。
 
@@ -445,11 +445,25 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 
 `fromExecution` を指定すると、manifest の `argv`、計画のパスとハッシュ、入力パスの基準、順序を含む各入力の役割、パス、SHA-256 をその要求と照合します。入力名は計画のディレクトリを基準に文字列だけで解決し、元の入力ファイルにはアクセスしません。相違があればスキャンの出力3ファイルを読む前に、`inputs` に対する `STALE_REFERENCE` を返します。実行記録とログは引き続き読めます。
 
+回帰テストの引数は、`run ./<plan> --root ./<root>` の後に、選んだテストごとの `--test`、タグごとの `--tag`、選んだ場合の `--random-seeds`、`--coverage`、`--wave-rerun`、最後に `--out runs/<id>/regression` です。計画の拡張子は `.toml`、`.json`、`.xlsx`、`.csv` のいずれかです。プレビューのためには何も起動しません。
+
+| プレビューのキー | 内容 |
+|---|---|
+| `sources` | 計画とその SHA-256。起動の前にもう一度計算する |
+| `planTests` | TOML と JSON で、2,000 件までの項目。`name`、`script`（または `build` と `simulator`）、`runs`、`tags`、`skipped` を持つ。seed が個数でも一覧でもなければ、`runs` は `null`。実行記録には残さない |
+| `testCount`、`selectedCount`、`runs` | 計画のテストの数、選択したテストの数、波形付きの再実行を除く実行回数。Excel や CSV のように分からなければ省く。その場合、`tests` と `tags` は受け付けない |
+| `root` | 要求されたディレクトリ。要求がなければ、計画のある場所からワークスペースフォルダーまで上へたどり、計画のスクリプトがすべてそろう最も近い場所。なければ計画のある場所。波括弧の名前を含むものは、あるとみなす |
+| `missingScripts` | 選択したテストのスクリプトのうち、`root` の下にないもの。5 件まで |
+
+8 MiB を超える計画、テストのない計画、名前がない・重複する・形式が違うテストを含む計画は拒否します。そのほかの検査は kirimasim-regress が行います。新しい `regression.json` は、`replay` がなく、`plan.sha256` が確認したファイルのもので、選択が要求したテスト、タグ、`random_seeds` とちょうど一致し、項目と優先度の指定がないときに受け付けます。一致しなければ `inputMismatch=true` とします。保存した記録を開くと、`plan`、`planRoot`、`tests`、`tags`、選んだフラグを返します。
+
+回帰テストと再実行の実行中は、`runs.status` に `progress` が付くことがあります。`ended` は `results.jsonl` に行がある1回目の試行の数、`failed` はそのうち合格しなかった数です。表示だけに使い、保存しません。
+
 再実行の引数は `run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression` です。ワークスペースフォルダー自体は `.` で表します。試行に記録されたコマンドは使いません。プレビューには、`test`、失敗した `seeds`、`stopSeconds`、ハッシュ付きの `inputs.regression`・`inputs.results`・`inputs.plan` が入ります。`runner` は、このテストについて計画が指す `script`、または `build` と `simulator` です。`results.jsonl` のハッシュが要求と異なる場合や除外された行がある場合、`plan.json` がないか SHA-256 が `plan.digest` と異なる場合、そのテストに失敗した試行がない場合、ワークスペースフォルダーが回帰テストそのもので `runs/` がその中にできてしまう場合は拒否します。実行サービスは `kirimasim-regress` を1回起動します。ジョブを起動するのはこのツールで、それぞれ別のセッションで動きます。
 
 kirimasim-uvm-template の `dv.py regress` は、`--uvm` と `--sync-random` を環境変数だけでジョブに渡します。計画にも `regression.json` にも残りません。そこでプレビューは、試行の `out/` か `out/<test>/` にある `run.json`（`kirimasim-uvm-template.run/1`）を、そのテストの試行から順に、最大 100 件の試行で探します。`uvm` を持つ最初のものから、`environment` に `DV_UVM`、`DV_SYNC_RANDOM`（`0` か `1`）を入れます。`1` で、マスターシードの記録もあれば、`DV_SYNC_MASTER_SEED` も入れます。実行サービスは、これらを自分の環境変数に加えて起動し、`request.json` に残します。記録を開き直すときは、この3つの名前と想定した形式の値だけを認めます。該当するファイルがなければ、`environment` はありません。
 
-停止すると、`kirimasim-regress` はジョブを1つずつ終わらせてから 130 で終了します。そのため実行サービスは、このプロセスだけに TERM を1回送ります。同じプロセスグループには、ツールがジョブの残りを探すための `ps` もいるためです。ツールを起動したスクリプトがシグナルを伝えずに終わったときは、グループに1回送ります。その後、最長 `stopSeconds` まで待ちます。長さは 10 秒に、同時に動くジョブ1つにつき、猶予と 6 秒を加えたものです。プレビューでは、猶予と同時に動く数を保存した回帰テストから読みます。停止するときは、ツールが最初のジョブより前に書く新しい `regression.json` からも読み、長いほうを使います。ツールを強制終了した場合はジョブが残っている可能性があるため、状態を `endUnconfirmed` とします。新しい `regression.json` が `cleanup_error=true` の場合や、ツール自体の失敗で終了も中断もしていない場合は、`jobsMayRemain=true` とします。新しい `regression.json` は、`replay.results_sha256`、計画のダイジェスト、再実行したテストと seed の集合が要求と一致するときに受け付けます。一致しなければ `inputMismatch=true` とします。`regression.json` には新しい `results.jsonl` のハッシュがないため、完了記録の `attemptsSha256` に残します。保存した記録を開くと、`test`、`seeds`、`rerunOf`、`rerunRoot` を返します。
+停止すると、`kirimasim-regress` はジョブを1つずつ終わらせてから 130 で終了します。そのため実行サービスは、このプロセスだけに TERM を1回送ります。同じプロセスグループには、ツールがジョブの残りを探すための `ps` もいるためです。ツールを起動したスクリプトがシグナルを伝えずに終わったときは、グループに1回送ります。その後、最長 `stopSeconds` まで待ちます。長さは 10 秒に、同時に動くジョブ1つにつき、猶予と 6 秒を加えたものです。回帰テストでは、同時に動く数をはじめはホストの CPU の数とし、停止するときに `regression.json` の `jobs` から読みます。プレビューでは、猶予と同時に動く数を保存した回帰テストから読みます。停止するときは、ツールが最初のジョブより前に書く新しい `regression.json` からも読み、長いほうを使います。ツールを強制終了した場合はジョブが残っている可能性があるため、状態を `endUnconfirmed` とします。新しい `regression.json` が `cleanup_error=true` の場合や、ツール自体の失敗で終了も中断もしていない場合は、`jobsMayRemain=true` とします。新しい `regression.json` は、`replay.results_sha256`、計画のダイジェスト、再実行したテストと seed の集合が要求と一致するときに受け付けます。一致しなければ `inputMismatch=true` とします。`regression.json` には新しい `results.jsonl` のハッシュがないため、完了記録の `attemptsSha256` に残します。保存した記録を開くと、`test`、`seeds`、`rerunOf`、`rerunRoot` を返します。
 
 状態の応答には `runId`、`seq`、`state` が入ります。`seq` は0から始まり、更新ごとに増えます。状態は `waiting`、`running`、`stopping`、`finished`、`cancelled`、`failedToStart`、`endUnconfirmed` です。実行サービスは `request.json` と、書き込める場合は `completion.json` を保存します。時刻、終了情報、打ち切ったログ名、取得できた結果のパス、ハッシュ、ツールの版を記録します。シミュレーションと scan の整数の `exit_code`、またはフォーマル判定から期待される値がプロセスの終了コードと異なる場合、実行サービスは `exitMismatch=true` とします。この不一致だけなら結果は閲覧できます。
 

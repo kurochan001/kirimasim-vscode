@@ -2,7 +2,7 @@
 
 [日本語](reference.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md)
 
-Updated 2026-12-25
+Updated 2026-12-28
 
 Look up commands, settings, files and messages here. The [README](../README.md) shows each workflow step by step. Where this page disagrees with the [specification](spec.md), the specification holds.
 
@@ -20,6 +20,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Inspect Design…](../README.md#viewing-a-saved-design-v1) | Yes | — | `kirimasim inspect` |
 | [Run Formal Verification…](../README.md#running-formal-verification-v1) | Yes | — | `kirimasim-formal-native`, or `kirimasim-formal` with its sibling `informal` |
 | [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
+| [Run Regression…](../README.md#running-a-regression) | Yes | **▶** in the title of **Regression** | `kirimasim-regress run` with a plan |
 | [Rerun Failed Attempt…](../README.md#running-a-failed-attempt-again) | — | A failed attempt in **Regression** | `kirimasim-regress run --rerun` |
 | [Open SPICE Schematic](../README.md#drawing-a-spice-netlist-s2) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice inspect`, which simulates nothing. Asks once for each program and folder |
 | [Run SPICE Netlist…](../README.md#running-a-spice-netlist-s1) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice` once, and `kirimaspice inspect` before and after it |
@@ -73,6 +74,7 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.spiceLibraryFolders` | none | Absolute paths of folders | User | From the next drawing |
 | `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
+| `kirimasim.regressionTimeoutSeconds` | 14400 | 1–86400 seconds, for a whole regression of **Run Regression…** | User, workspace or folder | From the next regression |
 | `kirimasim.requestTimeoutSeconds` | 30 | 1–600 seconds | User, workspace or folder | From the next request |
 | `kirimasim.pageSize` | 100 | 1–500 items | User or workspace | At once. The lists start again at the first page |
 | `kirimasim.waveformDigest` | on | On or off. On needs kirimasim 0.7.2 or later for presets 2 and 3 | User | From the next run |
@@ -98,6 +100,7 @@ An example for the host's user settings. Replace the paths with your own.
 | Open the first result of a folder | One Python reader for that folder. It ends when you remove the folder or close the window | None |
 | Choose a command that runs a tool | One Python process that hashes the files for the dialog. It creates nothing | None |
 | **Run** in the dialog | The tool, once | Host, executable, inputs, arguments and new directory |
+| **Run** in the dialog of **Run Regression…** | `kirimasim-regress`, once. It starts what the plan names for the selected tests | Host, executable, plan, tests, number of runs, scripts and simulators, root of the plan, arguments and new directory |
 | **Run** in the dialog of **Rerun Failed Attempt…** | `kirimasim-regress`, once. It starts what the saved plan names, for every failed seed of the test | Host, executable, regression, test, seeds, script or build, environment variables of a template regression, arguments and new directory |
 | **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
@@ -145,6 +148,7 @@ preset 5   … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
 SPICE run  --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        (started in runs/<id>/)
+regression run ./<plan> --root ./<root> [--test <test> …] [--tag <tag>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
 rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
 
@@ -202,6 +206,16 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | The first error of this attempt names no file and line… | The runner wrote the error in another form | Choose **Preview Attempt Log**, or **Open Attempt Result** and its **First error** |
 | The first error names a file outside the workspace folder… | The simulation used a file that this folder does not contain | Open a folder that contains it |
 | The file of the first error was not found… | The file was moved, or the name starts at a directory that is not above the attempt | Open the file yourself |
+
+### When a regression cannot run
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| `INVALID_INPUT` with not a TOML file… or a message that starts with item[…] | The plan cannot be read, or a test has no name or the name of another one | List all problems with their lines by `kirimasim-regress plan validate <plan>` |
+| kirimasim-regress refused the request… | Exit code 2, for example for an error in the plan, or without the package openpyxl that reads workbooks | Read `stderr.log` of the run |
+| Not everything passed… | A test failed, ended with an error or a timeout, or was skipped, or a coverage goal was missed | See the attempts in **Regression** and the state of the whole in **Runs** |
+| The regression names another plan or selection than the confirmed one… | The plan changed between the confirmation and the moment when the tool read it | Start again |
+| Time limit reached | The whole took longer than `kirimasim.regressionTimeoutSeconds` | Raise the setting, or run fewer tests |
 
 ### When a failed attempt does not run again
 
@@ -357,6 +371,7 @@ They appear under the result in **Runs**. The result stays readable.
 | Run a SPICE netlist and show its waveforms | Tested | Tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
+| Run a regression | Tested | Tested | Not tested | Not tested | No |
 | Run a failed attempt again | Tested | Tested | Tested | Tested | No |
 | Create a UVM project | Tested | Tested | Tested | Tested | No |
 | Open a waveform in Surfer | Tested | Tested | Not available | Not available | No |

@@ -4,11 +4,11 @@ import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ServiceClient } from './client';
-import { Backend, canSaveEdits, Choice, Edit, endedWithResult, inputPaths, Job, Kind, overlappingEdits, Preview, review, RunRequest, Snapshot, subject } from './execution';
+import { Backend, canSaveEdits, Choice, Edit, endedWithResult, inputPaths, Job, Kind, overlappingEdits, PlanTest, Preview, regresses, review, RunRequest, Snapshot, subject } from './execution';
 import { ServiceError } from './protocol';
 import { processState } from './records';
 import type { RunEntry } from './runs';
-import { coverageAssociation, designChangedWarning, exitWarning, filesChangedWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList, variables } from './format';
+import { coverageAssociation, designChangedWarning, exitWarning, filesChangedWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList, shortList, variables } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks, quote } from './text';
 
@@ -18,6 +18,7 @@ const warn = (message: string) => void vscode.window.showWarningMessage(noLinks(
 interface RunDialogs {
   showOpenDialog(options: vscode.OpenDialogOptions): Thenable<vscode.Uri[] | undefined>;
   showInputBox(options: vscode.InputBoxOptions): Thenable<string | undefined>;
+  showQuickPick<T extends vscode.QuickPickItem>(items: readonly T[], options: vscode.QuickPickOptions & { canPickMany: true }): Thenable<T[] | undefined>;
   showQuickPick<T extends vscode.QuickPickItem>(items: readonly T[], options: vscode.QuickPickOptions): Thenable<T | undefined>;
   showWarningMessage(message: string, options: vscode.MessageOptions, ...items: string[]): Thenable<string | undefined>;
 }
@@ -36,6 +37,25 @@ function rerunDetail(plan: Preview): string[] {
   ];
 }
 
+/** What a plan starts. Only kirimasim-regress reads a workbook or a CSV file, so its tests have no names here. */
+function planDetail(plan: Preview): string[] {
+  const { planTests, tests = [], tags = [], testCount, selectedCount, runs, missingScripts } = plan;
+  const chosen = planTests?.filter((test) => !tests.length && !tags.length || tests.includes(test.name)
+    || test.tags?.some((tag) => tags.includes(tag))) ?? [];
+  const started = [...new Set(chosen.map((test) => test.script ?? test.simulator ?? test.build ?? ''))].filter(Boolean).map(quote);
+  return [
+    t('Plan  {0}', quote(plan.plan ?? '')),
+    tests.length ? t('Tests  {0} of {1}: {2}', tests.length, testCount ?? '-', shortList(tests.map(quote), t))
+      : tags.length ? t('Tests  {0} of {1}, with the tag {2}', selectedCount ?? '-', testCount ?? '-', shortList(tags.map(quote), t))
+      : testCount === undefined ? t('Tests  all. Their names are unknown before the run, because only kirimasim-regress reads this kind of file.')
+      : t('Tests  all {0} of the plan', testCount),
+    ...(runs === undefined ? [] : [t('Runs  {0}, without repetitions', runs)]),
+    ...(started.length ? [t('Scripts and simulators  {0}', shortList(started, t))] : []),
+    t('Root of the plan  {0}', quote(plan.root ?? '')),
+    ...(missingScripts ? [t('Not found below this root  {0}', missingScripts.map(quote).join(', '))] : []),
+  ];
+}
+
 async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promise<Choice> {
   const run = dirty.length ? t('Run from Disk') : t('Run');
   const save = t('Save and Review Again');
@@ -43,7 +63,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     t('Workspace folder and working directory  {0}', quote(plan.cwd)),
     t('Host  {0} ({1})', quote(hostname()), vscode.env.remoteName || t('local')),
     t('Executable  {0}', quote(plan.executable)),
-    ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? ''))] : [
+    ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'regression' ? planDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? ''))] : [
       t('Top  {0}', subject(plan)),
       t('Sources in order  {0}', Object.keys(plan.sources ?? {}).map(quote).join(', ')),
     ]),
@@ -59,6 +79,9 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
   }
   if (plan.kind === 'rerun') {
     detail.push(t('The plan decides what is started, with your permissions. A second attempt with waveforms follows each new failure.'));
+  }
+  if (plan.kind === 'regression') {
+    detail.push(t('The plan decides what is started, with your permissions. The configuration files of kirimasim-regress apply too.'));
   }
   if (plan.kind === 'spice') {
     detail.push(t('Before and after the run, the program names the files that it reads (inspect). Their hashes go into the run record.'),
@@ -92,6 +115,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     plan.kind === 'formal' ? t('Run bounded formal verification?')
       : plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
       : plan.kind === 'rerun' ? t('Run the failed attempts of this test again?')
+      : plan.kind === 'regression' ? t('Run this regression with kirimasim-regress?')
       : plan.kind === 'spice' ? t('Run this netlist with kirimaspice?')
       : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
     { modal: true, detail: noLinks(detail.join('\n')) }, ...(canSaveEdits(dirty) ? [save, run] : [run]));
@@ -152,13 +176,78 @@ export class Jobs implements vscode.Disposable {
       [path.posix.join(attempts.regression, 'regression.json')]);
   }
 
+  /** Run a verification plan, or some of its tests. Returns the regression when it was opened. */
+  async regress(): Promise<RunEntry | undefined> {
+    const [file] = await this.dialogs.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+      filters: { [t('Verification Plan')]: ['toml', 'json', 'xlsx', 'csv'] }, openLabel: t('Select Verification Plan') }) ?? [];
+    if (!file) {
+      return undefined;
+    }
+    const folder = vscode.workspace.getWorkspaceFolder(file);
+    const root = folder && folderPath(folder);
+    if (!folder || !root) {
+      warn(t('Select a plan in a workspace folder on this host.'));
+      return undefined;
+    }
+    const plan = path.relative(root, file.fsPath).split(path.sep).join('/');
+    return this.execute(folder, { kind: 'regression', plan }, [plan], async (found) => {
+      // The reader finds the root by the scripts of the plan, unless it cannot read the plan or a script is nowhere.
+      const known = found.testCount !== undefined && !found.missingScripts;
+      const place = known || found.root === '.' ? found.root : await this.planRoot(folder, found.root);
+      const choice = place === undefined ? undefined : await this.selection(found);
+      return choice && { root: place, ...choice };
+    });
+  }
+
+  /** The tests and options of a regression, or undefined after Escape. */
+  private async selection(plan: Preview): Promise<Partial<RunRequest> | undefined> {
+    let chosen: { tests?: string[]; tags?: string[] } = {};
+    if (plan.planTests && plan.planTests.length > 1) {
+      const all = { label: t('All Tests'), description: plan.runs === undefined ? t('{0} tests', plan.planTests.length)
+        : t('{0} tests, {1} runs', plan.planTests.length, plan.runs) };
+      const some = { label: t('Choose Tests…') };
+      const counts = new Map<string, number>();
+      for (const tag of plan.planTests.flatMap((test) => [...new Set(test.tags)])) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+      const tagged = [...counts].map(([tag, count]) => ({ label: t('Tests with the Tag {0}', tag), tag,
+        description: count === 1 ? t('1 test') : t('{0} tests', count) }));
+      const extent = await this.dialogs.showQuickPick<vscode.QuickPickItem & { tag?: string }>([all, some, ...tagged],
+        { title: t('Which Tests of the Plan?') });
+      if (!extent) {
+        return undefined;
+      }
+      if (extent.tag !== undefined) {
+        chosen = { tags: [extent.tag] };
+      }
+      if (extent === some) {
+        const about = ({ script, build, simulator, runs, skipped }: PlanTest) => [script ?? [build, simulator].filter(Boolean).join(' · '),
+          runs === null ? '' : runs === 1 ? t('1 run') : t('{0} runs', runs), skipped ? t('skipped by the plan') : ''].filter(Boolean).join(' · ');
+        const picked = await this.dialogs.showQuickPick(plan.planTests.map((test) => ({ label: test.name, description: about(test) })),
+          { title: t('Choose Tests'), canPickMany: true, matchOnDescription: true });
+        if (!picked?.length) {
+          return undefined;
+        }
+        chosen = { tests: picked.map((test) => test.label) };
+      }
+    }
+    const options = await this.dialogs.showQuickPick([
+      { label: t('Repeat each failure once with waveforms'), description: '--wave-rerun', picked: true, key: 'waveRerun' },
+      { label: t('Collect coverage and check the goals of the plan'), description: '--coverage', key: 'coverage' },
+      { label: t('Draw new seeds for tests with a number of seeds'), description: '--random-seeds', key: 'randomSeeds' },
+    ], { title: t('Options of the Regression'), canPickMany: true });
+    return options && { ...chosen, ...Object.fromEntries(options.map(({ key }) => [key, true])) };
+  }
+
   /** An older regression, or one from another host, names no root in this folder. */
-  private async planRoot(folder: vscode.WorkspaceFolder): Promise<string | undefined> {
+  private async planRoot(folder: vscode.WorkspaceFolder, planFolder = '.'): Promise<string | undefined> {
+    const beside = { label: t('The folder of the plan'), description: quote(planFolder) };
     const own = { label: t('The workspace folder'), description: folder.name };
     const other = { label: t('Choose Another Folder…') };
-    const choice = await this.dialogs.showQuickPick([own, other], { title: t('Where Are the Files That the Plan Names?') });
+    const choice = await this.dialogs.showQuickPick([...(planFolder === '.' ? [] : [beside]), own, other],
+      { title: t('Where Are the Files That the Plan Names?') });
     if (choice !== other) {
-      return choice && '.';
+      return choice && (choice === beside ? planFolder : '.');
     }
     const [picked] = await this.dialogs.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
       defaultUri: folder.uri, openLabel: t('Use as Root of the Plan') }) ?? [];
@@ -169,7 +258,7 @@ export class Jobs implements vscode.Disposable {
     return picked && (path.relative(folder.uri.fsPath, picked.fsPath).split(path.sep).join('/') || '.');
   }
 
-  async launch(kind: Exclude<Kind, 'rerun' | 'spice'>): Promise<void> {
+  async launch(kind: Exclude<Kind, 'rerun' | 'regression' | 'spice'>): Promise<void> {
     const files = await this.dialogs.showOpenDialog({
       canSelectFiles: true, canSelectFolders: false, canSelectMany: kind === 'simulation' || kind === 'inspect',
       filters: kind === 'scan' ? { JSON: ['json'] } : { SystemVerilog: ['sv', 'v'] },
@@ -255,9 +344,11 @@ export class Jobs implements vscode.Disposable {
     }
   }
 
-  private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,
-    paths: string[]): Promise<RunEntry | undefined> {
+  /** `choose` completes the request once the first preview has named what there is to choose from. */
+  private async execute(folder: vscode.WorkspaceFolder, request: RunRequest, paths: string[],
+    choose?: (plan: Preview) => Promise<Partial<RunRequest> | undefined>): Promise<RunEntry | undefined> {
     const rerun = request.kind === 'rerun';
+    const regression = request.kind === 'regression';
     const spice = request.kind === 'spice';
     const select = (names: string[], inputs?: Preview['inputs'], records?: Preview['simulationRecords']) => {
       if (rerun) {
@@ -290,7 +381,7 @@ export class Jobs implements vscode.Disposable {
       });
       if (!inputs.length) {
         // A plan names scripts, and a netlist includes files. Ask about every unsaved file of the folder.
-        return (rerun || spice) && local && doc.uri.scheme === folder.uri.scheme ? [{
+        return (rerun || regression || spice) && local && doc.uri.scheme === folder.uri.scheme ? [{
           name: path.relative(folder.uri.fsPath, doc.uri.fsPath).split(path.sep).join('/'), document: doc, version: doc.version,
           save: () => doc.save() }] : [];
       }
@@ -302,7 +393,8 @@ export class Jobs implements vscode.Disposable {
         save: linked || target.readOnly ? undefined : () => doc.save() }];
     });
     const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
-    const timeoutSeconds = config.get<number>('runTimeoutSeconds') ?? 600;
+    const timeoutSeconds = regression ? config.get<number>('regressionTimeoutSeconds') ?? 14400
+      : config.get<number>('runTimeoutSeconds') ?? 600;
     const current = () => vscode.workspace.isTrusted && selected.every(({ uri, projectOutput }) =>
       vscode.workspace.getWorkspaceFolder(projectOutput ? folder.uri : uri)?.uri.toString() === rootKey(folder));
     if (!current()) {
@@ -313,6 +405,13 @@ export class Jobs implements vscode.Disposable {
     this.sessions.set(client, session);
     try {
       await client.start();
+      if (choose) {
+        const chosen = await choose(await client.request<Preview>('runs.preview', { ...request, timeoutSeconds }));
+        if (!chosen || client.closed || !current()) {
+          return undefined;
+        }
+        request = { ...request, ...chosen } as RunRequest;
+      }
       const checked = await review(async () => {
         const plan = await client.request<Preview>('runs.preview', { ...request, timeoutSeconds });
         selected = select(inputPaths(plan), plan.inputs, plan.simulationRecords);
@@ -335,9 +434,14 @@ export class Jobs implements vscode.Disposable {
         const job = session.job = new Job(plan, client);
         const subscription = token.onCancellationRequested(() => job.cancel());
         try {
-          return await job.run((state, reason) => progress.report({
+          const runs = plan.runs ?? plan.seeds?.length;
+          return await job.run((state, reason, counts) => progress.report({
             message: state === 'stopping' && reason === 'timeout'
-              ? t('Time limit reached. Waiting for the process group to stop.') : processState(state, t),
+              ? t('Time limit reached. Waiting for the process group to stop.')
+              : counts && state === 'running'
+                ? runs === undefined ? t('{0} runs ended, {1} did not pass', counts.ended, counts.failed)
+                  : t('{0} of {1} runs ended, {2} did not pass', counts.ended, runs, counts.failed)
+                : processState(state, t),
           }));
         } finally {
           subscription.dispose();
@@ -438,6 +542,7 @@ export class Jobs implements vscode.Disposable {
         simulation: t('The simulation arguments differ from the preview. The result was left unopened.'),
         scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
         rerun: t('The new regression does not hold the confirmed attempts. It was left unopened.'),
+        regression: t('The regression names another plan or selection than the confirmed one. It was left unopened.'),
         spice: '', // Its arguments are checked when the record is opened.
       };
       parts.push(mismatch[plan.kind]);
@@ -447,7 +552,11 @@ export class Jobs implements vscode.Disposable {
       parts.push(result.state === 'cancelled' ? t('The new regression holds the attempts that ended before the stop.')
         : result.exitCode === 0 ? t('Every attempt passed. Waveforms are written only after a failure.')
         : t('At least one attempt did not pass. Its second attempt was started with waveforms.'));
-    } else if (plan.kind === 'rerun' && result.state === 'finished' && result.exitCode === 2) {
+    } else if (plan.kind === 'regression' && result.result) {
+      parts.push(result.state === 'cancelled' ? t('The new regression holds the attempts that ended before the stop.')
+        : result.exitCode === 0 ? t('Everything that was selected passed.')
+        : t('Not everything passed. The view Regression shows the tests and goals.'));
+    } else if (regresses(plan) && result.state === 'finished' && result.exitCode === 2) {
       parts.push(t('kirimasim-regress refused the request. Check stderr.log.'));
     } else if (result.schematicRefused) {
       parts.push(t('This kirimasim has no schematics. Use 0.7.4 or later, or inspect the hierarchy only.'));
@@ -471,8 +580,8 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     const review = t('View Run Record');
-    // An attempt that fails again is what a rerun is for.
-    const ok = result.state === 'finished' && (result.exitCode === 0 || (plan.kind === 'rerun' && result.exitCode === 1)) && (result.result || plan.kind === 'spice')
+    // An attempt that fails is what a regression is for.
+    const ok = result.state === 'finished' && (result.exitCode === 0 || (regresses(plan) && result.exitCode === 1)) && (result.result || plan.kind === 'spice')
       && result.sourcesVerified !== false && !result.exitMismatch && !result.jobsMayRemain && !result.truncated?.length;
     const setting = t('Open Setting');
     const response = ok ? vscode.window.showInformationMessage(message, review)

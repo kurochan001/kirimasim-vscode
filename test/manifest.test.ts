@@ -68,6 +68,14 @@ test('IO-06 only a failed attempt offers the rerun, in every form of its row', (
   }
 });
 
+test('RUN-01 a regression starts from its view or the palette, with a time limit of its own', () => {
+  const id = 'kirimasim.runRegression';
+  assert.match(contributes.commands.find((c: { command: string }) => c.command === id).enablement, /isWorkspaceTrusted/);
+  assert.match(contributes.menus['view/title'].find((m: { command: string }) => m.command === id).when, /^view == kirimasim\.regression && isWorkspaceTrusted/);
+  const limit = contributes.configuration.properties['kirimasim.regressionTimeoutSeconds'];
+  assert.deepEqual([limit.scope, limit.default, limit.minimum, limit.maximum], ['resource', 14400, 1, 86400]);
+});
+
 test('Runs uses the same trusted simulation command for its play button and the palette', () => {
   const id = 'kirimasim.runSimulation';
   const command = contributes.commands.find((c: { command: string }) => c.command === id);

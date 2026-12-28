@@ -751,7 +751,11 @@ function measurementFields(files: unknown[], t: Translate): RunField[] {
 /** The seeds of a rerun. A long list keeps its count. */
 export function seedList(seeds: unknown, t: Translate): string {
   const all = Array.isArray(seeds) ? seeds : [];
-  const shown = all.slice(0, 20).map((seed) => seed === null ? t('unseeded') : str(seed)).join(', ');
+  return shortList(all.map((seed) => seed === null ? t('unseeded') : str(seed)), t);
+}
+
+export function shortList(all: string[], t: Translate): string {
+  const shown = all.slice(0, 20).join(', ');
   return all.length > 20 ? t('{0} and {1} more', shown, all.length - 20) : shown;
 }
 
@@ -764,6 +768,16 @@ function rerunFields(o: Fields, t: Translate): RunField[] {
   return [[t('Test'), logText(str(o.test))], [t('Repeated seeds'), seedList(o.seeds, t)],
     [t('Repeated regression'), logText(str(o.rerunOf))], [t('Root of the plan'), logText(str(o.rerunRoot))],
     ...(o.environment ? [[t('Environment variables'), variables(o.environment)] as RunField] : [])];
+}
+
+/** What a regression ran of its plan. The options have the words of kirimasim-regress. */
+function planRunFields(o: Fields, t: Translate): RunField[] {
+  const names = (key: string) => Array.isArray(o[key]) ? o[key].map((name) => logText(str(name))) : [];
+  const [tests, tags] = [names('tests'), names('tags')];
+  const options = [o.randomSeeds && '--random-seeds', o.coverage === true && '--coverage', o.waveRerun && '--wave-rerun'].filter(Boolean);
+  return [[t('Plan'), logText(str(o.plan))], [t('Tests'), [...tests.length ? [shortList(tests, t)] : [], ...tags.length ? [t('with the tag {0}', shortList(tags, t))] : []].join(', ')
+      || t('all of the plan')],
+    [t('Root of the plan'), logText(str(o.planRoot))], ...(options.length ? [[t('Options'), options.join(' ')] as RunField] : [])];
 }
 
 export function filesChangedWarning(t: Translate): string {
@@ -800,7 +814,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     rows.push(
       [t('Execution ID'), str(o.executionId)],
       [t('Operation'), [o.operation, o.backend].filter(Boolean).map(str).join(' · ')],
-      ...(o.operation === 'rerun' ? rerunFields(o, t) : o.operation === 'spice' ? spiceFields(o, t) : [[t('Top'), str(o.top)] as RunField]),
+      ...(o.operation === 'rerun' ? rerunFields(o, t) : o.operation === 'regression' ? planRunFields(o, t) : o.operation === 'spice' ? spiceFields(o, t) : [[t('Top'), str(o.top)] as RunField]),
       [t('Process state'), processState(o.state, t, o.cancelledBeforeLaunch === true)],
       [t('Started'), str(o.started)],
       [o.state === 'endUnconfirmed' ? t('Last recorded') : t('Ended'), str(o.ended)],
@@ -822,7 +836,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
         [t('Formal source'), logText(str(o.scanInputs.dut))],
       );
     }
-    if (Array.isArray(o.sourcePaths) && o.operation !== 'spice') {
+    if (Array.isArray(o.sourcePaths) && o.operation !== 'spice' && o.operation !== 'regression') {
       rows.push([t('Sources'), o.sourcePaths.map((s) => logText(str(s))).join(', ')]);
     }
     if (o.sourcesVerified === false && o.operation === 'spice') {

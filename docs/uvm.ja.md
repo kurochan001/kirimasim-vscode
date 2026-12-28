@@ -119,5 +119,5 @@ V0〜V4 と UNR U0 の計画は維持します。連携の正本はテンプレ�
 | U5 | UVM Project Wizard | 将来 |
 | U6 | DUT 別 UVM コード生成 | 将来 |
 | U7 | kirimasim inspect 連携 | 将来 |
-| U8 | Smoke Test・Regression の GUI 実行 | 着手。`sim` と `formal` の失敗した試行は[再実行できる](../README.ja.md#失敗した試行を再実行する)。残りは将来 |
+| U8 | Smoke Test・Regression の GUI 実行 | 着手。検証項目表のシミュレーションは、全体、テスト、`smoke` などのタグを選んで[実行できる](../README.ja.md#回帰テストを実行する)。`sim` と `formal` の失敗した試行は[再実行できる](../README.ja.md#失敗した試行を再実行する)。統合済みのカバレッジによる証拠を含む `dv.py regress` 自体の実行は将来 |
 | U9 | 検証計画・カバレッジ・サインオフ連携 | 着手。[`dv.py regress` の保存済みの結果](../README.ja.md#保存した回帰結果を表示するv1)を開ける。残りは将来 |

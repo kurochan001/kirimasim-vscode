@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Job, Preview } from '../../src/execution';
@@ -1362,6 +1362,106 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       jobs.dispose();
       writeFileSync(uri('rerun/nightly/results.jsonl').fsPath, saved);
       for (const entry of api.registry.all().filter((e) => e.path.startsWith('rerun/') || e.path.startsWith('runs/'))) {
+        await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry });
+      }
+    }
+  });
+
+  await step('RUN-01–03 IO-06 a plan runs as a whole or in part after one confirmation', async () => {
+    for (const name of ['fixed', 'slow', 'pid']) {
+      rmSync(uri('rerun/' + name).fsPath, { force: true });
+    }
+    const reviews: string[] = [];
+    const titles: string[] = [];
+    // What to pick from each list, by its title. A list without an entry is dismissed.
+    let picks: Record<string, string[]> = {};
+    const pick = async (items: readonly vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
+      titles.push(String(options.title));
+      const wanted = picks[String(options.title)];
+      const found = wanted && items.filter((item) => wanted.includes(item.label));
+      return options.canPickMany ? found : found?.[0];
+    };
+    let answer: string | undefined;
+    let file = 'rerun/plan.toml';
+    const jobs = new Jobs(api.services, api.openCompleted, {
+      showOpenDialog: async () => [uri(file)],
+      showInputBox: async () => assert.fail('a regression asks for no name'),
+      showQuickPick: pick as never,
+      showWarningMessage: async (message, options, ...buttons) => {
+        assert.equal(message, 'Run this regression with kirimasim-regress?');
+        reviews.push(options.detail ?? '');
+        return buttons.find((button) => button === answer);
+      },
+    });
+    const outputs = () => readdirSync(uri('runs').fsPath).length;
+    const states = async (entry: RunEntry | undefined) => {
+      const run = (await children(api.regression)).find((node) => node.type === 'run' && node.entry === entry) as Node;
+      const rows = await until('the attempts', async () => {
+        const found = await children(api.regression, (await children(api.regression, run)).at(-1));
+        return found.length ? found : undefined;
+      });
+      return rows.map((row) => api.regression.getTreeItem(row)).map((item) => `${String(item.label)} | ${String(item.description)}`);
+    };
+    const all = { 'Which Tests of the Plan?': ['All Tests'], 'Options of the Regression': ['Repeat each failure once with waveforms'] };
+    try {
+      // Leaving any of the lists, or the confirmation, starts nothing.
+      const before = outputs();
+      for (const some of [{}, { 'Which Tests of the Plan?': ['All Tests'] }, { 'Which Tests of the Plan?': ['Choose Tests…'] },
+        { ...all, 'Which Tests of the Plan?': ['Choose Tests…'], 'Choose Tests': [] }] as Array<Record<string, string[]>>) {
+        picks = some;
+        assert.equal(await jobs.regress(), undefined);
+      }
+      assert.equal(reviews.length, 0);
+      picks = all;
+      assert.equal(await jobs.regress(), undefined);
+      assert.equal(reviews.length, 1);
+      assert.equal(outputs(), before);
+
+      // The whole plan. The dialog names what the plan starts.
+      answer = 'Run';
+      const whole = await jobs.regress();
+      assert.match(reviews[1], /Plan {2}"rerun\/plan\.toml"\nTests {2}all 2 of the plan\nRuns {2}3, without repetitions\nScripts and simulators {2}"tb\/run\.py"\nRoot of the plan {2}"rerun"\n/);
+      assert.match(reviews[1], /"run", "\.\/rerun\/plan\.toml", "--root", "\.\/rerun", "--wave-rerun", "--out", "runs\/[0-9a-f]{32}\/regression"/);
+      assert.match(reviews[1], /Time limit {2}14400 s/);
+      assert.equal(whole?.state, 'open');
+      assert.deepEqual((await states(whole)).sort(), ['ORDER-1 / level · seed 1 · attempt 1 | pass', 'ORDER-1 / order · seed 1 · attempt 1 | pass',
+        'ORDER-1 / order · seed 7 · attempt 1 | fail', 'ORDER-1 / order · seed 7 · attempt 2 | fail · diagnostic rerun']);
+
+      // One test, without options.
+      picks = { 'Which Tests of the Plan?': ['Choose Tests…'], 'Choose Tests': ['level'], 'Options of the Regression': [] };
+      const part = await jobs.regress();
+      assert.match(reviews[2], /Tests {2}1 of 2: "level"\nRuns {2}1, /);
+      assert.match(reviews[2], /"run", "\.\/rerun\/plan\.toml", "--root", "\.\/rerun", "--test", "level", "--out", /);
+      assert.deepEqual(await states(part), ['ORDER-1 / level · seed 1 · attempt 1 | pass']);
+
+      picks = { ...all, 'Which Tests of the Plan?': ['Tests with the Tag quick'] };
+      const quick = await jobs.regress();
+      assert.match(reviews[3], /Tests {2}1 of 2, with the tag "quick"\n/);
+      assert.match(reviews[3], /"--root", "\.\/rerun", "--tag", "quick", "--wave-rerun", /);
+      assert.deepEqual(await states(quick), await states(part));
+
+      // Nothing here reads a workbook, so its tests have no names, and its root has to be chosen.
+      file = 'rerun/plan.xlsx';
+      writeFileSync(uri(file).fsPath, 'not read');
+      answer = undefined;
+      titles.length = 0;
+      picks = { ...all, 'Where Are the Files That the Plan Names?': ['The workspace folder'] };
+      assert.equal(await jobs.regress(), undefined);
+      assert.deepEqual(titles, ['Where Are the Files That the Plan Names?', 'Options of the Regression']);
+      assert.match(reviews[4], /Tests {2}all\. Their names are unknown before the run/);
+      assert.match(reviews[4], /Root of the plan {2}"\."\n/);
+      unlinkSync(uri(file).fsPath);
+
+      // The run record names the plan and the selection.
+      const record = await api.open(uri((part as RunEntry).path.split('/').slice(0, 2).join('/')));
+      const shown = (await children(api.runs)).find((node) => node.type === 'run' && node.entry === record) as Node;
+      const fields = (await children(api.runs, shown)).map((node) => api.runs.getTreeItem(node)).map((item) => `${String(item.label)}: ${String(item.description)}`);
+      for (const field of ['Operation: regression', 'Plan: rerun/plan.toml', 'Tests: level', 'Root of the plan: rerun', 'Recorded exit code: 0']) {
+        assert.ok(fields.includes(field), `${field}\n${fields.join('\n')}`);
+      }
+    } finally {
+      jobs.dispose();
+      for (const entry of api.registry.all().filter((e) => e.path.startsWith('runs/'))) {
         await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry });
       }
     }

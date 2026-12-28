@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ServiceClient } from './client';
 import { CLIENT_CODES, ServiceError } from './protocol';
 
-export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun' | 'spice';
+export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun' | 'regression' | 'spice';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
   | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean;
@@ -15,6 +15,8 @@ export type RunRequest =
   | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number }
   /** Paths are relative to the workspace folder. `root` is where the plan of the regression finds its files. */
   | { kind: 'rerun'; regression: string; resultsSha256: string; root: string; test: string }
+  /** Without `tests` and `tags` the whole plan runs, without `root` from the nearest folder that has its scripts. */
+  | { kind: 'regression'; plan: string; root?: string; tests?: string[]; tags?: string[]; waveRerun?: boolean; coverage?: boolean; randomSeeds?: boolean }
   | { kind: 'spice'; netlist: string };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
@@ -33,6 +35,8 @@ export interface Snapshot {
   waveformSha256?: string | null;
   /** results.jsonl of a new regression. */
   attemptsSha256?: string;
+  /** The runs of a regression that have ended so far. Only a running one has it. */
+  progress?: { ended: number; failed: number };
   /** kirimasim-regress failed itself, or could not end a job. */
   jobsMayRemain?: boolean;
   designChanged?: boolean;
@@ -52,6 +56,17 @@ export interface Snapshot {
   inputFiles?: Record<string, string>;
 }
 
+export interface PlanTest {
+  name: string;
+  /** Null if only kirimasim-regress can tell. */
+  runs: number | null;
+  script?: string;
+  build?: string;
+  simulator?: string | null;
+  skipped?: boolean;
+  tags?: string[];
+}
+
 export interface Preview extends Snapshot {
   kind: Kind;
   /** Missing for a rerun, which names a test instead. */
@@ -62,6 +77,15 @@ export interface Preview extends Snapshot {
   seeds?: Array<string | null>;
   regression?: string;
   root?: string;
+  /** The plan of a regression, the selected tests and what the reader knows about the plan. */
+  plan?: string;
+  tests?: string[];
+  tags?: string[];
+  planTests?: PlanTest[];
+  testCount?: number;
+  selectedCount?: number;
+  missingScripts?: string[];
+  runs?: number;
   /** What the saved plan starts for the test. */
   runner?: { script?: string; build?: string; simulator?: string };
   /** What the jobs of a repeated regression of kirimasim-uvm-template read from their environment. */
@@ -84,14 +108,19 @@ export interface Preview extends Snapshot {
   timeoutSeconds: number;
 }
 
-/** The top, the test or the netlist, as a short name of the run. */
+/** The top, the test, the netlist or the plan, as a short name of the run. */
 export function subject(plan: Preview): string {
-  return plan.top ?? plan.test ?? plan.netlist ?? plan.kind;
+  return plan.top ?? plan.test ?? plan.netlist ?? plan.plan ?? plan.kind;
+}
+
+/** Both are runs of kirimasim-regress and lead to a new regression. */
+export function regresses(plan: Pick<Preview, 'kind'>): boolean {
+  return plan.kind === 'rerun' || plan.kind === 'regression';
 }
 
 /** A stopped kirimasim-regress still records the attempts that ended. No other tool leaves a result then. */
 export function endedWithResult(plan: Preview, snapshot: Snapshot): boolean {
-  return snapshot.state === 'finished' || (plan.kind === 'rerun' && snapshot.state === 'cancelled');
+  return snapshot.state === 'finished' || (regresses(plan) && snapshot.state === 'cancelled');
 }
 
 /** Include indirect scan inputs in the same trust and editor checks as selected sources. */
@@ -217,10 +246,16 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
       return false;
     }
   }
-  if (snapshot.attemptsSha256 !== undefined && (plan.kind !== 'rerun' || !result || !/^[0-9a-f]{64}$/.test(snapshot.attemptsSha256))) {
+  if (snapshot.attemptsSha256 !== undefined && (!regresses(plan) || !result || !/^[0-9a-f]{64}$/.test(snapshot.attemptsSha256))) {
     return false;
   }
-  if (snapshot.jobsMayRemain !== undefined && (plan.kind !== 'rerun' || !result || typeof snapshot.jobsMayRemain !== 'boolean')) {
+  if (snapshot.jobsMayRemain !== undefined && (!regresses(plan) || !result || typeof snapshot.jobsMayRemain !== 'boolean')) {
+    return false;
+  }
+  const { progress } = snapshot;
+  if (progress !== undefined && (!regresses(plan) || !['running', 'stopping'].includes(state)
+      || !progress || !Number.isSafeInteger(progress.ended) || !Number.isSafeInteger(progress.failed)
+      || progress.failed < 0 || progress.ended < progress.failed)) {
     return false;
   }
   if ((snapshot.inputsChanged !== undefined && typeof snapshot.inputsChanged !== 'boolean')
@@ -272,7 +307,7 @@ export class Job {
     this.stop.abort();
   }
 
-  async run(report: (state: State, reason: Snapshot['stopReason']) => void): Promise<Snapshot> {
+  async run(report: (state: State, reason: Snapshot['stopReason'], progress?: Snapshot['progress']) => void): Promise<Snapshot> {
     const ref = { runId: this.plan.runId };
     const signal = this.stop.signal;
     let stopping = signal.aborted;
@@ -303,7 +338,7 @@ export class Job {
         stopping = true;
       }
       if (next.seq !== last) {
-        report(next.state, next.stopReason);
+        report(next.state, next.stopReason, next.progress);
         previous = next;
       }
       if (!['waiting', 'running', 'stopping'].includes(next.state)) {

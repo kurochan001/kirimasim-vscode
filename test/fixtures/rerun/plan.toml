@@ -21,3 +21,4 @@ seeds = [1, 7]
 name = "level"
 script = "tb/run.py"
 seeds = [1]
+tags = ["quick"]

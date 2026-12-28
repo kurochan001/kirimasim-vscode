@@ -673,6 +673,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
   register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
   register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
+  register('kirimasim.runRegression', () => trusted() && jobs.regress());
   register('kirimasim.runSpice', (uri?: unknown) => trusted() && jobs.runSpice(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.openSpiceSchematic', (uri?: unknown) => trusted() && spice.open(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.openSpiceWaveform', (uri?: unknown) => trusted() && waves.choose(uri instanceof vscode.Uri ? uri : undefined));

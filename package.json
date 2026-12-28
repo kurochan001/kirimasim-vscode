@@ -231,6 +231,13 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "kirimasim.runRegression",
+        "title": "%command.runRegression%",
+        "category": "Kirimasim",
+        "icon": "$(play)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
         "command": "kirimasim.runSpice",
         "title": "%command.runSpice%",
         "category": "Kirimasim",
@@ -400,6 +407,11 @@
           "command": "kirimasim.filterCoverage",
           "when": "view == kirimasim.coverage",
           "group": "navigation@1"
+        },
+        {
+          "command": "kirimasim.runRegression",
+          "when": "view == kirimasim.regression && isWorkspaceTrusted && workspaceFolderCount > 0",
+          "group": "navigation@0"
         },
         {
           "command": "kirimasim.clearComparison",
@@ -576,6 +588,14 @@
           "minimum": 1,
           "maximum": 86400,
           "markdownDescription": "%config.runTimeoutSeconds%"
+        },
+        "kirimasim.regressionTimeoutSeconds": {
+          "type": "integer",
+          "scope": "resource",
+          "default": 14400,
+          "minimum": 1,
+          "maximum": 86400,
+          "markdownDescription": "%config.regressionTimeoutSeconds%"
         },
         "kirimasim.requestTimeoutSeconds": {
           "type": "number",

@@ -21,7 +21,7 @@ KILL_ROUNDS = 6.0  # Then it kills what is left of the job, in rounds of 0.1 s.
 Record = dict[str, Any]
 
 
-def _directory(root: Root, params: Record, name: str) -> str:
+def directory(root: Root, params: Record, name: str) -> str:
     path = check.text(params, name)
     real = root.resolve(path, field=name)
     if root.rel(real) != path or not root.is_dir(real):
@@ -69,18 +69,21 @@ def current_stop_wait(root: Root, plan: Record) -> float:
         doc = check.obj(strictjson.loads(file.data), "")
     except (OSError, ReaderError):
         return plan["stopSeconds"]
-    return max(plan["stopSeconds"], stop_wait(doc, len(plan["seeds"])))
+    # Without the number of runs, every place of the job pool can hold a job.
+    jobs = doc.get("jobs")
+    attempts = len(plan["seeds"]) if "seeds" in plan else jobs if strictjson.is_int(jobs) and jobs > 0 else 1
+    return max(plan["stopSeconds"], stop_wait(doc, attempts))
 
 
 def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     test = check.text(params, "test")
     if not TEST_NAME.fullmatch(test):
         raise ReaderError(INVALID_INPUT, "expected the name of a test", field="test")
-    directory, place = _directory(root, params, "regression"), _directory(root, params, "root")
-    if directory == "." or (output + "/").casefold().startswith((directory + "/").casefold()):
+    source, place = directory(root, params, "regression"), directory(root, params, "root")
+    if source == "." or (output + "/").casefold().startswith((source + "/").casefold()):
         raise ReaderError(REFUSED, "the new run would be written into this regression, open the folder above it",
                           field="output")
-    base = os.path.normpath(os.path.join(root.real, directory))
+    base = os.path.normpath(os.path.join(root.real, source))
     metadata = read(os.path.join(base, regression.META), field=regression.META, missing=INCOMPLETE)
     results = read(os.path.join(base, regression.LINES), field=regression.LINES, missing=INCOMPLETE)
     if results.sha256 != check.digest(params, "resultsSha256"):
@@ -117,11 +120,11 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
         raise ReaderError(INVALID_INPUT, f"no attempt of {test} failed, so there is nothing to repeat", field="test")
     environment = uvm_regression.environment(root, opened, test, read)
     files = dict(zip(RERUN_INPUTS, (metadata, results, plan), strict=True))
-    return {"test": test, "seeds": seeds, "regression": directory, "root": place, "runner": runner,
+    return {"test": test, "seeds": seeds, "regression": source, "root": place, "runner": runner,
             **({"environment": environment} if environment else {}),
             "inputs": {name: {"path": file.rel, "sha256": file.sha256} for name, file in files.items()},
             "stopSeconds": stop_wait(doc, len(seeds)),
-            "args": rerun_arguments(directory, place, test, output), "result": f"{output}/regression/{regression.META}"}
+            "args": rerun_arguments(source, place, test, output), "result": f"{output}/regression/{regression.META}"}
 
 
 def jobs_may_remain(doc: Record) -> bool:

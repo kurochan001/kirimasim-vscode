@@ -215,6 +215,17 @@ test('IO-06 a rerun record names the test, the seeds and the regression that it 
   assert.match(seedList(Array.from({ length: 23 }, (_, seed) => String(seed)), plain), /^0, 1, .*, 19 and 3 more$/);
 });
 
+test('IO-06 the record of a regression names the plan, the selection and the options', () => {
+  const opened = { operation: 'regression', plan: 'dv/plan.xlsx', planRoot: 'dv', tests: [], sourcePaths: ['dv/plan.xlsx'], state: 'finished' };
+  const shown = (o: object) => Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened: { ...opened, ...o } }, plain));
+  const fields = shown({});
+  assert.deepEqual([fields.Plan, fields.Tests, fields['Root of the plan']], ['dv/plan.xlsx', 'all of the plan', 'dv']);
+  assert.ok(!('Top' in fields) && !('Sources' in fields) && !('Options' in fields));
+  const some = shown({ tests: ['a', 'b'], waveRerun: true, coverage: true, randomSeeds: true });
+  assert.deepEqual([some.Tests, some.Options], ['a, b', '--random-seeds --coverage --wave-rerun']);
+  assert.equal(shown({ tags: ['smoke'] }).Tests, 'with the tag smoke');
+});
+
 test('UI-08 distinguish a changed log from an unavailable one in Runs', () => {
   const warnings = noteLines({ warnings: [
     { code: 'LOG_CHANGED', message: 'stdout.log' },

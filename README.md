@@ -39,6 +39,7 @@ For the bundled example, get the repository or the source archive of the [releas
 | [Run a simulation](#run-the-sample-simulation) | **Runs → ▶ Run Simulation…** | kirimasim, [`timing.sv`](test/fixtures/timing.sv) and top `top` |
 | [See the waveform](#opening-a-waveform-in-surfer-v2) | **Runs → result.json → Open Waveform in Surfer…** | A VCD or FST run and local Surfer |
 | [Run formal verification](#running-formal-verification-v1) | **Command Palette → Kirimasim: Run Formal Verification…** | One standalone DUT and a supported checker |
+| [Run a regression](#running-a-regression) | **Regression → ▶ Run Regression…** | kirimasim-regress and a verification plan |
 | [Scan a UNR plan](#scanning-a-unr-plan-v1) | **Command Palette → Kirimasim: Scan UNR Plan (U0)…** | kirimasim-unr and a plan with matching simulation inputs |
 | [See when a witness happens](#reviewing-a-saved-unr-analysis-v2) | **Runs → Open Results** | The bundled [`analyze`](docs/example/analyze) directory. No checker required |
 
@@ -825,6 +826,34 @@ Two attempts can share a directory even when their paths differ in case or Unico
 If **Preview Attempt Log** reports a shared file, check whether the named log is a hard link to another attempt’s log, `regression.json` or `results.jsonl`. The verdicts stay visible. Restore each attempt’s original log as a separate file and preview it again.
 
 Editing or replacing a log expires its previews. If the reader detects a change during a read, it also withholds the new preview. Other attempts stay available. Once the file is stable and you have saved or reverted any edits, choose **Preview Attempt Log** again. If either regression input changes, reopen the regression. Common credential assignments and passwords in URLs are masked for display. Other private information may remain. Recorded commands are for display only.
+
+### Running a regression
+
+**▶ Run Regression…** in the title of **Regression** runs a verification plan with `kirimasim-regress` and opens the result. The command is also in the Command Palette. Set `kirimasim.regressPath` on the workspace host to the absolute path of a trusted executable, or leave it empty to search absolute directories on `PATH`.
+
+![The confirmation before a regression runs. It names the workspace folder, the host, the executable, the plan plan.toml, all 2 tests with 3 runs, the script tb/run.py, the root of the plan, the arguments with --wave-rerun, the new output directory and the time limit of 14400 seconds. Behind it, the view Regression shows an earlier regression.](docs/images/v1-regression-run.png)
+
+The folder, the host and the executable in this picture are examples.
+
+1. Select the plan, a `.toml`, `.json`, `.xlsx` or `.csv` file in the workspace folder. To try it without a simulator, use [plan.toml](test/fixtures/rerun/plan.toml) with its folder `tb`.
+2. Choose **All Tests**, the tests with one tag, such as `smoke`, or **Choose Tests…**.
+3. Choose the options. **Repeat each failure once with waveforms** is already selected.
+4. Check the dialog. It names the plan, the tests, the number of runs, the scripts and simulators, the root of the plan and the full command. Then choose **Run**.
+
+The notification counts the runs that have ended and those that did not pass. The regression opens from `runs/<id>/regression/` at the end, and also after **Cancel**, with the attempts that ended before. From a failure, continue [to its cause](#viewing-a-saved-regression-v1) or [run it again](#running-a-failed-attempt-again).
+
+| Option | Argument of kirimasim-regress |
+|---|---|
+| Repeat each failure once with waveforms | `--wave-rerun`. The plan says with `wave_arg` how a test writes them |
+| Collect coverage and check the goals of the plan | `--coverage` |
+| Draw new seeds for tests with a number of seeds | `--random-seeds`. The result records them, so a failure can be repeated |
+
+- **The root of the plan** is the folder that its paths start from. The extension takes the nearest folder, from the plan upwards, that has all scripts of the plan. If there is none, it asks. The dialog names the scripts that are missing.
+- **Workbooks and CSV files** are read by kirimasim-regress only. The extension shows no names of tests for them and runs all tests. For a choice, make a TOML copy with `kirimasim-regress plan export`. If the workbook is not directly in the workspace folder, the extension asks for the root.
+- The plan decides which programs start, and they run with your permissions. Run only plans that you trust. The configuration files of kirimasim-regress apply too.
+- The jobs find their simulator as they do in a terminal, by the plan, those configuration files and the environment of VS Code. `kirimasim.executablePath` is not handed to them.
+- `kirimasim.regressionTimeoutSeconds` limits the whole regression, to four hours by default. The time limit of each test is in the plan.
+- **In a project of the UVM template**, the plan `vplan/<name>_items.toml` can run its simulations this way, for example those with the tag `smoke`. Fetch the UVM release first with `python3 scripts/dv.py fetch-uvm`. The tests of the runner `evidence.py` need the merged coverage that only `dv.py regress` prepares. Choose tests without them, or use `dv.py regress` for the whole plan.
 
 ### Running a failed attempt again
 

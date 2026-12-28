@@ -18,10 +18,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, design, formal, regression, rerun, scan, spice_run, strictjson, unr
+from . import check, design, formal, regress_plan, regression, rerun, scan, spice_run, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
-from .records import LOG_LIMIT, SCHEMATIC, TERMINAL, WAVE_DIGEST, formal_arguments, planned_waveform, simulator_args
+from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, TERMINAL, WAVE_DIGEST, formal_arguments,
+                      planned_waveform, simulator_args)
 
 Record = dict[str, Any]
 STOP_GRACE = 0.5
@@ -96,10 +97,11 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         "scan": {"plan"},
         "formal": {"sources", "top", "depth", "backend", "antecedents"},
         "rerun": {"regression", "resultsSha256", "root", "test"},
+        "regression": {"plan", "root", "tests", "tags", *REGRESSION_OPTIONS},
         "spice": {"netlist"},
     }
     if kind not in allowed:
-        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal, scan, rerun or spice", field="kind")
+        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal, scan, rerun, regression or spice", field="kind")
     if params.keys() - allowed[kind] - {"kind", "timeoutSeconds"}:
         raise ReaderError(INVALID_INPUT, "unexpected run settings")
     timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
@@ -111,6 +113,9 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         name = "kirimasim-unr"
     elif kind == "rerun":
         command = rerun.prepare(inputs.root, params, output, read=inputs.read)
+        name = "kirimasim-regress"
+    elif kind == "regression":
+        command = regress_plan.prepare(inputs.root, params, output, read=inputs.read)
         name = "kirimasim-regress"
     elif kind == "spice":
         command = spice_run.prepare(inputs.root, params, output, read=inputs.read)
@@ -433,6 +438,7 @@ class Execution:
         self.stop = threading.Event()
         self.lock = threading.Lock()
         self.worker: threading.Thread | None = None
+        self.progress: regress_plan.Progress | None = None
 
     def preview(self, params: Record) -> Record:
         if self.worker:
@@ -464,6 +470,10 @@ class Execution:
     def status(self, params: Record) -> Record:
         self._check(params)
         with self.lock:
+            if self.progress and self.snapshot["state"] in ("running", "stopping"):
+                counts = self.progress.read()
+                if counts and counts != self.snapshot.get("progress"):
+                    self._update(progress=counts)
             return dict(self.snapshot)
 
     def cancel(self, params: Record) -> Record:
@@ -506,7 +516,9 @@ class Execution:
         capture = _Capture()
         start = _now()
         result: Record = {"state": "failedToStart", "stopReason": None}
-        request = strictjson.dumps({**plan, "started": start}).encode()
+        # The list of tests served the confirmation. The hash of the plan stays.
+        kept = {key: value for key, value in plan.items() if key != "planTests"}
+        request = strictjson.dumps({**kept, "started": start}).encode()
         written = None
         collected = None
         try:
@@ -538,13 +550,16 @@ class Execution:
                                            env={**os.environ, **plan.get("environment", {})},
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            start_new_session=True)
+                if plan["kind"] in REGRESS_KINDS:
+                    self.progress = regress_plan.Progress(
+                        os.path.join(self.root.real, os.path.dirname(plan["result"]), regression.LINES))
                 self._update(state="running")
             inspection = plan["kind"] == "inspect"
-            jobs = (JobTool(lambda: rerun.current_stop_wait(self.root, plan)) if plan["kind"] == "rerun" else None)
+            jobs = (JobTool(lambda: rerun.current_stop_wait(self.root, plan)) if plan["kind"] in REGRESS_KINDS else None)
             result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"],
                               inspection, self.root.max_file_bytes, capture, jobs)
             # A stopped kirimasim-regress still records the attempts that ended.
-            ended = result["state"] == "finished" or (plan["kind"] == "rerun" and result["state"] == "cancelled")
+            ended = result["state"] == "finished" or (plan["kind"] in REGRESS_KINDS and result["state"] == "cancelled")
             if ended and "design.json" not in capture.truncated:
                 if not _owns_output(self.root, folder, plan["output"], written):
                     result["recordError"] = True
@@ -587,6 +602,7 @@ class Execution:
                     result = collected
                 if process is not None:
                     result.update(logSha256=capture.logs(), truncated=sorted(capture.truncated))
+                self.snapshot.pop("progress", None)
                 self._update(**result, started=start, ended=_now(), requestSha256=hashlib.sha256(request).hexdigest())
                 try:
                     if not result.get("recordError"):
@@ -624,7 +640,8 @@ class Execution:
         except ReaderError:
             return
         expected = {"inspect": design.SCHEMA, "simulation": "kirimasim.result/1",
-                    "scan": unr.MANIFEST, "formal": formal.SCHEMA, "rerun": regression.SCHEMA}[plan["kind"]]
+                    "scan": unr.MANIFEST, "formal": formal.SCHEMA, "rerun": regression.SCHEMA,
+                    "regression": regression.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
             if ((plan["kind"] == "inspect" and not design.matches_request(plan, doc))
                     or (plan["kind"] == "simulation" and doc.get("args") != plan["args"])):
@@ -642,7 +659,7 @@ class Execution:
                 except ReaderError:
                     result["sourcesVerified"] = False
             if ((plan["kind"] == "scan" and not scan.matches(plan, doc))
-                    or (plan["kind"] == "rerun" and not rerun.matches(plan, doc))):
+                    or (plan["kind"] in REGRESS_KINDS and not regress_plan.matches(plan, doc))):
                 result["inputMismatch"] = True
                 return
             if plan["kind"] in ("simulation", "scan") and strictjson.is_int(doc.get("exit_code")):
@@ -668,10 +685,10 @@ class Execution:
                         result["exitMismatch"] = True
             result.update(result=file.rel, resultSha256=file.sha256)
             tool = doc.get("tool")
-            version = tool.get("version") if isinstance(tool, dict) else tool if plan["kind"] == "rerun" else None
+            version = tool.get("version") if isinstance(tool, dict) else tool if plan["kind"] in REGRESS_KINDS else None
             if isinstance(version, str):
                 result["version"] = version[:128]
-            if plan["kind"] == "rerun":
+            if plan["kind"] in REGRESS_KINDS:
                 if rerun.jobs_may_remain(doc):
                     result["jobsMayRemain"] = True
                 # The summary names no hash of the attempts beside it. A stop can come before the first one.

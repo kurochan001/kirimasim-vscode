@@ -1940,3 +1940,26 @@ The reader now takes the options from the `run.json` of a simulation in the regr
 **Two runs on Ubuntu stopped after 38 steps first.** The `tar` of macOS had added a `._` file for each file of the copied sources. Without them all steps passed. The suite now has 300 seconds for each mode, because 180 were not always enough on a busy computer.
 
 A rerun of a rerun has no master seed, because kirimasim-regress records none for it. A test without a seed then stops with the message of the template that it needs one.
+
+### Running a plan from the view Regression (RUN-01–RUN-03, IO-06)
+
+[**Run Regression…**](../README.md#running-a-regression) runs a plan of kirimasim-regress, as a whole, by tests or by a tag. Until now the extension could only repeat a failed attempt. The maintainer had approved the recommended choices in advance on 2026-12-28. These were taken:
+
+- **The reader lists the tests itself**, from TOML and JSON. No program starts before the confirmation, as RUN-01 requires. Workbooks and CSV files need the packages and mapping files of kirimasim-regress, so their tests have no names before the run.
+- **The root is the nearest folder with all scripts of the plan.** The first version took the folder of the plan, like kirimasim-regress. The plan of the UVM template is in `vplan/`, but its scripts start from the project.
+- **The result is bound to the confirmed plan** by the SHA-256 of the file and by the selection.
+- **A time limit of its own** of four hours, because the ten minutes of single runs are too short.
+
+| Check with kirimasim-regress `33024fa` | Result |
+|---|---|
+| The [sample plan](../test/fixtures/rerun/plan.toml) as a whole, one test of it from a plan in a subfolder, as a workbook, with new seeds, and with coverage but without goals | Expected verdicts and exit codes. Each result was bound to its plan |
+| A stop after three seconds | Cancelled with exit code 130 after 4.5 seconds. No job was left |
+| The list of tests, compared with the plan as kirimasim-regress reads it | Equal for the plan of the UVM template with 147 tests and 252 runs, and for the sample. The 23 malformed plans of its tests are refused by both |
+| The tag `smoke` of the UVM template `acbef59` with kirimasim 0.7.5, started from its plan in `vplan/` | The project was found as the root. All 11 runs of 7 tests passed |
+| The tag `formal` and a test of the runner `evidence.py`, in the same way | The formal checks ran. The evidence failed, because only `dv.py regress` prepares the merged coverage |
+| Python and TypeScript tests | 522 and 236 passed |
+| Desktop suite with VS Code 1.151.1 and 1.90.0 on macOS and on Ubuntu | All 102 steps and Restricted Mode passed in each combination, without a skipped step. On Ubuntu with 1.151.1 only in the second run |
+
+**The first run on Ubuntu with 1.151.1 stopped after 37 steps.** A step that this change does not touch, the choice of a formal trace, waited 15 seconds in vain for its list. The computer had a load average above 200 at that time. The same code passed in the second run. The cause was not examined further.
+
+Two of the formal checks of the template failed. One found that kirimasim-formal-native now takes a block that the template expects it to refuse, and one reached its time limit. **Not run:** WSL2, Remote SSH and the [steps by hand](acceptance.md#regression-attempts-t15-and-t36).

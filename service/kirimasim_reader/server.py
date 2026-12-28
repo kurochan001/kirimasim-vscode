@@ -14,7 +14,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regression, rerun, scan, simulation, strictjson, unr, uvm_regression
+from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regress_plan, regression, scan, simulation, strictjson, unr, uvm_regression
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -240,8 +240,9 @@ class Service:
                 raise ReaderError(STALE_REFERENCE, "the formal report differs from the request", field="inputs")
             if operation == "scan" and (not record.scan_request or not scan.matches(record.scan_request, doc)):
                 raise ReaderError(STALE_REFERENCE, "the scan inputs differ from the request", field="inputs")
-            if operation == "rerun" and (not record.rerun_request or not rerun.matches(record.rerun_request, doc)):
-                raise ReaderError(STALE_REFERENCE, "the repeated attempts differ from the request", field="inputs")
+            if operation in records.REGRESS_KINDS and (
+                    not record.regress_request or not regress_plan.matches(record.regress_request, doc)):
+                raise ReaderError(STALE_REFERENCE, "the attempts of the regression differ from the request", field="inputs")
         try:
             if schema == design.SCHEMA:
                 return design.read(doc, file)

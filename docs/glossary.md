@@ -149,7 +149,8 @@ Short explanations of the terms used in the documents of this extension. The exa
 
 | Term | Meaning |
 |---|---|
-| kirimasim-regress | The regression tool that reruns tests along a verification plan. The extension reads its results from V1, and starts it only to [run a failed attempt again](../README.md#running-a-failed-attempt-again) |
+| kirimasim-regress | The regression tool that reruns tests along a verification plan. The extension reads its results from V1, and starts it to [run a plan](../README.md#running-a-regression) or [a failed attempt again](../README.md#running-a-failed-attempt-again) |
+| Verification plan, root of the plan | The file that names the tests of a regression with their seeds and rules, as TOML, JSON, a workbook or CSV. The paths in it start from its root |
 | `regression.json` and `results.jsonl` | The record of a regression run, and the per-test results, one per line. The two are read as a pair |
 | Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
 | Measurement, formal check of an attempt | Values that a runner recorded and kirimasim-regress judged by the rules of the plan. [The details](../README.md#viewing-a-saved-regression-v1) of an attempt list them |

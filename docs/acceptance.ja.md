@@ -330,6 +330,21 @@ kirimasim-uvm-template の回帰テストについては、[その例](example/u
 
 seed 1 の試行は合格しているので、選べるのはログと結果だけです。この例には `plan.json` がないため、**失敗した試行を再実行…** はどの試行でも選べません。[リーダーの試験](../tests/test_reader_attempt_files.py)では、対応している位置と時刻の形式、VCD と FST の時間の単位、合格した再実行、リンク、ルートの外のファイル、`` `line `` 指示子を確認します。
 
+**回帰テストの実行（RUN-01〜RUN-03、IO-06）。** [test/fixtures/rerun](../test/fixtures/rerun) を使い捨てのワークスペースフォルダーにコピーします。kirimasim-regress が必要で、シミュレーターは不要です。`kirimasim.regressPath` を設定します。
+
+| 手順 | 期待する結果 |
+|---|---|
+| **回帰テスト** の **▶ 回帰テストを実行…** で `plan.toml`、**すべてのテスト**、はじめから選ばれているオプションを選び、確認画面を閉じる | 計画、2 個のテスト、3 回の実行、`tb/run.py`、ルート、`--wave-rerun` を含むコマンドの全体が表示される。`runs/` はできない |
+| 同じ操作で **実行** を選ぶ | 通知に実行回数が出る。開いた回帰テストでは、`order` の seed 1 と `level` が `pass`、`order` の seed 7 の 2 件の試行が `fail` |
+| **タグ quick が付いたテスト** を、オプションなしで実行する | `level` の試行が 1 件。すべて成功したという通知 |
+| **テストを選択…** で `order` だけを選ぶ | seed 1 と 7 だけ |
+| `plan.toml` を新しいフォルダー `vplan` に移して選ぶ | ルートには、`tb` を含むフォルダーが引き続き表示される |
+| `tb` の名前を変えて、計画をもう一度選ぶ | 計画のファイルの場所を尋ねられる。確認画面に、`tb/run.py` が見つからないと表示される |
+| ファイル `slow` を作り、計画を実行して **キャンセル** を選ぶ | 「未完了」と「中断」。ファイル `pid` にある番号のプロセスは終了している |
+| `kirimasim-regress plan export plan.toml --xlsx plan.xlsx` で Excel の計画を作り、実行する | テストは選べない。確認画面に、テスト名が分からないと表示される。判定は同じ |
+
+[デスクトップ試験](../test/vscode/suite.ts)で、この手順のほとんどを確認します。[サービスの試験](../tests/test_regress_plan.py)では、形式の誤った計画、リンク、変更された計画、選択の異なる結果、保存した記録も確認します。
+
 **失敗した試行の再実行（RUN-01〜RUN-03、IO-06）。** [test/fixtures/rerun](../test/fixtures/rerun) を使い捨てのワークスペースフォルダーにコピーします。kirimasim-regress が必要で、シミュレーターは不要です。そこで `kirimasim-regress run plan.toml --out nightly` を端末から実行します（終了コードは 1）。`kirimasim.regressPath` を設定し、`nightly` を開きます。
 
 | 手順 | 期待する結果 |

@@ -330,6 +330,21 @@ For the files of an attempt, open [the example with a waveform](example/attempt/
 
 The attempt with seed 1 passed and offers only its log and result. No attempt of this example offers **Rerun Failed Attempt…**, because the example has no `plan.json`. The [reader tests](../tests/test_reader_attempt_files.py) cover the known forms of positions and times, time units of VCD and FST files, reruns that passed, links, files outside the root and `` `line `` directives.
 
+**Running a regression (RUN-01–RUN-03, IO-06).** Copy [test/fixtures/rerun](../test/fixtures/rerun) to a disposable workspace folder. It needs kirimasim-regress and no simulator. Set `kirimasim.regressPath`.
+
+| Step | Expected |
+|---|---|
+| Choose **▶ Run Regression…** in **Regression**, `plan.toml`, **All Tests** and the selected option, and dismiss the dialog | It names the plan, two tests, three runs, `tb/run.py`, the root and the whole command with `--wave-rerun`. No `runs/` appears |
+| The same with **Run** | The notification counts the runs. A regression opens with `order` seed 1 and `level` as `pass`, and two attempts of `order` seed 7 as `fail` |
+| **Tests with the Tag quick**, without an option | One attempt of `level`, and the message that everything passed |
+| **Choose Tests…** and only `order` | Seeds 1 and 7 and nothing else |
+| Move `plan.toml` to a new folder `vplan` and choose it there | The dialog still names the folder that contains `tb` as the root |
+| Rename `tb` and choose the plan again | The extension asks where the files of the plan are. The dialog names `tb/run.py` as not found |
+| Create the file `slow`, run the plan and choose **Cancel** | **Unfinished** and **Interrupted**. The process whose number is in the file `pid` has ended |
+| Make a workbook with `kirimasim-regress plan export plan.toml --xlsx plan.xlsx` and run it | No choice of tests. The dialog says that their names are unknown. The verdicts are the same |
+
+The [desktop test](../test/vscode/suite.ts) does most of these steps, and the [service tests](../tests/test_regress_plan.py) add malformed plans, links, a changed plan, another selection in the result and saved records.
+
 **Running a failed attempt again (RUN-01–RUN-03, IO-06).** Copy [test/fixtures/rerun](../test/fixtures/rerun) to a disposable workspace folder. It needs kirimasim-regress and no simulator. Make the regression in a terminal there with `kirimasim-regress run plan.toml --out nightly`, which exits with 1, set `kirimasim.regressPath` and open `nightly`.
 
 | Step | Expected |
