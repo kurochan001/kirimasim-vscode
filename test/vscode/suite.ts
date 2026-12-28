@@ -2574,6 +2574,11 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const points = ({ panel }: WavesDrawn) => panel.source?.opened.plots[1]?.points;
     /** What a click on the button of the page does. */
     const click = (panel: WavesDrawn['panel'], action: string) => panel.receive({ request: (panel as unknown as { request: number }).request, type: 'control', action });
+    /** One step, with its point drawn and the run paused again: the point can be drawn before the word of the pause comes. */
+    const stepped = async (panel: WavesDrawn['panel'], count: number) => {
+      await drawn('one step', () => click(panel, 'step'), (drawing) => drawing.panel === panel && points(drawing) === count);
+      await until('the pause after the step', () => panel.result.live?.control.state === 'paused' && panel.result.live.control.points === count);
+    };
     try {
       await vscode.window.showTextDocument(netlist);
       let run!: Promise<void>;
@@ -2583,7 +2588,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.deepEqual([first.plot, first.begin, first.end, points(first)], [1, 0, 4e-3, 1], 'the panel has room for the whole transient');
       assert.deepEqual([panel.result.live?.control.state, panel.result.live?.control.reason, panel.panel.active, vscode.window.activeTextEditor?.document.uri.toString()],
         ['paused', 'start', false, netlist.toString()], 'and leaves the focus in the netlist');
-      await drawn('one step', () => click(panel, 'step'), (drawing) => points(drawing) === 2);
+      await stepped(panel, 2);
       typed = '3m';
       await drawn('up to 3 ms', () => click(panel, 'until'), (drawing) => points(drawing) === 4);
       await until('the pause at 3 ms', () => panel.result.live?.control.reason === 'until');
@@ -2605,8 +2610,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.deepEqual([Object.keys(panel.result.read ?? {}), Object.keys(panel.result.written ?? {}).length], [['spice/paused.sp'], 1], 'and has the links of the record now');
 
       const second = await drawn('the second run', () => { run = jobs.runSpice(netlist, true); }, (drawing) => drawing.panel !== panel);
-      await drawn('its step', () => click(second.panel, 'step'), (drawing) => points(drawing) === 2);
-      await until('its next pause', () => second.panel.result.live?.control.state === 'paused'); // The points can come first.
+      await stepped(second.panel, 2);
       await click(panel, 'run');
       await jobs.control('run', panel.result.run);
       assert.deepEqual([second.panel.result.live?.control.state, second.panel.result.live?.control.points], ['paused', 2], 'the panel of an ended run leaves this one alone');
@@ -2617,7 +2621,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 
       // Without the extension the program ends, and its points stay.
       const third = await drawn('the third run', () => { run = jobs.runSpice(netlist, true); }, (drawing) => ![panel, second.panel].includes(drawing.panel));
-      await drawn('its step', () => click(third.panel, 'step'), (drawing) => points(drawing) === 2);
+      await stepped(third.panel, 2);
       const { client } = third.panel.source!;
       jobs.dispose();
       await run;
