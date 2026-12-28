@@ -388,6 +388,19 @@ class ColumnTests(WavesCase):
         self.assertEqual((len(answer["branches"]), answer["more"]), (200, 50))
         self.assertLess(len(json.dumps(answer)), 1 << 20)
 
+    def test_a_step_at_the_edge_of_the_range_is_whole(self):
+        x, y = [0.0, 0.0, 1.0, 2.0, 2.0, 2.0], [5.0, 0.0, 3.0, 0.0, 7.0, 1.0]
+        for axis, begin, end, first, last in ((x, 0.0, 2.0, 0, 6), (x[::-1], 0.0, 2.0, 0, 6), (x, 0.0, 1.0, 0, 3), (x, 2.0, 3.0, 3, 6),
+                                              (x[::-1], 2.0, 3.0, 0, 3), (x[::-1], 0.0, 1.0, 3, 6), (x, 0.5, 1.5, 1, 4)):
+            self.open(binary(["time", "v(a)"], [axis, y]))
+            branch, = self.read(begin=begin, end=end)
+            self.assertEqual((branch["exact"], branch["x"], branch["values"]), (True, axis[first:last], y[first:last]), (axis, begin, end))
+        # Thinned, the spike at each edge is still seen.
+        x = [0.0] * 3 + [float(k) for k in range(5000)] + [4999.0] * 3
+        self.open(binary(["time", "v(a)"], [x, [0.0, 9.0, 0.0] + [1.0] * 5000 + [0.0, -9.0, 0.0]]))
+        branch, = self.read(begin=0.0, end=4999.0)
+        self.assertEqual((branch["exact"], min(branch["values"][-4:]), max(branch["values"][:4])), (False, -9.0, 9.0))
+
     def test_the_cursor_moves_from_point_to_point(self):
         x = [0.0, 1.0, 1.0, 5.0]
         self.open(binary(["time", "v(a)", "v(b)"], [x, [1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]]))

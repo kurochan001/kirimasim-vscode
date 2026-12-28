@@ -536,13 +536,12 @@ class Waves:
 
     @staticmethod
     def _range(axis: Column, first: int, last: int, falls: bool, begin: float, end: float) -> tuple[int, int]:
-        """The points of a branch in a range, and one more on each side, so that lines leave it where they should."""
-        if falls:
-            a = bisect_right(axis, -end, first, last, key=operator.neg)
-            b = bisect_left(axis, -begin, first, last, key=operator.neg)
-        else:
-            a, b = bisect_right(axis, begin, first, last), bisect_left(axis, end, first, last)
-        a, b = max(first, a - 1), min(last, b + 1)
+        """The points of a branch in a range. Several points at an edge, such as a step at time 0, are all in it.
+        Where none is at the edge, there is one more outside, so that lines leave the range where they should."""
+        near, far, key = (-end, -begin, operator.neg) if falls else (begin, end, None)
+        a = min(bisect_left(axis, near, first, last, key=key), bisect_right(axis, near, first, last, key=key) - 1)
+        b = max(bisect_right(axis, far, first, last, key=key), bisect_left(axis, far, first, last, key=key) + 1)
+        a, b = max(first, a), min(last, b)
         outside = max(axis[a], axis[b - 1]) < begin or min(axis[a], axis[b - 1]) > end
         return (a, a) if outside else (a, b)
 
