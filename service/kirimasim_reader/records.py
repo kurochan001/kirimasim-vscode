@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import os
 import re
 from collections.abc import Callable, Iterable
@@ -304,8 +305,57 @@ def _spice_files(doc: Record, summary: Record) -> None:
         summary["inputFiles"] = [{"path": path, "sha256": _hash(digest, "inputFiles")} for path, digest in found.items()]
 
 
-def _spice_report(doc: Record, summary: Record, read: Callable[[], FileBytes]) -> None:
-    """The measures of a run. The record opens without them too: they are only a part of what the run wrote."""
+def _nonconvergence(report: Record, summary: Record, base: str) -> Record | None:
+    """Only a final failure of the recorded inputs can mark a schematic. Never infer a name from a warning."""
+    if ("nonconvergence" not in report or summary["state"] != "finished" or summary["recordedExitCode"] != 1
+            or check.integer(report, "exitCode") != 1 or not summary.get("sourcesVerified") or not summary.get("inputFiles")
+            or summary.get("inputMismatch") or summary.get("exitMismatch")):
+        return None
+    # The simulator runs two directories below the workspace. Compare paths as data, never open one from the report.
+    expected = {os.path.normpath(os.path.join(base, "../..", item["path"])): item["sha256"] for item in summary["inputFiles"]}
+    files = check.array(report, "files")
+    seen = {}
+    for item in files:
+        obj = check.obj(item, "files")
+        path = os.path.normpath(os.path.join(base, check.text(obj, "path")))
+        seen[path] = check.digest(obj, "sha256")
+    if len(files) != len(expected) or seen != expected:
+        return None
+
+    failure = check.obj(report["nonconvergence"], "nonconvergence")
+    analysis, phase = check.text(failure, "analysis"), check.text(failure, "phase")
+    if (analysis, phase) not in (("op", "bias"), ("tran", "bias"), ("tran", "step")):
+        return None
+    names = check.strings(failure, "nodes")
+    if (not 1 <= len(names) <= 3 or len(set(name.lower() for name in names)) != len(names)
+            or any(name.lower() in ("0", "gnd") or not re.fullmatch(r"[^\s\x00-\x1f\x7f]{1,1024}", name) for name in names)):
+        return None
+    result: Record = {"analysis": analysis, "phase": phase, "nodes": names}
+
+    def finite(value: Any) -> bool:
+        return type(value) in (int, float) and math.isfinite(value)
+
+    if phase == "step":
+        time, dt = failure.get("time"), failure.get("dt")
+        if not finite(time) or not finite(dt) or time < 0 or dt <= 0:
+            return None
+        result.update(time=time, dt=dt)
+    elif "time" in failure or "dt" in failure:
+        return None
+    if "temperature" in failure:
+        if not finite(failure["temperature"]):
+            return None
+        result["temperature"] = failure["temperature"]
+    if "step" in failure:
+        step = check.obj(failure["step"], "step")
+        if not finite(step.get("value")):
+            return None
+        result["step"] = {"name": check.text(step, "name")[:200], "value": step["value"]}
+    return result
+
+
+def _spice_report(doc: Record, summary: Record, read: Callable[[], FileBytes], base: str) -> Source | None:
+    """A bad optional diagnostic must not keep measures or logs from being read."""
     digest = _hash(doc["report"], "report")
     try:
         file = read()
@@ -327,6 +377,14 @@ def _spice_report(doc: Record, summary: Record, read: Callable[[], FileBytes]) -
             summary["measuresTotal"] = len(found)
     except ReaderError as exc:
         summary["reportRefused"] = exc.message[:200]
+        return None
+    try:
+        if failure := _nonconvergence(report, summary, base):
+            summary["nonconvergence"] = failure
+            return Source.from_file(file, execution_record=True)
+    except (ReaderError, OverflowError):
+        pass
+    return None
 
 
 def _measure(doc: Record) -> Record:
@@ -409,7 +467,9 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
                 summary["inputMismatch"] = True
                 summary.pop("waves", None)
             elif "report" in completion:
-                _spice_report(completion, summary, lambda: read(os.path.join(base, SPICE_REPORT)))
+                source = _spice_report(completion, summary, lambda: read(os.path.join(base, SPICE_REPORT)), base)
+                if source:
+                    sources.append(source)
         if "artifact" in summary:
             if summary["operation"] in ("inspect", "simulation"):
                 args = doc.get("args")
@@ -622,6 +682,8 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
             summary["scanInputs"]["dut"] = scan_request["dut"]
     base = os.path.join(root.real, directory)
     watches = [sources[0].rel, directory + "/completion.json"]
+    if "nonconvergence" in summary:
+        watches.append(directory + "/" + SPICE_REPORT)
     warnings: list[Record] = []
     inspection = summary["operation"] == "inspect"
     streams = ("stderr.log",) if inspection else ("stdout.log", "stderr.log")

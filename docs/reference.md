@@ -114,6 +114,7 @@ An example for the host's user settings. Replace the paths with your own.
 | **Open SPICE Waveform** | One Python process for each panel, which reads the file | None |
 | **Values** in a SPICE schematic | One Python process, which reads the files of the run, unless its waveform panel is open | None. Without a run of the shown netlist, a message offers **Run…** |
 | **Operating values** of a selected transistor | Uses the same point as **Values**. Selecting a parameter opens the waveform panel | **Run Again and Record It…** asks for confirmation with the extra signal and the previous settings and signals. Up to 64 extra signals per run |
+| **Did not converge** above the schematic | Lists up to three nodes with the largest voltage changes still outside tolerance in the final Newton iteration. The changes do not establish the cause | Select a name or use Tab and Enter to show its net. Unresolved names are text only. Available even with **Values** off |
 | Move, rotate or mirror a symbol of a SPICE schematic | None. The extension writes [`<netlist>.layout.json`](interfaces.md#spice-netlists) itself | Netlist and file, before the file is created |
 | [Edit a netlist](../README.md#editing-the-netlist-s7b) in its schematic, and undo that | The same as for a save, with `--stdin` and the changed text. The extension then edits the open document and saves nothing | Only before two nets are joined, and once for a subcircuit used several times |
 | Anything in Restricted Mode | None | — |

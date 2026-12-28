@@ -131,6 +131,14 @@ function operatingSignal(signal: string): { device: string; probe: string } | un
   return allowed.includes(parameter) ? { device, probe } : undefined;
 }
 
+// A legal node named @m1[vth] produces the very same raw heading as the
+// threshold of M1. A name beginning with @ can only be a top-level or global
+// net: expanded local names start with the instance path.
+function literalNode(netlist: Netlist, probe: string): boolean {
+  return netlist.globals.some((net) => net.toLowerCase() === probe)
+    || netlist.circuits[0].elements.some((e) => e.terminals.some(({ net }) => net.toLowerCase() === probe));
+}
+
 const GROUND = '0';
 
 export class Level {
@@ -171,6 +179,13 @@ export class Level {
     return this.sheet.names.find(([name]) => name === net)?.[1] ?? net;
   }
 
+  /** More than one local port can be tied to the same net of the enclosing instance. */
+  netsNamed(name: string): string[] {
+    if (this.trail[this.trail.length - 1].path === undefined) { return []; }
+    const nets = new Set([...this.sheet.ports, ...this.sheet.elements.flatMap((e) => e.terminals.map((t) => t.net))]);
+    return [...nets].filter((net) => net !== GROUND && this.resultName(net).toLowerCase() === name.toLowerCase());
+  }
+
   /** What a result can call the selection. The first group of which it holds a signal is the one to show. */
   signals(selection: Selection): string[][] {
     const voltage = (net: string) => net === GROUND ? [] : [`v(${this.resultName(net)})`];
@@ -201,6 +216,7 @@ export class Level {
     return parameters(device.kind).flatMap((parameter) => {
       const probe = `@${own}[${parameter}]`;
       const unit = parameter.startsWith('v') ? 'V' : parameter.startsWith('g') ? 'S' : 'F';
+      if (unit === 'V' && literalNode(this.netlist, probe)) { return []; }
       const name = unit === 'V' ? `v(${probe})` : probe;
       return operatingSignal(name) ? [{ element: selection.element, parameter, unit, name }] : [];
     });
@@ -303,7 +319,8 @@ export function probeOf(groups: string[][]): string | undefined {
 
 /** Where the circuit has a signal of its results, such as `v(x1.mid)`, `i(v1)` or `i(x1.m3:d)`. */
 export function find(netlist: Netlist, file: string, signal: string): { trail: Step[]; selection: Selection } | undefined {
-  const operating = operatingSignal(signal);
+  const parameter = operatingSignal(signal);
+  const operating = parameter && !(signal.toLowerCase().startsWith('v(') && literalNode(netlist, parameter.probe)) ? parameter : undefined;
   const [, kind, name] = operating ? ['', '@', operating.device] : /^([vi])\((.+)\)$/.exec(signal.toLowerCase()) ?? [];
   if (!name) { return undefined; }
   let trail: Step[] | undefined = top(file);
@@ -311,8 +328,7 @@ export function find(netlist: Netlist, file: string, signal: string): { trail: S
     const level: Level = new Level(netlist, trail);
     const { path } = trail[trail.length - 1];
     if (kind === 'v') {
-      const nets = [...level.circuit.ports, ...level.sheet.elements.flatMap((e) => e.terminals.map((t) => t.net))];
-      const net = nets.find((n) => n !== GROUND && level.resultName(n).toLowerCase() === name);
+      const [net] = level.netsNamed(name);
       if (net !== undefined) {
         return { trail, selection: { net } };
       }

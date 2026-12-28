@@ -139,6 +139,8 @@ export class SpiceView implements vscode.Disposable {
   approveFile = confirmFile;
   /** Shows a selection in the waveforms of the last run. Each group holds names that the results may have. */
   showWaveform: (shown: Shown, groups: string[][]) => Promise<void> = async () => undefined;
+  /** Verified names even when the failure preceded the first point. */
+  unsettled: (shown: Shown) => string[] = () => [];
   /** Reads the values of the last run, or tells why there are none. With `ask` it offers to run the netlist. */
   readValues: (shown: Shown, wanted: Quantity[], ask: boolean) => Promise<Values | string> = async () => '';
   /** The user no longer looks at values. */
@@ -401,6 +403,7 @@ export class SpiceView implements vscode.Disposable {
 <div class="tools">${button('goto', t('Show in Netlist'), undefined, ' disabled')}${button('wave', t('Show in Waveform (W)'), t('Waveform'), ' disabled')}${button('values', t('Values of the Last Run (O)'), t('Values'), ' aria-pressed="false" disabled')}${
       button('connections', t('Connections'), undefined, ' aria-pressed="false" disabled')}${
       button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
+<div id="unsettled" role="status" hidden></div>
 <div id="stale" role="alert" hidden></div><div id="place" role="status" hidden></div>
 <main><svg id="drawing" role="group" aria-label="${text(t('SPICE Schematic'))}"></svg>
 <div id="table" hidden><div id="problems" role="alert" hidden></div><table id="nets"></table></div>
@@ -475,11 +478,30 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
         notDrawn: t('{0} is not drawn', '{0}'), split: t('The net {0} is drawn in several parts: {1}', '{0}', '{1}'),
         joined: t('The nets {0} and {1} are drawn as one', '{0}', '{1}'),
         value: t('Value'), reading: t('Reading…'), cursor: t('Cursor A'), first: t('First point'), noRoom: t('Values without room: {0}. Select a net or element to read its value.', '{0}'),
+        unsettled: t('Did not converge'),
         operating: t('Operating values'), recorded: t('Show {0} in the waveform panel', '{0}'),
         missing: t('{0} is missing from this plot. Open the waveform panel for recording options.', '{0}'),
       } });
     }
     this.send({ type: 'stale', text: this.stale });
+    this.refreshRun();
+  }
+
+  private failures(shown: Shown) {
+    const { level } = shown;
+    if (!level || shown.error || shown.live || this.stale || this.unsaved()) { return []; }
+    return this.unsettled(shown).map((name) => {
+      const nets = level.netsNamed(name);
+      const target = nets.length ? { trail: level.trail, selection: { net: nets[0] } }
+        : find(level.netlist, path.posix.basename(shown.path), `v(${name})`);
+      return { name, nets, target: target && 'net' in target.selection ? target : undefined };
+    });
+  }
+
+  refreshRun(): void {
+    if (!this.shown) { return; }
+    const nodes = this.failures(this.shown).map(({ name, nets, target }) => ({ name, nets, known: !!target }));
+    this.send({ type: 'unsettled', request: this.shown.request, nodes });
     void this.updateValues();
   }
 
@@ -547,6 +569,13 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       this.go(level.trail.slice(0, message.index + 1));
     } else if (message.type === 'goto') {
       await this.goto();
+    } else if (message.type === 'unsettled' && typeof message.index === 'number' && Number.isInteger(message.index)) {
+      const node = this.failures(shown)[message.index];
+      if (node?.target && node.name === message.name) {
+        if (!node.nets.length) { this.go(node.target.trail); }
+        this.select(node.target.selection);
+        this.send({ type: 'select', request: this.shown?.request, selection: node.target.selection });
+      }
     } else if (message.type === 'operating' && this.valued && !this.stale && !shown.error) {
       // The page can choose a parameter but never supplies a signal name or a CLI argument.
       const value = level.operating(shown.selection).find((v) => v.element === message.element && v.parameter === message.parameter);
@@ -1043,6 +1072,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     if (this.shown && this.stale !== text) {
       this.stale = text;
       this.send({ type: 'stale', text });
+      this.refreshRun();
     }
   }
 

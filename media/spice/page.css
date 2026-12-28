@@ -2,6 +2,14 @@
    SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
 /* The frame of the page (header, notice, buttons) comes from media/schematic/page.css. */
 #connections[aria-pressed="true"] { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#unsettled { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 6px 12px; max-height: 18vh; overflow: auto;
+  border-inline-start: 3px solid var(--vscode-editorWarning-foreground); background: var(--vscode-inputValidation-warningBackground); }
+#unsettled button, #unsettled span { overflow-wrap: anywhere; font: inherit; font-family: var(--vscode-editor-font-family, monospace); }
+#unsettled button { cursor: pointer; color: var(--vscode-textLink-foreground); background: transparent; border: none; text-decoration: underline; }
+#drawing .unsettled polyline:not(.touch), #drawing .unsettled path { stroke: var(--vscode-editorWarning-foreground); stroke-width: 3; stroke-dasharray: 6 3; }
+#drawing .diagnostics circle { fill: var(--vscode-editor-background); stroke: var(--vscode-editorWarning-foreground); stroke-width: 2; }
+#drawing .diagnostics text, #drawing .unsettled text, #drawing text.unsettled { fill: var(--vscode-editorWarning-foreground); font-weight: bold; }
+#nets .unsettled th::before { content: '⚠ '; color: var(--vscode-editorWarning-foreground); }
 #operating { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-height: 22vh; overflow: auto; padding: 4px 12px 8px; }
 #operating span { color: var(--vscode-descriptionForeground); }
 #operating button { padding: 3px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; font: inherit;

@@ -41,6 +41,8 @@
   let cells = new Map(); // of the table, by terminal
   let found = { spots: [], at: 0 }; // by the search
   let valued; // whether the user wants to see the values of the last run. The first sheet says how it was before.
+  let failed = []; // verified diagnostic names and their exact nets on this sheet
+  let marked = [];
   let values; // of that run for this sheet: what the extension sent, and the numbers by net, element and terminal
   let scene; // the group with the drawing
   const labels = {}; // of the buttons for edits
@@ -130,6 +132,44 @@
     at('selected').textContent = shown ? [describe(selected), selected && valueOf(selected)].filter(Boolean).join(' · ') : '';
     operating();
     at('goto').disabled = at('wave').disabled = !selected;
+  }
+
+  /** Keep the list usable before the layout finishes and when only the table is available. */
+  function failures(nodes) {
+    failed = nodes;
+    const line = at('unsettled');
+    line.hidden = !nodes.length;
+    line.replaceChildren();
+    if (nodes.length) {
+      tag('strong', line, `⚠ ${shown.texts.unsettled}`);
+      nodes.forEach(({ name, known }, index) => {
+        const item = tag(known ? 'button' : 'span', line, name);
+        if (known) { item.onclick = () => post('unsettled', { index, name }); }
+      });
+    }
+    markFailures();
+  }
+
+  function markFailures() {
+    marked.forEach((part) => part.classList.remove('unsettled'));
+    marked = [];
+    svg.querySelector('.diagnostics')?.remove();
+    if (!failed.length) { return; }
+    const layer = drawing && make('g', { class: 'diagnostics', 'pointer-events': 'none' }, scene);
+    for (const { nets, name } of failed) {
+      for (const net of nets) {
+        const pieces = parts.nets.get(net) ?? [];
+        marked.push(...pieces);
+        if (rows.has(net)) { marked.push(rows.get(net)); }
+        if (!layer || !pieces.length) { continue; }
+        const { x, y } = pieces[0].spot;
+        const badge = make('g', { transform: `translate(${x} ${y})` }, layer);
+        make('title', {}, badge, `${shown.texts.unsettled} · ${name}`);
+        make('circle', { r: 7 }, badge);
+        make('text', { y: 4, 'text-anchor': 'middle' }, badge, '!');
+      }
+    }
+    marked.forEach((part) => part.classList.add('unsettled'));
   }
 
   /** Keep the parameters off the wires, even on a dense drawing. */
@@ -334,6 +374,7 @@
     mover.take({ sheet, drawing, scene, wires: (net) => (parts.nets.get(net) ?? []).filter((part) => wires.contains(part)) });
     canvas.show(scene, drawing, keep || still, still);
     writeValues();
+    markFailures();
     const { lost = [] } = drawing;
     at('counts').textContent = [texts.counts, ...(lost.length ? [fill(texts.named, lost.slice(0, 3).join(', ') + (lost.length > 3 ? '…' : ''))] : [])].join(' · ');
     at('counts').title = lost.join(', ');
@@ -516,6 +557,7 @@
         cells.set(`${element}:${terminal}`, button);
       }
     }
+    markFailures();
     light();
   }
 
@@ -713,6 +755,7 @@
   }
 
   function show(message) {
+    failures([]);
     ending?.('replaced');
     const names = new Map(message.sheet.names);
     const pins = new Map();
@@ -751,6 +794,7 @@
 
   /** Something that is no drawing: a list of subcircuits, or what is wrong with the netlist. */
   function say(message) {
+    failures([]);
     clear();
     shown = undefined;
     at('find').value = '';
@@ -836,9 +880,12 @@
         busy = false;
         buttons();
       }
+    } else if (data.type === 'unsettled') {
+      if (shown?.request === data.request && !at('stale').textContent) { failures(data.nodes); }
     } else if (data.type === 'values') {
       if (valued && shown?.request === data.request) { take(data); }
     } else if (data.type === 'stale') {
+      if (data.text) { failures([]); }
       at('stale').hidden = !data.text;
       at('stale').textContent = data.text ?? '';
       operating();

@@ -7,7 +7,7 @@ import type { ServiceClient } from './client';
 import type { Quantity } from './netlist';
 import { Services } from './services';
 import { originOf } from './spiceControl';
-import { Opened, openResult, READ_MS, reasonOf, Result, supportsOperating, WaveView } from './spiceWaves';
+import { Opened, openResult, READ_MS, reasonOf, Result, start, supportsOperating, WaveView } from './spiceWaves';
 
 const t = vscode.l10n.t;
 
@@ -40,11 +40,7 @@ interface Point {
   values: string;
 }
 
-/** The operating point, or the first point of the first plot that has one. */
-export function start(plots: Opened['plots']): number {
-  const lone = plots.findIndex((plot) => !plot.axis && plot.points);
-  return lone >= 0 ? lone : plots.findIndex((plot) => plot.points);
-}
+export { start } from './spiceWaves';
 
 /** Reads the values. It has a connection of its own as long as no panel shows the run. */
 export class SpiceValues {

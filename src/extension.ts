@@ -69,7 +69,7 @@ export interface Api {
   spice: SpiceView;
   waves: WaveView;
   /** What the views do for a run of kirimaspice. */
-  spiceRuns: Pick<Jobs, 'showSpice' | 'followSpice' | 'leaveSpice'>;
+  spiceRuns: Pick<Jobs, 'startSpice' | 'showSpice' | 'followSpice' | 'leaveSpice'>;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder,
     attemptsSha256?: string): Promise<RunEntry | undefined>;
@@ -604,6 +604,41 @@ export function activate(context: vscode.ExtensionContext): Api {
     return openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode, attemptsSha256 } });
   }
   const jobs = new Jobs(services, openCompleted);
+  // A failed bias has no waveform. Keep the identity of the chosen record even
+  // after it becomes stale, so an older failure never takes its place.
+  const selectedRuns = new Map<string, string>();
+  const selectionKey = (root: string, netlist: string) => JSON.stringify([root, netlist]);
+  const selectRun = (root: string, netlist: string, run: string) => {
+    selectedRuns.set(selectionKey(root, netlist), run);
+    spice.refreshRun();
+  };
+  jobs.startSpice = (folder, plan) => {
+    if (plan.netlist) { selectRun(rootKey(folder), plan.netlist, plan.output); }
+  };
+  registry.onChange((entry) => {
+    const o = entry?.opened;
+    if (entry?.state === 'open' && o?.kind === 'execution' && o.operation === 'spice' && typeof o.netlist === 'string') {
+      selectRun(entry.rootKey, o.netlist, str(o.directory));
+    } else if (!entry || o?.operation === 'spice') {
+      spice.refreshRun();
+    }
+  });
+  waves.selected = ({ folder, netlist, run, live }) => {
+    if (netlist && run && !live) { selectRun(rootKey(folder), netlist, run); }
+  };
+  function selectedRecord(shown: Shown): RunEntry | undefined {
+    const key = rootKey(shown.folder);
+    const run = selectedRuns.get(selectionKey(key, shown.path));
+    return run ? registry.forRoot(key).reverse().find((entry) => entry.opened?.directory === run
+      && entry.opened.netlist === shown.path && entry.opened.operation === 'spice') : undefined;
+  }
+  spice.unsettled = (shown) => {
+    const entry = selectedRecord(shown);
+    const failure = entry?.opened?.nonconvergence;
+    if (!entry || !isObject(failure) || !sameFiles(shown.files, spiceResult(entry)?.read)) { return []; }
+    const { nodes } = failure;
+    return Array.isArray(nodes) && nodes.every((node): node is string => typeof node === 'string') ? nodes : [];
+  };
   jobs.showSpice = async (folder, plan) => {
     const entry = await openRun(folder, plan.output, { cwd: '.', uri: vscode.Uri.joinPath(folder.uri, plan.output) });
     const result = entry && spiceResult(entry);
@@ -651,6 +686,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   function lastRun(shown: Shown): { result?: Result; other: boolean } {
     const key = rootKey(shown.folder);
     const own = (result?: Result) => !!result && rootKey(result.folder) === key && result.netlist === shown.path;
+    if (selectedRuns.has(selectionKey(key, shown.path))) {
+      const entry = selectedRecord(shown);
+      const result = entry && spiceResult(entry);
+      const matches = result && sameFiles(shown.files, result.read);
+      return { result: matches && result.paths.length ? result : undefined, other: !!result && !matches };
+    }
     const recorded = registry.forRoot(key).flatMap((entry) => spiceResult(entry) ?? []).filter((result) => own(result) && result.paths.length);
     const results = [...recorded.reverse(), ...waves.open.map(({ result }) => result).filter((result) => own(result) && !result.live)];
     return { result: results.find((r) => sameFiles(shown.files, r.read)), other: results.length > 0 };
@@ -1214,7 +1255,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   );
 
   return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, spice, waves,
-    spiceRuns: { showSpice: jobs.showSpice, followSpice: jobs.followSpice, leaveSpice: jobs.leaveSpice }, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
+    spiceRuns: { startSpice: jobs.startSpice, showSpice: jobs.showSpice, followSpice: jobs.followSpice, leaveSpice: jobs.leaveSpice }, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
     marks: (uri) => details.marks(uri) };
 }
 

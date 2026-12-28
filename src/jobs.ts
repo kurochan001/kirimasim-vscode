@@ -177,6 +177,8 @@ interface Session {
 
 export class Jobs implements vscode.Disposable {
   private readonly sessions = new Map<ServiceClient, Session>();
+  /** Retire diagnostics of the previous run after confirmation, before the first point. */
+  startSpice: (folder: vscode.WorkspaceFolder, plan: Preview) => void = () => undefined;
   /** Shows the record of a run of kirimaspice, and its waveforms if there are any. */
   showSpice: (folder: vscode.WorkspaceFolder, plan: Preview, result: Snapshot) => Promise<void> = async () => undefined;
   /** Shows the waveforms of a run that goes on, and that it has ended. */
@@ -510,6 +512,7 @@ export class Jobs implements vscode.Disposable {
           return undefined;
         }
         const job = session.job = new Job(plan, client);
+        if (spice) { this.startSpice(folder, plan); }
         left = () => this.leaveSpice(folder, plan);
         const subscription = token.onCancellationRequested(() => job.cancel());
         try {

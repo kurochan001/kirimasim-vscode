@@ -765,6 +765,8 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 
 **S5 の測定結果**　報告のハッシュが記録と同じで、スキーマが `kirimaspice.result/1` なら、概要に `measures` の最初の 1,000 件が入ります。512 KiB を超えるときは、もっと少なくなります。入りきらなければ、全体の数が `measuresTotal` に入ります。各項目には `name`、`analysis`、`value` があり、プログラムが出力していれば `error`、`outer`、`step`、`temperature` も入ります。数値 `at`、`with`、`trig`、`targ`、`from`、`to` は、`more` にまとめます。報告が変わっているか読めないときは、`reportRefused` に理由が入ります。その場合も、記録のほかの部分は開きます。この引数ができる前の記録も有効です。
 
+**S5 の未収束ノード**　読み取りサービスは、終了した実行で、記録と報告の終了コードがともに 1、報告のハッシュとスキーマが正しく、入力のパスとハッシュも確認済みの入力と一致するときに限り `nonconvergence` を読み取ります。報告の変更も監視します。この任意の項目には、重複のない 1〜3 件の `nodes`、`analysis`（`op` か `tran`）、`phase`（`bias` または過渡解析の `step`）が入ります。ステップの失敗時だけ、最後の確定時刻 `time` と試した刻み幅 `dt` が秒単位で入ります。この項目が不正でも測定結果とログは読めます。
+
 **SPICE-06・SPICE-07**　[実行サービス](../service/kirimasim_reader/spice_control.py)は、プログラムの標準入出力を通して [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md) でやり取りします。ポートは開きません。
 
 - **状態**　現在の状態と記録に `control` が入ります。`state`（`running`、`pausing`、`paused`、`ended`）、止まった理由か終わった理由の `reason` と、分かる範囲で `analysis`、`plot`、`points`、`plots`、`start`、`stop`、`time`、`step`、`pace` です。時刻の単位は秒です。

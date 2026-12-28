@@ -43,6 +43,12 @@ export interface Opened {
   plots: PlotInfo[];
 }
 
+/** The operating point, or the first point of the first plot that has one. */
+export function start(plots: Opened['plots']): number {
+  const lone = plots.findIndex((plot) => !plot.axis && plot.points);
+  return lone >= 0 ? lone : plots.findIndex((plot) => plot.points);
+}
+
 /** kirimaspice can record device parameters in these real analyses. */
 export function supportsOperating(plot: PlotInfo | undefined): boolean {
   return !!plot?.points && !plot.complex && /^(?:DC Sweep|(?:DC )?Operating Point|Transient Analysis)$/i.test(plot.name);
@@ -350,11 +356,13 @@ export class WavePanel implements vscode.Disposable {
   }
 
   private giveAsked(): void {
-    // The schematic can show the operating point while the panel starts on AC.
+    // Follow the point used on the schematic, even when a different plot
+    // happens to be visible and has no cursor.
     const plots = this.opened?.plots;
-    if (plots && !supportsOperating(plots[this.plot]) && this.asked.some((group) => probeOf(group)?.startsWith('@'))) {
-      const plot = plots.findIndex(supportsOperating);
-      if (plot >= 0) {
+    if (plots && this.asked.some((group) => probeOf(group)?.startsWith('@'))) {
+      const at = this.place?.plot ?? start(plots);
+      const plot = supportsOperating(plots[at]) ? at : plots.findIndex(supportsOperating);
+      if (plot >= 0 && plot !== this.plot) {
         void this.receive({ type: 'plot', request: this.request, plot });
         return;
       }
@@ -527,6 +535,8 @@ export class WaveView implements vscode.Disposable {
   private readonly moved = new vscode.EventEmitter<void>();
   /** A panel was loaded or closed, or shows another plot, or its cursor A moved. */
   readonly onDidMove = this.moved.event;
+  /** A different run of the same netlist is now in front. */
+  selected: (result: Result) => void = () => undefined;
   /** Leads from a signal to the schematic. */
   goto: (panel: WavePanel, name: string) => void = () => undefined;
   /** Runs the netlist of a result once more, from the start and with other values than its own. */
@@ -612,8 +622,10 @@ export class WaveView implements vscode.Disposable {
       const run = this.runs.get(key);
       if (run) { run.closed = true; }
     };
-    const panel: WavePanel = new WavePanel(result, this.create(result, keepFocus), this.services, this,
+    const view = this.create(result, keepFocus);
+    const panel: WavePanel = new WavePanel(result, view, this.services, this,
       (what) => this.drawn.fire(what), closed, () => this.moved.fire());
+    view.onDidChangeViewState(() => { if (view.active) { this.selected(panel.result); } });
     this.panels.set(key, panel);
     await panel.load();
     return panel;

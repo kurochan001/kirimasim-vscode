@@ -2196,3 +2196,12 @@ On 2026-12-28 the maintainer approved [showing operating values on the schematic
 The first run with 1.151.1 timed out while selecting an existing terminal in the netlist. The test now returns to the editor after opening the schematic before moving the cursor. The next runs passed.
 
 The [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), Linux desktop, WSL2 and Remote SSH remain open.
+
+## Nodes that did not converge and operating values (S5)
+
+2026-12-28 · macOS arm64. The two changes start from kirimaspice `47b9ee2` and this extension at `f4660c0`. The check used a local build of the simulator with the new optional `nonconvergence` field. The [plan](spice.md) leaves pausing and retrying a failed step of T50 open.
+
+- `./check.sh` passed 567 Python tests on 3.14.7 and 274 TypeScript tests on Node.js 24.24.0, the translations and the package check. The desktop suite passed 108 steps with VS Code 1.151.1 and kirimasim 0.7.5, including the generated UVM project and Restricted Mode.
+- With the actual simulator, all six saved inspections matched. In a separate VS Code run the failed bias of a subcircuit produced no waveform. Its name in the list led to node `b` in `x1`. An unsaved change to an included file cleared the mark, and so did a change to the report. The service also read the last accepted time of a failed transient step. A warning followed by recovery and a singular matrix both gave no marks.
+- In the same VS Code check the MOS amplifier gave 319.8044 µS for `gm`, 0.7 V for `vth`, zero for `cgs` and no value for the unrecorded `gds`. Cancelling the preview made no new record. The service read ASCII and binary files, including two different transistors named `m1` in separate instances.
+- The webview check covered the wire, the table, a name with no known location and a late message about the previous drawing. This change has not been checked by hand, with VS Code 1.90, on Linux, WSL2 or Remote SSH.

@@ -164,6 +164,18 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 - A current has its magnitude and an arrow in the direction in which it flows. A complex value has its magnitude and phase.
 - Selecting a transistor in an instance shows its operating values at that point for an operating point, DC sweep or transient analysis. Missing parameters show a dash. A confirmed run with K6 records the requested parameter without editing the netlist.
 
+**SPICE-13 Transistor operating values**
+
+Selecting a transistor shows the recorded conductances, terminal voltages and capacitances of its model
+at the same point as the net voltages. Keep the sign and unit. A missing column is distinct from a zero.
+Terminal currents keep their own display. Changing the selection or editing an input clears stale values.
+
+The extension derives each name from the chosen instance and parameter. For example,
+`--probe=@x1.m1[vth]` records `v(@x1.m1[vth])` in volts, while `@x1.m1[gm]` is in siemens
+and `@x1.m1[cgs]` in farads. The waveform panel opens a recorded column. If it is missing,
+offer a preview of a new run with that probe only if the signal can be requested and was not already requested.
+A new run requires confirmation. It leaves the netlist and previous run intact.
+
 ### Running
 
 ![A SPICE run starts in Preparing while the point at time 0 is solved. It then becomes Running, or Paused if it was started that way. A running simulation pauses on request, at a chosen time, after a single step or when a step does not converge. A paused one resumes or takes one step. It becomes Finished once it has reached TSTOP and the end of the process is confirmed. Stop leads from Running or Paused to Cancelled and keeps the points computed so far. The simulation pauses only at accepted points, so a pause changes no result. The rules of RUN-03 stay: a stop counts only once the end of the process is confirmed.](diagrams/spice-run-states.svg)
@@ -213,6 +225,12 @@ Rules added with S4:
 - **Copy as .OPTIONS** writes an `.options` line. What belongs to the `.tran` line or to an element is in comments, because the extension does not interpret the netlist.
 
 **SPICE-10 A step that does not converge**　The run pauses instead of ending. The message names the nodes that did not settle, and the schematic marks them. The user can change settings and try the step again, or stop. In a batch run it still ends with exit code 1.
+
+The first part of S5 shows the nodes **after a failed run**. It takes `nonconvergence.nodes` from a verified
+`kirimaspice.result/1` report when both exit codes are 1 and the inputs still match the drawing.
+Mark the exact nets of the instance by name and symbol. Keep the list accessible without a waveform or a mouse.
+Do not read names from warnings. Clear the marks on an edit or a new run. Older reports still open.
+T50 also requires pausing and retrying a step. That part needs a separate agreement on the control protocol.
 
 **SPICE-11 Safety**　[ENV-01 to ENV-09](spec.md#6-execution-environments-and-behavior-on-failure) apply unchanged: nothing starts in Restricted Mode, nothing listens on a port, and the panels load no script from outside. The new settings `kirimasim.spicePath` and `kirimasim.spiceLibraryFolders` are user settings that a workspace cannot override.
 
@@ -298,7 +316,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | S2, implemented | K1, the schematic, cross-probing with the netlist, the language `spice` | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits. Works on the systems named for S1. Checked so far: [macOS](history.md#the-schematic-of-a-spice-netlist-s2) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S3, implemented | K2, K3, pause, resume, step, pace, live waveforms, stopping without loss | 100 pauses at random points leave the values identical, bit for bit, for fixed and adaptive steps. A stopped run can be opened. [Checked](history.md#pausing-and-watching-runs-of-spice-netlists-s3) on macOS |
 | S4, implemented | K4, settings during a run, `changes.jsonl` | For every setting of SPICE-08, the points before the change are identical to those of the unchanged run, and the error against an exact solution stays within the limit set in the proposal. Refused values change nothing. [Checked](history.md#settings-during-a-run-of-spice-netlists-s4) on macOS |
-| S5, implemented except for marks for nodes that did not converge | K5, K6, operating values and [cursor values on the schematic](#waveforms), marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point. [Checked](history.md#values-of-a-run-on-the-schematic-s5) on macOS, and so is [the table of measures](history.md#measures-and-missing-currents-of-a-spice-run-s5) with the missing currents |
+| S5, including marks after failure. Retry in T50 remains open | K5, K6, operating values and [cursor values on the schematic](#waveforms), marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point. [Checked](history.md#values-of-a-run-on-the-schematic-s5) on macOS, and so is [the table of measures](history.md#measures-and-missing-currents-of-a-spice-run-s5) with the missing currents |
 | S6 | Later, each with its own decision: comparing two methods from the same pause, mixed-signal runs through [kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) | Set in its proposal |
 | S7a, implemented | [Moving symbols](#drawing-a-circuit): drag, rotate, mirror, the file with the places | Every drawing from places passes the read-back, whatever was moved. The netlist never changes. Checked so far: [macOS](history.md#moving-the-symbols-of-a-spice-schematic-s7a) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S7b, implemented | K7, [editing the netlist](#drawing-a-circuit): adding, connecting and deleting elements, editing values | Every step passes the read-back and leaves all other lines of the netlist as they were. A drawn circuit gives the same result as the same netlist written by hand. [Checked so far](history.md#editing-a-netlist-in-its-schematic-s7b): macOS |
@@ -347,6 +365,7 @@ The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-1
 8. The specification of S7 as [SPICE-12](#drawing-a-circuit) states it, in the order S7a, K7, S7b. **Approved on 2026-12-28.** The page asks once per netlist before it creates the file with the places.
 9. The values on the schematic as [SPICE-13](#waveforms) states them, as a first part of S5. **Decided on 2026-12-28**, under the maintainer's advance approval of recommended choices. They need nothing new from kirimaspice.
 10. Show the operating values of the selected transistor below the schematic. Offer a new run with the missing signal and ask before starting it. Keep the netlist intact. **Approved on 2026-12-28** for this part of S5.
+11. Mark nodes after a failed run as described under SPICE-10. **Approved on 2026-12-28.** Pausing and retrying that step are outside this approval.
 
 ## Sources
 
