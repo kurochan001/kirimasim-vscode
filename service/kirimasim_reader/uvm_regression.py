@@ -7,6 +7,7 @@ the parts and never used to correct them.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from collections import Counter
@@ -30,6 +31,11 @@ MAX_LOOKS = 100  # Attempts in which a rerun looks for run.json
 FIGURES = {"simulations": "simulations", "formal": "formal", "coverage": "coverage", "sync_random": "syncRandom"}
 NAME = re.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 Record = dict[str, Any]
+
+
+def parts_digest(hashes: dict[str, str]) -> str:
+    """One hash for the files of all parts: that of their lines ``<sha256>  <name>``, sorted by name."""
+    return hashlib.sha256("".join(f"{hashes[name]}  {name}\n" for name in sorted(hashes)).encode()).hexdigest()
 
 
 def _texts(o: Record, key: str) -> dict[str, str]:
@@ -297,6 +303,8 @@ def read(directory: str, root: Root, depth: int, *, summary: tuple[FileBytes, Re
     for item in items:
         if item.directories:
             item.directories = everywhere
-    result = {"directory": root.rel(directory), "files": files, "template": shown, "parts": parts,
+    members = {os.path.relpath(os.path.join(root.real, source.rel), directory): source.sha256 for source in sources[1:]}
+    result = {"directory": root.rel(directory), "files": files, "partsSha256": parts_digest(members),
+              "result": {"path": file.rel, "sha256": file.sha256}, "template": shown, "parts": parts,
               "observedExitCode": None, "counts": dict(Counter(item.row["status"] for item in items))}
     return Opened("regression", result, {"regression": items}, warnings=warnings, sources=sources)

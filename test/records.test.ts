@@ -42,6 +42,9 @@ test('T12 and T32 reload checks the original path, hashes and source of the exit
   assert.ok(matchesOrigin(attempts, result.path, { ...live, resultsSha256: 'c'.repeat(64) }));
   assert.ok(!matchesOrigin(attempts, result.path, { ...live, resultsSha256: 'd'.repeat(64) }));
   assert.ok(!matchesOrigin(attempts, result.path, live));
+  // The summary of a UVM project stands for several parts, and has one digest for all their files.
+  assert.ok(matchesOrigin(attempts, result.path, { ...live, partsSha256: 'c'.repeat(64) }));
+  assert.ok(!matchesOrigin(attempts, result.path, { ...live, partsSha256: 'd'.repeat(64), resultsSha256: 'c'.repeat(64) }));
 });
 
 test('UI-08 join split UTF-8 and verify every log block before displaying any text', async () => {
@@ -224,6 +227,15 @@ test('IO-06 the record of a regression names the plan, the selection and the opt
   const some = shown({ tests: ['a', 'b'], waveRerun: true, coverage: true, randomSeeds: true });
   assert.deepEqual([some.Tests, some.Options], ['a, b', '--random-seeds --coverage --wave-rerun']);
   assert.equal(shown({ tags: ['smoke'] }).Tests, 'with the tag smoke');
+});
+
+test('U8 the record of the regression of a UVM project names the item table, the tag and the options', () => {
+  const opened = { operation: 'uvmRegression', table: 'vplan/dma_items.toml', tags: ['functional'], sourcePaths: ['scripts/dv.py'], state: 'finished' };
+  const shown = (o: object) => Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened: { ...opened, ...o } }, plain));
+  const fields = shown({});
+  assert.deepEqual([fields['Item table'], fields.Tests], ['vplan/dma_items.toml', 'with the tag functional']);
+  assert.ok(!('Top' in fields) && !('Sources' in fields) && !('Options' in fields));
+  assert.equal(shown({ waveRerun: true, evidence: true, formal: true }).Options, '--wave-rerun --evidence --formal');
 });
 
 test('UI-08 distinguish a changed log from an unavailable one in Runs', () => {

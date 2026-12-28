@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="550" viewBox="0 0 960 550">
+  <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
+  <title id="title">拡張機能からの UVM プロジェクトの回帰テスト</title>
+  <desc id="desc">3段の図。1段目では、拡張機能が検証項目表を読んでタグを並べ、タグ1つとオプションを尋ね、「実行」が選ばれるまでコマンドを表示する。2段目では、scripts/dv.py regress がテストベンチをビルドし、部分 sim を実行し、カバレッジを統合し、選ばれていれば部分 evidence と formal を実行して、summary.json を書く。3段目では、拡張機能が、まとめに確認した部分とタグがそろい、各部分が確認した検証項目表を指すことを確かめ、結果を「回帰テスト」と Runs に開く。停止すると実行中のジョブを終わらせる。このときまとめはなく、始まっていた部分だけを開ける。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#2f5f99"/>
+    </marker>
+    <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif; fill: #152a37; }
+    .heading { font-size: 22px; font-weight: 700; }
+    .note { font-size: 14px; fill: #3d5361; }
+    .step { font-size: 16px; font-weight: 650; }
+    .name { font-size: 18px; font-weight: 700; }
+    .detail { font-size: 13.5px; fill: #3d5361; }
+    .small { font-size: 13px; fill: #3d5361; }
+    .tag { font-size: 12.5px; font-weight: 650; fill: #2f5f99; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #476274; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .num { font-size: 13px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .muted { fill: #8a9aa5; }
+    .arrow { fill: none; stroke: #476274; stroke-width: 2; marker-end: url(#arrow); }
+    .both { marker-start: url(#arrow); }
+    .witness { fill: none; stroke: #2f5f99; stroke-width: 3; marker-end: url(#arrow-blue); }
+    .return { fill: none; stroke: #476274; stroke-width: 1.6; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+    .thin { fill: none; stroke: #476274; stroke-width: 1.5; }
+    .planned { stroke-dasharray: 2 5; }
+    .optional { stroke-dasharray: 7 5; }
+    .lifeline { fill: none; stroke: #b9c7cf; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .wave { fill: none; stroke: #2f5f99; stroke-width: 2.2; stroke-linejoin: round; }
+    .box { fill: #f4f7f8; stroke: #b2c2ca; stroke-width: 1.5; }
+    .later { fill: #fafcfd; stroke: #9fb1bc; stroke-width: 1.5; stroke-dasharray: 7 5; }
+    .self { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .result { fill: #edf6ef; stroke: #5b9a6b; stroke-width: 1.5; }
+    .stop { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 1.5; }
+    .refuse { fill: #fbeeee; stroke: #b5524b; stroke-width: 1.5; }
+    .group { fill: #fafcfd; stroke: #7d93a1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .state { fill: #ffffff; stroke: #476274; stroke-width: 2; }
+    .state-hit { fill: #e3eefb; stroke: #3f7cc4; stroke-width: 2.5; }
+    .state-open { fill: #fdf3e6; stroke: #c58a2e; stroke-width: 2; }
+    .cell { fill: #ffffff; stroke: #d3dde3; stroke-width: 1; }
+    .cellhead { fill: #f4f7f8; stroke: #d3dde3; stroke-width: 1; }
+    .hl { fill: #e3eefb; stroke: #d3dde3; stroke-width: 1; }
+    .badge { fill: #476274; }
+    .badge-later { fill: #8a9aa5; }
+    </style>
+  </defs>
+  <rect width="960" height="550" fill="#ffffff"/>
+  <text class="heading" x="30" y="42">拡張機能からの UVM プロジェクトの回帰テスト</text>
+  <text class="tag" x="30" y="80">拡張機能（起動の前）</text>
+  <rect class="self" x="30" y="92" width="260" height="88" rx="9"/>
+  <circle cx="50" cy="116" r="11" fill="#2f5f99"/><text class="num" x="50" y="120.5">1</text>
+  <text class="step" x="68" y="122">検証項目表を読む</text>
+  <text class="small" x="44" y="148">vplan/&lt;名前&gt;_items.toml</text>
+  <text class="small" x="44" y="167">のタグを並べる</text>
+  <rect class="self" x="350" y="92" width="260" height="88" rx="9"/>
+  <circle cx="370" cy="116" r="11" fill="#2f5f99"/><text class="num" x="370" y="120.5">2</text>
+  <text class="step" x="388" y="122">選ぶ</text>
+  <text class="small" x="364" y="148">タグ1つか nightly、</text>
+  <text class="small" x="364" y="167">続けてオプション</text>
+  <rect class="self" x="670" y="92" width="260" height="88" rx="9"/>
+  <circle cx="690" cy="116" r="11" fill="#2f5f99"/><text class="num" x="690" y="120.5">3</text>
+  <text class="step" x="708" y="122">確認する</text>
+  <text class="small" x="684" y="148">コマンドの全体を表示。</text>
+  <text class="small" x="684" y="167">ここまで何も起動しない</text>
+  <path class="arrow" d="M 294 136 H 344"/>
+  <path class="arrow" d="M 614 136 H 664"/>
+  <path class="arrow" d="M 800 184 V 214 H 89 V 256"/><text class="step" x="812" y="204">実行</text>
+  <text class="tag" x="106" y="250">python3 scripts/dv.py regress（端末と同じ）</text>
+  <rect class="box" x="30" y="262" width="118" height="88" rx="9"/>
+  <circle cx="50" cy="286" r="11" fill="#2f5f99"/><text class="num" x="50" y="290.5">4</text>
+  <text class="step" x="68" y="292">ビルド</text>
+  <text class="code" x="44" y="318">build/</text>
+  <rect class="box" x="171" y="262" width="164" height="88" rx="9"/>
+  <circle cx="191" cy="286" r="11" fill="#2f5f99"/><text class="num" x="191" y="290.5">5</text>
+  <text class="step" x="209" y="292">sim</text>
+  <text class="small" x="185" y="318">kirimasim-regress を</text>
+  <text class="small" x="185" y="337">タグ付きで実行</text>
+  <rect class="box" x="358" y="262" width="164" height="88" rx="9"/>
+  <circle cx="378" cy="286" r="11" fill="#2f5f99"/><text class="num" x="378" y="290.5">6</text>
+  <text class="step" x="396" y="292">統合</text>
+  <text class="small" x="372" y="318">シミュレーションの</text>
+  <text class="small" x="372" y="337">カバレッジ</text>
+  <rect class="box" x="545" y="262" width="196" height="88" rx="9"/>
+  <circle cx="565" cy="286" r="11" fill="#2f5f99"/><text class="num" x="565" y="290.5">7</text>
+  <text class="step" x="583" y="292">evidence・formal</text>
+  <text class="small" x="559" y="318">選んだときだけ</text>
+  <text class="small" x="559" y="337">kirimasim-regress で</text>
+  <rect class="box" x="764" y="262" width="164" height="88" rx="9"/>
+  <circle cx="784" cy="286" r="11" fill="#2f5f99"/><text class="num" x="784" y="290.5">8</text>
+  <text class="step" x="802" y="292">まとめ</text>
+  <text class="small" x="778" y="318">summary.json を</text>
+  <text class="small" x="778" y="337">最後に書く</text>
+  <path class="arrow" d="M 150 306 H 169"/>
+  <path class="arrow" d="M 337 306 H 356"/>
+  <path class="arrow" d="M 524 306 H 543"/>
+  <path class="arrow" d="M 743 306 H 762"/>
+  <path class="arrow" d="M 846 354 V 384 H 508 V 426"/>
+  <text class="tag" x="526" y="420">拡張機能（終わった後）</text>
+  <rect class="self" x="418" y="432" width="216" height="88" rx="9"/>
+  <circle cx="438" cy="456" r="11" fill="#2f5f99"/><text class="num" x="438" y="460.5">9</text>
+  <text class="step" x="456" y="462">照合する</text>
+  <text class="small" x="432" y="488">部分とタグ、各部分の</text>
+  <text class="small" x="432" y="507">検証項目表</text>
+  <rect class="self" x="700" y="432" width="230" height="88" rx="9"/>
+  <circle cx="720" cy="456" r="11" fill="#2f5f99"/><text class="num" x="720" y="460.5">10</text>
+  <text class="step" x="738" y="462">開く</text>
+  <text class="small" x="714" y="488">「回帰テスト」に実行の一覧、</text>
+  <text class="small" x="714" y="507">Runs に項目とカバレッジ</text>
+  <path class="arrow" d="M 638 476 H 694"/>
+  <path class="return" d="M 120 354 V 426"/>
+  <rect class="stop" x="30" y="432" width="330" height="88" rx="9"/><text class="step" x="44" y="462">キャンセル・時間切れ</text>
+  <text class="small" x="44" y="488">ジョブを終わらせる。まとめはできないが、</text>
+  <text class="small" x="44" y="507">始まっていた部分は開ける。</text>
+</svg>

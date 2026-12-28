@@ -16,7 +16,7 @@ import type { WavesDrawn } from '../../src/spiceWaves';
 import { matchEditor } from '../../src/services';
 import { memberText, type Node } from '../../src/views';
 import { momentText, openWaveform, suggested } from '../../src/waveform';
-import { changeFolders } from './t21';
+import { changeFolders as updateFolders } from './t21';
 import { checkProjectRoots, checkProjects } from './projects';
 
 const report = process.env.KIRIMASIM_TEST_REPORT ?? '/dev/null';
@@ -167,6 +167,33 @@ async function drawAll(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const at = (part: number) => times[Math.min(times.length - 1, Math.floor(times.length * part))];
     say(`     ${JSON.stringify(counts)}, ms: median ${at(0.5).ms}, 95th percentile ${at(0.95).ms}, longest ${at(1).ms} (${at(1).name})`);
   });
+}
+
+/** Wait until VS Code reports a change of a file in this folder. */
+async function watched(folder: vscode.WorkspaceFolder): Promise<void> {
+  const probe = vscode.Uri.joinPath(folder.uri, 'watched');
+  let seen = false;
+  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, 'watched'));
+  const listeners = [watcher.onDidCreate(() => { seen = true; }), watcher.onDidChange(() => { seen = true; })];
+  try {
+    await until('the file watcher', async () => {
+      await vscode.workspace.fs.writeFile(probe, Buffer.from(String(Date.now())));
+      return seen || undefined;
+    }, 120_000);
+  } finally {
+    listeners.forEach((listener) => listener.dispose());
+    watcher.dispose();
+    await vscode.workspace.fs.delete(probe);
+  }
+}
+
+/** The watcher of VS Code 1.90 can crash when a folder is removed. No change is reported until the next one has started. */
+async function changeFolders(...change: Parameters<typeof updateFolders>): Promise<void> {
+  await updateFolders(...change);
+  const [folder] = vscode.workspace.workspaceFolders ?? [];
+  if (change[1] && folder) {
+    await watched(folder);
+  }
 }
 
 async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
@@ -1149,15 +1176,23 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     const [, tests] = await children(api.regression, run);
     const attempt = await until('the formal attempt', async () => (await children(api.regression, tests))[2]);
     const previews: string[] = [];
-    const opening = openWaveform(api.services, api.registry, attempt, async (_, preview, origin) => {
-      previews.push(preview.path + ':' + origin);
-      return false;
-    });
-    // Two checks left a trace, so the list asks which one.
+    let ended = true;
+    let opening = Promise.resolve();
+    // Two checks left a trace, so the list asks which one. It closes without an answer if something else takes the focus.
     await until('the chosen trace', async () => {
+      if (previews.length) {
+        return true;
+      }
+      if (ended) {
+        ended = false;
+        opening = openWaveform(api.services, api.registry, attempt, async (_, preview, origin) => {
+          previews.push(preview.path + ':' + origin);
+          return false;
+        }).finally(() => { ended = true; });
+      }
       await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
-      return previews.length ? true : undefined;
-    });
+      return undefined;
+    }, 60_000);
     await opening;
     assert.deepEqual(previews, ['docs/example/regression-evidence/runs/formal_arbiter/1/attempt-1/out/traces/both.vcd:attempt']);
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
@@ -1470,6 +1505,83 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       }
     } finally {
       jobs.dispose();
+      for (const entry of api.registry.all().filter((e) => e.path.startsWith('runs/'))) {
+        await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry });
+      }
+    }
+  });
+
+  await step('RUN-01–03 U8 the regression of a UVM project runs with its own dv.py after one confirmation', async () => {
+    // An earlier step took this root away.
+    const root = vscode.Uri.joinPath(folder.uri, '..', 'b');
+    await changeFolders(1, 0, { uri: root });
+    const at = (name: string) => vscode.Uri.joinPath(root, name);
+    const reviews: string[] = [];
+    const lists: Record<string, string[]> = {};
+    let picks: Record<string, string[]> = {};
+    let answer: string | undefined;
+    const jobs = new Jobs(api.services, api.openCompleted, {
+      showOpenDialog: async () => assert.fail('the folder is the project'),
+      showInputBox: async () => assert.fail('a regression asks for no name'),
+      showQuickPick: (async (items: readonly vscode.QuickPickItem[], options: vscode.QuickPickOptions) => {
+        const title = String(options.title);
+        lists[title] = items.map((item) => `${item.label} | ${item.description}`);
+        const found = picks[title] && items.filter((item) => picks[title].includes(item.label));
+        return options.canPickMany ? found : found?.[0];
+      }) as never,
+      showWarningMessage: async (message, options, ...buttons) => {
+        assert.equal(message, 'Run the regression of this UVM project?');
+        reviews.push(options.detail ?? '');
+        return buttons.find((button) => button === answer);
+      },
+    });
+    const waves = 'Repeat each failure once with waveforms';
+    try {
+      for (const some of [{}, { 'Which Tests of the Item Table?': ['smoke'] }] as Array<Record<string, string[]>>) {
+        picks = some;
+        assert.equal(await jobs.regressUvm(), undefined);
+      }
+      assert.deepEqual(lists['Which Tests of the Item Table?'],
+        ['smoke | 1 test', 'functional | 2 tests', 'nightly | 4 tests · functional with new seeds, evidence and formal']);
+      assert.deepEqual(lists['Options of the Regression'], [waves + ' | --wave-rerun',
+        'Judge the items that rest on assertions and coverage | --evidence', 'Judge the items that rest on formal checks | --formal']);
+      assert.equal(reviews.length, 0);
+      picks = { 'Which Tests of the Item Table?': ['nightly'], 'Options of the Regression': [] };
+      assert.equal(await jobs.regressUvm(), undefined);
+      assert.deepEqual(lists['Options of the Regression'], [waves + ' | --wave-rerun']);
+      assert.match(reviews[0], /"scripts\/dv\.py", "regress", "--tag", "nightly", "--out", "runs\//);
+      assert.ok(!existsSync(at('runs').fsPath));
+
+      answer = 'Run';
+      picks = { 'Which Tests of the Item Table?': ['functional'],
+        'Options of the Regression': [waves, 'Judge the items that rest on assertions and coverage'] };
+      const entry = await jobs.regressUvm();
+      assert.match(reviews[1], /Item table {2}"vplan\/demo_items\.toml"\nTests {2}3 of 4, with the tag "functional"\nRuns {2}4, without repetitions\n/);
+      assert.match(reviews[1], /"--tag", "functional", "--wave-rerun", "--evidence", "--out", "runs\/[0-9a-f]{32}\/regression"/);
+      assert.match(reviews[1], /Time limit {2}14400 s/);
+      assert.match(reviews[1], /PATH, KIRIMASIM and KIRIMA_TOOLS of the extension host/);
+      assert.equal(entry?.state, 'open');
+      const run = (await children(api.regression)).find((node) => node.type === 'run' && node.entry === entry) as Node;
+      assert.match(String(api.regression.getTreeItem(run).description), / · functional · evidence$/);
+      const page = await api.services.current(entry?.rootKey ?? '')?.request<{ items: Array<{ [key: string]: unknown }> }>('results.list', { runId: String(entry?.runId), view: 'regression' });
+      assert.deepEqual(page?.items.map((row) => `${String(row.part)} ${String(row.test)} ${String(row.seed)} ${String(row.attempt)} ${String(row.status)}`),
+        ['sim order 1 1 pass', 'sim order 7 1 fail', 'sim order 7 2 fail', 'sim level 4 1 pass', 'evidence covered 1 1 pass']);
+
+      const record = await api.open(at((entry as RunEntry).path.split('/').slice(0, 2).join('/')));
+      const shown = (await children(api.runs)).find((node) => node.type === 'run' && node.entry === record) as Node;
+      const fields = (await children(api.runs, shown)).map((node) => api.runs.getTreeItem(node)).map((item) => `${String(item.label)}: ${String(item.description)}`);
+      for (const field of ['Operation: uvmRegression', 'Item table: vplan/demo_items.toml', 'Tests: with the tag functional',
+        'Options: --wave-rerun --evidence', 'Recorded exit code: 1']) {
+        assert.ok(fields.includes(field), `${field}\n${fields.join('\n')}`);
+      }
+
+      // A missing tool ends dv.py before its summary.
+      writeFileSync(at('absent').fsPath, '');
+      assert.equal(await jobs.regressUvm(), undefined);
+      unlinkSync(at('absent').fsPath);
+    } finally {
+      jobs.dispose();
+      await changeFolders(1, 1);
       for (const entry of api.registry.all().filter((e) => e.path.startsWith('runs/'))) {
         await vscode.commands.executeCommand('kirimasim.closeResults', { type: 'run', view: 'kirimasim.runs', entry });
       }

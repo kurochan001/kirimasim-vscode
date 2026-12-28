@@ -17,6 +17,7 @@
 - **Comparisons of two regressions:** the coverage goals of the plan are listed, those no longer reached first, and the diagnostic reruns with the verdict of their first run.
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
 - **Running a regression:** **Run Regression…** runs a verification plan with kirimasim-regress, as a whole, by tests or by a tag. It shows the progress, can be stopped and opens the result.
+- **The regression of a UVM project (U8):** **Run UVM Regression…** starts `dv.py regress` of a project made from the UVM template, by a tag of its item table, and opens the summary with the merged coverage. The evidence and the formal checks can be included.
 - **Large files** open in about half the time. A coverage file of 55 MB takes about two seconds.
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
 - **Correction:** a rerun of a failed attempt keeps the options `--uvm` and `--sync-random` of a regression of the UVM template. It ran with the Accellera UVM and fixed synchronizers before. **Runs** also shows how many simulations reported random synchronizer depths.

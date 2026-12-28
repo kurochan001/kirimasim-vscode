@@ -5,7 +5,7 @@ import { ServiceClient } from './client';
 import { CLIENT_CODES, Json, ServiceError } from './protocol';
 import { Control, isControl } from './spiceControl';
 
-export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun' | 'regression' | 'spice';
+export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun' | 'regression' | 'uvmRegression' | 'spice';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
   | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean;
@@ -17,6 +17,8 @@ export type RunRequest =
   | { kind: 'rerun'; regression: string; resultsSha256: string; root: string; test: string }
   /** Without `tests` and `tags` the whole plan runs, without `root` from the nearest folder that has its scripts. */
   | { kind: 'regression'; plan: string; root?: string; tests?: string[]; tags?: string[]; waveRerun?: boolean; coverage?: boolean; randomSeeds?: boolean }
+  /** Without `tags` the reader takes smoke, as dv.py does. */
+  | { kind: 'uvmRegression'; tags?: string[]; waveRerun?: boolean; evidence?: boolean; formal?: boolean }
   | { kind: 'spice'; netlist: string };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
@@ -33,7 +35,7 @@ export interface Snapshot {
   result?: string;
   resultSha256?: string;
   waveformSha256?: string | null;
-  /** results.jsonl of a new regression. */
+  /** results.jsonl of a new regression, or the files of all parts. */
   attemptsSha256?: string;
   /** The runs of a regression that have ended so far. Only a running one has it. */
   progress?: { ended: number; failed: number };
@@ -85,6 +87,12 @@ export interface Preview extends Snapshot {
   tests?: string[];
   tags?: string[];
   planTests?: PlanTest[];
+  /** The item table of a UVM project, the tags that dv.py takes, and whether its tests can write waveforms. */
+  table?: string;
+  knownTags?: string[];
+  waveforms?: boolean;
+  evidence?: boolean;
+  formal?: boolean;
   testCount?: number;
   selectedCount?: number;
   missingScripts?: string[];
@@ -113,12 +121,12 @@ export interface Preview extends Snapshot {
 
 /** The top, the test, the netlist or the plan, as a short name of the run. */
 export function subject(plan: Preview): string {
-  return plan.top ?? plan.test ?? plan.netlist ?? plan.plan ?? plan.kind;
+  return plan.top ?? plan.test ?? plan.netlist ?? plan.plan ?? plan.table ?? plan.kind;
 }
 
-/** Both are runs of kirimasim-regress and lead to a new regression. */
+/** Runs of kirimasim-regress, the last kind through dv.py of a UVM project. They lead to a new regression. */
 export function regresses(plan: Pick<Preview, 'kind'>): boolean {
-  return plan.kind === 'rerun' || plan.kind === 'regression';
+  return plan.kind === 'rerun' || plan.kind === 'regression' || plan.kind === 'uvmRegression';
 }
 
 /** A stopped kirimasim-regress still records the attempts that ended. No other tool leaves a result then. */

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from datetime import datetime, timezone
 from pathlib import Path
 
 whole = sys.argv[2] != "--rerun"
@@ -45,6 +46,7 @@ else:
               and not row["wave"] and (row["class"] in ("fail", "error", "timeout") or row["reason"] == "interrupted")]
     plan = json.loads((source / "regression.json").read_bytes())["plan"]
     saved_plan = (source / "plan.json").read_bytes()
+start = datetime.now(timezone.utc).isoformat(timespec="seconds")
 first = {row["test"]: row["seed"] for row in reversed(failed)} if whole else {}
 stopped = []
 signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
@@ -64,6 +66,7 @@ def finish(finished, interrupted=False):
         "selection": {"items": [], "tests": ["another"] if other else chosen, "tags": tags if whole else [], "priority": None, "not_selected": 0,
                       "random_seeds": whole and "--random-seeds" in options},
         "places": {"root": str(root.resolve()), "out": str(output.resolve()), "home": None},
+        "start": start, "end": datetime.now(timezone.utc).isoformat(timespec="seconds") if finished or interrupted else None,
         "finished": finished, "interrupted": interrupted, "cleanup_error": False, "jobs": 8, "settings": settings,
         **replay}))
 

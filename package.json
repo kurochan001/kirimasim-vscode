@@ -238,6 +238,13 @@
         "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
       },
       {
+        "command": "kirimasim.runUvmRegression",
+        "title": "%command.runUvmRegression%",
+        "category": "Kirimasim",
+        "icon": "$(play)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
         "command": "kirimasim.runSpice",
         "title": "%command.runSpice%",
         "category": "Kirimasim",
@@ -418,6 +425,11 @@
           "command": "kirimasim.openUvmProject",
           "when": "view == kirimasim.project && isWorkspaceTrusted && workspaceFolderCount > 0",
           "group": "navigation@1"
+        },
+        {
+          "command": "kirimasim.runUvmRegression",
+          "when": "view == kirimasim.project && isWorkspaceTrusted && workspaceFolderCount > 0",
+          "group": "navigation@2"
         },
         {
           "command": "kirimasim.runSimulation",

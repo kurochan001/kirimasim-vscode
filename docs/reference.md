@@ -21,6 +21,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Run Formal Verification…](../README.md#running-formal-verification-v1) | Yes | — | `kirimasim-formal-native`, or `kirimasim-formal` with its sibling `informal` |
 | [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
 | [Run Regression…](../README.md#running-a-regression) | Yes | **▶** in the title of **Regression** | `kirimasim-regress run` with a plan |
+| [Run UVM Regression…](../README.md#running-the-regression-of-a-uvm-project) | Yes | **▶** in the title of **Project** | `scripts/dv.py regress` of the UVM project that is open |
 | [Rerun Failed Attempt…](../README.md#running-a-failed-attempt-again) | — | A failed attempt in **Regression** | `kirimasim-regress run --rerun` |
 | [Open SPICE Schematic](../README.md#drawing-a-spice-netlist-s2) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice inspect`, which simulates nothing. Asks once for each program and folder |
 | [Run SPICE Netlist…](../README.md#running-a-spice-netlist-s1) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice` once, and `kirimaspice inspect` before and after it |
@@ -76,7 +77,7 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.spiceLibraryFolders` | none | Absolute paths of folders | User | From the next drawing |
 | `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
-| `kirimasim.regressionTimeoutSeconds` | 14400 | 1–86400 seconds, for a whole regression of **Run Regression…** | User, workspace or folder | From the next regression |
+| `kirimasim.regressionTimeoutSeconds` | 14400 | 1–86400 seconds, for a whole regression of **Run Regression…** or **Run UVM Regression…** | User, workspace or folder | From the next regression |
 | `kirimasim.requestTimeoutSeconds` | 30 | 1–600 seconds | User, workspace or folder | From the next request |
 | `kirimasim.pageSize` | 100 | 1–500 items | User or workspace | At once. The lists start again at the first page |
 | `kirimasim.waveformDigest` | on | On or off. On needs kirimasim 0.7.2 or later for presets 2 and 3 | User | From the next run |
@@ -103,6 +104,7 @@ An example for the host's user settings. Replace the paths with your own.
 | Choose a command that runs a tool | One Python process that hashes the files for the dialog. It creates nothing | None |
 | **Run** in the dialog | The tool, once | Host, executable, inputs, arguments and new directory |
 | **Run** in the dialog of **Run Regression…** | `kirimasim-regress`, once. It starts what the plan names for the selected tests | Host, executable, plan, tests, number of runs, scripts and simulators, root of the plan, arguments and new directory |
+| **Run** in the dialog of **Run UVM Regression…** | `dv.py regress` of the project, once. It builds, starts kirimasim-regress for each part and merges the coverage | Host, Python, item table, tag, number of runs, arguments and new directory |
 | **Run** in the dialog of **Rerun Failed Attempt…** | `kirimasim-regress`, once. It starts what the saved plan names, for every failed seed of the test | Host, executable, regression, test, seeds, script or build, environment variables of a template regression, arguments and new directory |
 | **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
@@ -137,6 +139,8 @@ A SPICE run writes `request.json`, `completion.json`, both logs, `waves.raw`, `w
 
 A rerun writes `request.json`, `completion.json` and both logs, and `kirimasim-regress` fills `regression/` with `regression.json`, `results.jsonl`, `plan.json` and the directories of the attempts.
 
+The regression of a UVM project fills `regression/` with one such directory for each part, `sim`, `evidence` and `formal`, with `coverage/`, and at the end with `summary.json`, `summary.md` and `junit.xml`. `dv.py` also builds into `build/` of the project.
+
 The arguments are fixed for each operation, and the dialog shows them in full.
 
 ```text
@@ -151,6 +155,7 @@ formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
 SPICE run  --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        (started in runs/<id>/)
 regression run ./<plan> --root ./<root> [--test <test> …] [--tag <tag>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
+UVM        scripts/dv.py regress --tag <tag> [--wave-rerun] [--evidence] [--formal] --out runs/<id>/regression        (started with Python)
 rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
 
@@ -217,6 +222,10 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | kirimasim-regress refused the request… | Exit code 2, for example for an error in the plan, or without the package openpyxl that reads workbooks | Read `stderr.log` of the run |
 | Not everything passed… | A test failed, ended with an error or a timeout, or was skipped, or a coverage goal was missed | See the attempts in **Regression** and the state of the whole in **Runs** |
 | The regression names another plan or selection than the confirmed one… | The plan changed between the confirmation and the moment when the tool read it | Start again |
+| Open the folder of a UVM project itself… | No workspace folder has `scripts/dv.py` and `vplan/` | Open the project with **Open UVM Project** |
+| dv.py ended before its summary… | A tool or package is missing, the copy of the item table is out of date, or a build failed | Read the last line of `stderr.log` of the run |
+| dv.py writes its summary last… | The run was stopped | Open the directory that the message names |
+| The summary or one of its parts does not belong to the confirmed item table and tags… | The item table changed during the run | Run it again |
 | Time limit reached | The whole took longer than `kirimasim.regressionTimeoutSeconds` | Raise the setting, or run fewer tests |
 
 ### When a failed attempt does not run again

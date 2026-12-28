@@ -64,9 +64,13 @@ def stop_wait(doc: Record, attempts: int) -> float:
 
 def current_stop_wait(root: Root, plan: Record) -> float:
     """The settings can differ from those of the saved regression. The tool writes its own before the first job."""
+    place = os.path.join(root.real, os.path.dirname(plan["result"]))
+    if plan["kind"] == "uvmRegression":
+        # dv.py runs the parts one after the other. The last one that is there has the jobs.
+        place = next((path for part in reversed(uvm_regression.PARTS)
+                      if os.path.exists(os.path.join(path := os.path.join(place, part), regression.META))), place)
     try:
-        file = root.read(os.path.join(root.real, plan["result"]))
-        doc = check.obj(strictjson.loads(file.data), "")
+        doc = check.obj(strictjson.loads(root.read(os.path.join(place, regression.META)).data), "")
     except (OSError, ReaderError):
         return plan["stopSeconds"]
     # Without the number of runs, every place of the job pool can hold a job.

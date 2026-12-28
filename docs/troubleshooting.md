@@ -56,6 +56,7 @@ The extension watches the files of every open result. A result is not marked **c
 |---|---|---|
 | A file was saved or copied again with the same content | No change | Nothing |
 | A file was edited, replaced or deleted | **changed** | Wait until the file is stable, then choose **Reopen Results** |
+| A file changed, but VS Code did not report it, for example because the setting `files.watcherExclude` covers its folder | No change at first. The next evidence that you open from the result is compared again and marks it **changed** | Choose **Reopen Results** |
 | A file that could not be read at opening was reported | **changed**, because there is nothing to compare | Choose **Reopen Results** |
 | A changed file was restored | **changed** stays | Choose **Reopen Results** |
 | You have unsaved edits to a file of the result | The evidence is hidden | Revert the edits, or save and reopen the result |
@@ -179,6 +180,10 @@ More messages are in the reference, for [drawing](reference.md#when-a-spice-netl
 | **Several files fit the name in the first error. Which one was used?** | The name fits the original and, for example, a modified copy beside the attempt | Choose the file that the simulation used. The path nearest to the attempt comes first |
 | **No waveform was found for this attempt or its diagnostic rerun.** | The rerun left no VCD, FST or GHW file below its directory, or it was deleted | Check the directory in the details, or [run the attempt again](../README.md#running-a-failed-attempt-again) with waveforms |
 | **Run Regression…** offers no tests to choose | The plan is a workbook or a CSV file, or has only one test | Make a TOML copy with `kirimasim-regress plan export` and choose that |
+| **Open the folder of a UVM project itself, the one with scripts/dv.py and vplan/.** | The workspace folder lies above or below the project | Open the project with [**Open UVM Project**](uvm.md#open-an-existing-project) |
+| **dv.py ended before its summary. Check stderr.log.** | A tool or package is missing, the TOML copy of the item table is out of date, or a build failed | Read the last line of `stderr.log` in the run record. `python3 scripts/dv.py doctor` lists the tools, and `python3 scripts/dv.py vplan export` writes the copy again |
+| `dv.py` does not find a tool that it finds in a terminal | VS Code was started without `KIRIMASIM`, `KIRIMA_TOOLS` or the entry of `PATH` | Set them in the profile of the shell on the workspace host, and restart VS Code. For WSL2 and Remote SSH, restart the server too |
+| **The summary or one of its parts does not belong to the confirmed item table and tags. It was left unopened.** | The item table changed while `dv.py` ran, or another version of `dv.py` names other parts | Run it again without editing the table. To look at the result all the same, open its directory |
 | Every test of a regression fails at once, and its log says that no simulator was found | The jobs do not get `kirimasim.executablePath` | Set `command` under `[simulator.kirimasim]` in `kirimasim-regress.toml`. For a plan with scripts of its own, put the simulator on the `PATH` of the shell that starts VS Code |
 | Every test of a regression fails at once, and the first error says that a file cannot be opened | The root of the plan is not the folder that contains its files | Check the root in the dialog. For a workbook, choose another folder when the extension asks |
 | A failed attempt has no **Rerun Failed Attempt…** | The regression has no `plan.json`, or the attempt belongs to the part `evidence` of the UVM template | Start `kirimasim-regress` or `dv.py` yourself |

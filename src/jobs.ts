@@ -1,5 +1,6 @@
 // Explicit commands only. Opening a report never reaches this controller.
 
+import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -57,6 +58,15 @@ function planDetail(plan: Preview): string[] {
   ];
 }
 
+/** What dv.py of a UVM project starts. It finds its own tools, so none of the paths in the settings applies. */
+function projectDetail(plan: Preview): string[] {
+  return [
+    t('Item table  {0}', quote(plan.table ?? '')),
+    t('Tests  {0} of {1}, with the tag {2}', plan.selectedCount ?? '-', plan.testCount ?? '-', shortList((plan.tags ?? []).map(quote), t)),
+    ...(plan.runs === undefined ? [] : [t('Runs  {0}, without repetitions', plan.runs)]),
+  ];
+}
+
 async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused: boolean): Promise<Choice> {
   const run = dirty.length ? t('Run from Disk') : t('Run');
   const save = t('Save and Review Again');
@@ -64,7 +74,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused
     t('Workspace folder and working directory  {0}', quote(plan.cwd)),
     t('Host  {0} ({1})', quote(hostname()), vscode.env.remoteName || t('local')),
     t('Executable  {0}', quote(plan.executable)),
-    ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'regression' ? planDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? ''))] : [
+    ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'regression' ? planDetail(plan) : plan.kind === 'uvmRegression' ? projectDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? ''))] : [
       t('Top  {0}', subject(plan)),
       t('Sources in order  {0}', Object.keys(plan.sources ?? {}).map(quote).join(', ')),
     ]),
@@ -83,6 +93,10 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused
   }
   if (plan.kind === 'regression') {
     detail.push(t('The plan decides what is started, with your permissions. The configuration files of kirimasim-regress apply too.'));
+  }
+  if (plan.kind === 'uvmRegression') {
+    detail.push(t('dv.py and the item table of this project decide what is started, with your permissions. dv.py builds into build/ and starts kirimasim-regress for each part.'),
+      t('It finds its tools through PATH, KIRIMASIM and KIRIMA_TOOLS of the extension host, not through the settings.'));
   }
   if (plan.kind === 'spice') {
     detail.push(t('Before and after the run, the program names the files that it reads (inspect). Their hashes go into the run record.'),
@@ -118,6 +132,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused
       : plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
       : plan.kind === 'rerun' ? t('Run the failed attempts of this test again?')
       : plan.kind === 'regression' ? t('Run this regression with kirimasim-regress?')
+      : plan.kind === 'uvmRegression' ? t('Run the regression of this UVM project?')
       : plan.kind === 'spice' ? t('Run this netlist with kirimaspice?')
       : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
     { modal: true, detail: noLinks(detail.join('\n')) }, ...(canSaveEdits(dirty) ? [save, run] : [run]));
@@ -246,6 +261,50 @@ export class Jobs implements vscode.Disposable {
     return options && { ...chosen, ...Object.fromEntries(options.map(({ key }) => [key, true])) };
   }
 
+  /** Run the regression of a UVM project as `dv.py regress` does in a terminal. */
+  async regressUvm(): Promise<RunEntry | undefined> {
+    const projects = (vscode.workspace.workspaceFolders ?? []).filter((folder) => {
+      const root = folderPath(folder);
+      return root && existsSync(path.join(root, 'scripts', 'dv.py')) && existsSync(path.join(root, 'vplan'));
+    });
+    if (!projects.length) {
+      warn(t('Open the folder of a UVM project itself, the one with scripts/dv.py and vplan/.'));
+      return undefined;
+    }
+    const folder = projects.length === 1 ? projects[0] : (await this.dialogs.showQuickPick(
+      projects.map((project) => ({ label: project.name, description: project.uri.fsPath, project })), { title: t('Which UVM Project?') }))?.project;
+    return folder && this.execute(folder, { kind: 'uvmRegression' }, ['scripts/dv.py'], (found) => this.projectSelection(found));
+  }
+
+  /** One tag of the item table and what follows its simulations, or undefined after Escape. */
+  private async projectSelection(plan: Preview): Promise<Partial<RunRequest> | undefined> {
+    const tests = plan.planTests;
+    const described = (tag: string) => {
+      const tagged = (tests ?? []).filter((test) => (tag === 'nightly' ? ['functional', 'evidence', 'formal'] : [tag]).some((name) => test.tags?.includes(name)));
+      const count = !tests ? '' : tagged.length === 1 ? t('1 test') : t('{0} tests', tagged.length);
+      return tag === 'nightly' ? [count, t('functional with new seeds, evidence and formal')].filter(Boolean).join(' · ') : count;
+    };
+    const preferred = plan.tags?.[0];
+    const tags = [...plan.knownTags ?? []].sort((a, b) => Number(b === preferred) - Number(a === preferred));
+    const chosen = await this.dialogs.showQuickPick(tags.map((tag) => ({ label: tag, description: described(tag) })),
+      { title: t('Which Tests of the Item Table?') });
+    if (!chosen) {
+      return undefined;
+    }
+    const whole = chosen.label === 'nightly';
+    const has = (tag: string) => !whole && (!tests || tests.some((test) => test.tags?.includes(tag)));
+    const choices = [
+      ...(plan.waveforms ? [{ label: t('Repeat each failure once with waveforms'), description: '--wave-rerun', picked: true, key: 'waveRerun' }] : []),
+      ...(has('evidence') ? [{ label: t('Judge the items that rest on assertions and coverage'), key: 'evidence',
+        description: '--evidence', detail: t('Needs the runs of every functional test') }] : []),
+      ...(has('formal') ? [{ label: t('Judge the items that rest on formal checks'), key: 'formal',
+        description: '--formal', detail: t('Needs both formal checkers') }] : []),
+    ];
+    const options = choices.length ? await this.dialogs.showQuickPick<vscode.QuickPickItem & { key: string }>(choices,
+      { title: t('Options of the Regression'), canPickMany: true }) : [];
+    return options && { tags: [chosen.label], ...Object.fromEntries(options.map(({ key }) => [key, true])) };
+  }
+
   /** An older regression, or one from another host, names no root in this folder. */
   private async planRoot(folder: vscode.WorkspaceFolder, planFolder = '.'): Promise<string | undefined> {
     const beside = { label: t('The folder of the plan'), description: quote(planFolder) };
@@ -265,7 +324,7 @@ export class Jobs implements vscode.Disposable {
     return picked && (path.relative(folder.uri.fsPath, picked.fsPath).split(path.sep).join('/') || '.');
   }
 
-  async launch(kind: Exclude<Kind, 'rerun' | 'regression' | 'spice'>): Promise<void> {
+  async launch(kind: Exclude<Kind, 'rerun' | 'regression' | 'uvmRegression' | 'spice'>): Promise<void> {
     const files = await this.dialogs.showOpenDialog({
       canSelectFiles: true, canSelectFolders: false, canSelectMany: kind === 'simulation' || kind === 'inspect',
       filters: kind === 'scan' ? { JSON: ['json'] } : { SystemVerilog: ['sv', 'v'] },
@@ -355,7 +414,8 @@ export class Jobs implements vscode.Disposable {
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest, paths: string[],
     choose?: (plan: Preview) => Promise<Partial<RunRequest> | undefined>, paused = false): Promise<RunEntry | undefined> {
     const rerun = request.kind === 'rerun';
-    const regression = request.kind === 'regression';
+    const project = request.kind === 'uvmRegression';
+    const regression = request.kind === 'regression' || project;
     const spice = request.kind === 'spice';
     const select = (names: string[], inputs?: Preview['inputs'], records?: Preview['simulationRecords']) => {
       if (rerun) {
@@ -478,7 +538,7 @@ export class Jobs implements vscode.Disposable {
       }
       return undefined;
     } catch (error) {
-      warn(this.failure(error, rerun));
+      warn(this.failure(error, rerun, project));
       return undefined;
     } finally {
       this.sessions.delete(client);
@@ -545,11 +605,14 @@ export class Jobs implements vscode.Disposable {
     }
   }
 
-  private failure(error: unknown, rerun: boolean): string {
+  private failure(error: unknown, rerun: boolean, project: boolean): string {
     if (!(error instanceof ServiceError)) {
       return t('Kirimasim could not complete the request. {0}', String(error));
     }
     const { code, field, unsupportedOptions } = error.body;
+    if (project && code === 'UNAVAILABLE' && field === 'executable') {
+      return t('Python was not found. Check the user setting kirimasim.pythonPath, or python3 on PATH.');
+    }
     if (rerun && code === 'INCOMPLETE' && field === 'plan.json') {
       return t('This regression keeps no plan.json, so its attempts cannot run again.');
     }
@@ -618,6 +681,7 @@ export class Jobs implements vscode.Disposable {
         scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
         rerun: t('The new regression does not hold the confirmed attempts. It was left unopened.'),
         regression: t('The regression names another plan or selection than the confirmed one. It was left unopened.'),
+        uvmRegression: t('The summary or one of its parts does not belong to the confirmed item table and tags. It was left unopened.'),
         spice: '', // Its arguments are checked when the record is opened.
       };
       parts.push(mismatch[plan.kind]);
@@ -627,10 +691,18 @@ export class Jobs implements vscode.Disposable {
       parts.push(result.state === 'cancelled' ? t('The new regression holds the attempts that ended before the stop.')
         : result.exitCode === 0 ? t('Every attempt passed. Waveforms are written only after a failure.')
         : t('At least one attempt did not pass. Its second attempt was started with waveforms.'));
-    } else if (plan.kind === 'regression' && result.result) {
+    } else if ((plan.kind === 'regression' || plan.kind === 'uvmRegression') && result.result) {
       parts.push(result.state === 'cancelled' ? t('The new regression holds the attempts that ended before the stop.')
         : result.exitCode === 0 ? t('Everything that was selected passed.')
         : t('Not everything passed. The view Regression shows the tests and goals.'));
+    } else if (plan.kind === 'uvmRegression' && result.state === 'cancelled') {
+      parts.push(t('dv.py writes its summary last, so there is none.'));
+      // A stop during the build comes before the first of them.
+      if (existsSync(path.join(plan.cwd, plan.output, 'regression', 'sim', 'regression.json'))) {
+        parts.push(t('The runs that ended are in {0}/regression/sim.', plan.output));
+      }
+    } else if (plan.kind === 'uvmRegression' && result.state === 'finished') {
+      parts.push(t('dv.py ended before its summary. Check stderr.log.'));
     } else if (regresses(plan) && result.state === 'finished' && result.exitCode === 2) {
       parts.push(t('kirimasim-regress refused the request. Check stderr.log.'));
     } else if (result.schematicRefused) {

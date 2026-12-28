@@ -681,6 +681,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
   register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
   register('kirimasim.runRegression', () => trusted() && jobs.regress());
+  register('kirimasim.runUvmRegression', () => trusted() && jobs.regressUvm());
   register('kirimasim.runSpice', (uri?: unknown) => trusted() && jobs.runSpice(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.startSpicePaused', (uri?: unknown) => trusted() && jobs.runSpice(uri instanceof vscode.Uri ? uri : undefined, true));
   register('kirimasim.pauseSpice', () => trusted() && jobs.control('pause', waves.active));

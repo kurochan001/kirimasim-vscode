@@ -154,7 +154,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | `regression.json` and `results.jsonl` | The record of a regression run, and the per-test results, one per line. The two are read as a pair |
 | Attempt (`attempt`) | Which run of the same test it is. Results are identified by the tuple `kind, item, test, seed, attempt` |
 | Measurement, formal check of an attempt | Values that a runner recorded and kirimasim-regress judged by the rules of the plan. [The details](../README.md#viewing-a-saved-regression-v1) of an attempt list them |
-| Part of a template regression | `sim`, `evidence` or `formal` in the output of `dv.py regress`. Each is a regression of its own, and `summary.json` adds them up |
+| Part of a template regression | `sim`, `evidence` or `formal` in the output of `dv.py regress`. Each is a regression of its own, and `summary.json` adds them up. The extension [starts it](../README.md#running-the-regression-of-a-uvm-project) in the folder of a project |
 | Failure group | Failures whose first error is the same once numbers, times and paths are replaced. `kirimasim-regress triage` makes the groups. A group is a symptom, not a cause |
 | Coverage goal | What a plan of kirimasim-regress requires of the coverage, such as every bin of a covergroup or 100 % of the branches of a file. A comparison lists [the goals](../README.md#coverage-goals-in-a-comparison) whose state changed |
 | Newly failing, fixed | How the extension sorts the changed verdicts of `kirimasim-regress diff`. [The rule](interfaces.md#io-06-regression-tests) uses both recorded verdicts |

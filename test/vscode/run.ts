@@ -217,6 +217,9 @@ async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
       writeFileSync(path.join(tmp, 'a', 'bad-param.json'), JSON.stringify(design), { flag: 'wx' });
 
       prepareRerun(path.join(tmp, 'a', 'rerun'));
+      // Only the second root is a UVM project, so the command does not ask which one.
+      cpSync(path.join(ROOT, 'test', 'fixtures', 'uvm_run'), path.join(tmp, 'b'), { recursive: true });
+      cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_regress.py'), path.join(tmp, 'b', 'scripts', 'fake_regress.py'));
       const runId = 'f'.repeat(32);
       const output = 'runs/' + runId;
       const incomplete = path.join(tmp, 'a', output);

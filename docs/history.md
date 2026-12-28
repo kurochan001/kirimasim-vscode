@@ -1988,3 +1988,30 @@ Two of the formal checks of the template failed. One found that kirimasim-formal
 **Three faults came up on the way.** An answer to a request could overwrite a newer state of the run, so that a finished pause was shown as requested. In Japanese the time was shown with the word for a number of items. And with two runs at a time, a button in the panel of the one that had just ended could reach the other.
 
 **Not run:** the [steps by hand](acceptance.md#pausing-and-watching-a-spice-run-s3), VS Code 1.90, Linux, WSL2 and Remote SSH.
+
+### The regression of a UVM project from the extension (U8, RUN-01–RUN-03)
+
+[**Run UVM Regression…**](../README.md#running-the-regression-of-a-uvm-project) runs `dv.py regress` of a project made from the UVM template, by a tag of its item table. The [plan of U8](uvm.md#u8-regressions-from-the-extension) lists the choices. The maintainer had approved the recommended ones in advance on 2026-12-28. The most important:
+
+- **The script of the project does the work**, with the arguments of a terminal. Only it merges the coverage and judges the evidence.
+- **Nothing starts before the confirmation.** The reader takes the tags and the number of runs from the TOML copy of the item table.
+- **The result is bound to the confirmed table.** `summary.json` holds no hash of its parts. So the reader checks the plan of each part and records one hash over the files of all parts.
+- **Python is that of the user setting**, as for the other scripts of a project.
+
+| Check on macOS with the template `acbef59`, kirimasim 0.7.5 and kirimasim-regress `33024fa` | Result |
+|---|---|
+| `smoke` with `--wave-rerun` through the service, and the same command in a terminal | Both ended with exit code 0. The 11 runs have the same tests, seeds and verdicts. The summaries differ only in the name and times of the run |
+| A stop during the build, once by **Cancel** after 40 seconds and once by the time limit | Cancelled with exit code −15. No process was left |
+| A stop of `functional` after 5 of 217 runs | Cancelled after 1.5 seconds more. No process was left. The part `sim` opens as interrupted, with 5 `pass` and 212 `not run` |
+| Python and TypeScript tests, after merging with S3 of the SPICE support | 545 and 249 passed |
+| Desktop suite with VS Code 1.151.1 and 1.90.0 on macOS and on Ubuntu | All 104 steps and Restricted Mode passed in each combination, without a skipped step. On macOS with 1.90.0 only in the second run |
+
+The button in **Project**, both lists, the dialog, **Cancel** and a missing tool were also used in a window on macOS, driven by a script with mouse and key events. A stop during the build named a directory that did not exist yet. The message now names it only when it is there.
+
+**Two steps of the desktop suite could stop without a defect in the extension.** In an earlier round Ubuntu with 1.90.0 waited in vain for the notification of a changed waveform. Its log shows that the process of VS Code that watches files had crashed when a workspace folder was removed. In a separate experiment on Ubuntu this process was crashed on purpose. Both versions of VS Code then lost a change written directly after it and reported changes again within about three seconds. The suite now waits for the watcher after each removed folder. The extension checks a file [once more](spec.md#5-running-and-storing) before it opens the evidence, so such a loss leaves only the lists out of date. And the step that chooses a formal trace opens its list again if the list has closed. That step once stopped [an earlier run](#running-a-plan-from-the-view-regression-run-01run-03-io-06).
+
+The first run on macOS with 1.90.0 stopped at the step that pauses a SPICE run, which this change does not touch. The step had passed there in the round before. These rounds also ran that step for the first time with 1.90.0 and on Ubuntu, with the stand-in for kirimaspice.
+
+The first version of the desktop step failed in all four runs, because an earlier step had removed the second workspace folder. The step now adds the folder itself.
+
+[check-v1.py](../scripts/check-v1.py) also passed on macOS with a build of kirimasim's `main` at `c89090dba`, with all its options. The format of the schematics is unchanged. A complete run of `functional` with the evidence and the formal checks, 252 runs, was still going on when this was written. **Not run:** WSL2, Remote SSH, a regression with `--uvm kirima` or `--sync-random`, which the command does not offer, and the [steps by hand](acceptance.md#regression-attempts-t15-and-t36).

@@ -18,11 +18,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, design, formal, regress_plan, regression, rerun, scan, spice_control, spice_run, strictjson, unr
+from . import (check, design, formal, regress_plan, regression, rerun, scan, spice_control, spice_run, strictjson, unr,
+               uvm_regression, uvm_run)
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
-from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, TERMINAL, WAVE_DIGEST, formal_arguments,
-                      planned_waveform, simulator_args)
+from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, TERMINAL, UVM_OPTIONS, WAVE_DIGEST,
+                      formal_arguments, planned_waveform, simulator_args)
 
 Record = dict[str, Any]
 STOP_GRACE = 0.5
@@ -90,6 +91,18 @@ def resolve_executable(inputs: LaunchInputs, configured: str, name: str) -> tupl
         raise ReaderError(UNAVAILABLE, "cannot read the selected executable", field="executable") from None
 
 
+def resolve_python(inputs: LaunchInputs, configured: str, name: str) -> tuple[str, str]:
+    """The Python of the extension, by the path that it was given: a virtual environment is a link to another Python."""
+    search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
+    path = shutil.which(configured or name, path=search) or configured
+    _, digest = resolve_executable(inputs, path, name)
+    try:
+        inputs.tools[path] = os.stat(path, follow_symlinks=False)
+    except OSError:
+        raise ReaderError(UNAVAILABLE, "cannot read the selected executable", field="executable") from None
+    return path, digest
+
+
 def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) -> Record:
     kind = check.text(params, "kind")
     allowed = {
@@ -99,10 +112,11 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         "formal": {"sources", "top", "depth", "backend", "antecedents"},
         "rerun": {"regression", "resultsSha256", "root", "test"},
         "regression": {"plan", "root", "tests", "tags", *REGRESSION_OPTIONS},
+        "uvmRegression": {"tags", *UVM_OPTIONS},
         "spice": {"netlist"},
     }
     if kind not in allowed:
-        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal, scan, rerun, regression or spice", field="kind")
+        raise ReaderError(INVALID_INPUT, "expected one of " + ", ".join(allowed), field="kind")
     if params.keys() - allowed[kind] - {"kind", "timeoutSeconds"}:
         raise ReaderError(INVALID_INPUT, "unexpected run settings")
     timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
@@ -118,6 +132,9 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
     elif kind == "regression":
         command = regress_plan.prepare(inputs.root, params, output, read=inputs.read)
         name = "kirimasim-regress"
+    elif kind == "uvmRegression":
+        command = uvm_run.prepare(inputs.root, params, output, read=inputs.read)
+        name = "python3"
     elif kind == "spice":
         command = spice_run.prepare(inputs.root, params, output, read=inputs.read)
         name = "kirimaspice"
@@ -127,7 +144,7 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
     else:
         command = _simulator(inputs, params, kind, output)
         name = "kirimasim"
-    binary, digest = resolve_executable(inputs, configured, name)
+    binary, digest = (resolve_python if kind == "uvmRegression" else resolve_executable)(inputs, configured, name)
     if kind == "formal" and command["backend"] == "informal":
         # The fork starts the sibling of its own resolved executable, independently of PATH.
         shell, fingerprint = resolve_executable(inputs, os.path.join(os.path.dirname(binary), "informal"), "informal")
@@ -475,7 +492,7 @@ class Execution:
         self.control: spice_control.Control | None = None
         self.lock = threading.Lock()
         self.worker: threading.Thread | None = None
-        self.progress: regress_plan.Progress | None = None
+        self.progress: regress_plan.Progress | uvm_run.Progress | None = None
 
     def preview(self, params: Record) -> Record:
         if self.worker:
@@ -578,7 +595,7 @@ class Execution:
         start = _now()
         result: Record = {"state": "failedToStart", "stopReason": None}
         # The list of tests served the confirmation. The hash of the plan stays.
-        kept = {key: value for key, value in plan.items() if key != "planTests"}
+        kept = {key: value for key, value in plan.items() if key not in ("planTests", "knownTags")}
         request = strictjson.dumps({**kept, "started": start}).encode()
         written = None
         collected = None
@@ -618,8 +635,9 @@ class Execution:
                                            stdin=subprocess.PIPE if controlled else subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
                 if plan["kind"] in REGRESS_KINDS:
-                    self.progress = regress_plan.Progress(
-                        os.path.join(self.root.real, os.path.dirname(plan["result"]), regression.LINES))
+                    place = os.path.join(self.root.real, os.path.dirname(plan["result"]))
+                    self.progress = (uvm_run.Progress(place) if plan["kind"] == "uvmRegression"
+                                     else regress_plan.Progress(os.path.join(place, regression.LINES)))
                 if controlled:
                     self.control = control = spice_control.Control(process.stdin, self.paused, self._follow)
                 self._update(state="running", **({"control": control.view} if control else {"controlRefused": True} if spice else {}))
@@ -714,7 +732,7 @@ class Execution:
             return
         expected = {"inspect": design.SCHEMA, "simulation": "kirimasim.result/1",
                     "scan": unr.MANIFEST, "formal": formal.SCHEMA, "rerun": regression.SCHEMA,
-                    "regression": regression.SCHEMA}[plan["kind"]]
+                    "regression": regression.SCHEMA, "uvmRegression": uvm_regression.SCHEMA}[plan["kind"]]
         if isinstance(doc, dict) and doc.get("schema") == expected:
             if ((plan["kind"] == "inspect" and not design.matches_request(plan, doc))
                     or (plan["kind"] == "simulation" and doc.get("args") != plan["args"])):
@@ -732,7 +750,11 @@ class Execution:
                 except ReaderError:
                     result["sourcesVerified"] = False
             if ((plan["kind"] == "scan" and not scan.matches(plan, doc))
-                    or (plan["kind"] in REGRESS_KINDS and not regress_plan.matches(plan, doc))):
+                    or (plan["kind"] in REGRESS_KINDS and not uvm_run.matches(plan, doc))):
+                result["inputMismatch"] = True
+                return
+            parts = uvm_run.collect(self.root, plan) if plan["kind"] == "uvmRegression" else None
+            if plan["kind"] == "uvmRegression" and not parts:
                 result["inputMismatch"] = True
                 return
             if plan["kind"] in ("simulation", "scan") and strictjson.is_int(doc.get("exit_code")):
@@ -761,7 +783,11 @@ class Execution:
             version = tool.get("version") if isinstance(tool, dict) else tool if plan["kind"] in REGRESS_KINDS else None
             if isinstance(version, str):
                 result["version"] = version[:128]
-            if plan["kind"] in REGRESS_KINDS:
+            if parts:
+                result["attemptsSha256"], remain = parts
+                if remain:
+                    result["jobsMayRemain"] = True
+            elif plan["kind"] in REGRESS_KINDS:
                 if rerun.jobs_may_remain(doc):
                     result["jobsMayRemain"] = True
                 # The summary names no hash of the attempts beside it. A stop can come before the first one.

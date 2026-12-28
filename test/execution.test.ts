@@ -363,6 +363,21 @@ test('RUN-01–03 a regression names its plan, keeps a result after a stop and c
   }
 });
 
+test('U8 the regression of a UVM project is named by its item table and has a result only from its summary', async () => {
+  const project: Preview = { ...plan, kind: 'uvmRegression', top: undefined, table: 'vplan/dma_items.toml', tags: ['smoke'],
+    sources: { 'vplan/dma_items.xlsx': 'a', 'vplan/dma_items.toml': 'b', 'scripts/dv.py': 'c' }, result: 'runs/job1/regression/summary.json' };
+  assert.equal(subject(project), 'vplan/dma_items.toml');
+  assert.deepEqual(inputPaths(project), ['vplan/dma_items.xlsx', 'vplan/dma_items.toml', 'scripts/dv.py']);
+  assert.ok(regresses(project));
+  const end = { state: 'finished', exitCode: 1, result: project.result, resultSha256: '1'.repeat(64), attemptsSha256: '2'.repeat(64) } as const;
+  for (const [change, state] of [[{}, 'finished'], [{ result: 'runs/job1/regression/sim/regression.json' }, 'endUnconfirmed'],
+    [{ state: 'cancelled', stopReason: 'requested', exitCode: -15, result: undefined, resultSha256: undefined, attemptsSha256: undefined }, 'cancelled'],
+    [{ result: undefined, resultSha256: undefined }, 'endUnconfirmed']] as Array<[object, string]>) {
+    const final = await simulateFor(project, { state: 'running', progress: { ended: 1, failed: 0 } }, { ...end, ...change }).job.run(() => undefined);
+    assert.equal(final.state, state, JSON.stringify(change));
+  }
+});
+
 test('SPICE-05 a run of kirimaspice names its waveforms and the files that it read', async () => {
   const hash = '1'.repeat(64);
   const spice: Preview = { ...plan, kind: 'spice', top: undefined, netlist: 'deck/top.sp', sources: { 'deck/top.sp': 'abc' }, result: 'runs/job1/waves.raw' };

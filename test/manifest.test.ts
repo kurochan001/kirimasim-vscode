@@ -76,6 +76,13 @@ test('RUN-01 a regression starts from its view or the palette, with a time limit
   assert.deepEqual([limit.scope, limit.default, limit.minimum, limit.maximum], ['resource', 14400, 1, 86400]);
 });
 
+test('U8 the regression of a UVM project starts from the view Project or the palette', () => {
+  const id = 'kirimasim.runUvmRegression';
+  assert.match(contributes.commands.find((c: { command: string }) => c.command === id).enablement, /isWorkspaceTrusted/);
+  assert.match(contributes.menus['view/title'].find((m: { command: string }) => m.command === id).when, /^view == kirimasim\.project && isWorkspaceTrusted/);
+  assert.ok(!contributes.menus.commandPalette.some((m: { command: string }) => m.command === id));
+});
+
 test('Runs uses the same trusted simulation command for its play button and the palette', () => {
   const id = 'kirimasim.runSimulation';
   const command = contributes.commands.find((c: { command: string }) => c.command === id);

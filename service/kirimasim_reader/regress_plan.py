@@ -23,7 +23,7 @@ MOST_TESTS = 2000  # The list goes to the extension in one message.
 Record = dict[str, Any]
 
 
-def _document(file: FileBytes) -> Record:
+def document(file: FileBytes) -> Record:
     if file.rel.lower().endswith(".json"):
         return check.obj(strictjson.loads(file.data), "")
     try:
@@ -159,7 +159,7 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     listed = None
     if path.lower().endswith((".toml", ".json")):
         try:
-            listed = tests(_document(file))
+            listed = tests(document(file))
         except ReaderError as exc:
             raise exc.at(file.rel)
     names = _selected(params, "tests", {test["name"] for test in listed or []})

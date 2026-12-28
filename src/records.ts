@@ -24,7 +24,7 @@ export function matchesOrigin(origin: ResultOrigin, path: string, opened: OpenRe
   if ('exitCode' in origin) {
     // The summary of a regression does not name the attempts beside it.
     return opened.recordedExitCode === undefined
-      && (origin.attemptsSha256 === undefined || opened.resultsSha256 === origin.attemptsSha256);
+      && (origin.attemptsSha256 === undefined || (opened.partsSha256 ?? opened.resultsSha256) === origin.attemptsSha256);
   }
   return opened.observedExitCode === null && opened.recordedExitCode === origin.recordedExitCode
     && ['request.json', 'completion.json'].every((name) => /^[a-f0-9]{64}$/.test(origin.recordHashes[name])

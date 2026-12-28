@@ -21,6 +21,7 @@
 | [フォーマル検証を実行…](../README.ja.md#フォーマル検証を実行するv1) | あり | — | `kirimasim-formal-native`、または `kirimasim-formal` と同じ場所の `informal` |
 | [UNR 計画をスキャン（U0）…](../README.ja.md#unr-計画をスキャンするv1) | あり | — | `kirimasim-unr scan` |
 | [回帰テストを実行…](../README.ja.md#回帰テストを実行する) | あり | **回帰テスト**のタイトルの **▶** | 計画を渡した `kirimasim-regress run` |
+| [UVM の回帰テストを実行…](../README.ja.md#uvm-プロジェクトの回帰テストを実行する) | あり | **プロジェクト**のタイトルの **▶** | 開いている UVM プロジェクトの `scripts/dv.py regress` |
 | [失敗した試行を再実行…](../README.ja.md#失敗した試行を再実行する) | — | **回帰テスト**の失敗した試行 | `kirimasim-regress run --rerun` |
 | [SPICE 回路図を開く](../README.ja.md#spice-のネットリストを図で表示するs2) | あり | ネットリストのタイトルバー、エクスプローラーの `.sp`・`.cir`・`.ckt`・`.spice` | `kirimaspice inspect`。シミュレーションはしない。確認は、プログラムとフォルダーごとに一度だけ |
 | [SPICE ネットリストを実行…](../README.ja.md#spice-のネットリストを実行するs1) | あり | ネットリストのタイトルバー、エクスプローラーの `.sp`・`.cir`・`.ckt`・`.spice` | `kirimaspice` を1回と、その前後に `kirimaspice inspect` |
@@ -76,7 +77,7 @@
 | `kirimasim.spiceLibraryFolders` | なし | フォルダーの絶対パス | ユーザー | 次の描画から |
 | `kirimasim.uvmTemplate.path` | 空：フォルダーを選ぶ | Git クローンの絶対パス | ユーザー | 次のプロジェクトから |
 | `kirimasim.runTimeoutSeconds` | 600 | 1〜86400 秒 | ユーザー、ワークスペース、フォルダー | 次の実行から |
-| `kirimasim.regressionTimeoutSeconds` | 14400 | 1〜86400 秒。**回帰テストを実行…** の回帰テスト全体に使う | ユーザー、ワークスペース、フォルダー | 次の回帰テストから |
+| `kirimasim.regressionTimeoutSeconds` | 14400 | 1〜86400 秒。**回帰テストを実行…** と **UVM の回帰テストを実行…** の全体に使う | ユーザー、ワークスペース、フォルダー | 次の回帰テストから |
 | `kirimasim.requestTimeoutSeconds` | 30 | 1〜600 秒 | ユーザー、ワークスペース、フォルダー | 次の要求から |
 | `kirimasim.pageSize` | 100 | 1〜500 項目 | ユーザー、ワークスペース | すぐ。一覧は最初のページに戻る |
 | `kirimasim.waveformDigest` | オン | オンかオフ。オンでは、設定 2 と 3 に kirimasim 0.7.2 以降が必要 | ユーザー | 次の実行から |
@@ -103,6 +104,7 @@
 | ツールを実行するコマンドを選ぶ | 確認画面用にハッシュを計算する Python のプロセス1つ。何も作らない | なし |
 | 確認画面の**実行** | ツールを1回 | ホスト、実行ファイル、入力、引数、新しいディレクトリ |
 | **回帰テストを実行…** の確認画面の**実行** | `kirimasim-regress` を1回。選んだテストについて、計画が指すものを起動する | ホスト、実行ファイル、計画、テスト、実行回数、スクリプトとシミュレーター、計画のルート、引数、新しいディレクトリ |
+| **UVM の回帰テストを実行…** の確認画面の**実行** | プロジェクトの `dv.py regress` を1回。ビルドし、部分ごとに kirimasim-regress を起動し、カバレッジを統合する | ホスト、Python、検証項目表、タグ、実行回数、引数、新しいディレクトリ |
 | **失敗した試行を再実行…** の確認画面の**実行** | `kirimasim-regress` を1回。そのテストで失敗した seed ごとに、保存された計画が指すものを起動する | ホスト、実行ファイル、回帰テスト、テスト、seed、スクリプトかビルド、テンプレートの回帰テストの環境変数、引数、新しいディレクトリ |
 | 確認画面の **Surfer で開く** | ファイルの一時コピーを開く Surfer のウィンドウ1つ | ファイル、サイズ、ハッシュ、実行ファイル |
 | **プレビューを実行**、続いて**プロジェクトを作成** | テンプレートの `dv.py` を1回ずつ | [2回の確認](uvm.ja.md#2-プレビューと作成を順に承認する) |
@@ -137,6 +139,8 @@ SPICE の実行では、`request.json`、`completion.json`、2つのログ、`wa
 
 失敗した試行の再実行では、`request.json`、`completion.json`、2つのログのほかに `regression/` ができます。その中の `regression.json`、`results.jsonl`、`plan.json`、試行ごとのディレクトリは `kirimasim-regress` が書きます。
 
+UVM プロジェクトの回帰テストでは、`regression/` に、部分 `sim`、`evidence`、`formal` ごとの同じ形のディレクトリと `coverage/` ができ、最後に `summary.json`、`summary.md`、`junit.xml` が加わります。`dv.py` は、プロジェクトの `build/` にもビルドの結果を書きます。
+
 引数は操作ごとに決まっていて、確認画面に全体が表示されます。
 
 ```text
@@ -151,6 +155,7 @@ SPICE の実行では、`request.json`、`completion.json`、2つのログ、`wa
 UNR scan   scan ./<plan> --out runs/<id>/scan
 SPICE      --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        （runs/<id>/ で起動）
 回帰テスト run ./<計画> --root ./<ルート> [--test <テスト> …] [--tag <タグ>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
+UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--formal] --out runs/<id>/regression        （Python で起動）
 再実行     run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
 
@@ -217,6 +222,10 @@ SPICE      --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wav
 | kirimasim-regress が要求を受け付けませんでした… | 終了コード 2。計画に誤りがある、読むパッケージ openpyxl がないなど | その実行の `stderr.log` を読む |
 | 成功しなかったものがあります… | テストの失敗、エラー、時間切れ、スキップ、または満たさなかったカバレッジ目標 | **回帰テスト** ビューで試行を、**Runs** で全体の状態を見る |
 | 新しい回帰テストの計画または選択が、確認したものと一致しません… | 確認してからツールが読むまでに、計画が変わった | やり直す |
+| UVM プロジェクトのフォルダーそのもの… | `scripts/dv.py` と `vplan/` のあるワークスペースフォルダーがない | **UVM プロジェクトを開く** で開く |
+| dv.py はまとめを書く前に終わりました… | ツールやパッケージが足りない、検証項目表の写しが古い、またはビルドに失敗した | その実行の `stderr.log` の最後の行を読む |
+| dv.py はまとめを最後に書くため… | 実行を停止した | メッセージにあるディレクトリを開く |
+| まとめ、またはその部分の結果が、確認した検証項目表やタグのものと違います… | 実行中に検証項目表が変わった | もう一度実行する |
 | 制限時間に達しました | 全体で `kirimasim.regressionTimeoutSeconds` より長くかかった | 設定の値を上げるか、テストを減らす |
 
 ### 失敗した試行を再実行できないとき

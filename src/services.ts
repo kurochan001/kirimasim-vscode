@@ -147,8 +147,10 @@ export class Services implements vscode.Disposable {
     const setting = request.kind === 'scan' ? 'unrPath' : request.kind === 'spice' ? 'spicePath'
       : request.kind === 'rerun' || request.kind === 'regression' ? 'regressPath' : request.kind === 'formal' ? (request.backend === 'native' ? 'formalNativePath' : 'formalPath')
       : 'executablePath';
-    const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>(setting) ?? '';
-    return this.make(folder, { runner: binary });
+    const config = vscode.workspace.getConfiguration('kirimasim', folder.uri);
+    // As for the other scripts of a UVM project, only the user chooses the Python.
+    const binary = request.kind === 'uvmRegression' ? config.inspect<string>('pythonPath')?.globalValue?.trim() : config.get<string>(setting);
+    return this.make(folder, { runner: binary ?? '' });
   }
 
   /** One inspection of a netlist by kirimaspice. The caller ends the connection. */

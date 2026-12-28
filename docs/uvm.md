@@ -119,5 +119,23 @@ This track leaves V0–V4 and UNR U0 unchanged. The [template plan](https://gith
 | U5 | UVM Project Wizard | Future |
 | U6 | Generate DUT-specific UVM code | Future |
 | U7 | Integrate kirimasim inspect | Future |
-| U8 | Run smoke tests and regressions from the GUI | Started. The simulations of the item table [can run](../README.md#running-a-regression), as a whole, by tests or by a tag such as `smoke`. A failed attempt of the parts `sim` and `formal` can [run again](../README.md#running-a-failed-attempt-again). `dv.py regress` itself with its evidence from merged coverage is future work |
+| U8 | Run smoke tests and regressions from the GUI | Started. The simulations of the item table [can run](../README.md#running-a-regression), as a whole, by tests or by a tag such as `smoke`. `dv.py regress` itself runs with [**Run UVM Regression…**](../README.md#running-the-regression-of-a-uvm-project), also with the evidence from merged coverage and the formal checks. A failed attempt of the parts `sim` and `formal` can [run again](../README.md#running-a-failed-attempt-again). [The design](#u8-regressions-from-the-extension) names what is left to the terminal |
 | U9 | Connect verification plans, coverage and sign-off | Started. [Saved regressions of `dv.py regress`](../README.md#viewing-a-saved-regression-v1) can be opened. The rest is future work |
+
+### U8: regressions from the extension
+
+The template asks for a proposal before the work on U8. This one was written and implemented on 2026-12-28, after U0–U3 and M8 of the template, which the work depends on. The maintainer had approved the recommended choices in advance on that day. It changes only this repository. The acceptance criterion of the template applies: a run from the extension gives the same verdict as the same command in a terminal.
+
+![Three rows. In the first, the extension reads the item table and lists its tags, asks for one tag and the options, and shows the command until Run is chosen. In the second, scripts/dv.py regress builds the testbenches, runs the part sim, merges its coverage, runs the parts evidence and formal if they were chosen, and writes summary.json. In the third, the extension checks that the summary has the confirmed parts and tags and that each part names the confirmed item table, and opens the result in Regression and Runs. A stop ends the running jobs; then there is no summary, and the parts that had begun can be opened alone.](diagrams/uvm-regression-run.svg)
+
+| Question | Choice | Reason |
+| --- | --- | --- |
+| What is started | `python3 scripts/dv.py regress` of the project, with the arguments of a terminal | Only this command builds, merges the coverage and judges the evidence. A second implementation in the extension could differ from it |
+| Which Python | The user setting `kirimasim.pythonPath`, or `python3` on `PATH` | The other scripts of a project already use it. A workspace cannot choose it. A virtual environment with openpyxl keeps its own path |
+| Which tools | Those that `dv.py` finds through `PATH`, `KIRIMASIM` and `KIRIMA_TOOLS` | As in a terminal. Paths from the settings would make another run of it |
+| What can be chosen | One tag of the item table or `nightly`, `--wave-rerun`, `--evidence` and `--formal` | These decide what is tested. `--jobs`, `--master-seed`, `--uvm` and `--sync-random` remain for the terminal |
+| When something starts | After the confirmation. Before it, the extension only reads the item table | The same rule as for all runs |
+| How the result is tied to the run | `summary.json` has exactly the confirmed parts and tags, and each part names the SHA-256 of the confirmed item table | The summary holds no hash of its parts, so the run record keeps one |
+| What a stop leaves | The parts that had begun. There is no `summary.json`, because `dv.py` writes it last | They open as separate regressions |
+
+The extension accepts only a workspace folder that is the project itself, because `dv.py` finds the item table by the relative path `vplan/`. [**Open UVM Project**](#open-an-existing-project) opens it that way.

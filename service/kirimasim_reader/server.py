@@ -14,7 +14,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regress_plan, regression, scan, simulation, strictjson, unr, uvm_regression
+from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression, uvm_run
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -224,7 +224,7 @@ class Service:
         if expected:
             output_schema = {"design.json": design.SCHEMA, "result.json": simulation.SCHEMA,
                              "report.json": formal.SCHEMA, "manifest.json": unr.MANIFEST,
-                             regression.META: regression.SCHEMA}
+                             regression.META: regression.SCHEMA, uvm_regression.SUMMARY: uvm_regression.SCHEMA}
             if schema != output_schema.get(os.path.basename(real)):
                 raise ReaderError(STALE_REFERENCE, "unexpected result type for this output", field="schema")
         if not isinstance(schema, str):
@@ -241,7 +241,7 @@ class Service:
             if operation == "scan" and (not record.scan_request or not scan.matches(record.scan_request, doc)):
                 raise ReaderError(STALE_REFERENCE, "the scan inputs differ from the request", field="inputs")
             if operation in records.REGRESS_KINDS and (
-                    not record.regress_request or not regress_plan.matches(record.regress_request, doc)):
+                    not record.regress_request or not uvm_run.matches(record.regress_request, doc)):
                 raise ReaderError(STALE_REFERENCE, "the attempts of the regression differ from the request", field="inputs")
         try:
             if schema == design.SCHEMA:

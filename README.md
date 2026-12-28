@@ -40,6 +40,7 @@ For the bundled example, get the repository or the source archive of the [releas
 | [See the waveform](#opening-a-waveform-in-surfer-v2) | **Runs → result.json → Open Waveform in Surfer…** | A VCD or FST run and local Surfer |
 | [Run formal verification](#running-formal-verification-v1) | **Command Palette → Kirimasim: Run Formal Verification…** | One standalone DUT and a supported checker |
 | [Run a regression](#running-a-regression) | **Regression → ▶ Run Regression…** | kirimasim-regress and a verification plan |
+| [Run the regression of a UVM project](#running-the-regression-of-a-uvm-project) | **Project → ▶ Run UVM Regression…** | The tools of the UVM template |
 | [Scan a UNR plan](#scanning-a-unr-plan-v1) | **Command Palette → Kirimasim: Scan UNR Plan (U0)…** | kirimasim-unr and a plan with matching simulation inputs |
 | [See when a witness happens](#reviewing-a-saved-unr-analysis-v2) | **Runs → Open Results** | The bundled [`analyze`](docs/example/analyze) directory. No checker required |
 
@@ -876,7 +877,32 @@ The notification counts the runs that have ended and those that did not pass. Th
 - The plan decides which programs start, and they run with your permissions. Run only plans that you trust. The configuration files of kirimasim-regress apply too.
 - The jobs find their simulator as they do in a terminal, by the plan, those configuration files and the environment of VS Code. `kirimasim.executablePath` is not handed to them.
 - `kirimasim.regressionTimeoutSeconds` limits the whole regression, to four hours by default. The time limit of each test is in the plan.
-- **In a project of the UVM template**, the plan `vplan/<name>_items.toml` can run its simulations this way, for example those with the tag `smoke`. Fetch the UVM release first with `python3 scripts/dv.py fetch-uvm`. The tests of the runner `evidence.py` need the merged coverage that only `dv.py regress` prepares. Choose tests without them, or use `dv.py regress` for the whole plan.
+- **In a project of the UVM template**, the plan `vplan/<name>_items.toml` can run its simulations this way, for example those with the tag `smoke`. Fetch the UVM release first with `python3 scripts/dv.py fetch-uvm`. The tests of the runner `evidence.py` need merged coverage. For them, and for the summary of the template, [run the regression of the project](#running-the-regression-of-a-uvm-project) instead.
+
+### Running the regression of a UVM project
+
+**▶ Run UVM Regression…** in the title of **Project** runs `scripts/dv.py regress` of a project made from the [UVM template](docs/uvm.md), and opens its summary. The command is also in the Command Palette. It is the same command as in a terminal, so the verdicts are the same.
+
+1. Open the project itself as the workspace folder, the folder that contains `scripts/dv.py` and `vplan/`. [**Open UVM Project**](docs/uvm.md#open-an-existing-project) does this.
+2. Choose the tests by a tag of the item table. `smoke` comes first. `nightly` stands for the functional tests with new seeds, followed by the evidence and the formal checks.
+3. Choose the options. **Repeat each failure once with waveforms** is already selected if the item table says how a test writes them.
+4. Check the dialog. It names the item table, the tag, the number of runs and the full command. Then choose **Run**.
+
+| Option | Argument of `dv.py regress` |
+|---|---|
+| Repeat each failure once with waveforms | `--wave-rerun`, for the simulations |
+| Judge the items that rest on assertions and coverage | `--evidence`. It needs the runs of every functional test, so choose the tag `functional` |
+| Judge the items that rest on formal checks | `--formal`. It needs kirimasim-formal-native and kirimasim-formal |
+
+`dv.py` first builds the testbenches in `build/`. The notification then counts the runs that have ended in all parts and those that did not pass. At the end, `runs/<id>/regression/` opens with its parts `sim`, `evidence` and `formal`, and **Runs** shows the verdicts of the items and the merged coverage. From a failure, continue [to its cause](#viewing-a-saved-regression-v1).
+
+- **The tools** are those that `dv.py` finds: `KIRIMASIM` or `kirimasim` on `PATH`, and the other repositories in the folder that `KIRIMA_TOOLS` names. Set these variables in the profile of your shell and restart VS Code. The paths in the settings of the extension do not apply.
+- **Python** is the one of the user setting `kirimasim.pythonPath`, or `python3` on `PATH`. It needs the packages in `requirements.txt` of the project. The Python of a virtual environment works.
+- Before the first run, fetch the UVM release with `python3 scripts/dv.py fetch-uvm`. `python3 scripts/dv.py doctor` names what is missing.
+- **Cancel** ends the running simulations. `dv.py` writes its summary last, so none is opened then. Open `runs/<id>/regression/sim` to see what had ended.
+- `dv.py` and the item table decide which programs start, and they run with your permissions. Run only projects that you trust.
+- `kirimasim.regressionTimeoutSeconds` limits the whole run, to four hours by default.
+- `--jobs`, `--master-seed`, `--uvm` and `--sync-random` are left to the terminal. The [result opens](#viewing-a-saved-regression-v1) here all the same.
 
 ### Running a failed attempt again
 

@@ -364,6 +364,19 @@ seed 1 の試行は合格しているので、選べるのはログと結果だ�
 
 [デスクトップ試験](../test/vscode/suite.ts)で、この手順のほとんどを確認します。[サービスの試験](../tests/test_regress_plan.py)では、形式の誤った計画、リンク、変更された計画、選択の異なる結果、保存した記録も確認します。
 
+**UVM プロジェクトの回帰テスト（RUN-01〜RUN-03、U8）。** [test/fixtures/uvm_run](../test/fixtures/uvm_run) を使い捨てのフォルダーにコピーし、[fake_regress.py](../test/fixtures/fake_regress.py) をその `scripts` に入れて、このフォルダーを開きます。ほかのツールは不要です。
+
+| 手順 | 期待する結果 |
+|---|---|
+| **プロジェクト** の **▶ UVM の回帰テストを実行…** を選ぶ | `smoke` に 1 個、`functional` に 2 個、`nightly` に 4 個のテスト |
+| `functional`、はじめから選ばれているオプション、**アサーションとカバレッジで判定する項目も調べる** を選び、確認画面を閉じる | `vplan/demo_items.toml`、4 個のうち 3 個のテスト、4 回の実行、`--wave-rerun` と `--evidence` を含むコマンドの全体が表示される。`runs/` はできない |
+| 同じ操作で **実行** を選ぶ | 行に `functional` と `evidence` のある回帰テストが開く。`sim` では `order` の seed 7 の 2 件が `fail`、ほかの 2 件が `pass`。`evidence` は 1 件が `pass` |
+| ファイル `slow` を作り、`functional` を実行して **キャンセル** を選ぶ | 通知に `runs/<id>/regression/sim` が出る。それを開くと「未完了」と「中断」。ファイル `pid` にある番号のプロセスは終了している |
+| `slow` を消してファイル `absent` を作り、もう一度実行する | 「dv.py はまとめを書く前に終わりました。stderr.log を確認してください。」と表示される。実行記録の終了コードは 3 |
+| プロジェクトの1つ上のフォルダーを開き、コマンドを選ぶ | プロジェクトのフォルダーそのものを開くように案内される |
+
+本物の[テンプレートのプロジェクト](uvm.ja.md)では、`smoke` をここと端末の両方で実行し、それぞれの `sim` の `results.jsonl` を比べます。テスト、seed、判定が同じになります。[デスクトップ試験](../test/vscode/suite.ts)では、停止を除き、ツールが足りない場合までの手順を確認します。[サービスの試験](../tests/test_uvm_run.py)では、停止、別の検証項目表、リンク、形式の誤った表、変更されたファイル、保存した記録も確認します。
+
 **失敗した試行の再実行（RUN-01〜RUN-03、IO-06）。** [test/fixtures/rerun](../test/fixtures/rerun) を使い捨てのワークスペースフォルダーにコピーします。kirimasim-regress が必要で、シミュレーターは不要です。そこで `kirimasim-regress run plan.toml --out nightly` を端末から実行します（終了コードは 1）。`kirimasim.regressPath` を設定し、`nightly` を開きます。
 
 | 手順 | 期待する結果 |

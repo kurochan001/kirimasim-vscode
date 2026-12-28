@@ -78,13 +78,13 @@ V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを�
 | `kirimasim.openWaveform` | V2 | ローカルの波形、照合した VCD、確認できた UNR の再生の波形を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信でき、2回目以降は同じウィンドウにも送れる。再生では両方の候補を示す。失敗した回帰テストの試行では、最初のエラーの tick を候補に示す。インライントレースは詳細の表に表示する |
 | `kirimasim.openSchematic` | V3 | [インスタンス1つの回路図](../README.ja.md#回路図を表示するv3)を表示。ノード 500 個か線 1,200 本を超えるときは描画前に確認。信号を起点に深さと方向を選ぶ表示は P14 M2 で扱う |
 
-V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog`、試行のシミュレーターが書いた結果を開く `kirimasim.openAttemptResult` が加わります。V2 の後に加えた `kirimasim.rerunAttempt` は、1つのテストで失敗した seed を `kirimasim-regress` で再実行します。その後に加えた `kirimasim.runRegression` は、検証計画を同じツールで実行します。計画の全体のほか、テストやタグで選んだ部分も実行できます。
+V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog`、試行のシミュレーターが書いた結果を開く `kirimasim.openAttemptResult` が加わります。V2 の後に加えた `kirimasim.rerunAttempt` は、1つのテストで失敗した seed を `kirimasim-regress` で再実行します。その後に加えた `kirimasim.runRegression` は、検証計画を同じツールで実行します。計画の全体のほか、テストやタグで選んだ部分も実行できます。`kirimasim.runUvmRegression` は、UVM プロジェクトの `dv.py regress` を実行します（[U8](uvm.ja.md#u8-拡張機能からの回帰テスト)）。
 
 ### UVM プロジェクト
 
 ![プロジェクト操作はワークスペースホストで実行します。利用者はプレビュー実行を承認し、返されたリビジョンと件数を確認して同じ planId での作成を承認します。確認済みの新規フォルダーと資料だけを開けます。](diagrams/uvm-project.ja.svg)
 
-**UVM-01**　プロジェクトビューのボタンとコマンドパレットで `kirimasim.newUvmProject` と `kirimasim.openUvmProject` を提供します。プロジェクトの資料へのリンクは `kirimasim.openUvmDocument` を使います。[UVM 計画](uvm.ja.md#uvm-連携計画)は V0〜V4 から独立しています。U0 でテンプレートの契約を受け入れ、U2 で VS Code 標準の画面を提供し、U3 で結合試験を行います。U1 はテンプレート側の担当です。U4〜U9 は今後の検討対象です。
+**UVM-01**　プロジェクトビューのボタンとコマンドパレットで `kirimasim.newUvmProject` と `kirimasim.openUvmProject` を提供します。プロジェクトの資料へのリンクは `kirimasim.openUvmDocument` を使います。[UVM 計画](uvm.ja.md#uvm-連携計画)は V0〜V4 から独立しています。U0 でテンプレートの契約を受け入れ、U2 で VS Code 標準の画面を提供し、U3 で結合試験を行います。U1 はテンプレート側の担当です。U8 では、[プロジェクトの回帰テスト](uvm.ja.md#u8-拡張機能からの回帰テスト)を、その `dv.py` で実行します。U4〜U7 と U9 は、個別に決めます。
 
 **UVM-02**　[入力項目と既定値、操作手順](uvm.ja.md#作成と開き方)に従います。プレビュー用のテンプレート実行と、表示した計画による作成を別々に確認します。名前は `[a-z][a-z0-9_]*` に全体が一致するものに限定し、予約名の判断とファイル変換はテンプレートに任せます。確認中と作成中は出力先の実体パスを予約し、起動前に親フォルダー、Python、スクリプトを再確認します。CLI が出力先を排他的に確保します。停止と作成完了が重なった場合は照合済みの作成完了を優先し、利用者のディレクトリは削除しません。
 
@@ -118,7 +118,7 @@ UI-03 は短絡により評価を省いた項も含め、正の回数、ゼロ�
 
 入力ファイルを別名のハードリンクで開き、未保存の編集があれば、両方の名前を表示し、ディスク上の版での実行と中止だけを選べるようにします。プロジェクト内の通常ファイルに複数のハードリンクがある場合、ワークスペースのホストでデバイス番号と inode 番号を照合します。確認後も再照合します。別名のハードリンクから編集した場合も RUN-05 に従って該当する証拠の表示を無効にします。
 
-**RUN-02**　1回の実行に一意の `runId` と新規の出力先を割り当てます。検証器がディレクトリを作る契約では、親だけを作成します。引数配列を使い、レポートに残っているコマンド文字列は再実行しません。回帰テストで失敗した試行の再実行では、試行の識別子から引数を組み立てます。kirimasim-regress は、回帰テストと一緒に保存された計画に従います。新しい回帰テストでは、ユーザーが確認した計画と選択から引数を組み立てます。拡張機能は TOML と JSON の計画のテストを一覧にし、計画の規則と判定は kirimasim-regress に任せます。起動時の cwd、実行版、時刻、入力指紋、結果への参照を記録します。
+**RUN-02**　1回の実行に一意の `runId` と新規の出力先を割り当てます。検証器がディレクトリを作る契約では、親だけを作成します。引数配列を使い、レポートに残っているコマンド文字列は再実行しません。回帰テストで失敗した試行の再実行では、試行の識別子から引数を組み立てます。kirimasim-regress は、回帰テストと一緒に保存された計画に従います。新しい回帰テストでは、ユーザーが確認した計画と選択から引数を組み立てます。拡張機能は TOML と JSON の計画のテストを一覧にし、計画の規則と判定は kirimasim-regress に任せます。UVM プロジェクトの回帰テストは、そのプロジェクトの `dv.py` を端末と同じ引数で起動します。カバレッジを統合し、証拠を判定するのは、このスクリプトだからです。起動時の cwd、実行版、時刻、入力指紋、結果への参照を記録します。
 
 **RUN-03**　待機、実行中、停止要求中、終了、取消、起動失敗を区別します。プロセス状態と検証結果は独立です。終了値0でも、打ち切り・診断・判定を確認します。中断時は子プロセスまで終了を確認し、部分ログを残します。kirimasim-regress は各ジョブを別のセッションで動かすため、シグナルの後にそれらを終わらせる時間を与えます。遅着した通知で別の実行の画面を更新しません。
 

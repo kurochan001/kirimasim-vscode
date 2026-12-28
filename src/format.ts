@@ -782,6 +782,14 @@ function planRunFields(o: Fields, t: Translate): RunField[] {
     [t('Root of the plan'), logText(str(o.planRoot))], ...(options.length ? [[t('Options'), options.join(' ')] as RunField] : [])];
 }
 
+/** What dv.py of a UVM project ran of its item table. */
+function uvmRunFields(o: Fields, t: Translate): RunField[] {
+  const tags = Array.isArray(o.tags) ? o.tags.map((tag) => logText(str(tag))) : [];
+  const options = [o.waveRerun && '--wave-rerun', o.evidence && '--evidence', o.formal && '--formal'].filter(Boolean);
+  return [[t('Item table'), logText(str(o.table))], [t('Tests'), t('with the tag {0}', shortList(tags, t))],
+    ...(options.length ? [[t('Options'), options.join(' ')] as RunField] : [])];
+}
+
 export function filesChangedWarning(t: Translate): string {
   return t('A file that the netlist uses changed during the run, so the waveform may belong to neither version. Its links to the schematic are off.');
 }
@@ -818,7 +826,8 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     rows.push(
       [t('Execution ID'), str(o.executionId)],
       [t('Operation'), [o.operation, o.backend].filter(Boolean).map(str).join(' · ')],
-      ...(o.operation === 'rerun' ? rerunFields(o, t) : o.operation === 'regression' ? planRunFields(o, t) : o.operation === 'spice' ? spiceFields(o, t) : [[t('Top'), str(o.top)] as RunField]),
+      ...(o.operation === 'rerun' ? rerunFields(o, t) : o.operation === 'regression' ? planRunFields(o, t)
+        : o.operation === 'uvmRegression' ? uvmRunFields(o, t) : o.operation === 'spice' ? spiceFields(o, t) : [[t('Top'), str(o.top)] as RunField]),
       [t('Process state'), processState(o.state, t, o.cancelledBeforeLaunch === true)],
       [t('Started'), str(o.started)],
       [o.state === 'endUnconfirmed' ? t('Last recorded') : t('Ended'), str(o.ended)],
@@ -840,7 +849,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
         [t('Formal source'), logText(str(o.scanInputs.dut))],
       );
     }
-    if (Array.isArray(o.sourcePaths) && o.operation !== 'spice' && o.operation !== 'regression') {
+    if (Array.isArray(o.sourcePaths) && !['spice', 'regression', 'uvmRegression'].includes(str(o.operation))) {
       rows.push([t('Sources'), o.sourcePaths.map((s) => logText(str(s))).join(', ')]);
     }
     if (o.sourcesVerified === false && o.operation === 'spice') {

@@ -364,6 +364,19 @@ The attempt with seed 1 passed and offers only its log and result. No attempt of
 
 The [desktop test](../test/vscode/suite.ts) does most of these steps, and the [service tests](../tests/test_regress_plan.py) add malformed plans, links, a changed plan, another selection in the result and saved records.
 
+**The regression of a UVM project (RUN-01–RUN-03, U8).** Copy [test/fixtures/uvm_run](../test/fixtures/uvm_run) to a disposable folder, put [fake_regress.py](../test/fixtures/fake_regress.py) into its `scripts`, and open that folder. It needs no other tool.
+
+| Step | Expected |
+|---|---|
+| Choose **▶ Run UVM Regression…** in **Project** | `smoke` with 1 test, `functional` with 2, and `nightly` with 4 |
+| `functional`, the selected option and **Judge the items that rest on assertions and coverage**. Dismiss the dialog | It names `vplan/demo_items.toml`, 3 of 4 tests, 4 runs and the whole command with `--wave-rerun` and `--evidence`. No `runs/` appears |
+| The same with **Run** | A regression opens with `functional` and `evidence` in its row. `sim` holds `order` seed 7 twice as `fail` and two attempts as `pass`, `evidence` holds one as `pass` |
+| Create the file `slow`, run `functional` and choose **Cancel** | The message names `runs/<id>/regression/sim`, which opens as **Unfinished** and **Interrupted**. The process whose number is in the file `pid` has ended |
+| Delete `slow`, create the file `absent` and run again | **dv.py ended before its summary. Check stderr.log.** The run record has the exit code 3 |
+| Open the folder above the project and choose the command | The message asks for the folder of the project itself |
+
+With a real [template project](uvm.md), run `smoke` here and in a terminal, and compare `results.jsonl` of both parts `sim`: the same tests, seeds and verdicts. The [desktop test](../test/vscode/suite.ts) does the steps up to the missing tool except the stop, and the [service tests](../tests/test_uvm_run.py) add the stop, other item tables, links, malformed tables, changed files and saved records.
+
 **Running a failed attempt again (RUN-01–RUN-03, IO-06).** Copy [test/fixtures/rerun](../test/fixtures/rerun) to a disposable workspace folder. It needs kirimasim-regress and no simulator. Make the regression in a terminal there with `kirimasim-regress run plan.toml --out nightly`, which exits with 1, set `kirimasim.regressPath` and open `nightly`.
 
 | Step | Expected |

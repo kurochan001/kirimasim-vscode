@@ -696,6 +696,10 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
       const s = isObject(o.selection) ? o.selection : {};
       const [tests, tags] = [s.tests, s.tags].map((names) => Array.isArray(names) ? names.map((name) => logText(str(name))) : []);
       parts.push(logText(base(o.planFile)), ...(tests.length > 3 ? [t('{0} tests', tests.length)] : tests), ...tags);
+    } else if (Array.isArray(o.parts) && REGRESSION_RUN.test(str(o.directory))) {
+      // dv.py gives evidence and formal a part of their own, each with the tag of its name.
+      parts.push(...new Set(o.parts.flatMap((part) => isObject(part) && isObject(part.selection) && Array.isArray(part.selection.tags)
+        ? part.selection.tags.map((tag) => logText(str(tag))) : [])));
     }
   } else if (ANALYSES.includes(o.kind)) {
     // The counts of a triage already say what they count.

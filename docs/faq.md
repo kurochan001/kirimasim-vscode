@@ -85,7 +85,7 @@ After creation, [the first documents](uvm.md#getting-started) replace the welcom
 
 ### Does the Runs button start a UVM regression?
 
-The **▶** button runs a simulation from selected source files. Creating a project does not start any tests. **▶ Run Regression…** in **Regression** [runs a plan of kirimasim-regress](../README.md#running-a-regression), also the simulations of a UVM project, for example those with the tag `smoke`. The parts that need `dv.py regress`, such as the evidence from merged coverage, are planned for [U8](uvm.md#uvm-integration-plan). A failed attempt can [run again](../README.md#running-a-failed-attempt-again).
+The **▶** button runs a simulation from selected source files. Creating a project does not start any tests. **▶ Run Regression…** in **Regression** [runs a plan of kirimasim-regress](../README.md#running-a-regression), also the simulations of a UVM project. For `dv.py regress` itself, with merged coverage, evidence and formal checks, open the project and choose [**▶ Run UVM Regression…**](../README.md#running-the-regression-of-a-uvm-project) in **Project**. A failed attempt can [run again](../README.md#running-a-failed-attempt-again).
 
 ## Reading the display and verdicts
 

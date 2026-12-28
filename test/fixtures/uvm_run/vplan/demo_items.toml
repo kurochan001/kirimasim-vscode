@@ -1,0 +1,39 @@
+[plan]
+name = "demo_items"
+
+[defaults]
+script = "tb/run.py"
+wave_arg = "--waves"
+
+[[item]]
+id = "FUNC-1"
+
+[[item.test]]
+name = "order"
+script = "tb/run.py"
+seeds = [1, 7]
+tags = ["functional", "smoke"]
+
+[[item.test]]
+name = "level"
+script = "tb/run.py"
+seeds = [4]
+tags = ["functional"]
+
+[[item]]
+id = "EVID-1"
+
+[[item.test]]
+name = "covered"
+script = "tb/evidence.py"
+seeds = [1]
+tags = ["evidence"]
+
+[[item]]
+id = "FORM-1"
+
+[[item.test]]
+name = "proved"
+script = "tb/formal.py"
+seeds = [1]
+tags = ["formal"]

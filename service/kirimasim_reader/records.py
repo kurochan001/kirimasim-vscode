@@ -23,7 +23,7 @@ BLOCK = 512 * 1024  # Leave room for base64 and metadata in a 1 MiB frame.
 LOCATION = re.compile(r"(runs/[0-9a-f]{32})(?:/(?:request|completion)\.json)?")
 LINE_DIRECTIVE = re.compile(rb"`line(?![0-9A-Za-z_$])")
 INCLUDE = re.compile(rb'`include[ \t]*"([^"\r\n]+)"')
-RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report|regression/regression)\.json")
+RESULT_LOCATION = re.compile(r"(runs/[0-9a-f]{32})/(?:design|result|scan/manifest|(?:native|informal)/report|regression/regression|regression/summary)\.json")
 TERMINAL = ("finished", "cancelled", "failedToStart", "endUnconfirmed")
 EXTENDED_COVERAGE = "--code-coverage=line,branch,expression,fsm"
 TOGGLE_COVERAGE = "--code-coverage=line,branch,toggle,expression,fsm"
@@ -35,9 +35,11 @@ SPICE_CONTROL = "--control=stdio"
 SPICE_WAVES = re.compile(r"waves(?:\.raw|_(?:ac|disto)[^/\\\x00-\x1f\x7f]{0,200}\.csv)")
 RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
-REGRESS_KINDS = ("rerun", "regression")  # Both are runs of kirimasim-regress and leave a regression.
+REGRESS_KINDS = ("rerun", "regression", "uvmRegression")  # Runs of kirimasim-regress, the last one through dv.py
 PLAN_FORMS = (".toml", ".json", ".xlsx", ".csv")
 REGRESSION_OPTIONS = {"randomSeeds": "--random-seeds", "coverage": "--coverage", "waveRerun": "--wave-rerun"}
+UVM_SCRIPT = "scripts/dv.py"
+UVM_OPTIONS = {"waveRerun": "--wave-rerun", "evidence": "--evidence", "formal": "--formal"}
 # dv.py regress of kirimasim-uvm-template passes its options to the jobs in these variables only.
 RERUN_ENVIRONMENT = {"DV_UVM": re.compile("[a-z][a-z0-9-]{0,31}"), "DV_SYNC_RANDOM": re.compile("[01]"),
                      "DV_SYNC_MASTER_SEED": re.compile("[0-9]{1,20}")}
@@ -97,6 +99,10 @@ def _request(doc: Record, directory: str) -> Record:
                 "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
     if kind == "regression":
         return {"executionId": job, "directory": directory, "operation": kind, **_regression_fields(doc, directory),
+                "started": _timestamp(doc, "started"),
+                "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
+    if kind == "uvmRegression":
+        return {"executionId": job, "directory": directory, "operation": kind, **_uvm_fields(doc, directory),
                 "started": _timestamp(doc, "started"),
                 "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
     if kind == "spice":
@@ -168,6 +174,21 @@ def _regression_fields(doc: Record, directory: str) -> Record:
     _require(doc.get("result") == directory + "/regression/regression.json", "result")
     return {"plan": path, "planRoot": place, **selection, "sourcePaths": [path],
             **{name: True for name in REGRESSION_OPTIONS if name in doc and check.boolean(doc, name)}}
+
+
+def _uvm_fields(doc: Record, directory: str) -> Record:
+    """The item table and the tags. Neither the table nor dv.py is opened again."""
+    table = check.text(doc, "table")
+    _require(is_child_path(table) and table.endswith("_items.toml"), "table")
+    sources = check.obj(doc.get("sources"), "sources")
+    _require(set(sources) == {table, table.removesuffix(".toml") + ".xlsx", UVM_SCRIPT}, "sources")
+    for digest in sources.values():
+        _hash(digest, "sources")
+    tags = check.strings(doc, "tags")
+    _require(bool(tags) and len(set(tags)) == len(tags) and all(TEST_NAME.fullmatch(tag) for tag in tags), "tags")
+    _require(doc.get("result") == directory + "/regression/summary.json", "result")
+    return {"table": table, "tags": tags, "sourcePaths": list(sources),
+            **{name: True for name in UVM_OPTIONS if name in doc and check.boolean(doc, name)}}
 
 
 def _before_launch(doc: Record) -> bool:
@@ -267,11 +288,12 @@ def _spice_files(doc: Record, summary: Record) -> None:
 def matches(record: Opened, result: Opened) -> bool:
     """Check that the typed result agrees with the recorded operation."""
     fields = record.summary
-    kind = {"inspect": "design", "scan": "unr", "rerun": "regression"}.get(fields["operation"], fields["operation"])
+    kind = {"inspect": "design", "scan": "unr", "rerun": "regression", "uvmRegression": "regression"}.get(fields["operation"], fields["operation"])
     if result.kind != kind or result.summary.get("result") != fields.get("artifact"):
         return False
     if kind == "regression":
-        return result.summary.get("resultsSha256") == fields.get("attemptsSha256")
+        digest = "partsSha256" if fields["operation"] == "uvmRegression" else "resultsSha256"
+        return result.summary.get(digest) == fields.get("attemptsSha256")
     return kind != "formal" or formal.matches_request(fields, result.summary)
 
 
@@ -346,6 +368,9 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
                   and doc.get("args") != regression_arguments(
                       summary["plan"], summary["planRoot"], summary["tests"], summary["tags"], summary, directory)):
                 summary["inputMismatch"] = True
+            elif (summary["operation"] == "uvmRegression"
+                  and doc.get("args") != uvm_arguments(summary["tags"], summary, directory)):
+                summary["inputMismatch"] = True
             if summary.get("inputMismatch"):
                 # Keep the process history and logs even when the command cannot be verified.
                 summary.pop("artifact")
@@ -383,6 +408,12 @@ def rerun_arguments(regression: str, place: str, test: str, output: str) -> list
     """Neither a path nor the name of a test can be read as an option."""
     source, base = ("." if path == "." else "./" + path for path in (regression, place))
     return ["run", "--rerun", source, "--root", base, "--test", test, "--wave-rerun", "--out", output + "/regression"]
+
+
+def uvm_arguments(tags: list[str], options: Record, output: str) -> list[str]:
+    """As in a terminal, from the folder of the project."""
+    return [UVM_SCRIPT, "regress", "--tag", *tags, *[option for name, option in UVM_OPTIONS.items() if options.get(name)],
+            "--out", output + "/regression"]
 
 
 def regression_arguments(plan: str, place: str, tests: list[str], tags: list[str], options: Record,
@@ -540,7 +571,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     elif summary["operation"] == "scan":
         reserved += tuple("scan/" + name for name in unr.OUTPUTS)
     elif summary["operation"] in REGRESS_KINDS:
-        reserved += tuple("regression/" + name for name in RERUN_FILES)
+        reserved += tuple("regression/" + name for name in (*RERUN_FILES, "summary.json"))
     elif summary["operation"] == "spice":
         reserved += ("waves.ssf",)
     items: list[Item] = []

@@ -154,7 +154,7 @@
 | `regression.json` と `results.jsonl` | 回帰の実行記録と、テストごとの結果（1行1件）です。2つを組にして読みます |
 | 試行（`attempt`） | 同じテストを何回目に実行したかです。結果は `kind, item, test, seed, attempt` の組で識別します |
 | 試行の測定値・フォーマル検査 | ランナーが記録し、kirimasim-regress が計画の規則で判定した値です。試行の[詳細](../README.ja.md#保存した回帰結果を表示するv1)に並びます |
-| テンプレートの回帰テストの部分 | `dv.py regress` の出力にある `sim`、`evidence`、`formal` です。それぞれが1つの回帰テストで、`summary.json` がまとめて集計します |
+| テンプレートの回帰テストの部分 | `dv.py regress` の出力にある `sim`、`evidence`、`formal` です。それぞれが1つの回帰テストで、`summary.json` がまとめて集計します。プロジェクトのフォルダーでは、拡張機能からも[実行できます](../README.ja.md#uvm-プロジェクトの回帰テストを実行する) |
 | 失敗のグループ | 数値、時刻、パスを置き換えた後の最初のエラーが同じ失敗の集まりです。`kirimasim-regress triage` が作ります。症状を表すもので、原因ではありません |
 | カバレッジ目標 | kirimasim-regress の計画がカバレッジに求めるものです。例えば、covergroup のすべての bin や、ファイルの分岐の 100 % を指定します。比較では、状態が変わった[目標](../README.ja.md#比較のカバレッジ目標)を示します |
 | 新しい失敗・修正済み | `kirimasim-regress diff` の「判定の変化」を、拡張機能が分けたものです。[規則](interfaces.ja.md#io-06-回帰テスト)では、記録された両方の判定を使います |
