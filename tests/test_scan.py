@@ -200,6 +200,13 @@ class ScanTests(ReaderCase):
         self.assertEqual(saved["streams"], [])
         self.assertNotIn("artifact", saved)
 
+    def test_a_simulation_that_could_have_read_other_files_is_refused(self):
+        self.result["args"] = [arg.replace("tb.sv", "t*.sv") for arg in self.result["args"]]
+        write_json(self.result_path, self.result)
+        error = self.refused()
+        self.assertEqual((error.code, error.field), ("REFUSED", "simulation.sources"))
+        self.assertIn("*", error.extra["pattern"])
+
     def test_instrumented_options_reported_together_plain_only_scanned(self):
         saved = self.result_path.read_bytes()
         self.result["args"] += ["--wave=private.vcd", "--code-coverage=line,branch"]

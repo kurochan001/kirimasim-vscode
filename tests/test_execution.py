@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from support import ReaderCase, SERVICE, sha
-from kirimasim_reader import execution
+from kirimasim_reader import execution, records
 from kirimasim_reader.errors import ReaderError
 from kirimasim_reader.execution import Execution, TERMINAL
 from kirimasim_reader.paths import Root
@@ -143,6 +143,35 @@ class ExecutionTests(ReaderCase):
         with self.assertRaises(ReaderError):
             job.start(ref)
         self.assertFalse((self.root / "runs").exists())
+
+    def test_a_source_whose_path_kirimasim_takes_as_a_pattern_is_refused(self):
+        names = ["a*.sv", "b?.sv", "p*/c.sv", ".../d.sv", "...e/f.sv", "..../g.sv", "sub/...h.sv"]
+        plain = ["a...b.sv", "b.../c.sv", "$HOME.sv", "${X}.sv", "[ab].sv", "{a,b}.sv", "..x/y.sv"]
+        for name in names + plain:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text("module demo; endmodule\n")
+        for kind in ("simulation", "inspect"):
+            for name in names:
+                with self.subTest(kind=kind, name=name), self.assertRaises(ReaderError) as raised:
+                    self.job().preview(self.params | {"kind": kind, "sources": [self.files[0], name]})
+                error = raised.exception
+                self.assertEqual((error.code, error.extra["pattern"], error.field), ("REFUSED", name, "sources[1]"))
+            plan = self.job().preview(self.params | {"kind": kind, "sources": plain})
+            self.assertEqual([arg for arg in plan["args"] if arg.startswith("./")], ["./" + name for name in plain])
+        # Neither formal checker takes a pattern.
+        plan = self.job().preview(dict(kind="formal", backend="native", depth=3, top="demo", sources=["a*.sv"]))
+        self.assertIn("./a*.sv", plan["args"])
+
+    def test_t09_a_run_that_an_older_version_started_with_a_pattern_has_no_verified_inputs(self):
+        for name, expected in (("ab.sv", {"ab.sv"}), ("a?.sv", set())):
+            (self.root / name).write_text("module demo; endmodule\n")
+            with patch.object(execution, "refuse_pattern"):
+                job, ref, _ = self.prepare(kind="inspect", sources=[name])
+                job.start(ref)
+                end = self.done(job, ref)
+            saved = self.ok("results.open", path=end["result"])
+            inputs, _ = records.verified_inputs(self.service.root, self.service.store.get(saved["runId"]).opened, "demo")
+            self.assertEqual(set(inputs), expected)
 
     def test_fresh_directory_and_link_refusal(self):
         job, ref, folder = self.prepare()

@@ -2121,6 +2121,32 @@ After such a loss the window reports no change until it is reloaded. The extensi
 
 With this change the suite ran again on both hosts and versions. Three combinations passed at once. On Ubuntu 1.151.1 stopped after 103 steps without a failed one, because the runner allowed a window 300 seconds and the computer was busy with other work. A repeat with the time of each step passed all 106. Its trusted part took 264 seconds, and no step took longer than 27. The runner now allows 600 seconds, and the limits within the steps are unchanged.
 
-**Native checker `e0c0b80`.** On the same day the checker gained faster proofs about large designs and paths through 20,000 assignments. The form of its reports did not change. Ten of its test scripts wrote 1,339 reports with 2,990 witnesses. All open without a warning, and all witnesses are shown. The largest has values of 65,536 bits. A trace too large for one answer is left out with `TRACE_OMITTED`, as before. [`check-formal.py`](../scripts/check-formal.py) passed with this version and kirimasim-formal.
+**Native checker `e0c0b80`.** On the same day the checker gained faster proofs about large designs and paths through 20,000 assignments. The form of its reports did not change. Ten of its test scripts wrote 1,339 reports with 2,990 witnesses. All open without a warning, and all witnesses are shown. The largest has values of 65,536 bits. A trace of more than 512 KiB is left out with `TRACE_OMITTED`, as before. [`check-formal.py`](../scripts/check-formal.py) passed with this version and kirimasim-formal.
+
+**The package.** `npm run package` at `579392b` gave a file of 109 files with contents SHA-256 `0896335e90d7…`. The desktop suite ran against [its unpacked files](#the-package-of-010) on macOS with VS Code 1.151.1 and 1.90.0. All 106 steps and Restricted Mode passed with both. This was the first such run with SPICE and with the runs of regressions.
+
+**Not run:** WSL2 and Remote SSH.
+
+### Sources whose paths kirimasim takes as patterns (T09, T12)
+
+A review of the changes in kirimasim after 0.7.5 on 2026-12-28 led to this fault, which 0.1.0 has too. kirimasim expands patterns in the paths of its command line. A selected file named `a*.sv` therefore brought in `ab.sv` beside it, which was neither shown in the confirmation nor hashed. The run then counted as one with verified sources.
+
+| Path given as `./…` to kirimasim 0.7.5 and to a build of `463ff9f63` | Files read |
+|---|---|
+| `a*.sv`, `b?.sv`, `p*/i.sv` | The chosen file and every file that matches |
+| `.../h.sv`, `..../d.sv` | The chosen file and files of the same name in other folders |
+| `...a/h.sv`, `...c.sv` | Other files instead of the chosen one |
+| `$X.sv`, `f...g.sv`, `b.../h.sv`, `j[ab].sv`, `l{a,b}.sv` | Only the chosen file |
+
+The extension now refuses the first three kinds before the confirmation, for simulations and inspections. A U0 scan refuses a simulation that recorded such a source. A saved run with one no longer leads to the RTL. Neither formal checker expands patterns, so nothing changes there.
+
+kirimasim after 0.7.5 also runs commands of the host with `$system`, but only with `--allow-system`. The extension never passes this option, and a call without it ended the run with an error.
+
+| Check | Result |
+|---|---|
+| Python and TypeScript tests | 559 and 261 passed |
+| `check-v1.py` with all options and kirimasim `463ff9f63` | Passed. Apart from hashes and the commit, its output is the same as with `c89090dba` |
+| Desktop suite on macOS: VS Code 1.151.1 with kirimasim `463ff9f63`, and 1.90.0 with 0.7.5 | All 107 steps and Restricted Mode passed with both. One step is new and chooses a file named `ga?e.sv` |
+| Desktop suite on Ubuntu: both versions with 0.7.5 | All 107 steps and Restricted Mode passed with both |
 
 **Not run:** WSL2 and Remote SSH.

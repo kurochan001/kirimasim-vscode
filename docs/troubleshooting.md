@@ -158,6 +158,7 @@ More messages are in the reference, for [drawing](reference.md#when-a-spice-netl
 | **replay unverified** | The samples of a replay do not match its waveform | Run `kirimasim-unr analyze` again into a new directory |
 | `NOT_RUN` after a U0 scan | A scan classifies counts and decides no reachability | Run formal verification for the point |
 | **Provenance unverified: counts are not merged** | Nothing proves that both results come from the same design | Read the missing grounds in the comparison. See [the FAQ](faq.md#it-says-provenance-unverified-what-is-missing) |
+| **kirimasim takes … as a pattern and would read other files. …** | The path of a source contains `*` or `?`, or a file or folder in it starts with `...` | Rename the file or folder. For a U0 scan, simulate again afterwards |
 | A message that U0 scan cannot use an option | The simulation recorded a waveform or code coverage | Run a separate simulation with preset 1 and put its paths in the plan |
 | The scan exits with code 2, and `stderr.log` names `sources` | kirimasim-unr is too old for kirimasim 0.7.1 | [Update kirimasim-unr](../README.md#scanning-a-unr-plan-v1) |
 | A message that the RTL changed since simulation | The sources of the plan are no longer those of the simulation | Simulate again and update both paths in the plan |

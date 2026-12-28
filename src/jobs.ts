@@ -637,7 +637,7 @@ export class Jobs implements vscode.Disposable {
     if (!(error instanceof ServiceError)) {
       return t('Kirimasim could not complete the request. {0}', String(error));
     }
-    const { code, field, unsupportedOptions } = error.body;
+    const { code, field, pattern, unsupportedOptions } = error.body;
     if (project && code === 'UNAVAILABLE' && field === 'executable') {
       return t('Python was not found. Check the user setting kirimasim.pythonPath, or python3 on PATH.');
     }
@@ -658,6 +658,9 @@ export class Jobs implements vscode.Disposable {
     }
     if (field?.startsWith('files.coverage_sha256')) {
       return t('U0 scan requires the original coverage file. Check files.coverage_sha256 in the simulation result.');
+    }
+    if (typeof pattern === 'string') {
+      return t('kirimasim takes {0} as a pattern and would read other files. Rename the file or folder without *, ? or "..." at the start.', pattern);
     }
     if (Array.isArray(unsupportedOptions)) {
       return t('U0 scan cannot use {0}. Select a separate simulation without these options.', unsupportedOptions.join(', '));

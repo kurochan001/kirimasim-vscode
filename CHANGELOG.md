@@ -23,6 +23,7 @@
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
 - **Correction:** a rerun of a failed attempt keeps the options `--uvm` and `--sync-random` of a regression of the UVM template. It ran with the Accellera UVM and fixed synchronizers before. **Runs** also shows how many simulations reported random synchronizer depths.
 - **Correction:** a report of kirimasim-formal-native could be refused although it was valid. This happened when every target was decided but the search for a path of the full depth ran out of time. It now opens with its witnesses and a warning.
+- **Correction:** kirimasim takes a source whose path contains `*` or `?`, or a name that starts with `...`, as a pattern. A run then read files that were not chosen. The extension now refuses such a source before the confirmation.
 - **Correction:** a line break inside a name or message of a result file could look like a line of its own in the details. The text after it now stands behind a bar.
 - **Correction:** in a narrow panel, the buttons above a schematic could lie outside it. They now move to a line of their own. A click on the drawing no longer puts a frame around it.
 

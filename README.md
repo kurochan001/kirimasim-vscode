@@ -245,7 +245,7 @@ The shaded intervals start at 2 ns and 8 ns. The red dots mark the changes to `d
 
 ### Run options and cancellation
 
-- **Sources.** Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. For multiple files, choose their order before entering the top module name as a simple identifier.
+- **Sources.** Select one or more regular `.sv` or `.v` files in one workspace folder, without symlinks. For multiple files, choose their order before entering the top module name as a simple identifier. The path may not contain `*` or `?`, and no file or folder in it may start with `...`. kirimasim takes such a path as a pattern and would also read files that you did not choose.
 - **Measurements.** Choose a preset from the table below. If you need both a UNR scan and a waveform, run the simulation twice and keep the outputs separate.
 - **Static hierarchy.** Choose **Kirimasim: Inspect Design…** in the Command Palette. Try [design.sv](test/fixtures/design.sv) with top `demo`. The extension skips the measurement step.
 - **Unsaved edits.** The confirmation dialog can offer **Save and Review Again** or **Run from Disk**. Changed files or a changed executable invalidate the preview.

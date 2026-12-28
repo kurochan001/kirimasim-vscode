@@ -38,6 +38,20 @@ def is_child_path(path: str) -> bool:
     return is_relative_path(path) and all(part not in ("", ".", "..") for part in path.split("/"))
 
 
+def is_pattern(path: str) -> bool:
+    """Whether kirimasim takes the path of a source as a pattern (``*``, ``?``, or a name that starts with ``...``).
+
+    It then reads the files that match, in some cases without the one of this name. No spelling prevents it.
+    """
+    return "*" in path or "?" in path or any(part.startswith("...") for part in path.split("/"))
+
+
+def refuse_pattern(path: str, field: str) -> None:
+    if is_pattern(path):
+        raise ReaderError(REFUSED, "kirimasim takes this path as a pattern and would read other files", field=field,
+                          pattern=path)
+
+
 def same_version(before: os.stat_result, after: os.stat_result) -> bool:
     return (os.path.samestat(before, after) and before.st_size == after.st_size
             and before.st_mtime_ns == after.st_mtime_ns and before.st_ctime_ns == after.st_ctime_ns)

@@ -2291,6 +2291,37 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(api.schematic.current, undefined);
   });
 
+  await step('T12 a source whose name kirimasim takes as a pattern is refused before the confirmation', async () => {
+    const source = uri('patterns/ga?e.sv');
+    await vscode.workspace.fs.writeFile(source, Buffer.from('module gate; endmodule\n'));
+    const [asked, warned]: string[][] = [[], []];
+    const outputs: vscode.Uri[] = [];
+    const jobs = new Jobs(api.services, async (output) => { outputs.push(output); }, {
+      showOpenDialog: async () => [source],
+      showInputBox: async () => 'gate',
+      showQuickPick: async (items) => items[0],
+      showWarningMessage: async (message, _options, ...buttons) => {
+        asked.push(message);
+        return buttons[0];
+      },
+    });
+    const original = vscode.window.showWarningMessage;
+    Object.assign(vscode.window, { showWarningMessage: async (message: string) => { warned.push(message); } });
+    try {
+      await jobs.launch('inspect');
+      await jobs.launch('simulation');
+    } finally {
+      Object.assign(vscode.window, { showWarningMessage: original });
+      jobs.dispose();
+      await vscode.workspace.fs.delete(uri('patterns'), { recursive: true });
+    }
+    assert.deepEqual([asked, outputs], [[], []]);
+    assert.equal(warned.length, 2);
+    for (const message of warned) {
+      assert.match(message, /^kirimasim takes patterns\/ga\?e\.sv as a pattern and would read other files\. Rename/);
+    }
+  });
+
   await step('SPICE-01–03, T45 and T51 draw a netlist, follow a selection both ways and update at each save', async () => {
     const { spice } = api;
     const [netlist, included] = [uri('spice/top.sp'), uri('spice/lib/buf.inc')];

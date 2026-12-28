@@ -31,6 +31,7 @@
   "Simulations": "シミュレーション",
   "Random synchronizer depths": "シンクロナイザーの段数のランダム化",
   "reported by {0} of {1} simulations": "{1} 回のシミュレーション中 {0} 回が段数を記録",
+  "kirimasim takes {0} as a pattern and would read other files. Rename the file or folder without *, ? or \"...\" at the start.": "kirimasim は {0} をパターンとして扱い、ほかのファイルも読み込みます。* と ? を含まず、\"...\" で始まらない名前に、ファイルまたはフォルダーを変えてください。",
   "kirimasim-regress refused the request. Check stderr.log.": "kirimasim-regress が要求を受け付けませんでした。stderr.log を確認してください。",
   "Regression  {0}": "回帰テスト  {0}",
   "Repeated regression": "再実行元の回帰テスト",

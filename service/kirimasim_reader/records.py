@@ -14,7 +14,7 @@ from typing import Any
 from . import check, formal, spice_control, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened, Source
-from .paths import FileBytes, LinkCheck, Root, is_child_path
+from .paths import FileBytes, LinkCheck, Root, is_child_path, is_pattern
 
 Record = dict[str, Any]
 LOG_LIMIT = 8 * 1024 * 1024
@@ -530,6 +530,8 @@ def verified_inputs(root: Root, opened: Opened, top: str | None = None) -> tuple
           or summary["recordedExitCode"] != result["exitCode"] or result["args"] != doc.get("args")
           or not result["base"] or result["base"]["path"] != "."):
         return {}, []
+    if any(is_pattern(rel) for rel in doc["sources"]):
+        return {}, []  # an older version of the extension started it, and it can have read other files
     return doc["sources"], records
 
 

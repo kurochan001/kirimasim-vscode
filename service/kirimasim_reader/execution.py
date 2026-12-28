@@ -21,7 +21,7 @@ from typing import IO, Any
 from . import (check, design, formal, regress_plan, regression, rerun, scan, spice_control, spice_run, strictjson, unr,
                uvm_regression, uvm_run)
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
-from .paths import FileBytes, Root, same_version
+from .paths import FileBytes, Root, refuse_pattern, same_version
 from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, TERMINAL, UVM_OPTIONS, WAVE_DIGEST,
                       formal_arguments, planned_waveform, simulator_args)
 
@@ -213,6 +213,8 @@ def _simulator(inputs: LaunchInputs, params: Record, kind: str, output: str) -> 
         raise ReaderError(INVALID_INPUT, "only a waveform has a digest", field="waveDigest")
     schematic = check.boolean(params, "schematic") if "schematic" in params else False
     sources = _sources(inputs, params)
+    for index, rel in enumerate(sources):
+        refuse_pattern(rel, f"sources[{index}]")
     args, result = simulator_args(kind, top, sources, output, instrument, wave_format, extended=extended,
                                   toggle=toggle, schematic=schematic, wave_digest=wave_digest)
     return {"top": top, "sources": sources, "args": args, "result": result,

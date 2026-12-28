@@ -15,7 +15,7 @@ from typing import Any
 
 from . import check, simulation, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
-from .paths import FileBytes, Root, is_child_path, is_relative_path
+from .paths import FileBytes, Root, is_child_path, is_relative_path, refuse_pattern
 from .records import scan_arguments, simulation_metadata
 
 Record = dict[str, Any]
@@ -111,6 +111,8 @@ def _simulation(root: Root, result: FileBytes, top: str, coverage: str,
              "a simulation directory inside this workspace folder")
     _require(_resolve(root, options["--coverage"], cwd, "args") == coverage, "simulation.coverage",
              "the coverage file recorded in args")
+    for arg in recorded:
+        refuse_pattern(arg, "simulation.sources")
     _require([_resolve(root, arg, cwd, "args") for arg in recorded] == sources, "simulation.sources",
              "the same source files in recorded order")
     return simulation.coverage_digest(simulation.coverage_hashes(files), 0), args
