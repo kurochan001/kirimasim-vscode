@@ -213,12 +213,14 @@ class UvmRegressionTests(ReaderCase):
         # Older or shorter summaries lack them.
         for key in ("simulations", "formal", "coverage", "failures"):
             self.summary.pop(key)
+        self.assertNotIn("syncRandom", template, "written since dv.py regress has --sync-random")
         self.write()
         run = self.open()
         self.assertEqual((run["warnings"], [key for key in run["template"] if key in ("simulations", "formal", "coverage")]), ([], []))
         failure = {"part": "sim", "item": "FIFO-01", "test": "t_fifo", "seed": 2, "runs": [{"run": "a", "reason": "b", "again": "c"}]}
         cases = [
             ("simulations", [4, 3]), ("simulations", {"runs": 3, "passed": 4}), ("simulations", {"runs": 3}),
+            ("sync_random", {"requested": 1, "active": 2}), ("sync_random", {"requested": 1}), ("sync_random", 3),
             ("formal", {"assert": 1}), ("formal", {"assert": {"bounded": "1"}}), ("formal", {f"k{n}": {} for n in range(201)}),
             ("coverage", {"cmd_dma": {}}), ("coverage", {"cmd_dma": {**build, "line": [5, 4]}}),
             ("coverage", {"cmd_dma": {**build, "line": [1]}}), ("coverage", {"cmd_dma": {**build, "line": [1.5, 2]}}),
@@ -231,8 +233,10 @@ class UvmRegressionTests(ReaderCase):
                 self.write(**{key: value})
                 run = self.open()
                 self.assertEqual(self.codes(run), [("FIGURE_OMITTED", None, key)])
-                self.assertNotIn(key, run["template"])
+                self.assertNotIn({"sync_random": "syncRandom"}.get(key, key), run["template"])
                 self.assertEqual(run["total"], 6)
+        self.write(sync_random={"requested": 4, "active": 3})
+        self.assertEqual(self.open()["template"]["syncRandom"], {"requested": 4, "active": 3})
 
     def test_line_warnings_name_their_part_and_do_not_count_as_classes(self):
         rows = self.rows("sim")

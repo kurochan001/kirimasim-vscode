@@ -845,6 +845,7 @@ Editing or replacing a log expires its previews. If the reader detects a change 
 - `kirimasim-regress` has no option for a single seed, so **every failed seed of the test runs again**. The dialog lists them.
 - The plan saved with the regression applies, not the plan file of today. The RTL, the scripts and the settings files are those on disk now.
 - The plan decides which programs start, and they run with your permissions. Repeat only regressions that you trust.
+- A regression of the UVM template with `--uvm kirima` or `--sync-random` runs again with the same options. The dialog shows them as environment variables. They come from the `run.json` of a simulation in that regression.
 - `kirimasim.runTimeoutSeconds` covers the whole rerun. Raise it for long tests.
 - After **Cancel**, `kirimasim-regress` ends its jobs one after the other, each with a grace period of 10 seconds by default. Wait for the notification.
 - In a regression of the UVM template, the attempts of the part `evidence` cannot run again this way. The reruns of `sim` write waveforms if the field `wave_arg` of the item table is `--waves`, as in templates from [`364f9b1`](https://github.com/kurochan001/kirimasim-uvm-template/commit/364f9b1) on.

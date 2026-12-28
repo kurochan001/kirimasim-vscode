@@ -134,7 +134,7 @@ test('IO-06: a template regression shows its summary as written and each part ap
 
 test('IO-06: figures of the template are shown as written, and what did not pass stands first', () => {
   const figures = { ...template, items: { 'A-01': 'not selected', 'B-01': 'pass', 'C-01': 'not run', 'D-01': 'fail', 'E-01': 'timeout' },
-    simulations: { runs: 11, passed: 2 }, formal: { assert: { proven: 2, bounded: 1 }, cover: { reached: 3 } },
+    simulations: { runs: 11, passed: 2 }, syncRandom: { requested: 11, active: 9 }, formal: { assert: { proven: 2, bounded: 1 }, cover: { reached: 3 } },
     coverage: { cmd_dma: { runs: 1, shares: { covergroups: [217, 721], line: [575, 576], toggle: [9999, 10000], covers: [0, 0] } } } };
   const parts = [{ ...uvm.parts[0], counts: { fail: 2, pass: 2 }, reruns: 1 }, { ...uvm.parts[1], reruns: 2 }];
   const fields = runFields(uvmRun({ ...uvm, parts, template: figures }), plain);
@@ -142,6 +142,7 @@ test('IO-06: figures of the template are shown as written, and what did not pass
   assert.deepEqual(fields.map(([label]) => label).filter((label) => label.startsWith('Items')),
     ['Items · fail', 'Items · timeout', 'Items · not run', 'Items · pass', 'Items · not selected']);
   assert.equal(summary.Simulations, '2 of 11 passed');
+  assert.equal(summary['Random synchronizer depths'], 'reported by 9 of 11 simulations');
   assert.equal(summary['Formal · assert'], '2 proven · 1 bounded');
   assert.equal(summary['Formal · cover'], '3 reached');
   // Rounded down, so nothing reads as complete before it is.
@@ -149,6 +150,8 @@ test('IO-06: figures of the template are shown as written, and what did not pass
     '1 run · covergroups 30.0 % (217 of 721) · line 99.8 % (575 of 576) · toggle 99.9 % (9999 of 10000) · covers nothing to count');
   assert.equal(summary['Part · sim'], 'Finished · 2 fail · 2 pass · 1 of them a diagnostic rerun');
   assert.equal(summary['Part · formal'], 'Finished · 2 pass · 2 of them diagnostic reruns');
+  const usual = Object.fromEntries(runFields(uvmRun({ ...uvm, template: { ...figures, syncRandom: { requested: 0, active: 0 } } }), plain));
+  assert.ok(!('Random synchronizer depths' in usual));
   const omitted = { ...uvm, kind: 'regression', warnings: [{ code: 'FIGURE_OMITTED', field: 'coverage', message: 'coverage is no object' }] };
   assert.match(noteLines(omitted, plain)[0], /Cannot show coverage from summary\.json\. It is malformed or too large\.$/);
   assert.equal(regressionAlert(omitted), false);

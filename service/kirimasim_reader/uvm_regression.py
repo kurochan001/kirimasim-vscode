@@ -10,19 +10,24 @@ from __future__ import annotations
 import os
 import re
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 from . import check as c, regression, strictjson
-from .errors import INCOMPLETE, STALE_REFERENCE, UNSUPPORTED_SCHEMA, ReaderError
+from .errors import INCOMPLETE, INVALID_INPUT, STALE_REFERENCE, UNSUPPORTED_SCHEMA, ReaderError
 from .model import Opened, Source
 from .paths import FileBytes, Root
+from .records import RERUN_ENVIRONMENT
 
 SCHEMA = "kirimasim-uvm-template.regression/1"
+RUN_SCHEMA = "kirimasim-uvm-template.run/1"
 SUMMARY = "summary.json"
+RUN = "run.json"
 PARTS = ("sim", "evidence", "formal")
 MAX_PARTS = 16
 MAX_FIGURES = 200
-FIGURES = ("simulations", "formal", "coverage")
+MAX_LOOKS = 100  # Attempts in which a rerun looks for run.json
+FIGURES = {"simulations": "simulations", "formal": "formal", "coverage": "coverage", "sync_random": "syncRandom"}
 NAME = re.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 Record = dict[str, Any]
 
@@ -93,18 +98,26 @@ def _coverage(value: Any, field: str) -> Record:
     return builds
 
 
+def _sync_random(value: Any, field: str) -> Record:
+    """The simulations with ``--sync-random``, and those of them that told the depths of their synchronizers."""
+    found = {name: int(c.counter(c.obj(value, field), name, field)) for name in ("requested", "active")}
+    if found["active"] > found["requested"]:
+        raise c.inconsistent(field, "more simulations reported depths than were asked to")
+    return found
+
+
 def _figures(doc: Record) -> tuple[Record, list[Record]]:
     """Numbers that no row of a part repeats. A malformed one is left out, and the results still open."""
     shown: Record = {}
     warnings: list[Record] = []
-    for key, read_figure in zip(FIGURES, (_simulations, _formal, _coverage), strict=True):
+    for (key, name), read_figure in zip(FIGURES.items(), (_simulations, _formal, _coverage, _sync_random), strict=True):
         if key not in doc:
             continue
         try:
             found = read_figure(doc[key], key)
             if len(found) > MAX_FIGURES or any(isinstance(v, dict) and len(v.get("shares", v)) > MAX_FIGURES for v in found.values()):
                 raise c.inconsistent(key, f"more than {MAX_FIGURES} entries")
-            shown[key] = found
+            shown[name] = found
         except ReaderError as exc:
             warnings.append({"code": "FIGURE_OMITTED", "field": key, "message": f"{SUMMARY}: {exc.message}"})
     return shown, warnings
@@ -167,6 +180,44 @@ def _differences(name: str, recorded: Record, opened: Opened, doc: Record) -> li
         out.append({"code": "SUMMARY_MISMATCH", "part": name, "field": field, "recorded": texts[0], "found": texts[1],
                     "message": f"{SUMMARY} and {name} disagree on {field}: {texts[0]} and {texts[1]}"})
     return out
+
+
+def _run_records(root: Root, item: regression.Attempt) -> list[str]:
+    """Where the runner of the template puts run.json: in out/, or in out/<test>/ if the job holds several tests."""
+    out = os.path.join(root.real, os.path.dirname(item.row["logPath"]), "out")
+    try:
+        names, _ = root.names(out, limit=MAX_FIGURES)
+    except (OSError, ReaderError):
+        return []  # Not there, or a link that another runner made
+    return [os.path.join(out, name) for name in names if os.path.basename(name) == RUN and name.count("/") < 2]
+
+
+def environment(root: Root, opened: Opened, test: str, read_file: Callable[..., FileBytes]) -> dict[str, str]:
+    """The options of ``dv.py regress`` that its jobs get only through their environment.
+
+    A rerun without them would test another UVM or other synchronizers. All jobs of a part have the same ones, so one
+    record of a simulation is enough. The attempts of the test come first, because a stopped simulation has no record.
+    """
+    rows = sorted((item for item in opened.views["regression"] if item.row["kind"] == "test" and "logPath" in item.row),
+                  key=lambda item: item.row["test"] != test)
+    for path in (path for item in rows[:MAX_LOOKS] for path in _run_records(root, item)):
+        try:
+            run = strictjson.loads(read_file(path, field=RUN).data)
+        except ReaderError:
+            continue
+        if not isinstance(run, dict) or run.get("schema") != RUN_SCHEMA or "uvm" not in run:
+            continue  # Of another script, or of a template without these options
+        try:
+            found = {"DV_UVM": c.text(run, "uvm"), "DV_SYNC_RANDOM": str(int(c.boolean(run, "sync_random")))}
+        except ReaderError as exc:
+            raise exc.at(root.rel(path))
+        if found["DV_SYNC_RANDOM"] == "1" and "masterSeed" in opened.summary:
+            found["DV_SYNC_MASTER_SEED"] = opened.summary["masterSeed"]  # For the tests without a seed
+        for name, value in found.items():
+            if not RERUN_ENVIRONMENT[name].fullmatch(value):
+                raise ReaderError(INVALID_INPUT, f"{root.rel(path)} has no usable value for {name}", path=root.rel(path), field=name)
+        return found
+    return {}
 
 
 def read(directory: str, root: Root, depth: int, *, summary: tuple[FileBytes, Record] | None = None) -> Opened:

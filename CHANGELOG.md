@@ -17,6 +17,7 @@
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.
 - **Large files** open in about half the time. A coverage file of 55 MB takes about two seconds.
 - **Correction:** a regression of `dv.py regress --wave-rerun` was shown with **Conflicting summary**, because the second runs were counted as jobs.
+- **Correction:** a rerun of a failed attempt keeps the options `--uvm` and `--sync-random` of a regression of the UVM template. It ran with the Accellera UVM and fixed synchronizers before. **Runs** also shows how many simulations reported random synchronizer depths.
 - **Correction:** in a narrow panel, the buttons above a schematic could lie outside it. They now move to a line of their own. A click on the drawing no longer puts a frame around it.
 
 ## 0.1.0 (2026-12-27)

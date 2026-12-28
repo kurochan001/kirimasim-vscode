@@ -208,7 +208,10 @@ test('IO-06 a rerun record names the test, the seeds and the regression that it 
   assert.equal(fields['Repeated seeds'], '7, unseeded');
   assert.equal(fields['Repeated regression'], 'nightly');
   assert.equal(fields['Root of the plan'], '.');
-  assert.ok(!('Top' in fields) && !('Sources' in fields));
+  assert.ok(!('Top' in fields) && !('Sources' in fields) && !('Environment variables' in fields));
+  const template = { ...opened, environment: { DV_UVM: 'kirima', DV_SYNC_RANDOM: '1' } };
+  assert.equal(Object.fromEntries(runFields({ kind: 'execution', path: 'runs/ab', rootName: 'a', opened: template }, plain))['Environment variables'],
+    'DV_UVM=kirima, DV_SYNC_RANDOM=1');
   assert.match(seedList(Array.from({ length: 23 }, (_, seed) => String(seed)), plain), /^0, 1, .*, 19 and 3 more$/);
 });
 

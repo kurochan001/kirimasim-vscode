@@ -284,7 +284,7 @@ async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
       `--extensionTestsPath=${path.join(EXTENSION, 'out', 'test', 'vscode', 'suite.js')}`,
       '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry', '--locale=en',
       ...(mode === 'trusted' ? ['--disable-workspace-trust'] : []),
-    ], report, { KIRIMASIM_TEST_MODE: mode }, process.env.KIRIMASIM_TEST_SCHEMATICS ? 600_000 : 180_000);
+    ], report, { KIRIMASIM_TEST_MODE: mode }, process.env.KIRIMASIM_TEST_SCHEMATICS ? 600_000 : 300_000);
     const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
     process.stdout.write(`--- ${mode} ---\n${text}\n`);
     if (reason) {

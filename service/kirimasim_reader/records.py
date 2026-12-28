@@ -34,6 +34,9 @@ TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")  # As kirimasim-regr
 SPICE_WAVES = re.compile(r"waves(?:\.raw|_(?:ac|disto)[^/\\\x00-\x1f\x7f]{0,200}\.csv)")
 RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
+# dv.py regress of kirimasim-uvm-template passes its options to the jobs in these variables only.
+RERUN_ENVIRONMENT = {"DV_UVM": re.compile("[a-z][a-z0-9-]{0,31}"), "DV_SYNC_RANDOM": re.compile("[01]"),
+                     "DV_SYNC_MASTER_SEED": re.compile("[0-9]{1,20}")}
 
 
 @dataclass(slots=True)
@@ -134,7 +137,12 @@ def _rerun_fields(doc: Record, directory: str) -> Record:
         _require(item.get("path") == os.path.normpath(os.path.join(source, file)), name)
         _hash(item.get("sha256"), name)
     _require(doc.get("result") == directory + "/regression/regression.json", "result")
-    return {"test": test, "seeds": seeds, "rerunOf": source, "rerunRoot": place}
+    fields = {"test": test, "seeds": seeds, "rerunOf": source, "rerunRoot": place}
+    if "environment" in doc:
+        fields["environment"] = environment = check.obj(doc["environment"], "environment")
+        _require(all(name in RERUN_ENVIRONMENT and isinstance(value, str) and RERUN_ENVIRONMENT[name].fullmatch(value)
+                     for name, value in environment.items()), "environment")
+    return fields
 
 
 def _before_launch(doc: Record) -> bool:

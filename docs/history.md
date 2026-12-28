@@ -1850,7 +1850,7 @@ WSL2 and Remote SSH are still open.
 | The page in Chrome 159 without a window, with the real service | A file of 128 MB with 4 million points opened in 2.9 s. Zooming and moving took 28 to 218 ms while other programs kept the computer busy |
 | Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 99 steps and Restricted Mode passed, among them the two new ones for waveforms and runs |
 
-**Not run:** the [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
+**Not run then:** the [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90 and Linux, which [followed on the same day](#waveforms-of-spice-netlists-inside-vs-code-on-macos-and-ubuntu-s1), WSL2 and Remote SSH.
 
 ### UNR analyses with the current tools (IO-04, T16)
 
@@ -1905,3 +1905,38 @@ The first part of [S5](spice.md#waveforms) followed on 2026-12-28. The schematic
 **Two faults of S1 are corrected.** The desktop suite of S1 stopped in most runs, because the panel gave no answer when all the signals that the schematic asked for were shown already. And if several points shared the time at the edge of the visible range, as after a jump at time 0, only one of them was drawn.
 
 **Not run:** the new [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
+
+### Waveforms of SPICE netlists inside VS Code on macOS and Ubuntu (S1)
+
+On 2026-12-28 the [steps for runs and waveforms](acceptance.md#runs-and-waveforms-of-spice-netlists-s1) ran inside VS Code, which [the first record](#runs-and-waveforms-of-spice-netlists-s1) still lacked. A script sent mouse and key events to the window, as for [the editing of a netlist](#editing-a-netlist-inside-vs-code-on-macos-and-ubuntu-s7b), with the same hosts and the same kirimaspice `0b2ae43`.
+
+| Check | Result |
+|---|---|
+| The eight steps, looked at in 18 points, with VS Code 1.151.1 and 1.90.0 | Passed on macOS and on Ubuntu |
+| 6,000 raw files with random values and damage, read by the service and compared with a separate program | No crash. The 5,874 ranges compared had the right values |
+
+The checks found two faults, which are corrected:
+
+- **A step at the edge of the whole view was not drawn.** Of several points with the same time, the service gave only one if that time was the first or the last of the view. `5e5c7c6` gives all of them.
+- **The desktop suite waited in vain** in three of four runs at `4e88796`. A signal that the panel already shows is not drawn again, but the step waited for that. It passed only when the panel changed its size at that moment. The panel answers now in any case (`5e93254`).
+
+WSL2 and Remote SSH are still open.
+
+### Options of a template regression in its reruns (IO-06, RUN-01)
+
+Up to [`acbef59`](https://github.com/kurochan001/kirimasim-uvm-template/commit/acbef59ddd4769abb7bdedf8687a0715ff66a409) `dv.py regress` of the UVM template learned to choose Kirima UVM with `--uvm` and random synchronizer depths with `--sync-random`. It hands both to its jobs in environment variables, and no file of kirimasim-regress keeps them. **Rerun Failed Attempt…** therefore repeated such a failure with the Accellera UVM and fixed synchronizers, without a word. The failure could vanish for that reason alone.
+
+The reader now takes the options from the `run.json` of a simulation in the regression. The dialog and the record name them, and the rerun gets them.
+
+| Check on macOS with kirimasim 0.7.5, kirimasim-regress `ee3f6af` and a bug put into a copy of the template | Result |
+|---|---|
+| Two failures of a regression with `--uvm kirima --sync-random`, repeated before the change | `run.json` of the new attempts says `accellera` and `sync_random: false` |
+| The same two after the change | `kirima` and `true`, with the same seeds |
+| Three failures of a design with 12 synchronizers, one of a test without a seed | All 12 depths are the same as in the first run, also in the attempts with waveforms |
+| [The contract check](../scripts/check-uvm.py) with the template at `acbef59` | Passed |
+| Python and TypeScript tests, after merging with the values on the schematic | 505 and 233 passed |
+| Desktop suite with VS Code 1.151.1 and 1.90.0 on macOS and on Ubuntu | All 101 steps and Restricted Mode passed in each of the four runs, without a skipped step |
+
+**Two runs on Ubuntu stopped after 38 steps first.** The `tar` of macOS had added a `._` file for each file of the copied sources. Without them all steps passed. The suite now has 300 seconds for each mode, because 180 were not always enough on a busy computer.
+
+A rerun of a rerun has no master seed, because kirimasim-regress records none for it. A test without a seed then stops with the message of the template that it needs one.

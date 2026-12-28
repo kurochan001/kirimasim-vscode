@@ -535,6 +535,7 @@ class Execution:
                     result["outputConflict"] = True
                     return
                 process = subprocess.Popen([plan["executable"], *plan["args"]], cwd=plan["cwd"], shell=False,
+                                           env={**os.environ, **plan.get("environment", {})},
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            start_new_session=True)
                 self._update(state="running")

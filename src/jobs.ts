@@ -8,7 +8,7 @@ import { Backend, canSaveEdits, Choice, Edit, endedWithResult, inputPaths, Job, 
 import { ServiceError } from './protocol';
 import { processState } from './records';
 import type { RunEntry } from './runs';
-import { coverageAssociation, designChangedWarning, exitWarning, filesChangedWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList } from './format';
+import { coverageAssociation, designChangedWarning, exitWarning, filesChangedWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList, variables } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks, quote } from './text';
 
@@ -32,6 +32,7 @@ function rerunDetail(plan: Preview): string[] {
     script !== undefined ? t('Script of the saved plan  {0}', quote(script))
       : t('Build of the saved plan  {0} ({1})', quote(build ?? ''), simulator ?? '-'),
     t('Root of the plan  {0}', quote(plan.root ?? '')),
+    ...(plan.environment ? [t('Environment variables  {0}', variables(plan.environment))] : []),
   ];
 }
 

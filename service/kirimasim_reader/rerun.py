@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from . import check, regression, strictjson
+from . import check, regression, strictjson, uvm_regression
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, ReaderError
 from .paths import Root
 from .records import RERUN_INPUTS, TEST_NAME, rerun_arguments
@@ -115,8 +115,10 @@ def prepare(root: Root, params: Record, output: str, *, read: Any) -> Record:
     seeds = [item.row["seed"] for item in regression.replayable(opened.views["regression"]) if item.row["test"] == test]
     if not seeds:
         raise ReaderError(INVALID_INPUT, f"no attempt of {test} failed, so there is nothing to repeat", field="test")
+    environment = uvm_regression.environment(root, opened, test, read)
     files = dict(zip(RERUN_INPUTS, (metadata, results, plan), strict=True))
     return {"test": test, "seeds": seeds, "regression": directory, "root": place, "runner": runner,
+            **({"environment": environment} if environment else {}),
             "inputs": {name: {"path": file.rel, "sha256": file.sha256} for name, file in files.items()},
             "stopSeconds": stop_wait(doc, len(seeds)),
             "args": rerun_arguments(directory, place, test, output), "result": f"{output}/regression/{regression.META}"}

@@ -267,15 +267,15 @@ U0 が未達と報告しただけで除外候補を作ることはありませ�
 
 | `results.open` の項目 | 内容 |
 | --- | --- |
-| `template` | `summary.json` の `run`、`date`、`commit`、`changed`、`tools`、`masterSeed`、`partial` と、`items` にある項目ごとの判定。記録のまま渡す。ここでの `partial` はテンプレートの用語。`simulations`、`formal`、`coverage` も、あれば渡す。`coverage` はビルドごとに `runs` を持ち、`shares` に種類ごとの到達数と全数を持つ |
+| `template` | `summary.json` の `run`、`date`、`commit`、`changed`、`tools`、`masterSeed`、`partial` と、`items` にある項目ごとの判定。記録のまま渡す。ここでの `partial` はテンプレートの用語。`simulations`、`formal`、`coverage` も、あれば渡す。`sync_random` は `syncRandom` として渡す。シンクロナイザーの段数のランダム化を指定したシミュレーションの数 `requested` と、段数を記録した数 `active` を持つ。`coverage` はビルドごとに `runs` を持ち、`shares` に種類ごとの到達数と全数を持つ |
 | `parts` | 読めた部分ごとの概要。`name`、`total`、`counts`、完了に関する項目、計画のダイジェストを持つ。診断再実行があれば、その数を `reruns` に持つ |
 | `counts`、`total` | すべての部分を合わせた試行の数 |
 
 行と詳細には `part` があり、`origin` はその名前で始まります。`filter.part` で部分を1つ選べます。ログ、波形、共通のディレクトリは、部分の中で解決します。別の部分の試行であっても、同じログを共有することは認めません。
 
-根拠は各部分の結果で、集計によって変わることはありません。リーダーは `tags`、`start`、`end`、`jobs`、`results`、`master_seed` を比べ、違いごとに `SUMMARY_MISMATCH` を返し、`recorded` と `found` に両方の値を入れます。`jobs` と `results` は、`wave` でない行を数えて比べます。`dv.py regress --wave-rerun` は不合格のジョブをもう一度実行しますが、判定は1回目のものが残るためです。除外した行がある部分では、この2つを比べません。項目の判定と、`simulations`、`formal`、`coverage` の数値は行から導けないため、照合せずに表示します。
+根拠は各部分の結果で、集計によって変わることはありません。リーダーは `tags`、`start`、`end`、`jobs`、`results`、`master_seed` を比べ、違いごとに `SUMMARY_MISMATCH` を返し、`recorded` と `found` に両方の値を入れます。`jobs` と `results` は、`wave` でない行を数えて比べます。`dv.py regress --wave-rerun` は不合格のジョブをもう一度実行しますが、判定は1回目のものが残るためです。除外した行がある部分では、この2つを比べません。項目の判定と、`simulations`、`formal`、`coverage`、`syncRandom` の数値は行から導けないため、照合せずに表示します。
 
-不合格の試行の `results.detail` は、`failures` のうち部分・項目・テスト・seed が同じものから、失敗したシミュレーションごとの `run`、`reason`、`again` を `failedRuns` に返します。`failures` は1回目の実行を指すため、診断再実行には付けません。`simulations`、`formal`、`coverage`、`failures` の形式が想定と違うか、200 件（`failures` では1つのジョブのシミュレーションの数）を超えるときは、その項目だけを省き、警告 `FIGURE_OMITTED` を返します。`seeds` と `failures[].rerun` は、同じ事実が行にあるため返しません。
+不合格の試行の `results.detail` は、`failures` のうち部分・項目・テスト・seed が同じものから、失敗したシミュレーションごとの `run`、`reason`、`again` を `failedRuns` に返します。`failures` は1回目の実行を指すため、診断再実行には付けません。`simulations`、`formal`、`coverage`、`sync_random`、`failures` の形式が想定と違うか、200 件（`failures` では1つのジョブのシミュレーションの数）を超えるときは、その項目だけを省き、警告 `FIGURE_OMITTED` を返します。`seeds` と `failures[].rerun` は、同じ事実が行にあるため返しません。
 
 `summary.json` にあるのに存在しない部分は `PART_MISSING`、読めない部分は `PART_UNREADABLE` とし、`reason` に理由のコードを入れます。残りの部分は開き、存在しない部分のファイルも監視します。記載がないのに存在する部分は `PART_NOT_LISTED` とします。読める部分が1つもなければ、最初のエラーを返します。部分の名前は英数字と `_`、`-` だけの64文字以内、数は最大16です。[例](example/uvm-regression)には3つの部分があります。
 
@@ -446,6 +446,8 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 `fromExecution` を指定すると、manifest の `argv`、計画のパスとハッシュ、入力パスの基準、順序を含む各入力の役割、パス、SHA-256 をその要求と照合します。入力名は計画のディレクトリを基準に文字列だけで解決し、元の入力ファイルにはアクセスしません。相違があればスキャンの出力3ファイルを読む前に、`inputs` に対する `STALE_REFERENCE` を返します。実行記録とログは引き続き読めます。
 
 再実行の引数は `run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression` です。ワークスペースフォルダー自体は `.` で表します。試行に記録されたコマンドは使いません。プレビューには、`test`、失敗した `seeds`、`stopSeconds`、ハッシュ付きの `inputs.regression`・`inputs.results`・`inputs.plan` が入ります。`runner` は、このテストについて計画が指す `script`、または `build` と `simulator` です。`results.jsonl` のハッシュが要求と異なる場合や除外された行がある場合、`plan.json` がないか SHA-256 が `plan.digest` と異なる場合、そのテストに失敗した試行がない場合、ワークスペースフォルダーが回帰テストそのもので `runs/` がその中にできてしまう場合は拒否します。実行サービスは `kirimasim-regress` を1回起動します。ジョブを起動するのはこのツールで、それぞれ別のセッションで動きます。
+
+kirimasim-uvm-template の `dv.py regress` は、`--uvm` と `--sync-random` を環境変数だけでジョブに渡します。計画にも `regression.json` にも残りません。そこでプレビューは、試行の `out/` か `out/<test>/` にある `run.json`（`kirimasim-uvm-template.run/1`）を、そのテストの試行から順に、最大 100 件の試行で探します。`uvm` を持つ最初のものから、`environment` に `DV_UVM`、`DV_SYNC_RANDOM`（`0` か `1`）を入れます。`1` で、マスターシードの記録もあれば、`DV_SYNC_MASTER_SEED` も入れます。実行サービスは、これらを自分の環境変数に加えて起動し、`request.json` に残します。記録を開き直すときは、この3つの名前と想定した形式の値だけを認めます。該当するファイルがなければ、`environment` はありません。
 
 停止すると、`kirimasim-regress` はジョブを1つずつ終わらせてから 130 で終了します。そのため実行サービスは、このプロセスだけに TERM を1回送ります。同じプロセスグループには、ツールがジョブの残りを探すための `ps` もいるためです。ツールを起動したスクリプトがシグナルを伝えずに終わったときは、グループに1回送ります。その後、最長 `stopSeconds` まで待ちます。長さは 10 秒に、同時に動くジョブ1つにつき、猶予と 6 秒を加えたものです。プレビューでは、猶予と同時に動く数を保存した回帰テストから読みます。停止するときは、ツールが最初のジョブより前に書く新しい `regression.json` からも読み、長いほうを使います。ツールを強制終了した場合はジョブが残っている可能性があるため、状態を `endUnconfirmed` とします。新しい `regression.json` が `cleanup_error=true` の場合や、ツール自体の失敗で終了も中断もしていない場合は、`jobsMayRemain=true` とします。新しい `regression.json` は、`replay.results_sha256`、計画のダイジェスト、再実行したテストと seed の集合が要求と一致するときに受け付けます。一致しなければ `inputMismatch=true` とします。`regression.json` には新しい `results.jsonl` のハッシュがないため、完了記録の `attemptsSha256` に残します。保存した記録を開くと、`test`、`seeds`、`rerunOf`、`rerunRoot` を返します。
 

@@ -423,6 +423,10 @@ function templateFigures(template: Fields, t: Translate): Array<[string, string]
   if (isObject(template.simulations)) {
     rows.push([t('Simulations'), t('{0} of {1} passed', str(template.simulations.passed), str(template.simulations.runs))]);
   }
+  const { syncRandom } = template;
+  if (isObject(syncRandom) && syncRandom.requested) {
+    rows.push([t('Random synchronizer depths'), t('reported by {0} of {1} simulations', str(syncRandom.active), str(syncRandom.requested))]);
+  }
   for (const [kind, counts] of Object.entries(isObject(template.formal) ? template.formal : {})) {
     rows.push([t('Formal · {0}', logText(kind)),
       Object.entries(isObject(counts) ? counts : {}).map(([status, count]) => `${str(count)} ${logText(status)}`).join(' · ')]);
@@ -751,9 +755,15 @@ export function seedList(seeds: unknown, t: Translate): string {
   return all.length > 20 ? t('{0} and {1} more', shown, all.length - 20) : shown;
 }
 
+/** The variables that a rerun sets for its jobs. The reader takes only known names with checked values. */
+export function variables(environment: unknown): string {
+  return Object.entries(isObject(environment) ? environment : {}).map(([name, value]) => `${logText(name)}=${logText(str(value))}`).join(', ');
+}
+
 function rerunFields(o: Fields, t: Translate): RunField[] {
   return [[t('Test'), logText(str(o.test))], [t('Repeated seeds'), seedList(o.seeds, t)],
-    [t('Repeated regression'), logText(str(o.rerunOf))], [t('Root of the plan'), logText(str(o.rerunRoot))]];
+    [t('Repeated regression'), logText(str(o.rerunOf))], [t('Root of the plan'), logText(str(o.rerunRoot))],
+    ...(o.environment ? [[t('Environment variables'), variables(o.environment)] as RunField] : [])];
 }
 
 export function filesChangedWarning(t: Translate): string {

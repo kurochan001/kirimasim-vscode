@@ -317,6 +317,76 @@ class RerunTests(ReaderCase):
         opened = self.ok("results.open", path=self.path)
         self.assertFalse([row for row in self.all_items(opened["runId"], "regression") if "repeatable" in row])
 
+    def ran(self, place, record, *, name="run.json"):
+        """What the runner of the UVM template leaves beside the log of an attempt."""
+        out = self.source / "runs" / place / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        if record is not None:
+            write_json(out / name, {"schema": "kirimasim-uvm-template.run/1", "test": "order", "seed": 7, **record})
+        return "runs/" + place
+
+    def test_a_rerun_of_the_uvm_template_keeps_the_options_of_its_regression(self):
+        random = {"uvm": "kirima", "sync_random": True}
+        rows = [attempt("order", 7, "fail", directory=self.ran("a", random)), attempt("order", 23, "timeout", directory=self.ran("b", None))]
+        self.save(rows, master_seed=99)
+        with patch.dict(os.environ, {"DV_UVM": "other", "DV_SYNC_RANDOM": "0"}):
+            job, plan, ref = self.prepare()
+            wanted = {"DV_UVM": "kirima", "DV_SYNC_RANDOM": "1", "DV_SYNC_MASTER_SEED": "99"}
+            self.assertEqual(plan["environment"], wanted)
+            end = self.run_to_end(job, ref)
+        self.assertEqual((end["state"], end["exitCode"]), ("finished", 1))
+        told = json.loads((self.root / plan["output"] / "regression/runs/order/7/attempt-1/out/run.json").read_text())
+        self.assertEqual((told["uvm"], told["sync_random"], told["master"]), ("kirima", True, "99"))
+        record = self.ok("results.open", path=plan["output"])
+        self.assertEqual((record["environment"], "inputMismatch" in record), (wanted, False))
+        # Repeated in turn, only the master seed is gone, because kirimasim-regress records none for a rerun.
+        _, second, _ = self.prepare(regression=plan["output"] + "/regression", resultsSha256=end["attemptsSha256"])
+        self.assertEqual(second["environment"], {"DV_UVM": "kirima", "DV_SYNC_RANDOM": "1"})
+
+        folder = self.root / plan["output"]
+        request, completion = (json.loads((folder / name).read_text()) for name in ("request.json", "completion.json"))
+        for environment in ({"PATH": "/evil"}, {"DV_UVM": "a b"}, {"DV_SYNC_RANDOM": 1}, {"DV_SYNC_MASTER_SEED": "-1"}, ["DV_UVM"], None):
+            with self.subTest(environment=environment):
+                write_json(folder / "request.json", {**request, "environment": environment})
+                write_json(folder / "completion.json", {**completion, "requestSha256": sha(folder / "request.json")})
+                self.assertEqual(self.call("results.open", path=plan["output"])["error"]["field"], "environment")
+
+    def test_the_options_of_a_regression_come_from_the_record_of_a_simulation(self):
+        def options(*rows, **changes):
+            self.save(list(rows), **changes)
+            return self.prepare()[1].get("environment")
+
+        plain = {"uvm": "accellera", "sync_random": False}
+        stopped = attempt("order", 7, "timeout", directory=self.ran("stopped", None))
+        self.assertIsNone(options(stopped), "nothing tells the options")
+        self.assertIsNone(options(attempt("order", 7, "fail")), "no directory")
+        # Another test of the regression had the same options. A job of several tests has a directory for each.
+        inner = attempt("wrap", 1, "pass", directory=self.ran("several", plain, name="t_first/run.json"))
+        self.assertEqual(options(stopped, inner, master_seed=5), {"DV_UVM": "accellera", "DV_SYNC_RANDOM": "0"})
+        own = attempt("order", 9, "fail", directory=self.ran("own", {"uvm": "kirima-fix", "sync_random": True}))
+        self.assertEqual(options(inner, own), {"DV_UVM": "kirima-fix", "DV_SYNC_RANDOM": "1"}, "the attempts of the test come first")
+        self.assertIsNone(options(attempt("order", 7, "fail", directory=self.ran("old", {}))), "a template without the options")
+        self.assertIsNone(options(attempt("order", 7, "fail", directory=self.ran("other", {**plain, "schema": "other/1"}))))
+        # What another runner leaves there is no reason to refuse the rerun.
+        broken = self.source / self.ran("broken", None)
+        for write in (lambda: (broken / "out/run.json").write_text("{"), lambda: (broken / "out/run.json").write_text("[1]"),
+                      lambda: (shutil.rmtree(broken / "out"), (broken / "out").symlink_to(self.root.parent))):
+            write()
+            self.assertIsNone(options(attempt("order", 7, "fail", directory="runs/broken")))
+            self.assertEqual(options(attempt("order", 7, "fail", directory="runs/broken"), own), {"DV_UVM": "kirima-fix", "DV_SYNC_RANDOM": "1"})
+        for record in ({"uvm": "kirima"}, {"uvm": "kirima", "sync_random": "yes"}, {**plain, "uvm": "$(x)"}, {**plain, "uvm": 1}):
+            with self.subTest(record=record):
+                self.save([attempt("order", 7, "fail", directory=self.ran("bad", record))])
+                self.refused("INVALID_INPUT")
+
+    def test_a_changed_record_of_the_simulation_needs_a_new_confirmation(self):
+        self.save([attempt("order", 7, "fail", directory=self.ran("a", {"uvm": "kirima", "sync_random": False}))])
+        job, _, ref = self.prepare()
+        self.ran("a", {"uvm": "accellera", "sync_random": False})
+        with self.assertRaises(ReaderError) as raised:
+            job.start(ref)
+        self.assertEqual(raised.exception.code, "STALE_REFERENCE")
+
     def test_a_changed_regression_needs_a_new_confirmation(self):
         job, _, ref = self.prepare()
         with open(self.source / "results.jsonl", "a", encoding="utf-8") as lines:

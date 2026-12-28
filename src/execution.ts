@@ -64,6 +64,8 @@ export interface Preview extends Snapshot {
   root?: string;
   /** What the saved plan starts for the test. */
   runner?: { script?: string; build?: string; simulator?: string };
+  /** What the jobs of a repeated regression of kirimasim-uvm-template read from their environment. */
+  environment?: Record<string, string>;
   executable: string;
   backend?: Backend;
   depth?: number;

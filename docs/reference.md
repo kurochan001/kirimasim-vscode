@@ -98,7 +98,7 @@ An example for the host's user settings. Replace the paths with your own.
 | Open the first result of a folder | One Python reader for that folder. It ends when you remove the folder or close the window | None |
 | Choose a command that runs a tool | One Python process that hashes the files for the dialog. It creates nothing | None |
 | **Run** in the dialog | The tool, once | Host, executable, inputs, arguments and new directory |
-| **Run** in the dialog of **Rerun Failed Attempt…** | `kirimasim-regress`, once. It starts what the saved plan names, for every failed seed of the test | Host, executable, regression, test, seeds, script or build, arguments and new directory |
+| **Run** in the dialog of **Rerun Failed Attempt…** | `kirimasim-regress`, once. It starts what the saved plan names, for every failed seed of the test | Host, executable, regression, test, seeds, script or build, environment variables of a template regression, arguments and new directory |
 | **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
 | **Open SPICE Schematic**, and later each save of a drawn netlist | One Python process, and in it `kirimaspice inspect`, once. It writes no file | Host, executable, netlist and arguments, the first time for each program and folder |
@@ -351,10 +351,10 @@ They appear under the result in **Runs**. The result stays readable.
 | --- | --- | --- | --- | --- | --- |
 | Open and compare saved results | Tested | Tested | Tested | Tested | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Tested | No |
-| Draw a schematic | Tested | Development build only | Tested | Tested | No |
+| Draw a schematic | Tested | Tested | Tested | Tested | No |
 | Draw a SPICE netlist and move its symbols | Tested | Tested | Not tested | Not tested | No |
-| Edit a SPICE netlist in its schematic | Tested | Not tested | Not tested | Not tested | No |
-| Run a SPICE netlist and show its waveforms | Tested | Not tested | Not tested | Not tested | No |
+| Edit a SPICE netlist in its schematic | Tested | Tested | Not tested | Not tested | No |
+| Run a SPICE netlist and show its waveforms | Tested | Tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a failed attempt again | Tested | Tested | Tested | Tested | No |

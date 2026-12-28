@@ -4,6 +4,7 @@
 
 import hashlib
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -56,6 +57,10 @@ for row in failed:
         place = f"runs/{test}/{row['seed']}/attempt-{attempt}"
         (output / place / "out").mkdir(parents=True)
         (output / place / "output.log").write_text("UVM_ERROR @ 5: again\n")
+        if "DV_UVM" in os.environ:  # As the runner of kirimasim-uvm-template records what it was told
+            (output / place / "out/run.json").write_text(json.dumps({
+                "schema": "kirimasim-uvm-template.run/1", "uvm": os.environ["DV_UVM"],
+                "sync_random": os.environ["DV_SYNC_RANDOM"] == "1", "master": os.environ.get("DV_SYNC_MASTER_SEED")}))
         if (root / "slow").exists() or (root / "stubborn").exists():
             # Each job has a session of its own, so a signal to this process never reaches it.
             job = subprocess.Popen(["sleep", "60"], start_new_session=True)
