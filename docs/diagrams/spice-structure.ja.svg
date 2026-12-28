@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="ja" role="img" aria-labelledby="title desc" width="960" height="636" viewBox="0 0 960 636">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">SPICE 対応の構成</title>
-  <desc id="desc">構成。S1、S2、S3 の部分は実装済み。VS Code のウィンドウには、ネットリストのエディターと回路図パネルが S2 で、波形パネルが S1 で、一時停止と1点進める操作が S3 で加わった。エディターと2つのパネルは、素子・ネット・端子のどれか1つの選択を共有する。実行中の設定変更は S4 で加わる。TypeScript の拡張機能は画面とコマンドを受け持ち、ネットリストは解釈しない。解析、実行、波形ビューごとに1つある Python サービスと、待受ポートを使わず標準入出力の JSON 行でやり取りする。サービスは run、pause、step、set、finish を kirimaspice に中継する。kirimaspice はネットリストを読み、解き、止まる点を決める。確定した時刻点を runs/&lt;id&gt;/ の waves.raw に追記し、サービスはそのファイルを範囲ごとに読んで画面用に間引く。同じフォルダーに changes.jsonl と result.json も置く。inspect の答えは保存しない。kirimaspice には K1〜K7 の追加が必要で、K1 と K7 は終わった。</desc>
+  <desc id="desc">構成。S1〜S4 の部分は実装済み。VS Code のウィンドウには、ネットリストのエディターと回路図パネルが S2 で、波形パネルが S1 で、一時停止と1点進める操作が S3 で、設定を変える操作が S4 で加わった。エディターと2つのパネルは、素子・ネット・端子のどれか1つの選択を共有する。TypeScript の拡張機能は画面とコマンドを受け持ち、ネットリストは解釈しない。解析、実行、波形ビューごとに1つある Python サービスと、待受ポートを使わず標準入出力の JSON 行でやり取りする。サービスは run、pause、step、set、finish を kirimaspice に中継する。kirimaspice はネットリストを読み、解き、止まる点を決める。確定した時刻点を runs/&lt;id&gt;/ の waves.raw に追記し、サービスはそのファイルを範囲ごとに読んで画面用に間引く。同じフォルダーに、サービスが changes.jsonl を書く。後に result.json も置く。inspect の答えは保存しない。kirimaspice には K1〜K7 の追加が必要で、K1〜K4 と K7 は終わった。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -52,7 +52,7 @@
   </defs>
   <rect x="1" y="1" width="958" height="634" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
   <text x="32" y="46" class="heading">SPICE 対応の構成</text>
-  <text x="32" y="74" class="note">番号は段階。これから：設定変更（S4、K4）と、ファイル changes.jsonl、result.json。</text>
+  <text x="32" y="74" class="note">番号は段階。これから：K5、K6 とファイル result.json。</text>
   <rect x="32" y="98" width="896" height="196" rx="12" class="group"/>
   <text x="48" y="122" class="small">VS Code のウィンドウ</text>
   <rect x="48" y="138" width="192" height="84" rx="10" class="self"/>
@@ -78,7 +78,7 @@
   <text x="882.8" y="142.5" class="num">S3</text>
   <text x="734" y="166" class="step">実行の操作</text>
   <text x="734" y="188.0" class="detail">一時停止、1点進める、停止</text>
-  <text x="734" y="207.6" class="detail">設定変更は S4 で加わる</text>
+  <text x="734" y="207.6" class="detail">S4 で設定変更を追加</text>
   <rect x="48" y="246" width="640" height="34" rx="8" class="hl"/>
   <text x="368" y="268" class="step middle">1つの選択を共有：素子・ネット・端子</text>
   <path d="M144 224 V244" class="arrow both"/>

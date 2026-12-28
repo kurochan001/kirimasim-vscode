@@ -288,6 +288,12 @@
         "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
       },
       {
+        "command": "kirimasim.changeSpiceSettings",
+        "title": "%command.changeSpiceSettings%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+      },
+      {
         "command": "kirimasim.openSpiceSchematic",
         "title": "%command.openSpiceSchematic%",
         "category": "Kirimasim",

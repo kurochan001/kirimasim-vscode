@@ -214,6 +214,25 @@ This needs a kirimaspice newer than 0.0.4, with `--control` in the output of `ki
 | T47 | The extension or the service ends during a run: the program ends, and the complete points stay readable | `tests/test_spice_run.py`, `test/vscode/suite.ts` |
 | T51, part of S3 | Messages and requests of the wrong form are refused. Restricted Mode starts nothing | `tests/test_spice_run.py`, `test/spice-control.test.ts`, `test/vscode/suite.ts` |
 
+### Settings during a SPICE run (S4)
+
+This needs a kirimaspice with `--set` in the output of `kirimaspice --help`. Begin with a copy of [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) as above.
+
+1. Choose **Run SPICE Netlist Paused…**, then **Run Until…** with `300u`.
+2. Choose **Settings…**. The list must show the settings with their present values, such as `METHOD` with `auto`. Select **METHOD** and `gear2`, then **Source or Resistor…**, enter `R1` and `200`. The list must show both. Select **Apply 2 Changes**.
+3. A line with the number 1 must appear at 300 µs, and below the waveforms an entry with `METHOD auto → gear2` and `R1 12.6491 Ω → 200 Ω`. The title of the panel must say **changed during the run**.
+4. Choose **Settings…** again, enter `TSTOP` with `100u` and apply it. A message must give the reason of the refusal, and nothing may change. Press **Escape**.
+5. Press **Space**. Behind the line, `v(out)` must settle without ringing. When the run has ended, **Runs** must show **changed during the run**. Click on the entry below the waveforms. The cursor must go to 300 µs.
+6. Choose **Copy as .OPTIONS** and paste into an empty file. There must be an `.options` line with `METHOD=gear2` and a comment for `R1`.
+7. Choose **Run Again from the Start…**. The dialog must list the two values and `--set=METHOD=gear2 --set=R1=200`. Choose **Run**. The new waveforms must rise without ringing from the start, and the title must say **other values than in the netlist**. The netlist must be unchanged.
+8. Close all panels and choose **Open Waveform** below each of the two runs. The marks and the list must be there again.
+
+| ID | Case | Where |
+| --- | --- | --- |
+| T48 | Each setting during a run and in a pause, an unknown name, a value out of range, a mixed group: applied completely or refused completely | `tests/test_spice_run.py`, `test/spice-settings.test.ts`, `test/vscode/suite.ts`, and every setting with [a real kirimaspice](history.md#settings-during-a-run-of-spice-netlists-s4) |
+| T49 | `TSTOP` extended with a `PULSE` source that has no width or period: the source keeps its waveform | With a real kirimaspice, and in its own tests |
+| T51, part of S4 | A message or a request of the wrong form is refused. A program without `--set` starts nothing | `tests/test_spice_run.py`, `test/spice-control.test.ts` |
+
 ### Inspecting a definition (UI-04, T09 and T32)
 
 Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.
@@ -438,6 +457,8 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | S2 | T43–T45, T51 | 4, [listed separately](#schematics-of-spice-netlists-s2) |
 | S7a, S7b | T52 | 1, [listed there too](#schematics-of-spice-netlists-s2) |
 | S1 | T41, T42 | 2, [listed separately](#runs-and-waveforms-of-spice-netlists-s1) |
+| S3 | T46, T47 | 2, [listed separately](#pausing-and-watching-a-spice-run-s3) |
+| S4 | T48, T49 | 2, [listed separately](#settings-during-a-spice-run-s4) |
 
 | ID | Stage and requirement | Input or operation | Expected result |
 |---|---|---|---|

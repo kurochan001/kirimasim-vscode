@@ -645,13 +645,13 @@ Select an element or a terminal first. If you chose the element, a menu asks for
 - **Stopping a run keeps the points** computed so far, if kirimaspice is newer than 0.0.4. Up to 0.0.4 it writes the file at the end, so a stop discards the waveform.
 - **A saved file** opens with **Open SPICE Waveform** from Explorer: a SPICE3 raw file in ASCII or binary form (`.raw`), or a table of kirimaspice (`…_ac.csv`, `…_disto.csv`). It has no link to a schematic. Raw files of LTspice have another format and are refused.
 
-What noise, transfer function, pole-zero and sensitivity analyses print is in `stdout.log`. Not yet possible: changing settings such as the integration method during a run. The [SPICE support plan](docs/spice.md#stages) names its stage.
+What transfer function, pole-zero and sensitivity analyses print is in `stdout.log`, and so are the results of noise up to kirimaspice 0.0.4. Later versions write them into the raw file.
 
 ### Pausing and watching a run (S3)
 
 **The waveforms of a longer transient appear while it is computed.** The panel opens by itself after half a second, and the buttons above the waveforms control the run.
 
-![The waveform panel with a run that is paused at 420 µs of 1 ms. The step response of an RLC circuit fills the left part of the axis, and the rest is still empty. The buttons Resume, Step, Run Until, Pace and Stop are above it, and cursor A reads v(out) at 48.5 µs.](docs/images/spice-live.png)
+![The waveform panel with a run that is paused at 420 µs of 1 ms. The step response of an RLC circuit fills the left part of the axis, and the rest is still empty. The buttons Resume, Step, Run Until, Pace, Settings and Stop are above it, and cursor A reads v(out) at 48.5 µs.](docs/images/spice-live.png)
 
 *The example [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) of kirimaspice. Captured in a browser.*
 
@@ -661,6 +661,7 @@ What noise, transfer function, pole-zero and sensitivity analyses print is in `s
 | **Step**, or **S** | Computes one more point |
 | **Run Until…** | Goes on to the first computed point at or after a time such as `1.5m` or `20us` |
 | **Pace…** | Limits the simulated time that passes in one second |
+| **Settings…** | [Changes the rest of the transient](#changing-settings-during-a-run-s4) |
 | **Stop** | Ends the run and keeps its points |
 
 A small circuit is done before you can press **Pause**. For such a one choose **Run SPICE Netlist Paused…** from the Command Palette. The run then waits at the first point of its transient. All these actions are commands too, so you can give them keys of your own.
@@ -669,6 +670,26 @@ A small circuit is done before you can press **Pause**. For such a one choose **
 - **Cursors and zoom work during the run.** The panel stays with what you look at. Without a cursor or a zoom it goes on to the next transient of the netlist.
 - **The links to the schematic** come at the end of the run, when it is known which files were read.
 - **This needs a kirimaspice newer than 0.0.4.** Until its next release, [build](https://github.com/kurochan001/kirimaspice#building) its branch `main`, from commit [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) on. Older programs run as before and show their waveforms at the end.
+
+### Changing settings during a run (S4)
+
+**Change the integration method, the time step, the tolerances, a source or a resistor in the middle of a transient.** The points computed so far stay, and the rest follows with the new values.
+
+![The waveform panel with a run that is paused at 720 µs of 1 ms. Two numbered dashed lines cross the waveforms at 150 µs and 300 µs. Up to the second one v(out) rings around 1 V, and behind it settles slowly without ringing. The list below the values reads: 150 µs: METHOD auto → gear2, RELTOL 0.001 → 0.00001, and 300 µs: R1 12.6491 Ω → 200 Ω. Beside its heading is the button Copy as .OPTIONS.](docs/images/spice-settings.png)
+
+*The same example. At 300 µs, R1 was raised to 200 Ω. Captured in a browser.*
+
+1. Choose **Settings…** above the waveforms, while the run goes on or during a pause.
+2. The list shows each setting with its present value. Select one and choose or enter the new value. For a source without a waveform or a resistor, select **Source or Resistor…** and enter its name in the netlist, such as `R1` or `X1.R1`.
+3. Add as many as you want, then select **Apply … Changes**. They apply together at the next computed point. If kirimaspice refuses one of them, none applies, and a message gives the reason.
+
+A numbered line marks each change in the waveforms. The list below them gives the old and new values, and a click on an entry moves the cursor there.
+
+- **The run is marked** as **changed during the run** in **Runs**, in the title of the panel and on the schematic, because the netlist alone does not give this result. The file `changes.jsonl` in the directory of the run keeps every change.
+- **To keep the values,** choose **Copy as .OPTIONS** and paste the lines into the netlist. Values of elements and of `.tran` are in comments, for you to enter in their places.
+- **To see the whole transient with them,** choose **Run Again from the Start…** when the run has ended. The confirmation shows the values. The netlist stays as it is, and the new run is marked **other values than in the netlist**.
+- **Everything else needs a new run:** the temperature, capacitors, inductors, model parameters and connections. Edit the netlist for these.
+- **This needs a kirimaspice newer than 0.0.4,** built from its branch `main` from commit [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa) on.
 
 ### Values on the schematic (S5)
 

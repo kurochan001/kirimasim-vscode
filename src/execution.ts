@@ -3,7 +3,8 @@
 
 import { ServiceClient } from './client';
 import { CLIENT_CODES, Json, ServiceError } from './protocol';
-import { Control, isControl } from './spiceControl';
+import { Control, Given, isControl } from './spiceControl';
+import { isPresent, Present } from './spiceSettings';
 
 export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun' | 'regression' | 'uvmRegression' | 'spice';
 export type Backend = 'native' | 'informal';
@@ -19,7 +20,8 @@ export type RunRequest =
   | { kind: 'regression'; plan: string; root?: string; tests?: string[]; tags?: string[]; waveRerun?: boolean; coverage?: boolean; randomSeeds?: boolean }
   /** Without `tags` the reader takes smoke, as dv.py does. */
   | { kind: 'uvmRegression'; tags?: string[]; waveRerun?: boolean; evidence?: boolean; formal?: boolean }
-  | { kind: 'spice'; netlist: string };
+  /** `set`: values in place of those of the netlist. */
+  | { kind: 'spice'; netlist: string; set?: Given };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
 export interface Snapshot {
@@ -80,6 +82,7 @@ export interface Preview extends Snapshot {
   top?: string;
   test?: string;
   netlist?: string;
+  set?: Given;
   /** Every failed seed of the test, null for an unseeded attempt. */
   seeds?: Array<string | null>;
   regression?: string;
@@ -334,9 +337,18 @@ export class Job {
   }
 
   /** A request to a run of kirimaspice. What it leads to comes with the next status, which follows at once. */
-  async control(method: string, params: { [key: string]: Json } = {}): Promise<void> {
+  async control(method: string, params: { [key: string]: Json } | Given = {}): Promise<void> {
     await this.client.request('runs.control', { runId: this.plan.runId, method, params });
     this.wake();
+  }
+
+  /** What a run of kirimaspice can change now, with the values of the elements that are named. */
+  async settings(elements: string[]): Promise<Present> {
+    const present = await this.client.request<Present & { [key: string]: never }>('runs.settings', { runId: this.plan.runId, ...(elements.length ? { elements } : {}) });
+    if (!isPresent(present)) {
+      throw new ServiceError({ code: 'INVALID_INPUT', message: 'settings', retryable: false });
+    }
+    return present;
   }
 
   private rest(milliseconds: number): Promise<void> {

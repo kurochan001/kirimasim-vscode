@@ -2,7 +2,7 @@
 
 [English](spice.md) · [README](../README.ja.md) · [要求仕様](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [UVM 計画](uvm.ja.md#uvm-連携計画) · [用語集](glossary.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-2026年12月25日の提案、2026年12月27日に段階の順番を決定 · **S1、S2、S3、S7 を実装しました。[ネットリストの回路を図で表示](../README.ja.md#spice-のネットリストを図で表示するs2)し、図の中で[記号を動かし](../README.ja.md#記号を動かすs7a)、[ネットリストを編集](../README.ja.md#ネットリストを編集するs7b)できます。[実行して波形を見る](../README.ja.md#spice-のネットリストを実行するs1)ことも、[計算の途中で一時停止して波形を見る](../README.ja.md#実行を一時停止し途中の波形を見るs3)こともできます。** 試作の S0 と、kirimaspice への追加 K1・K2・K3・K7 も終わっています。[S0 の結果](spice-s0.ja.md)は判断3・5・6を裏付け、4つの変更を提案しました。どれも、この文書に入れてあります。[ほかの段階](#段階)は、まだ実装していません。決まった項目は[承認事項](#承認事項)にあります。このリポジトリの `a87ab79` と [kirimaspice の `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01) をもとにしています。
+2026年12月25日の提案、2026年12月27日に段階の順番を決定 · **S1〜S4 と S7 を実装しました。[ネットリストの回路を図で表示](../README.ja.md#spice-のネットリストを図で表示するs2)し、図の中で[記号を動かし](../README.ja.md#記号を動かすs7a)、[ネットリストを編集](../README.ja.md#ネットリストを編集するs7b)できます。[実行して波形を見る](../README.ja.md#spice-のネットリストを実行するs1)ことも、[計算の途中で一時停止して波形を見る](../README.ja.md#実行を一時停止し途中の波形を見るs3)ことも、[途中で設定を変える](../README.ja.md#実行中に設定を変えるs4)こともできます。** 試作の S0 と、kirimaspice への追加 K1〜K4 と K7 も終わっています。[S0 の結果](spice-s0.ja.md)は判断3・5・6を裏付け、4つの変更を提案しました。どれも、この文書に入れてあります。[ほかの段階](#段階)は、まだ実装していません。決まった項目は[承認事項](#承認事項)にあります。このリポジトリの `a87ab79` と [kirimaspice の `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01) をもとにしています。
 
 この拡張機能を、シリーズの SPICE シミュレーター [kirimaspice](https://github.com/kurochan001/kirimaspice) でも使えるようにする計画です。ネットリストから回路図を描き、ネットリスト・回路図・波形を結び付けます。回路図を描いてネットリストを作ることと、過渡解析の開始、一時停止、停止、実行中の設定変更もできるようにします。段階 S0〜S7 は独立した系列です。V0〜V4、U0〜U9、UNR の段階は変わりません。
 
@@ -58,7 +58,7 @@ S4 まで完成したときの、[cmos_inverter.sp](https://github.com/kurochan0
 
 ## 設計判断
 
-![構成。S1、S2、S3 の部分は実装済み。VS Code のウィンドウには、ネットリストのエディターと回路図パネルが S2 で、波形パネルが S1 で、一時停止と1点進める操作が S3 で加わった。エディターと2つのパネルは、素子・ネット・端子のどれか1つの選択を共有する。実行中の設定変更は S4 で加わる。TypeScript の拡張機能は画面とコマンドを受け持ち、ネットリストは解釈しない。解析、実行、波形ビューごとに1つある Python サービスと、待受ポートを使わず標準入出力の JSON 行でやり取りする。サービスは run、pause、step、set、finish を kirimaspice に中継する。kirimaspice はネットリストを読み、解き、止まる点を決める。確定した時刻点を runs/<id>/ の waves.raw に追記し、サービスはそのファイルを範囲ごとに読んで画面用に間引く。同じフォルダーに changes.jsonl と result.json も置く。inspect の答えは保存しない。kirimaspice には K1〜K7 の追加が必要で、K1 と K7 は終わった。](diagrams/spice-structure.ja.svg)
+![構成。S1〜S4 の部分は実装済み。VS Code のウィンドウには、ネットリストのエディターと回路図パネルが S2 で、波形パネルが S1 で、一時停止と1点進める操作が S3 で、設定を変える操作が S4 で加わった。エディターと2つのパネルは、素子・ネット・端子のどれか1つの選択を共有する。TypeScript の拡張機能は画面とコマンドを受け持ち、ネットリストは解釈しない。解析、実行、波形ビューごとに1つある Python サービスと、待受ポートを使わず標準入出力の JSON 行でやり取りする。サービスは run、pause、step、set、finish を kirimaspice に中継する。kirimaspice はネットリストを読み、解き、止まる点を決める。確定した時刻点を runs/<id>/ の waves.raw に追記し、サービスはそのファイルを範囲ごとに読んで画面用に間引く。同じフォルダーに、サービスが changes.jsonl を書く。後に result.json も置く。inspect の答えは保存しない。kirimaspice には K1〜K7 の追加が必要で、K1〜K4 と K7 は終わった。](diagrams/spice-structure.ja.svg)
 
 **1. 拡張機能は1つのまま**　別の拡張機能は作らず、ここに SPICE 対応を加えます。信頼の確認、実行記録、回路図の画面、Python サービスを共用でき、ミックスドシグナルでは両方を同じウィンドウで扱う必要があるためです。
 
@@ -198,7 +198,18 @@ S1 では、kirimaspice をネットリストの隣ではなく `runs/<id>/` で
 - 応答には、時刻、点の番号、変更前後の値を入れます。波形パネルのその位置に印を付けます。
 - 設定は、実行中でも一時停止中でも変えられます。規則は同じです。
 
+S4 で加えた規則：
+
+- **変えられる設定は、プログラムが報告します。** 種類と現在の値も同じです。拡張機能が持つのは説明だけで、設定の一覧は持ちません。
+- **素子は名前で指定します。** 現在の値を示してから、新しい値を尋ねます。回路図から選ぶことは、まだできません。
+- **1 度に変えられる値は 100 個まで**、1 回の実行では 1,000 個までです。
+- **印には、変えた順に番号が付きます。** 内容は波形の下の一覧に出ます。`TSTOP` を変えると、実行中の横軸の右端も新しい時刻になります。
+
 **SPICE-09 結果の来歴**　すべての変更を、時刻とともに `changes.jsonl` に残します。このような実行には、どの画面でも **実行中に変更あり** と表示し、条件が同じ結果としては比較しません。**最初から実行し直す** か **.OPTIONS としてコピー** で、最後の設定を通常の実行に使えます。
+
+- **`changes.jsonl` には、変えるたびにすぐ書きます。** 実行の終わりを記録できなくても、変更は分かります。終わりの記録にも、変更が入ります。
+- **最初から実行し直す** は、実行が終わると選べます。通常の新しい実行で、値の一覧が入った確認画面が出ます。kirimaspice には `--set=<名前>=<値>` で渡し、ネットリストにその値があるときと同じ計算をします。この実行には **ネットリストと異なる値** と表示します。`--set` のないプログラムでは、何も起動しません。
+- **.OPTIONS としてコピー** は、`.options` の行を作ります。拡張機能はネットリストを解釈しないため、`.tran` の行や素子に属する値はコメントに入れます。
 
 **SPICE-10 収束しなかったとき**　すぐに終了せず、一時停止します。値が落ち着かなかったノードの名前を示し、回路図にも印を付けます。設定を変えて同じステップを試し直すか、停止するかを選べます。バッチ実行では、これまでどおり終了コード 1 で終わります。
 
@@ -217,7 +228,7 @@ S1 では、kirimaspice をネットリストの隣ではなく `runs/<id>/` で
 | 回路図で表示、波形で表示 | S1（実装済み） | パネルの信号のクリックと、回路図のボタン。選択したものを別の画面で示す |
 | Kirimasim: SPICE ネットリストを停止状態で開始… | S3（実装済み） | **SPICE ネットリストを実行…** と同じ。ただし、過渡解析の最初の点で止まって待つ |
 | 一時停止、再開、1 点進める、指定時刻まで実行…、進む速さ…、停止 | S3（実装済み） | [波形パネルのボタン](../README.ja.md#実行を一時停止し途中の波形を見るs3)。**停止** のほかは、コマンドもある。停止のコマンドは、既存の `kirimasim.cancelRun` |
-| 設定を変更…、最初から実行し直す、.OPTIONS としてコピー | S4 | [SPICE-08 と SPICE-09](#実行) |
+| 設定…、最初から実行し直す…、.OPTIONS としてコピー | S4、実装済み | [波形パネルのボタン](../README.ja.md#実行中に設定を変えるs4)。最初の1つは、コマンド **SPICE シミュレーションの設定を変更…** でも使える |
 
 S2 では、`.sp`、`.cir`、`.ckt`、`.spice` に言語 `spice` を登録し、小さな自作の文法で色分けします。ほかの SPICE 用拡張機能と一緒に使ったときの動作は未確認です。同じファイルを2つの拡張機能が扱うときは、設定の `files.associations` で決まります。
 
@@ -229,8 +240,8 @@ S2 では、`.sp`、`.cir`、`.ckt`、`.spice` に言語 `spice` を登録し、
 | --- | --- | --- |
 | K1（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)） | `kirimaspice inspect --format=json <ネットリスト>`。回路、インスタンス、端子、ネット、値と、素子とノード名のファイル・行・桁を出力 | S2、S7 |
 | K2（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)） | 点が確定するたびに伸びるバイナリの raw ファイル。ヘッダーの点数は、一時停止のたびと終了時に更新 | S3 |
-| K3（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)） | `--control=stdio`。`run`、`pause`、`step`、`pace`、`finish` とイベント。固定刻みと可変刻みの両方に対応。`set` は K4 で加える | S3 |
-| K4 | 確定した点で設定を変える、過渡解析ソルバーの1つの関数。`set` が使い、後に C インターフェースからも使う | S4 |
+| K3（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)） | `--control=stdio`。`run`、`pause`、`step`、`pace`、`finish` とイベント。固定刻みと可変刻みの両方に対応 | S3 |
+| K4（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)） | 確定した点で設定を変える、過渡解析ソルバーの1つの関数。`get` と `set` が使い、後に C インターフェースからも使う。最初から実行するときは、[`--set`](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.ja.md#ネットリストと異なる値) で、同じ設定をネットリストの値の代わりに渡せる | S4 |
 | K5 | `--result=<ファイル>`。版、引数、終了コード、読んだファイルのハッシュ、測定結果、失敗の理由を出力 | S5。S1 からあると役立つ |
 | K6 | `--probe=<信号>`。ネットリストを変えずに、電圧、電流、動作点の値を追加で記録 | S5 |
 | K7（[完了](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)） | `inspect --stdin`。まだ保存していないネットリストの文書を読む。モデルカードとその場所の一覧、各素子の終わりの位置も出力。[`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) で追加 | S7b |
@@ -250,7 +261,7 @@ K1 は [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) �
  "instances": [], "supplies": [{"net": "vdd", "source": "VDD", "volts": 1.8}], "globals": []}
 ```
 
-K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) で入りました。リリースにはまだ含まれていません。メッセージは[説明のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)で定めています。要求には `id` を付け、イベントには付けません。`points` は、raw ファイルの何点目までが読めるかを示します。実行の流れを短くすると、次のとおりです。`set` は K4 で加えます。
+K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) で入りました。リリースにはまだ含まれていません。メッセージは[説明のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)で定めています。要求には `id` を付け、イベントには付けません。`points` は、raw ファイルの何点目までが読めるかを示します。実行の流れを短くすると、次のとおりです。`get` と `set` は K4 の [`49cb2dd`](https://github.com/kurochan001/kirimaspice/commit/49cb2dd) で、オプション `--set` は [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa) で加わりました。
 
 ```text
 → {"id":1,"method":"hello"}
@@ -261,12 +272,14 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 ← {"id":2,"result":{"state":"running"}}
 ← {"event":"progress","time":1.1e-4,"points":222,"step":5e-7,…}
 ← {"event":"paused","reason":"until","time":2e-4,"points":402,…}
-→ {"id":3,"method":"finish"}
-← {"id":3,"result":{}}
+→ {"id":3,"method":"set","params":{"settings":{"METHOD":"gear2"},"elements":{"R1":200}}}
+← {"id":3,"result":{"time":2e-4,"points":402,"restart":true,"changes":[{"setting":"METHOD","old":"auto","new":"gear2"},…]}}
+→ {"id":4,"method":"finish"}
+← {"id":4,"result":{}}
 ← {"event":"finished","reason":"request",…}
 ```
 
-拡張機能とサービスの間には、S2 で [`spice.preview`、`spice.inspect`、`spice.read`](interfaces.ja.md#spice-のネットリスト)を加えました。S3 では、実行用の接続に、これらの要求を送る [`runs.control`](interfaces.ja.md#spice-のネットリスト)を加えました。波形用の接続には、S1 で [`waves.open`、`waves.plot`、`waves.read`、`waves.at`](interfaces.ja.md#spice-のネットリスト)を、S3 で `waves.grow` を加えました。1つの応答は1信号で、範囲と画素数を渡します。応答は 1 MiB の上限に収まります。
+拡張機能とサービスの間には、S2 で [`spice.preview`、`spice.inspect`、`spice.read`](interfaces.ja.md#spice-のネットリスト)を加えました。S3 では、実行用の接続に、これらの要求を送る [`runs.control`](interfaces.ja.md#spice-のネットリスト)を加えました。S4 では、現在の設定を返す `runs.settings` を加えました。波形用の接続には、S1 で [`waves.open`、`waves.plot`、`waves.read`、`waves.at`](interfaces.ja.md#spice-のネットリスト)を、S3 で `waves.grow` を加えました。1つの応答は1信号で、範囲と画素数を渡します。応答は 1 MiB の上限に収まります。
 
 | `runs/<id>/` のファイル | 書くプログラム | 段階 |
 | --- | --- | --- |
@@ -283,7 +296,7 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 | S1（実装済み） | バッチ実行、実行記録、波形パネルと、回路図との結び付け | raw ファイルか AC の表を書く全例題を実行し、表示できる。読んだ値がファイルと一致する。macOS、Linux、WSL2、Remote SSH で動く。[確認済みの環境](history.ja.md#spice-のネットリストの実行と波形s1)は macOS |
 | S2（実装済み） | K1、回路図、ネットリストとのクロスプロービング、言語 `spice` | 全例題の全素子を描き、どの図も読み戻しの照合に合格する。素子とノード名から、読み込んだファイルやサブサーキットの中も含めて正しい位置に移れる。S1 に挙げた環境で動く。確認済みの環境は [macOS](history.ja.md#spice-のネットリストの回路図s2) と [Ubuntu](history.ja.md#ubuntu-で確認した-spice-の回路図と-kirimasim-075s2s7av3) |
 | S3（実装済み） | K2、K3、一時停止、再開、1点進める、進む速さ、実行中の波形、波形を失わない停止 | 固定刻みと可変刻みの両方で、無作為な100か所で止めても、値がビット単位で変わらない。停止した実行を開ける。macOS で[確認済み](history.ja.md#spice-の実行の一時停止と途中の波形s3) |
-| S4 | K4、実行中の設定変更、`changes.jsonl` | SPICE-08 の全設定で、変更前の点が、変更しない実行と一致する。厳密解との誤差が、提案で決めた範囲に収まる。拒否した値は何も変えない |
+| S4（実装済み） | K4、実行中の設定変更、`changes.jsonl` | SPICE-08 の全設定で、変更前の点が、変更しない実行と一致する。厳密解との誤差が、提案で決めた範囲に収まる。拒否した値は何も変えない。macOS で[確認済み](history.ja.md#spice-の実行中の設定変更s4) |
 | S5（値の表示は実装済み） | K5、K6、動作点の値と[カーソル位置の値の回路図への表示](#波形)、収束しなかったノードの印、測定結果の表 | 回路図に出した値が、ファイルのその点の値と一致する。macOS で[確認済み](history.ja.md#実行の結果の値の回路図への表示s5) |
 | S6 | 将来。項目ごとに判断する。同じ一時停止点からの2つの積分法の比較、[kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) を使うミックスドシグナルの実行 | それぞれの提案で決める |
 | S7a（実装済み） | [記号の移動](#作図)。ドラッグ、回転、反転、位置のファイル | 何を動かしても、位置から描いた図が読み戻しの照合に合格する。ネットリストは変わらない。確認済みの環境は [macOS](history.ja.md#spice-の回路図の記号の移動s7a) と [Ubuntu](history.ja.md#ubuntu-で確認した-spice-の回路図と-kirimasim-075s2s7av3) |
@@ -295,18 +308,16 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 2. **S2**（実装済み）で、ネットリストの回路を [S0](spice-s0.ja.md#回路図) で試した配置で表示します。波形との結び付けは S1 で加えました。
 3. **S7** で、S2 の画面に作図を加えます。**S7a** では記号を動かせます。**S7b** では、kirimaspice の **K7** を使ってネットリストを編集できます。3つとも実装済みです。
 
-続いて、2026年12月28日に **S1** を実装しました。kirimaspice に必要なのは K1 だけです。S5 の最初の部分である **回路図への値の表示** も K1 だけで足りるため、同じ日に実装しました。S5 の残りには K5 と K6 が必要です。続いて、同じ日に **S3** を K2・K3 とともに実装しました。ほかの段階の順番は決まっていません。S7 と P14 の M2 は、別の画面を変えます。SPICE の回路図は専用の画面です。
+続いて、2026年12月28日に **S1** を実装しました。kirimaspice に必要なのは K1 だけです。S5 の最初の部分である **回路図への値の表示** も K1 だけで足りるため、同じ日に実装しました。S5 の残りには K5 と K6 が必要です。続いて、同じ日に **S3** を K2・K3 とともに、**S4** を K4 とともに実装しました。ほかの段階の順番は決まっていません。S7 と P14 の M2 は、別の画面を変えます。SPICE の回路図は専用の画面です。
 
 ## 試験
 
-番号は[受け入れ試験](acceptance.ja.md)の続きです。各段階を実装するときに、そちらへ移します。T43〜T45、T52 と、T51 のうち S2 の部分は[回路図の節](acceptance.ja.md#spice-のネットリストの回路図s2)に、T41 と T42 は[その次の節](acceptance.ja.md#spice-のネットリストの実行と波形s1)に、T46、T47 と、T51 のうち S3 の部分は[さらに次の節](acceptance.ja.md#spice-の実行の一時停止と途中の波形s3)に移しました。
+番号は[受け入れ試験](acceptance.ja.md)の続きです。各段階を実装するときに、そちらへ移します。T43〜T45、T52 と、T51 のうち S2 の部分は[回路図の節](acceptance.ja.md#spice-のネットリストの回路図s2)に、T41 と T42 は[その次の節](acceptance.ja.md#spice-のネットリストの実行と波形s1)に、T46、T47 と、T51 のうち S3 の部分は[さらに次の節](acceptance.ja.md#spice-の実行の一時停止と途中の波形s3)に、T48、T49 と、T51 のうち S4 の部分は[その後の節](acceptance.ja.md#spice-の実行中の設定変更s4)に移しました。
 
 | ID | 段階 | 条件 | 期待する結果 |
 | --- | --- | --- | --- |
-| T48 | S4 | 実行中と一時停止中の各設定、未知の名前、範囲外の値、それらの混在 | すべて適用するか、すべて拒否する |
-| T49 | S4 | 幅と周期を省略した `PULSE` 電源がある回路で `TSTOP` を延長 | 電源の波形が変わらない |
 | T50 | S5 | 収束しないステップ | 一時停止し、ノードに印が付き、設定を変えて試し直せる |
-| T51 | S4 以降 | 制限モード、フォルダー外のライブラリー、形式の違う制御メッセージ | 何も起動せず、外のファイルを開かず、メッセージを拒否する |
+| T51 | S5 以降 | 制限モード、フォルダー外のライブラリー、形式の違う制御メッセージ | 何も起動せず、外のファイルを開かず、メッセージを拒否する |
 | T52 | S7b | コメント、継続行、2回使ったサブサーキットがあるネットリストで、記号を置く、配線する、動かす、消す、元に戻す | 関係する行だけが変わり、操作のたびに読み戻しの照合に合格する。すべて元に戻すと、文書が1バイトも違わない |
 
 ## リスク
@@ -325,7 +336,7 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 
 最初の2件は2026年12月25日に、4・5・7番は2026年12月27日に、3・6・8・9番は2026年12月28日に、保守者が決めました。[S0 の結果](spice-s0.ja.md#計画に加えたい変更)が提案した4つの変更は、3番を K1 に、1番を S2 に、2番を S1 に、4番を K3 に入れました。
 
-1. この計画と、S0〜S7・K1〜K7 の名前。**S0〜S3、S7、K1〜K3、K7 は承認済みです。** このうち S3、K2、K3 は、2026年12月28日に、保守者が推奨案を事前に承認していたことによります。 ほかの段階と追加は、それぞれ承認を受けてから始めます。
+1. この計画と、S0〜S7・K1〜K7 の名前。**S0〜S4、S7、K1〜K4、K7 は承認済みです。** このうち S3、S4 と K2〜K4 は、2026年12月28日に、保守者が推奨案を事前に承認していたことによります。 ほかの段階と追加は、それぞれ承認を受けてから始めます。
 2. 仕様書で対象外にしている波形ビューアについて、SPICE の結果に限った例外を認めること。**承認。** [第1節](spec.ja.md#1-目的と設計判断)に記載しました。
 3. P9 の形に合わせた、標準入出力による制御。**2026年12月28日に決定：推奨どおり採用する。** これも事前の承認によります。メッセージは、kirimaspice の[説明のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)で定めています。
 4. K1 と K3 に、kirimaspice が今は試験だけで使っている `nlohmann/json` を使うか、小さな読み取り処理を自作するか。**2026年12月27日に決定：`nlohmann/json`。** kirimaspice の依存関係の規則に従います。

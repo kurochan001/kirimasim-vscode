@@ -18,6 +18,9 @@ import time
 from pathlib import Path
 
 KINDS = {"R": "resistor", "C": "capacitor", "V": "voltage_source", "X": "subcircuit"}
+METHODS = ["auto", "trap", "gear2"]
+SETTINGS = {"METHOD": {"type": "word", "values": METHODS}, "TSTOP": {"type": "number", "unit": "s"}, "RELTOL": {"type": "number"},
+            "ADAPTIVE_STEP": {"type": "boolean"}, "ITL5": {"type": "integer"}}
 MODELS = {"nmos": "nmos", "pmos": "pmos", "d": "diode"}
 
 
@@ -123,9 +126,17 @@ class Reader:
 
 class Control:
     """The points of the transient, one by one. ``* slow`` waits before each, and ``* hold`` computes the third for ever.
-    ``* deaf`` then reads no request."""
+    ``* deaf`` then reads no request. The settings change nothing but themselves."""
 
-    def __init__(self, source):
+    def __init__(self, source, given=()):
+        self.settings = {"METHOD": "auto", "TSTOP": 4e-3, "RELTOL": 1e-3, "ADAPTIVE_STEP": False, "ITL5": None}
+        self.elements = {name: float(value.replace("k", "e3")) for name, value in re.findall(r"(?m)^([RV]\d+) \S+ \S+ (\S+)", source)}
+        for name, value in given:
+            if name in self.elements:
+                self.elements[name] = float(value)
+            else:
+                self.settings[name] = value if name == "METHOD" else value == "1" if name == "ADAPTIVE_STEP" else float(value)
+        self.points = 0
         self.pause, self.until, self.steps = "start", None, None
         self.slow, self.hold, self.deaf = "* slow" in source, "* hold" in source, "* deaf" in source
         self.time = 0.0
@@ -135,6 +146,27 @@ class Control:
     def tell(self, **message):
         self.ended = message.get("event") == "finished"
         print(json.dumps(message), flush=True)
+
+    def values(self, names):
+        for name in names:
+            if name not in self.elements:
+                raise ValueError(f"the circuit has no element {name}")
+        return {name: self.elements[name] for name in names}
+
+    def change(self, params):
+        """The answer to ``set``: all of it, or none."""
+        settings, elements = params.get("settings", {}), params.get("elements", {})
+        for name, value in settings.items():
+            if name not in SETTINGS:
+                raise ValueError(f"{name} is no setting that can change during a run")
+            if name == "METHOD" and value not in METHODS or name == "RELTOL" and not 0 < value < 1:
+                raise ValueError(f"{name} cannot be {value}")
+        self.values(elements)
+        changes = [{kind: name, "old": old[name], "new": value} for kind, old, new in (("setting", self.settings, settings), ("element", self.elements, elements))
+                   for name, value in new.items() if value != old[name]]
+        self.settings.update(settings)
+        self.elements.update(elements)
+        return {"changes": changes, "restart": "METHOD" in settings or bool(elements), "time": self.time, "points": self.points}
 
     def go_on(self, paused=False):
         """The requests that are there, and those that come until the end of a pause. False at the end of the run."""
@@ -149,12 +181,24 @@ class Control:
             if params.get("until", 1) <= self.time:
                 self.tell(id=request["id"], error={"code": "INVALID_PARAMS", "message": "until must be after the present time"})
                 continue
+            if method == "hello":
+                self.tell(id=request["id"], result={"schema": "kirimaspice.control/1", "settings": SETTINGS})
+                continue
+            more = {}
+            if method in ("get", "set"):
+                try:
+                    if not self.points:
+                        raise ValueError("there are settings only while a transient runs or is paused")
+                    more = self.change(params) if method == "set" else {"settings": self.settings, "elements": self.values(params.get("elements", []))}
+                except ValueError as error:
+                    self.tell(id=request["id"], error={"code": "INVALID_PARAMS", "message": str(error)})
+                    continue
             if method in ("run", "step"):
                 paused, self.pause = False, None
                 self.until, self.steps = params.get("until"), params.get("count", 1) if method == "step" else None
             elif method == "pause":
                 self.pause = self.pause or "request"
-            self.tell(id=request["id"], result={"state": "paused" if paused else "pausing" if self.pause else "running"})
+            self.tell(id=request["id"], result={**more, "state": "paused" if paused else "pausing" if self.pause else "running"})
             if method == "finish":
                 return False
         return True
@@ -167,7 +211,7 @@ class Control:
         for i, row in enumerate(rows):
             if not going:
                 break
-            self.time = i * 1e-3
+            self.time, self.points = i * 1e-3, i + 1
             with open("waves.raw", "r+b" if plot or i else "wb") as raw:
                 raw.seek(0, 2)
                 raw.write((b"" if i else head.replace("No. Points: 5", f"No. Points: {0:<20}").encode()) + row)
@@ -187,14 +231,15 @@ class Control:
                 time.sleep(0.02)
                 going = self.deaf or self.go_on()
         end = {"event": "completed"} if going else {"event": "finished", "reason": "request", "exit": 0}
+        self.points = 0
         self.tell(**end, analysis="tran", plot=plot, **where)
         return going
 
 
-def run(netlist, controlled=False):
+def run(netlist, controlled=False, given=()):
     """The arguments are those of the extension, which starts the program in the folder of the run."""
     source = netlist.read_text()
-    control = Control(source) if controlled else None
+    control = Control(source, given) if controlled else None
     code = solve(netlist, source, control)
     if control and not control.ended:
         control.tell(event="finished", reason="error" if code else "end", exit=code)
@@ -252,11 +297,12 @@ def solve(netlist, source, control):
 
 def main():
     if sys.argv[1:] == ["--help"]:
-        print("Usage: kirimaspice [options] <netlist.cir>\n  --control stdio             Take requests")
+        print("Usage: kirimaspice [options] <netlist.cir>\n  --control stdio             Take requests\n  --set NAME=VALUE            Another value")
         return 0
     arguments = ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf"]
-    if sys.argv[1:-1] == ["--control=stdio", *arguments]:
-        return run(Path(sys.argv[-1]), controlled=True)
+    if sys.argv[1:1 + len(arguments) + 1] == ["--control=stdio", *arguments]:
+        given = [word.removeprefix("--set=").split("=") for word in sys.argv[len(arguments) + 2:-1]]
+        return run(Path(sys.argv[-1]), controlled=True, given=given)
     if sys.argv[1:-1] == arguments:
         return run(Path(sys.argv[-1]))
     if sys.argv[1:-1] not in (["inspect", "--format=json"], ["inspect", "--format=json", "--stdin"]):

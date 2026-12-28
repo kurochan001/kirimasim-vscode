@@ -27,6 +27,7 @@
 | [SPICE ネットリストを実行…](../README.ja.md#spice-のネットリストを実行するs1) | あり | ネットリストのタイトルバー、エクスプローラーの `.sp`・`.cir`・`.ckt`・`.spice` | `kirimaspice` を1回と、その前後に `kirimaspice inspect` |
 | [SPICE ネットリストを停止状態で開始…](../README.ja.md#実行を一時停止し途中の波形を見るs3) | あり | — | 上と同じ。過渡解析の最初の点で止まって待つ |
 | SPICE シミュレーションを[一時停止](../README.ja.md#実行を一時停止し途中の波形を見るs3)、再開、1 点進める、指定時刻まで実行…、進む速さを設定… | 一時停止できる実行の間だけ | 実行の波形パネル | なし。実行中の kirimaspice に要求を送る |
+| [SPICE シミュレーションの設定を変更…](../README.ja.md#実行中に設定を変えるs4) | 一時停止できる実行の間だけ | 実行の波形パネル | なし。実行中の kirimaspice に要求を送る。パネルの **最初から実行し直す…** は、**SPICE ネットリストを実行…** と同じように `kirimaspice` を起動する |
 | [波形を Surfer で開く…](../README.ja.md#surfer-で波形を開くv2) | あり | **Runs** の波形付きシミュレーション、**Formal** と **Coverage / UNR** の VCD がある項目、**回帰テスト**の波形、トレース、診断再実行のいずれかがある試行、エクスプローラーの `.vcd`・`.fst`・`.ghw` | Surfer |
 | [UVM プロジェクトを新規作成](uvm.ja.md#作成と開き方) | あり | **プロジェクト**のタイトル | 選んだテンプレートの `dv.py create` |
 
@@ -135,7 +136,7 @@
 | `native/report.json` または `informal/report.json` | — | — | — | — | — | — | あり | — |
 | `scan/manifest.json` とほか3ファイル | — | — | — | — | — | — | — | あり |
 
-SPICE の実行では、`request.json`、`completion.json`、2つのログ、`waves.raw`、`waves.ssf` ができます。AC 解析と歪み解析では `waves_ac.csv` と `waves_disto.csv` も、ネットリストのコマンドが書くファイルもここに入ります。
+SPICE の実行では、`request.json`、`completion.json`、2つのログ、`waves.raw`、`waves.ssf` ができます。AC 解析と歪み解析では `waves_ac.csv` と `waves_disto.csv` も、[設定を変えた](../README.ja.md#実行中に設定を変えるs4)ときは `changes.jsonl` もできます。ネットリストのコマンドが書くファイルもここに入ります。
 
 失敗した試行の再実行では、`request.json`、`completion.json`、2つのログのほかに `regression/` ができます。その中の `regression.json`、`results.jsonl`、`plan.json`、試行ごとのディレクトリは `kirimasim-regress` が書きます。
 
@@ -153,7 +154,7 @@ UVM プロジェクトの回帰テストでは、`regression/` に、部分 `sim
 設定 5     … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 フォーマル <top> <depth> ./<dut> runs/<id>/native        （または runs/<id>/informal）
 UNR scan   scan ./<plan> --out runs/<id>/scan
-SPICE      --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        （runs/<id>/ で起動）
+SPICE      --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf [--set=<名前>=<値> …] ../../<netlist>        （runs/<id>/ で起動）
 回帰テスト run ./<計画> --root ./<ルート> [--test <テスト> …] [--tag <タグ>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
 UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--formal] --out runs/<id>/regression        （Python で起動）
 再実行     run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
@@ -278,7 +279,7 @@ UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--f
 | メッセージ | 原因 | 次にすること |
 | --- | --- | --- |
 | kirimaspice がエラーを報告しました。stderr.log を確認してください。 | ネットリストの誤り、または収束の失敗 | **Runs** の実行の下にある `stderr.log` を開く。行番号が書かれている |
-| 波形は書き出されませんでした… | 雑音や伝達関数のように値を表示するだけの解析、または解析がない | `stdout.log` を読む。または `.tran` などの解析を加える |
+| 波形は書き出されませんでした… | 伝達関数のように値を表示するだけの解析、または解析がない | `stdout.log` を読む。または `.tran` などの解析を加える |
 | このプロットに … はありません。ネットリストに .options savecurrents を書くと… | その素子の電流が記録されていない | `.options savecurrents` を加えてもう一度実行する。または、ネットの電圧を表示する |
 | このネットリストのファイルは、前回の実行の後に変わっています… | 実行の後に編集して保存した | メッセージの **実行…** を選ぶ |
 | このネットリストの実行結果が開かれていません… | **Runs** に実行がない | 実行する。または **結果を開く…** で実行のディレクトリを開く |
@@ -288,6 +289,8 @@ UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--f
 | LTspice の raw ファイルです… | 形式が違う | LTspice で別の形式に書き出す。パネルが読むのは kirimaspice と ngspice の形式 |
 | この kirimaspice は一時停止できません… | 0.0.4 以前の版。何も起動していない | [新しい版をビルドする](../README.ja.md#実行を一時停止し途中の波形を見るs3)か、**SPICE ネットリストを実行…** を選ぶ |
 | 一時停止できるシミュレーションはありません… | 実行が終わったか、kirimaspice が 0.0.4 以前 | **SPICE ネットリストを停止状態で開始…** で始める |
+| この kirimaspice は、実行中に設定を変更できません… | 要求は受け付けるが、`set` が入る前の版 | [新しい版をビルドする](../README.ja.md#実行中に設定を変えるs4) |
+| この kirimaspice は、ネットリストと異なる値を受け取れません… | オプション `--set` が入る前の版。何も起動していない | [新しい版をビルドする](../README.ja.md#実行中に設定を変えるs4)か、**.OPTIONS としてコピー** を使ってネットリストを実行する |
 | 実行の記録が完成しないまま終わりました… | サービスかプログラムが途中で終わった | パネルの点はそろっている。残りが必要なら、もう一度実行する |
 | ヘッダーでは … 点のはずですが、残りがありません | 書いている途中でプログラムが終わった | そろっている点を使うか、もう一度実行する |
 

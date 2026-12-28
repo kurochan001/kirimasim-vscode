@@ -184,7 +184,7 @@
   }
 
   /** `panes` hold traces with a name, a slot for colour and shape, and their branches. Returns the place of each pane. */
-  function draw(canvas, { width, height, ratio, view, unit, panes, cursors, style, branch }) {
+  function draw(canvas, { width, height, ratio, view, unit, panes, cursors, changes = [], style, branch }) {
     const g = canvas.getContext('2d');
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.fillStyle = style.surface;
@@ -236,6 +236,28 @@
       const room = g.measureText(text).width / 2;
       g.fillText(text, Math.min(width - room - 2, Math.max(left - 20, x(marks[k]))), height - BOTTOM / 2);
     });
+    // Where something was changed during the run: a line of dots and dashes, and its number above the names of the cursors.
+    let free = -Infinity;
+    for (const { name, value } of changes) {
+      const px = x(value);
+      if (!(px >= left - 1 && px <= right + 1)) { continue; }
+      g.strokeStyle = style.text;
+      g.lineWidth = 1;
+      g.setLineDash([8, 3, 2, 3]);
+      g.beginPath();
+      g.moveTo(px, 0);
+      g.lineTo(px, height - BOTTOM);
+      g.stroke();
+      g.setLineDash([]);
+      const half = g.measureText(name).width / 2 + 4;
+      if (px - half < free) { continue; } // The list has the numbers that find no room.
+      g.fillStyle = style.surface;
+      g.fillRect(px - half, height - BOTTOM - 34, 2 * half, 14);
+      g.strokeRect(px - half, height - BOTTOM - 34, 2 * half, 14);
+      g.fillStyle = style.text;
+      g.fillText(name, px, height - BOTTOM - 26.5);
+      free = px + half + 2;
+    }
     for (const { name, value, active, faint } of cursors) {
       const px = x(value);
       if (!(px >= left - 1 && px <= right + 1)) { continue; }

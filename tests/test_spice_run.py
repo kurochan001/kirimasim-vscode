@@ -1,4 +1,4 @@
-"""RUN-01 to RUN-03 and SPICE-05 to SPICE-07: runs of kirimaspice through a stand-in, in isolated run folders."""
+"""RUN-01 to RUN-03 and SPICE-05 to SPICE-09: runs of kirimaspice through a stand-in, in isolated run folders."""
 
 import io
 import json
@@ -268,7 +268,7 @@ class SpiceRunTests(ReaderCase):
         job, plan = self.started()
         self.wait(job, plan, lambda c: c.get("state") == "paused")
         run = {"runId": plan["runId"]}
-        for wrong in ({}, {"method": "finish"}, {"method": "set", "params": {"RELTOL": 1}}, {"method": "run", "params": {"count": 1}}, {"method": "run", "params": {"until": "1m"}},
+        for wrong in ({}, {"method": "finish"}, {"method": "set", "params": {"RELTOL": 1}}, {"method": "set"}, {"method": "set", "params": {"settings": {"RELTOL": None}}}, {"method": "run", "params": {"count": 1}}, {"method": "run", "params": {"until": "1m"}},
                       {"method": "run", "params": {"until": -1}}, {"method": "run", "params": {"until": True}}, {"method": "step", "params": {"count": 0}},
                       {"method": "step", "params": {"count": 1.5}}, {"method": "pace"}, {"method": "pace", "params": {"rate": 0}}, {"method": "pause", "params": []},
                       {"method": "pause", "more": 1}):
@@ -278,6 +278,95 @@ class SpiceRunTests(ReaderCase):
         with self.assertRaises(ReaderError):
             job.request({"runId": "0" * 32, "method": "pause"})
         self.assertEqual(job.status(run)["control"]["points"], 1)
+
+    def test_settings_change_during_a_run_and_are_recorded(self):
+        job, plan = self.started()
+        run = {"runId": plan["runId"]}
+        self.wait(job, plan, lambda c: c.get("state") == "paused")
+        present = job.present_settings({**run, "elements": ["V1"]})
+        self.assertEqual((present["settings"]["METHOD"], present["types"]["METHOD"], present["types"]["TSTOP"], present["settings"]["ITL5"], present["elements"]["V1"]),
+                         ("auto", {"type": "word", "values": ["auto", "trap", "gear2"]}, {"type": "number", "unit": "s"}, None, 1.0))
+        self.assertEqual(job.present_settings(run)["elements"], {})
+        self.ask(job, plan, "step")
+        first = self.ask(job, plan, "set", settings={"METHOD": "gear2", "RELTOL": 1e-4}, elements={"V1": 2.5})["changes"]
+        self.assertEqual(first, [{"plot": 0, "time": 1e-3, "points": 2, "restart": True, "values": [
+            {"setting": "METHOD", "old": "auto", "new": "gear2"}, {"setting": "RELTOL", "old": 1e-3, "new": 1e-4}, {"element": "V1", "old": 1.0, "new": 2.5}]}])
+        self.assertEqual(self.ask(job, plan, "set", settings={"METHOD": "gear2"})["changes"], first, "the present value changes nothing")
+        for wrong in ({"settings": {"RELTOL": 1e-5, "METHOD": "heun"}}, {"settings": {"GMIN": 1e-9}}, {"elements": {"V1": 3, "V9": 1}}):
+            with self.subTest(wrong=wrong), self.assertRaises(ReaderError) as caught:
+                self.ask(job, plan, "set", **wrong)
+            self.assertEqual(caught.exception.code, "REFUSED")
+        self.assertEqual(job.present_settings({**run, "elements": ["V1"]})["settings"]["RELTOL"], 1e-4)
+        self.ask(job, plan, "step")
+        view = self.ask(job, plan, "set", settings={"ITL5": 0, "ADAPTIVE_STEP": True, "TSTOP": 8e-3})
+        second = view["changes"]
+        self.assertEqual(view["stop"], 8e-3, "the panel makes room for the points")
+        self.assertEqual((len(second), second[0], second[1]["time"], second[1]["restart"]), (2, first[0], 2e-3, False))
+        self.assertEqual(self.lines(plan), second, "on the disk while it runs")
+        self.ask(job, plan, "run", "ended")
+        end = self.end(job, plan)
+        self.assertEqual((end["exitCode"], end["control"]["changes"], self.lines(plan)), (0, second, second))
+        self.assertEqual(self.record(plan)["control"], end["control"])
+        with self.assertRaises(ReaderError):
+            job.present_settings(run)
+        # Without a change there is no such file.
+        plan, end, folder = self.run_it()
+        self.assertEqual(("changes" in end["control"], (folder / "changes.jsonl").exists()), (False, False))
+
+    def lines(self, plan):
+        return [json.loads(line) for line in (self.project / plan["output"] / "changes.jsonl").read_text().splitlines()]
+
+    def test_the_answer_to_a_change_can_come_late(self):
+        self.addCleanup(setattr, spice_control, "ANSWER_SECONDS", spice_control.ANSWER_SECONDS)
+        spice_control.ANSWER_SECONDS = 0.01
+        sent, notes = io.BytesIO(), []
+        control = spice_control.Control(sent, True, lambda: None, notes.append)
+        for number, answer in enumerate(({"result": {"state": "running", "changes": [{"setting": "RELTOL", "old": 1e-3, "new": 1e-4}], "restart": False, "time": 1, "points": 7}},
+                                         {"error": {"code": "INVALID_PARAMS", "message": "TSTOP must be after 2 s"}}), 1):
+            self.assertIsNone(control.ask("set", {"settings": {"RELTOL": 1e-4}}))
+            self.assertNotIn("refused", control.view)
+            control.receive(json.dumps({"id": number, **answer}).encode() + b"\n")
+        self.assertEqual((control.view["refused"], control.view["changes"], len(notes), control.waiting, control.sets), ("TSTOP must be after 2 s", notes, 1, {}, set()))
+        # An answer of the wrong form is no change.
+        control.ask("set", {"settings": {"RELTOL": 1e-5}})
+        self.assertTrue(control.receive(b'{"id":3,"result":{"changes":[{"setting":"x","old":1,"new":2}],"restart":true,"time":1,"points":7}}\n'))
+        self.assertEqual(len(notes), 1)
+
+    def test_a_run_can_start_with_other_values(self):
+        self.netlist.write_text(NETLIST)
+        given = {"settings": {"METHOD": "gear2", "RELTOL": 1e-05, "ADAPTIVE_STEP": True}, "elements": {"V1": 2}}
+        job, plan = self.job(set=given)
+        self.assertEqual(plan["args"][-5:], ["--set=METHOD=gear2", "--set=RELTOL=1e-05", "--set=ADAPTIVE_STEP=1", "--set=V1=2", "../../deck/top one.sp"])
+        job.start({"runId": plan["runId"], "paused": True})
+        self.wait(job, plan, lambda c: c.get("state") == "paused")
+        present = job.present_settings({"runId": plan["runId"], "elements": ["V1"]})
+        self.assertEqual((present["settings"]["METHOD"], present["settings"]["ADAPTIVE_STEP"], present["elements"]), ("gear2", True, {"V1": 2}))
+        self.ask(job, plan, "run", "ended")
+        self.end(job, plan)
+        opened = self.record(plan)
+        self.assertEqual((opened["set"], "inputMismatch" in opened, "changes" in opened["control"]), (given, False, False))
+        request = self.project / plan["output"] / "request.json"
+        completion = self.project / plan["output"] / "completion.json"
+        kept = json.loads(request.read_text())
+        for other, refused in ({"set": {"settings": {"METHOD": "trap"}}}, False), ({"set": {"settings": {"method": "trap"}}}, True):
+            request.write_text(json.dumps(kept | other))
+            completion.write_text(json.dumps(json.loads(completion.read_text()) | {"requestSha256": sha(request)}))
+            if refused:
+                with self.assertRaises(ReaderError):
+                    self.record(plan)
+            else:
+                self.assertTrue(self.record(plan)["inputMismatch"], "the arguments are not those of these values")
+        # A program that does not know them must not run without them.
+        self.binary.write_text(self.binary.read_text().replace("  --set NAME=VALUE", "  --other"))
+        job, plan = self.job(set=given)
+        job.start({"runId": plan["runId"]})
+        end = self.end(job, plan)
+        self.assertEqual((end["state"], end["controlRefused"], "waves" in end), ("failedToStart", True, False))
+        for wrong in ({}, [], {"settings": {"RELTOL": None}}, {"settings": {"reltol": 1}}, {"settings": {"A B": 1}}, {"elements": {"V1": "2"}}, {"elements": {"V 1": 2}}, {"elements": {"V1=3 --x": 2}},
+                      {"elements": {"V1": True}}, {"settings": {"METHOD": "x" * 65}}, {"values": {"V1": 1}}, {"elements": {f"V{i}": 1 for i in range(101)}}):
+            with self.subTest(wrong=wrong), self.assertRaises(ReaderError) as caught:
+                self.job(set=wrong)
+            self.assertEqual(caught.exception.code, "INVALID_INPUT")
 
     def test_messages_of_the_wrong_form_are_only_logged(self):
         changes = []

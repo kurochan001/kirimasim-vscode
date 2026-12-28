@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
-import { Job, Preview } from '../../src/execution';
+import { Job, Preview, Snapshot } from '../../src/execution';
 import { Jobs } from '../../src/jobs';
 import { ServiceError } from '../../src/protocol';
 import type { RunEntry } from '../../src/runs';
@@ -2631,6 +2631,98 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const again = await drawn('the file', () => third.panel.receive({ request: (third.panel as unknown as { request: number }).request, type: 'reload' }), (drawing) => drawing.panel === third.panel);
       assert.equal(points(again), 2);
     } finally {
+      jobs.dispose();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(netlist);
+    }
+    await until('the panels are closed', () => !waves.open.length);
+  });
+
+  await step('SPICE-08, SPICE-09, T48 and T49 change settings during a run, show where, and run again with them', async () => {
+    const { waves } = api;
+    const netlist = uri('spice/settings.sp');
+    await vscode.workspace.fs.writeFile(netlist, Buffer.from('RC\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n.tran 1m 4m\n.end\n'));
+    const before = new Set(api.registry.all());
+    const runs = () => api.registry.all().filter((entry) => !before.has(entry) && entry.opened?.operation === 'spice');
+    const details: string[] = [];
+    /** What the user picks and types, in this order. */
+    let steps: Array<string | undefined> = [];
+    const jobs = new Jobs(api.services, async () => undefined, {
+      showOpenDialog: async () => undefined,
+      showQuickPick: async (items) => {
+        const step = steps.shift();
+        const found = items.find(({ label }) => step !== undefined && label.includes(step));
+        assert.ok(step === undefined || found, `${step} is not among ${items.map(({ label }) => label).join(', ')}`);
+        return found;
+      },
+      showInputBox: async () => steps.shift(),
+      showWarningMessage: async (_message, options, ...items) => { details.push(options.detail ?? ''); return items.at(-1); },
+    });
+    Object.assign(jobs, api.spiceRuns);
+    const { again, copy } = waves;
+    const drawn = (what: string, work: () => unknown, fits: (drawing: WavesDrawn) => unknown) => new Promise<WavesDrawn>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`not drawn: ${what}`)), 60_000);
+      const done = waves.onDidDraw((drawing) => {
+        if (!fits(drawing)) { return; }
+        clearTimeout(timer);
+        done.dispose();
+        resolve(drawing);
+      });
+      void work();
+    });
+    const send = (panel: WavesDrawn['panel'], message: object) => panel.receive({ request: (panel as unknown as { request: number }).request, ...message });
+    const changes = (panel: WavesDrawn['panel']) => panel.result.live?.control.changes ?? panel.result.changes;
+    try {
+      let run!: Promise<void>;
+      const { panel } = await drawn('the first point', () => { run = jobs.runSpice(netlist, true); }, () => true);
+      await drawn('one step', () => send(panel, { type: 'control', action: 'step' }), ({ panel: { source } }) => source?.opened.plots[0]?.points === 2);
+      await until('the pause', () => panel.result.live?.control.state === 'paused' && panel.result.live.control.points === 2);
+      assert.doesNotMatch(panel.panel.title, /changed/);
+      steps = ['METHOD', 'gear2', 'RELTOL', '1e-4', 'Source or Resistor', 'V1', '2.5', 'Apply 3 Changes'];
+      await send(panel, { type: 'control', action: 'set' });
+      await until('the change', () => changes(panel)?.length === 1);
+      assert.deepEqual(steps, []);
+      assert.deepEqual([changes(panel)![0].time, changes(panel)![0].values.map((v) => [v.setting ?? v.element, v.old, v.new])],
+        [1e-3, [['METHOD', 'auto', 'gear2'], ['RELTOL', 1e-3, 1e-4], ['V1', 1, 2.5]]]);
+      await until('the title', () => /changed during the run/.test(panel.panel.title));
+      // Escape changes nothing, and it cannot run again yet.
+      steps = ['RELTOL', '1e-5', undefined];
+      await send(panel, { type: 'control', action: 'set' });
+      await send(panel, { type: 'again' });
+      assert.deepEqual([changes(panel)!.length, details.length], [1, 1]);
+      await drawn('the end', () => send(panel, { type: 'control', action: 'run' }), ({ panel: { result } }) => !result.live);
+      await run;
+      assert.equal(changes(panel)?.length, 1, 'the changes stay with the result');
+      assert.match(panel.panel.title, /changed during the run/);
+      const [record] = runs();
+      assert.deepEqual((record.opened!.control as { changes: unknown }).changes, changes(panel));
+      const file = Buffer.from(await vscode.workspace.fs.readFile(uri(`${record.path}/changes.jsonl`))).toString();
+      assert.deepEqual(file.trim().split('\n').map((line) => JSON.parse(line)), changes(panel));
+
+      let copied = ''; // Not into the clipboard of whoever runs this
+      waves.copy = async (text) => { copied = text; };
+      await send(panel, { type: 'copy' });
+      assert.equal(copied, '.options METHOD=gear2 RELTOL=0.0001\n* V1=2.5\n');
+
+      waves.again = (result, given) => { run = jobs.runSpice(uri(result.netlist!), false, given); };
+      const second = await drawn('the run with these values', () => send(panel, { type: 'again' }), (drawing) => drawing.panel !== panel && !drawing.panel.result.live);
+      await run;
+      assert.match(details[1], /METHOD = gear2, RELTOL = 0\.0001, V1 = 2\.5 V/, 'the confirmation names them');
+      assert.deepEqual([second.panel.result.set, changes(second.panel)], [{ settings: { METHOD: 'gear2', RELTOL: 1e-4 }, elements: { V1: 2.5 } }, undefined]);
+      assert.match(second.panel.panel.title, /other values than in the netlist/);
+      const latest = runs().find((entry) => entry !== record)!;
+      assert.deepEqual(latest.opened!.set, second.panel.result.set);
+
+      // Opened from their records, both say so again.
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await until('the panels are closed', () => !waves.open.length);
+      const from = async (entry: typeof record) =>
+        (await drawn('the record', () => api.spiceRuns.showSpice(vscode.workspace.workspaceFolders![0], { output: entry.path } as Preview, {} as Snapshot), ({ panel: { result } }) => result.run === entry.path)).panel;
+      const [changed, given] = [await from(record), await from(latest)];
+      assert.deepEqual([changes(changed)?.length, /changed during the run/.test(changed.panel.title), given.result.set, /other values/.test(given.panel.title)],
+        [1, true, { settings: { METHOD: 'gear2', RELTOL: 1e-4 }, elements: { V1: 2.5 } }, true]);
+    } finally {
+      Object.assign(waves, { again, copy });
       jobs.dispose();
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       await vscode.workspace.fs.delete(netlist);

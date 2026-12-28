@@ -634,7 +634,7 @@ def main(argv: list[str]) -> int:
             "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "runs.preview": execution.preview, "runs.start": execution.start,
             "runs.cancel": execution.cancel, "runs.status": execution.status,
-            "runs.control": execution.request,
+            "runs.control": execution.request, "runs.settings": execution.present_settings,
         }
     elif args.uvm is not None:
         from .uvm import Uvm

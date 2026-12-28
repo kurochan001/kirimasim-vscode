@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import IO, Any
 
 from . import (check, design, formal, regress_plan, regression, rerun, scan, spice_control, spice_run, strictjson, unr,
                uvm_regression, uvm_run)
@@ -113,7 +113,7 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         "rerun": {"regression", "resultsSha256", "root", "test"},
         "regression": {"plan", "root", "tests", "tags", *REGRESSION_OPTIONS},
         "uvmRegression": {"tags", *UVM_OPTIONS},
-        "spice": {"netlist"},
+        "spice": {"netlist", "set"},
     }
     if kind not in allowed:
         raise ReaderError(INVALID_INPUT, "expected one of " + ", ".join(allowed), field="kind")
@@ -275,7 +275,7 @@ def _outputs_available(folder: int, plan: Record) -> bool:
         if wave := planned_waveform(plan["output"], plan["args"]):
             names.append(os.path.basename(wave))
     if plan["kind"] == "spice":
-        names.append("waves.ssf")
+        names += ["waves.ssf", "changes.jsonl"]
     for name in names:
         try:
             os.stat(name, dir_fd=folder, follow_symlinks=False)
@@ -556,6 +556,19 @@ class Execution:
         control.ask(method, given)
         return self.status(run)
 
+    def present_settings(self, params: Record) -> Record:
+        """The settings that can change now, and the values of the elements that are named."""
+        if params.keys() - {"elements"} != {"runId"}:
+            raise ReaderError(INVALID_INPUT, "expected a run and names of elements")
+        self._check({"runId": params["runId"]})
+        names = check.strings(params, "elements", optional=True) or []
+        if len(names) > 100 or len(set(names)) != len(names) or not all(0 < len(name) <= 256 for name in names):
+            raise ReaderError(INVALID_INPUT, "expected up to 100 different names", field="elements")
+        control = self.control
+        if not control or self.stop.is_set():
+            raise ReaderError(REFUSED, "this run takes no requests", field="control")
+        return control.settings(names)
+
     def _follow(self) -> None:
         with self.lock:
             if self.control and self.snapshot["state"] not in TERMINAL and self.snapshot.get("control") != self.control.view:
@@ -609,6 +622,17 @@ class Execution:
         collected = None
         control = None
         spice = plan["kind"] == "spice"
+        changes: list[IO[bytes]] = []
+
+        def note(change: Record) -> None:
+            """At once, so that a change is known even when the end of the run is not (SPICE-09)."""
+            try:
+                if not changes:
+                    changes.append(_new_file(folder, "changes.jsonl"))
+                changes[0].write(strictjson.dumps(change).encode() + b"\n")
+            except OSError:
+                pass  # The record of the end names the changes too.
+
         try:
             try:
                 with _new_file(folder, "request.json") as record:
@@ -632,8 +656,8 @@ class Execution:
                 if not current:
                     result["inputsChanged"] = True
                     return
-                if spice and self.paused and not controlled:
-                    result["controlRefused"] = True  # Without a pause the run would not be the one that was asked for.
+                if spice and (self.paused or "set" in plan) and not controlled:
+                    result["controlRefused"] = True  # Without a pause or the values the run would not be the one that was asked for.
                     return
                 if not _outputs_available(folder, plan) or not _owns_output(self.root, folder, plan["output"], written):
                     result["outputConflict"] = True
@@ -647,7 +671,7 @@ class Execution:
                     self.progress = (uvm_run.Progress(place) if plan["kind"] == "uvmRegression"
                                      else regress_plan.Progress(os.path.join(place, regression.LINES)))
                 if controlled:
-                    self.control = control = spice_control.Control(process.stdin, self.paused, self._follow)
+                    self.control = control = spice_control.Control(process.stdin, self.paused, self._follow, note)
                 self._update(state="running", **({"control": control.view} if control else {"controlRefused": True} if spice else {}))
             inspection = plan["kind"] == "inspect"
             jobs = (JobTool(lambda: rerun.current_stop_wait(self.root, plan)) if plan["kind"] in REGRESS_KINDS
@@ -694,6 +718,8 @@ class Execution:
         finally:
             if control:
                 control.close()
+            for file in changes:
+                file.close()
             with self.lock:
                 if not _owns_output(self.root, folder, plan["output"], written):
                     result["recordError"] = True

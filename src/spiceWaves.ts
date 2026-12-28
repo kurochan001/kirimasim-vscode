@@ -9,7 +9,7 @@ import type { ServiceClient } from './client';
 import { watchFile } from './layoutFile';
 import { isObject, Json, ServiceError } from './protocol';
 import { folderPath, rootKey, Services } from './services';
-import { Action, ACTIONS, Control, standing } from './spiceControl';
+import { Action, ACTIONS, Change, changeText, Control, Given, lastValues, optionLines, originOf, seconds, standing } from './spiceControl';
 import { noLinks } from './text';
 
 const t = vscode.l10n.t;
@@ -69,6 +69,9 @@ export interface Result {
   netlist?: string;
   written?: { [path: string]: string };
   read?: { [path: string]: string };
+  /** The values that the run had in place of those of the netlist, and what was changed during it. */
+  set?: Given;
+  changes?: Change[];
   /** Of a run that goes on: where it stands, and what takes the requests of the user. */
   live?: { control: Control; act: (action: Action) => void };
 }
@@ -119,10 +122,11 @@ export class WavePanel implements vscode.Disposable {
   /** Whether the new points of the run are being read, and how far the file was read. */
   private growing = false;
   private read_ = '';
+  /** How many changes the page knows. */
+  private told = 0;
 
   constructor(public result: Result, readonly panel: vscode.WebviewPanel, private readonly services: Services,
-    private readonly goto: (panel: WavePanel, name: string) => void, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void,
-    private readonly moved: () => void) {
+    private readonly owner: Pick<WaveView, 'goto' | 'again' | 'copy'>, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void, private readonly moved: () => void) {
     panel.webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
     panel.onDidDispose(() => this.dispose());
     this.watchers = result.run === undefined ? result.paths.map((file) => watchFile(vscode.Uri.joinPath(result.folder.uri, file), () => {
@@ -161,6 +165,10 @@ export class WavePanel implements vscode.Disposable {
     if (live) {
       live.control = control;
       this.showRun();
+      if (this.changes.length !== this.told) {
+        this.panel.title = titleOf(this.result);
+        this.showChanges(true);
+      }
       void this.grow();
     }
   }
@@ -205,6 +213,18 @@ export class WavePanel implements vscode.Disposable {
     this.send({ type: 'run', ...(live ? { state, plot, stop, text: standing(live.control, t) } : {}) });
   }
 
+  private get changes(): Change[] {
+    return this.result.live?.control.changes ?? this.result.changes ?? [];
+  }
+
+  /** What was changed during the run. With values that are not those of the netlist, it can run again, or give them for the netlist. */
+  private showChanges(fresh = false): void {
+    const { set, live } = this.result;
+    this.told = this.changes.length;
+    this.send({ type: 'changes', fresh, given: !!lastValues(set, this.changes), again: !live && this.result.netlist !== undefined,
+      changes: this.changes.map((change) => ({ plot: change.plot, time: change.time, at: seconds(change.time), text: changeText(change, t), restart: change.restart })) });
+  }
+
   /** The run has ended. What it wrote is read again and checked, and the view stays as it is. */
   async finish(result: Result): Promise<void> {
     this.result = result;
@@ -214,9 +234,10 @@ export class WavePanel implements vscode.Disposable {
 
   /** The run has ended without a file that belongs to it. */
   abandon(): void {
-    this.result = { ...this.result, live: undefined };
+    this.result = { ...this.result, changes: this.changes, live: undefined };
     this.stale = t('The run ended without a complete record. The panel shows the points that it had written.');
     this.showRun();
+    this.showChanges();
     this.send({ type: 'stale', text: this.stale });
   }
 
@@ -273,6 +294,7 @@ export class WavePanel implements vscode.Disposable {
     this.send({ type: 'show', plot: this.plot, notes: this.notes(this.opened), texts: this.texts(), fresh: !this.shownOnce, keep, linked: this.result.netlist !== undefined && !this.result.live,
       plots: this.opened.plots.map((plot) => ({ ...plot, name: files ? `${plot.name} (${path.posix.basename(this.opened!.files[plot.file].path)})` : plot.name })) });
     this.showRun();
+    this.showChanges();
     this.send({ type: 'stale', text: this.stale });
     this.shownOnce = true;
   }
@@ -285,6 +307,7 @@ export class WavePanel implements vscode.Disposable {
       unrecorded: t('This plot has no {0}. With .options savecurrents in the netlist, kirimaspice records the current of every element.', '{0}'), counts: t('{0} points · {1} signals', '{0}', '{1}'), points: t('{0} points', '{0}'), signals: t('{0} signals', '{0}'),
       cut: t('the header promises {0}, the rest is missing', '{0}'), unfinished: t('the file was not completed'),
       curve: t('curve {0} of {1}', '{0}', '{1}'), curves: t('{0} more curves are not drawn. Zoom in to see them.', '{0}'),
+      restarted: t('the integration started again'), elsewhere: t('in plot {0}', '{0}'), show: t('Move the cursor there'),
       none: t('Choose a signal in the list.'), noPoints: t('This plot has no complete point.'), noPlots: t('The file holds no plot.'), reading: t('Reading…'),
       parts: { value: '', db: t('Magnitude'), mag: t('Magnitude'), phase: t('Phase'), real: t('Real part'), imag: t('Imaginary part') },
     };
@@ -333,6 +356,16 @@ export class WavePanel implements vscode.Disposable {
       if (action) { this.result.live?.act(action); }
       return;
     }
+    if (message.type === 'again' || message.type === 'copy') {
+      const given = lastValues(this.result.set, this.changes);
+      if (given && message.type === 'copy') {
+        await this.owner.copy(optionLines(given));
+        void vscode.window.showInformationMessage(t('Copied. Paste the lines into the netlist. What belongs to .tran or to an element is in comments.'));
+      } else if (given && !this.result.live && this.result.netlist !== undefined) {
+        this.owner.again(this.result, given);
+      }
+      return;
+    }
     if (!client || !opened || !isIndex(message.plot) || message.plot >= opened.plots.length) {
       return;
     }
@@ -353,7 +386,7 @@ export class WavePanel implements vscode.Disposable {
     if (message.type === 'left' && plot === this.plot) {
       this.stand();
     } else if (message.type === 'goto' && typeof message.name === 'string') {
-      this.goto(this, message.name);
+      this.owner.goto(this, message.name);
     } else if (message.type === 'drawn' && Array.isArray(message.signals)) {
       const signals = message.signals.filter((name): name is string => typeof name === 'string');
       this.drawn({ panel: this, plot, signals, ...(typeof message.begin === 'number' && typeof message.end === 'number' ? { begin: message.begin, end: message.end } : {}) });
@@ -442,7 +475,7 @@ export function reasonOf(error: unknown): string {
     : code === 'STALE_REFERENCE' ? t('The file has changed since it was opened. Reload it.') : `${code}: ${message}`;
 }
 
-const titleOf = (result: Result) => noLinks(t('SPICE Waveform · {0}', result.title));
+const titleOf = (result: Result) => noLinks([t('SPICE Waveform · {0}', result.title), ...originOf({ set: result.set, changes: result.live?.control.changes ?? result.changes }, t)].join(' · '));
 
 export class WaveView implements vscode.Disposable {
   private readonly panels = new Map<string, WavePanel>();
@@ -453,6 +486,9 @@ export class WaveView implements vscode.Disposable {
   readonly onDidMove = this.moved.event;
   /** Leads from a signal to the schematic. */
   goto: (panel: WavePanel, name: string) => void = () => undefined;
+  /** Runs the netlist of a result once more, from the start and with other values than its own. */
+  again: (result: Result, given: Given) => void = () => undefined;
+  copy: (text: string) => Thenable<void> = (text) => vscode.env.clipboard.writeText(text);
   /** The runs that go on: since when, and whether the user has closed their panel. */
   private readonly runs = new Map<string, { since: number; closed: boolean }>();
 
@@ -531,7 +567,7 @@ export class WaveView implements vscode.Disposable {
       const run = this.runs.get(key);
       if (run) { run.closed = true; }
     };
-    const panel: WavePanel = new WavePanel(result, this.create(result, keepFocus), this.services, (from, name) => this.goto(from, name),
+    const panel: WavePanel = new WavePanel(result, this.create(result, keepFocus), this.services, this,
       (what) => this.drawn.fire(what), closed, () => this.moved.fire());
     this.panels.set(key, panel);
     await panel.load();
@@ -563,13 +599,15 @@ export class WaveView implements vscode.Disposable {
 <div class="tools">${button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
 <div id="run" class="tools" role="toolbar" aria-label="${text(t('Simulation'))}" hidden>${
   button('resume', t('Resume (Space)'), t('Resume'))}${button('pause', t('Pause (Space)'), t('Pause'))}${button('step', t('Compute One Point (S)'), t('Step'))}${
-  button('until', t('Run Until…'))}${button('pace', t('Pace…'))}${button('stop', t('Stop and Keep the Points'), t('Stop'))}<span id="state"></span></div>
+  button('until', t('Run Until…'))}${button('pace', t('Pace…'))}${button('set', t('Change Settings…'), t('Settings…'))}${button('stop', t('Stop and Keep the Points'), t('Stop'))}<span id="state"></span></div>
 <div id="stale" role="alert" hidden><span id="why"></span>${button('reload', t('Reload'))}</div><div id="notes" role="status" hidden></div>
 <main id="main"><div id="signals"><input id="find" type="search" spellcheck="false" placeholder="${text(t('Find a signal'))}" aria-label="${text(t('Find a signal'))}">
 <div id="list" role="group" aria-label="${text(t('Signals'))}"></div><span id="found" role="status"></span></div>
 <div id="view"><canvas id="plot" tabindex="0" role="application" aria-label="${
   text(t('Waveforms. Left and Right move the cursor, + and − zoom, Page Up and Page Down go along the axis, A and B choose the cursor.'))}" hidden></canvas><div id="band" hidden></div><div id="notice" role="status"></div></div></main>
-<div id="bottom"><span id="note"></span> <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table></div><div id="said" role="status"></div>
+<div id="bottom"><span id="note"></span> <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table>
+<section id="changes" aria-label="${text(t('Changed during the run'))}" hidden><div class="tools"><span id="changed">${text(t('Changed during the run'))}</span>${
+  button('again', t('Run Again from the Start with These Values'), t('Run Again from the Start…'))}${button('copy', t('Copy the Values as Lines for the Netlist'), t('Copy as .OPTIONS'))}</div><ol id="log"></ol></section></div><div id="said" role="status"></div>
 ${['scale.js', 'plot.js', 'page.js'].map((name) => `<script nonce="${nonce}" src="${uri('media', 'waves', name)}"></script>`).join('\n')}
 </body></html>`;
     return panel;

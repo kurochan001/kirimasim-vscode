@@ -35,6 +35,7 @@
   const asking = {};
   let painting = false;
   let run; // The state of the run that is still writing the file: { state, plot, stop, text }
+  let changes = []; // What was changed during the run: { plot, time, at, text, restart }
   let stay; // What stays when the file is read again: { plot, view, active, cursors }
 
   const fill = (text, ...values) => text.replace(/\{(\d)\}/g, (_, i) => values[i]);
@@ -95,6 +96,7 @@
       canvas.style.height = `${height}px`;
     }
     draw(canvas, { width, height, ratio, view, unit: unitOf(plot.axis), panes: shown, style: style(),
+      changes: changes.flatMap((change, i) => change.plot === plot.plot ? [{ name: String(i + 1), value: change.time }] : []),
       branch: plot.branches > 1 ? (cursors[active] ?? cursors.A ?? cursors.B)?.branch : undefined,
       cursors: ['pointer', 'A', 'B'].flatMap((name) => cursors[name]?.x === undefined ? []
         : [{ name: name === 'pointer' ? '' : name, value: cursors[name].x, active: name === active, faint: name === 'pointer' }]) });
@@ -343,6 +345,43 @@
     return sign;
   }
 
+  // What was changed during the run
+
+  function log({ changes: told, fresh, given, again }) {
+    const news = fresh ? told.slice(changes.length) : [];
+    changes = told;
+    $('changes').hidden = !given && !changes.length;
+    $('changed').hidden = !changes.length;
+    $('copy').hidden = !given;
+    $('again').hidden = !given || !again;
+    logged();
+    if (news.length) { $('said').textContent = news.map(({ at, text }) => `${at}: ${text}`).join('. '); }
+    if (plot) { repaint(); }
+  }
+
+  /** The numbers are those of the marks in the panes. A change of this plot leads to its place. */
+  function logged() {
+    const box = $('log');
+    box.replaceChildren();
+    box.append(...changes.map(({ plot: number, time, at, text, restart }) => {
+      const here = number === plot?.plot && !plot.lone;
+      const words = [`${at}: ${text}`, ...(restart ? [file.texts.restarted] : []), ...(here || number === undefined ? [] : [fill(file.texts.elsewhere, number + 1)])].join(' · ');
+      const row = element('li');
+      const link = element(here ? 'button' : 'span', words);
+      if (here) {
+        link.title = file.texts.show;
+        link.onclick = () => {
+          const half = (view.end - view.begin) / 2;
+          if (time < view.begin || time > view.end) { show(time - half, time + half); }
+          place(active, time);
+          pressed();
+        };
+      }
+      row.append(link);
+      return row;
+    }));
+  }
+
   // The list of signals
 
   function list() {
@@ -419,7 +458,15 @@
   /** The buttons for a run that goes on, and where it stands. */
   function control({ state, plot: number, stop, text }) {
     const before = run?.state;
+    const all = view && view.begin === whole.begin && view.end === whole.end;
+    const moved = state && run && plot?.points && !plot.lone && number === plot.plot && number === run.plot && stop !== run.stop;
     run = state && { state, plot: number, stop, text };
+    if (moved) { // Another TSTOP
+      const { begin, end } = view;
+      everything();
+      if (!all && begin < whole.end) { view = { ...view, begin, end: Math.min(end, whole.end) }; }
+      read();
+    }
     $('run').hidden = !run;
     if (!run) { return; }
     const still = state === 'paused';
@@ -429,7 +476,7 @@
     if (focus === $(still ? 'pause' : 'resume')) { $(still ? 'resume' : 'pause').focus(); } // One takes the place of the other.
     $('resume').disabled = false;
     $('pause').disabled = state !== 'running';
-    for (const id of ['step', 'until', 'pace', 'stop']) { $(id).disabled = state === 'ended'; }
+    for (const id of ['step', 'until', 'pace', 'set', 'stop']) { $(id).disabled = state === 'ended'; }
     $('state').textContent = text;
     if (state !== before) { $('said').textContent = text; }
   }
@@ -506,6 +553,7 @@
       if (begin < end) { view = { ...view, begin, end }; } // Otherwise the run ended before this range.
     }
     list();
+    logged();
     pressed();
     refresh();
     if (before) {
@@ -568,6 +616,7 @@
     }
     if (data.request !== request) { return; }
     if (data.type === 'run') { control(data); return; }
+    if (data.type === 'changes') { log(data); return; }
     if (data.type === 'grow') { grow(data.plots); return; }
     if (data.type === 'plot') { open(data); }
     if (data.type === 'failed') {
@@ -668,7 +717,7 @@
     $(id).setAttribute('aria-pressed', String(on));
     return on;
   };
-  for (const [id, action] of [['resume', 'run'], ['pause', 'pause'], ['step', 'step'], ['until', 'until'], ['pace', 'pace'], ['stop', 'stop']]) {
+  for (const [id, action] of [['resume', 'run'], ['pause', 'pause'], ['step', 'step'], ['until', 'until'], ['pace', 'pace'], ['set', 'set'], ['stop', 'stop']]) {
     $(id).onclick = () => order(action);
   }
   $('plots').onchange = () => post({ type: 'plot', plot: Number($('plots').value) });
@@ -685,6 +734,8 @@
     if (plot?.points) { everything(); read(); }
   };
   $('form').onchange = () => { form = $('form').value; traces.clear(); refresh(); };
+  $('again').onclick = () => post({ type: 'again' });
+  $('copy').onclick = () => post({ type: 'copy' });
   $('reload').onclick = () => post({ type: 'reload' });
   let size;
   new ResizeObserver(() => {

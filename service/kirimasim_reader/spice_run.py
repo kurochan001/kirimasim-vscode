@@ -13,7 +13,7 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
-from . import check, strictjson
+from . import check, spice_control, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .paths import FileBytes, Root
 from .records import SPICE_CONTROL, SPICE_WAVES, spice_arguments
@@ -33,7 +33,8 @@ def prepare(root: Root, params: Record, output: str, *, read: Callable[..., File
         raise ReaderError(REFUSED, "select the netlist itself, not a link to it", field="netlist")
     if not root.is_file(real):
         raise ReaderError(INVALID_INPUT, f"{path} is not a file", path=path, field="netlist")
-    return {"netlist": path, "sources": {path: read(real, field="netlist").sha256}, "args": spice_arguments(path),
+    given = {"set": spice_control.settings_of(params["set"], "set")} if "set" in params else {}
+    return {"netlist": path, "sources": {path: read(real, field="netlist").sha256}, **given, "args": spice_arguments(path, given=given.get("set")),
             "result": output + "/waves.raw", "cwd": os.path.join(root.real, output)}
 
 
@@ -59,9 +60,9 @@ def _ask(plan: Record, args: list[str], limit: int, seconds: int, stopped: Calla
 
 
 def controllable(plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> bool:
-    """Whether the program takes requests while it runs. Releases up to 0.0.4 do not know the option."""
-    usage = _ask(plan, ["--help"], 1 << 20, HELP_SECONDS, stopped, watch)
-    return usage is not None and re.search(rb"^\s*--control stdio\s", usage, re.MULTILINE) is not None
+    """Whether the program takes requests while it runs, and the values that this run gives. Releases up to 0.0.4 know neither option."""
+    usage = _ask(plan, ["--help"], 1 << 20, HELP_SECONDS, stopped, watch) or b""
+    return all(re.search(rb"^\s*" + option + rb"\s", usage, re.MULTILINE) for option in (rb"--control stdio", *[rb"--set NAME=VALUE"] * ("set" in plan)))
 
 
 def uncontrolled(args: list[str]) -> list[str]:

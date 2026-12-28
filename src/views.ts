@@ -16,6 +16,7 @@ import { Generations } from './generation';
 import { isObject, ListItem, ListResult, ServiceError } from './protocol';
 import { logText, processState, streams } from './records';
 import { RunEntry, RunRegistry, viewOf, waveformNames } from './runs';
+import { originOf, recordedOrigin } from './spiceControl';
 import { Services } from './services';
 
 const t = vscode.l10n.t;
@@ -682,6 +683,7 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
     if (typeof o.recordedExitCode === 'number') {
       parts.push(t('exit code {0}', o.recordedExitCode));
     }
+    parts.push(...originOf(recordedOrigin(o), t));
   } else if (o.kind === 'formal') {
     parts.push(t('formal'), str(o.top), str(o.status));
     if (o.warnings.some((w) => w.code === 'PLAN_MISMATCH')) {

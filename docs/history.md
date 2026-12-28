@@ -2066,3 +2066,19 @@ On 2026-12-28 the code behind [**Run Regression…**](../README.md#running-a-reg
 On macOS with 1.90.0 one of two runs stopped at the step that pauses a SPICE run, as [once before](#the-regression-of-a-uvm-project-from-the-extension-u8-run-01run-03). The number of points can arrive before the pause, and the step did not wait for the pause. With the wait it passed three times in a row.
 
 **Not run:** WSL2, Remote SSH and a plan above the limits with the real tools.
+
+### Settings during a run of SPICE netlists (S4)
+
+[S4](spice.md#running) followed on 2026-12-28, after K4 in kirimaspice. [Settings, sources and resistors](../README.md#changing-settings-during-a-run-s4) change in the middle of a transient, and a run can start with other values than those of the netlist. The maintainer had approved the recommended choices in advance. [The plan](spice.md#running) lists the rules that were added.
+
+| Check on macOS 27.3, Apple M5 Max, with kirimaspice `62bae09` | Result |
+|---|---|
+| T48: 20 changes through the service, which cover all 16 settings and one group of three, each in a pause and while the run went on, in an RC circuit with a sine source | The points before the change were those of the unchanged run, bit for bit. The error against the exact solution stayed below 0.04 mV of 1 V, and with backward Euler below 1.5 mV |
+| The same with an unknown name, a negative tolerance or an end in the past added to each group | All refused, and no setting had changed |
+| T49: `TSTOP` doubled with `PULSE(0 1 0.2m 1u 1u)` | The waveform of a source that has the old defaults written out |
+| A run with the settings of an earlier one | Finished with the values that the record names, and opened without a mismatch |
+| `npm test` with Node.js 26.13.1 | 261 tests passed |
+| Python tests with Python 3.14.7 | 554 passed |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 103 steps and Restricted Mode passed, among them the new one for settings |
+
+**Not run:** the [steps by hand](acceptance.md#settings-during-a-spice-run-s4), VS Code 1.90, Linux, WSL2 and Remote SSH.

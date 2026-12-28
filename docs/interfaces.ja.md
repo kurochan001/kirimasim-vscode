@@ -415,7 +415,8 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`regression` は、ルート相対の `plan` と、任意でディレクトリ `root`、一覧 `tests` と `tags`、フラグ `waveRerun`・`coverage`・`randomSeeds` を受ける。`uvmRegression` は、`tags` とフラグ `waveRerun`・`evidence`・`formal` だけを受け、すべて任意。`spice` はルート相対の `netlist` だけを受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` を受ける。`spice` では任意で `paused` も受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
-| `runs.control` | その接続の `runId` と、`method`、`params` を受ける。`run`（任意の `until`）、`step`（任意の `count`）、`pause`、`pace`（`rate`。`null` なら上限なし）の4つ。要求を受け付ける[kirimaspice の実行](#spice-のネットリスト)だけで使える。現在の状態を返す |
+| `runs.control` | その接続の `runId` と、`method`、`params` を受ける。`run`（任意の `until`）、`step`（任意の `count`）、`pause`、`pace`（`rate`。`null` なら上限なし）、[`set`](#spice-のネットリスト)（`settings` と `elements`）の5つ。要求を受け付ける[kirimaspice の実行](#spice-のネットリスト)だけで使える。現在の状態を返す |
+| `runs.settings` | その接続の `runId` と、任意で `elements` を受ける。いま変えられる[設定](#spice-のネットリスト)と、その素子の値を返す |
 
 実行用の接続（`--runner=<絶対パス>`、PATH 検索は `--runner=`）ごとに起動できる実行は最大1件です。過去の結果を引数として使うコマンドはありません。プレビューごとに128ビットのランダムな ID を割り当て、前のプレビューは無効にします。拡張機能はホストとプレビューを表示し、利用者の確認後に `runs.start` を送ります。実行中は250ミリ秒間隔で状態を問い合わせます。kirimaspice が進み具合を報告している間は、100ミリ秒間隔です。
 
@@ -742,7 +743,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 **SPICE-05**　種類 `spice` の実行は、新しいディレクトリ `runs/<id>/` で `kirimaspice` を起動します。
 
 ```text
-kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf [--set=<名前>=<値> …] ../../<netlist>
 ```
 
 ネットリストは、ルートの中にある通常のファイルに限ります。リンクは使えません。[実行サービス](../service/kirimasim_reader/spice_run.py)は、[ほかの実行](#4-拡張機能と-python-サービスの内部通信案)の規則に次の処理を加えます。
@@ -764,6 +765,13 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 - **メッセージ**　プログラムからのメッセージは、項目ごとに検査します。形式が違うものは状態を変えず、表示された文字と同じく `stdout.log` に残します。
 - **制限時間**　止まっていた時間を `timeoutSeconds` に加えます。
 - **サービスがなくなったとき**　プログラムの標準入力が閉じます。プログラムはファイルを完成させて終了します。
+
+**SPICE-08・SPICE-09**　同じ実行サービスが、[実行中の設定](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md#実行中の設定)を変え、ネットリストと異なる値での実行を始めます。
+
+- **現在の値**　`runs.settings` は `runId` と、任意で `elements`（100 個までの名前）を受け取ります。返すのは、各設定の `type` と、あれば `values` と `unit` を入れた `types`、現在の設定 `settings`、`elements` の現在の値です。応答は最長5秒待ちます。変えられる設定がないプログラムでは `UNAVAILABLE` になります。
+- **変更**　`set` は `settings`（名前と、数・単語・オンとオフのどれか）と `elements`（名前と数）を受け取ります。サービスが調べるのは形式と、合わせて 100 個までであることです。使える名前と値かどうかは、プログラムが決めます。拒否の理由は `REFUSED` のメッセージに入り、そのときは何も変わっていません。
+- **記録**　変更のあった応答は、`control` の `changes` に1件ずつ加わります。項目は `plot`、`time`、`points`、`restart`、`values` で、それぞれの値に `setting` か `element` と、`old`、`new` があります。同じ内容を、すぐに `changes.jsonl` の1行としても書きます。1回の実行で変えられる値は 1,000 個までです。1秒待った後に拒否が届くと、その文を `control` の `refused` に入れます。
+- **ネットリストと異なる値**　種類 `spice` のプレビューは、同じ2つのオブジェクトを `set` で受け取り、それぞれを `--set=<名前>=<値>` として引数に加えます。`request.json` に `set` が残り、記録を開くときは、そこから引数を組み立て直します。`--help` の出力に `--set NAME=VALUE` がなければ、何も起動せず `controlRefused=true` とします。
 
 **SPICE-04**　[波形のサービス](../service/kirimasim_reader/waves.py)が読む形式は2つです。1つは SPICE3 の raw ファイルで、ASCII とバイナリ、実数と複素数、複数のプロットに対応します。もう1つは、kirimaspice が書く AC 解析と歪み解析の表です。ファイルは開いたままにし、表示する信号だけを読みます。値は倍精度のまま base64 で送り、10進の文字列にはしません。
 

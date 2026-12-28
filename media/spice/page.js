@@ -376,9 +376,9 @@
     line.hidden = !valued;
     if (!valued || !shown) { return; }
     const { texts } = shown;
-    const { reason, plot, axis, x, cursor, title } = values ?? { reason: texts.reading };
+    const { reason, plot, axis, x, cursor, title, origin = [] } = values ?? { reason: texts.reading };
     line.textContent = reason ?? [plot, ...(axis ? [`${axis.name} = ${waveScale.written(waveScale.numbers(x)[0], waveScale.unitOf(axis))}`, cursor ? texts.cursor : texts.first] : []),
-      ...(missing ? [fill(texts.noRoom, missing)] : [])].join(' · ');
+      ...origin, ...(missing ? [fill(texts.noRoom, missing)] : [])].join(' · ');
     line.title = title ?? '';
   }
 

@@ -16,6 +16,7 @@ import { boundedInteger } from './settings';
 import { SchematicView } from './schematic';
 import type { Preview } from './execution';
 import { sameFiles, Shown, SpiceView } from './spice';
+import { recordedOrigin } from './spiceControl';
 import { SpiceValues } from './spiceValues';
 import { Result, WaveView } from './spiceWaves';
 import { str } from './tables';
@@ -610,7 +611,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   };
   /** A run that goes on has no record yet that could link it to the schematic. */
-  const goingOn = (folder: vscode.WorkspaceFolder, plan: Preview): Result => ({ folder, paths: [plan.result], run: plan.output, netlist: plan.netlist,
+  const goingOn = (folder: vscode.WorkspaceFolder, plan: Preview): Result => ({ folder, paths: [plan.result], run: plan.output, netlist: plan.netlist, set: plan.set,
     title: `${path.posix.basename(plan.netlist ?? '')} · ${new Date().toLocaleString(vscode.env.language)}` });
   jobs.followSpice = (folder, plan, control, act) => waves.follow(goingOn(folder, plan), control, act);
   jobs.leaveSpice = (folder, plan) => waves.leave(goingOn(folder, plan));
@@ -625,7 +626,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const files = (list: unknown) => Object.fromEntries((Array.isArray(list) ? list : []).filter(isObject).map((file) => [str(file.path), str(file.sha256)]));
     const written = files(o.waves);
     return { folder, paths: Object.keys(written), title: `${path.posix.basename(o.netlist)} · ${new Date(str(o.started)).toLocaleString(vscode.env.language)}`, run: str(o.directory),
-      netlist: o.netlist, written, read: o.sourcesVerified === true && Array.isArray(o.inputFiles) ? files(o.inputFiles) : undefined };
+      netlist: o.netlist, written, ...recordedOrigin(o), read: o.sourcesVerified === true && Array.isArray(o.inputFiles) ? files(o.inputFiles) : undefined };
   }
 
   waves.goto = (panel, signal) => {
@@ -633,6 +634,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (netlist !== undefined && trusted()) {
       void spice.locate(folder, netlist, signal, read);
     }
+  };
+  waves.again = ({ folder, netlist = '' }, given) => {
+    if (trusted()) { void jobs.runSpice(vscode.Uri.joinPath(folder.uri, netlist), false, given); }
   };
   /** The last run of the netlist that read the files of the drawing: an open panel, or a record that is open. If
       there is none, whether another one is known. */
@@ -689,6 +693,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.stepSpice', () => trusted() && jobs.control('step', waves.active));
   register('kirimasim.runSpiceUntil', () => trusted() && jobs.control('until', waves.active));
   register('kirimasim.paceSpice', () => trusted() && jobs.control('pace', waves.active));
+  register('kirimasim.changeSpiceSettings', () => trusted() && jobs.control('set', waves.active));
   register('kirimasim.openSpiceSchematic', (uri?: unknown) => trusted() && spice.open(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.openSpiceWaveform', (uri?: unknown) => trusted() && waves.choose(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.cancelRun', () => trusted() && jobs.cancel());

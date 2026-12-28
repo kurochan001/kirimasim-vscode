@@ -415,7 +415,8 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `antecedents=true` adds `--antecedents` after the four arguments, only with `backend=native`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. `regression` takes a root-relative `plan` and optionally the directory `root`, the lists `tests` and `tags` and the flags `waveRerun`, `coverage` and `randomSeeds`. `uvmRegression` takes only `tags` and the flags `waveRerun`, `evidence` and `formal`, all of them optional. `spice` takes only the root-relative `netlist` ([SPICE-05](#spice-netlists)). Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
 | `runs.start` | Takes the latest preview's `runId`, and for `spice` optionally `paused`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
-| `runs.control` | Takes that connection's `runId`, a `method` and its `params`: `run` with an optional `until`, `step` with an optional `count`, `pause`, and `pace` with `rate`, which is `null` for no limit. Only for a [run of kirimaspice](#spice-netlists) that takes requests. Returns a snapshot |
+| `runs.control` | Takes that connection's `runId`, a `method` and its `params`: `run` with an optional `until`, `step` with an optional `count`, `pause`, `pace` with `rate`, which is `null` for no limit, and [`set`](#spice-netlists) with `settings` and `elements`. Only for a [run of kirimaspice](#spice-netlists) that takes requests. Returns a snapshot |
+| `runs.settings` | Takes that connection's `runId` and optional `elements`. Returns the [settings](#spice-netlists) that can change now and the values of these elements |
 
 One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active, and at 100 ms while kirimaspice reports its progress.
 
@@ -742,7 +743,7 @@ Each entry of `files` gets `rel` if it is inside the root, or `library` if it is
 **SPICE-05**　A run of the kind `spice` starts `kirimaspice` in the new directory `runs/<id>/`:
 
 ```text
-kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf [--set=<name>=<value> …] ../../<netlist>
 ```
 
 The netlist must be a regular file inside the root and no link. [The runner](../service/kirimasim_reader/spice_run.py) adds to the rules of [the other runs](#4-proposed-internal-protocol-between-the-extension-and-the-python-service):
@@ -764,6 +765,13 @@ A program without `inspect`, or a netlist with an error, leaves `inputFiles` out
 - **Messages** of the program are checked field by field. One of the wrong form changes nothing and is kept in `stdout.log`, like all printed text.
 - **Time limit.** The time spent in pauses is added to `timeoutSeconds`.
 - **Without the service** the standard input of the program ends. It then completes its file and exits.
+
+**SPICE-08 and SPICE-09**　The same runner changes [settings during a run](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md#settings-during-a-run) and starts a run with other values than those of the netlist.
+
+- **The present values.** `runs.settings` takes the `runId` and optionally `elements`, up to 100 names. It returns `types` with the `type` of each setting and, where it has them, its `values` and `unit`, the present `settings`, and the present values of the `elements`. It waits up to five seconds. `UNAVAILABLE` means that the program has no such settings.
+- **A change.** `set` takes `settings`, an object of names and numbers, words or switches, and `elements`, an object of names and numbers. The service checks their form and that there are at most 100. Which names and values fit is for the program to say. Its reason for a refusal is the message of `REFUSED`, and nothing has changed then.
+- **The record.** Each answer with a change becomes an entry of `changes` in `control`, with `plot`, `time`, `points`, `restart` and `values`. A value has `setting` or `element`, `old` and `new`. The entry is also a line of `changes.jsonl` at once. One run takes up to 1,000 values. If a refusal comes after the wait of one second, `control` gets its text as `refused`.
+- **Other values than in the netlist.** A preview of the kind `spice` takes `set`, with the same two objects, and adds `--set=<name>=<value>` to the arguments for each. `request.json` keeps `set`, and the reader builds the arguments anew from it. Without `--set NAME=VALUE` in the output of `--help`, nothing is started and `controlRefused=true` is set.
 
 **SPICE-04**　[The waveform service](../service/kirimasim_reader/waves.py) reads two formats: SPICE3 raw files, ASCII or binary, real or complex, with several plots, and the tables of kirimaspice for AC and distortion. It keeps the files open, reads only the signals that are shown and sends doubles in base64, never decimal text.
 

@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import type { ServiceClient } from './client';
 import type { Quantity } from './netlist';
 import { Services } from './services';
+import { originOf } from './spiceControl';
 import { Opened, openResult, READ_MS, reasonOf, Result, WaveView } from './spiceWaves';
 
 const t = vscode.l10n.t;
@@ -17,6 +18,8 @@ const MOST_NAMES = 1000;
 export interface Values {
   /** Of the run. */
   title: string;
+  /** How it differs from a normal run of the netlist. */
+  origin: string[];
   /** The name of the analysis in the file. */
   plot: string;
   /** Missing for an operating point. */
@@ -60,7 +63,7 @@ export class SpiceValues {
         return t('The results of this run have no points.');
       }
       const size = plot.complex ? 16 : 8;
-      const values: Values = { title: result.title, plot: plot.name, axis: plot.axis, x: '', cursor: at.cursor, nets: [], currents: [] };
+      const values: Values = { title: result.title, origin: originOf(result, t), plot: plot.name, axis: plot.axis, x: '', cursor: at.cursor, nets: [], currents: [] };
       for (let i = 0; i < wanted.length || !values.x; i += MOST_NAMES) {
         const part = wanted.slice(i, i + MOST_NAMES);
         const answer = await client.request<Point & { [key: string]: never }>('waves.point', { plot: at.plot, index: at.index, names: part.map(({ name }) => name) }, READ_MS);

@@ -162,7 +162,7 @@ function openPage(paths: string[], root = resolve('test/fixtures/waves')) {
   const hear = (data: object) => own.send('message', { data });
   const TEXTS = { signal: 'Signal', value: 'Value', pointer: 'Pointer', schematic: '', noMatch: 'No match', listed: '{0} of {1}', most: 'At most {0}', missing: 'No {0}', unrecorded: 'Not recorded: {0}', counts: '{0} points, {1} signals',
     points: '{0} points', signals: '{0} signals', cut: 'promised {0}', unfinished: 'not completed', curve: 'curve {0} of {1}', curves: '{0} more', none: 'Choose', noPoints: 'No points', noPlots: 'No plot',
-    reading: 'Reading', parts: { value: '', db: 'dB', mag: 'mag', phase: 'phase', real: 're', imag: 'im' } };
+    reading: 'Reading', restarted: 'started again', elsewhere: 'in plot {0}', show: 'Show', parts: { value: '', db: 'dB', mag: 'mag', phase: 'phase', real: 're', imag: 'im' } };
   const page = {
     part, hear, ask,
     get messages() { return messages; },
@@ -203,7 +203,7 @@ function openPage(paths: string[], root = resolve('test/fixtures/waves')) {
       hear({ request: 1, type: 'grow', plots: plots.flatMap((info, i) => i > before.plot || i === before.plot && info.points > before.points ? [{ plot: i, ...info }] : []) });
       return page.serve();
     },
-    stand: (state?: string) => hear({ request: 1, type: 'run', ...(state ? { state, plot: growing!.plot, stop: 4e-3, text: state } : {}) }),
+    stand: (state?: string, stop = 4e-3) => hear({ request: 1, type: 'run', ...(state ? { state, plot: growing!.plot, stop, text: state } : {}) }),
     /** The run begins, or ends: then its file is read again. */
     follow(plot: number, points: number, state = 'running') {
       growing = { plot, points };
@@ -442,7 +442,71 @@ test('SPICE-06 the buttons and keys of a run reach the extension, and only while
   assert.deepEqual(orders([...page.key(' '), ...page.key('s')]), ['run', 'step']);
   page.stand('running');
   assert.deepEqual(orders(page.key(' ')), ['pause']);
-  assert.deepEqual(['resume', 'pause', 'step', 'until', 'pace', 'stop'].flatMap((id) => orders(page.press(id))), ['run', 'pause', 'step', 'until', 'pace', 'stop']);
+  assert.deepEqual(['resume', 'pause', 'step', 'until', 'pace', 'set', 'stop'].flatMap((id) => orders(page.press(id))), ['run', 'pause', 'step', 'until', 'pace', 'set', 'stop']);
   page.stand('ended');
-  assert.ok(['step', 'until', 'pace', 'stop'].every((id) => page.part(id).disabled));
+  assert.ok(['step', 'until', 'pace', 'set', 'stop'].every((id) => page.part(id).disabled));
+});
+
+test('SPICE-08 a change of the settings has a numbered line in the panes', () => {
+  const pane = { traces: [{ ...line([0, 1, 2, 3, 4], [0, 1, 2, 3, 4]), name: 'a', slot: 0 }], unit: 'V', log: false, title: '' };
+  const view = { begin: 0, end: 4, log: false };
+  const { x } = plot.across(view, 488);
+  const numbers = (changes: object[]) => {
+    const { points, texts } = paint([pane], view, { changes });
+    const plain = paint([pane], view);
+    return [points.filter(([px, y]) => y === 0 && !plain.points.some(([other, top]) => other === px && top === 0)).map(([px]) => px), texts.filter((text) => !plain.texts.includes(text))];
+  };
+  assert.deepEqual(numbers([{ name: '#1', value: 1.5 }, { name: '#2', value: 3 }, { name: '#3', value: 5 }]), [[x(1.5), x(3)], ['#1', '#2']], 'and none outside the range');
+  assert.deepEqual(numbers([{ name: '#1', value: 1.5 }, { name: '#2', value: 1.51 }]), [[x(1.5), x(1.51)], ['#1']], 'numbers do not cover one another');
+});
+
+test('SPICE-08 the list of the changes says what was changed where, and leads there', (context) => {
+  const page = going(context);
+  const change = (plot: number, time: number, text: string, restart = false) => ({ plot, time, at: `${time * 1e3} ms`, text, restart });
+  const told = (changes: object[], more: object = {}) => { page.hear({ request: 1, type: 'changes', fresh: false, given: true, again: false, changes, ...more }); return page.serve(); };
+  const log = () => page.part('log').children.map((row) => [row.textContent, !!row.children[0].onclick]);
+  const shown = () => ['changes', 'changed', 'copy', 'again'].filter((id) => !page.part(id).hidden);
+  page.follow(0, 6);
+  page.grow(1, 3, 'paused');
+  told([], { given: false });
+  assert.deepEqual(shown(), [], 'nothing was changed');
+  const changes = [change(0, 2e-3, 'RELTOL 0.001 → 0.0001'), change(1, 1e-3, 'V1 1 V → 2 V', true)];
+  told(changes, { fresh: true });
+  assert.deepEqual(shown(), ['changes', 'changed', 'copy'], 'it can run again only after its end');
+  assert.deepEqual(log(), [['2 ms: RELTOL 0.001 → 0.0001 · in plot 1', false], ['1 ms: V1 1 V → 2 V · started again', true]]);
+  assert.equal(page.part('said').textContent, '2 ms: RELTOL 0.001 → 0.0001. 1 ms: V1 1 V → 2 V');
+  page.part('log').children[1].children[0].onclick!();
+  page.serve();
+  assert.equal(page.rows()[0][1], 'A: 1 ms');
+  // In a range without the place, the range moves.
+  for (let i = 0; i < 3; i++) { page.key('+'); }
+  page.key('PageDown');
+  assert.ok((range_(page.key('PageDown'))[0] as number) > 1e-3);
+  page.part('log').children[1].children[0].onclick!();
+  const [begin, end] = range_(page.serve()) as number[];
+  assert.ok(begin < 1e-3 && 1e-3 < end);
+  page.end();
+  told(changes, { again: true });
+  assert.deepEqual(shown(), ['changes', 'changed', 'copy', 'again']);
+  assert.deepEqual([...page.press('again'), ...page.press('copy')].map(({ type, request }) => [type, request]), [['again', 1], ['copy', 1]]);
+  page.part('plots').value = '0';
+  page.part('plots').onchange!();
+  page.serve();
+  assert.deepEqual(log().map(([, leads]) => leads), [true, false], 'the other plot leads to its own places');
+  told([], { again: true });
+  assert.deepEqual([shown(), log()], [['changes', 'copy', 'again'], []], 'a run that began with other values');
+});
+
+test('SPICE-08 another end of the analysis changes the room for its points', (context) => {
+  const page = going(context);
+  const stop = (time: number) => { page.stand('paused', time); return range_(page.serve()); };
+  page.follow(0, 3, 'paused');
+  assert.deepEqual(stop(8e-3), [0, 8e-3]);
+  assert.deepEqual(stop(2e-3), [0, 2e-3]);
+  const zoomed = range_(page.key('+')) as number[];
+  assert.deepEqual(stop(6e-3), zoomed, 'a range that the user chose stays');
+  assert.deepEqual(range_(page.press('fit')), [0, 6e-3]);
+  for (let i = 0; i < 4; i++) { page.key('+'); }
+  for (let i = 0; i < 9; i++) { page.key('PageDown'); }
+  assert.deepEqual(stop(3e-3), [0, 3e-3], 'unless it lies behind the end');
 });

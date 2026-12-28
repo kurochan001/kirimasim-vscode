@@ -92,7 +92,7 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 
 ### SPICE ネットリスト
 
-[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S1 を実装し、[SPICE-04、SPICE-05、SPICE-07](spice.ja.md#波形) に従って、ネットリストを実行し、波形を表示します。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。S7a と S7b も実装し、[SPICE-12](spice.ja.md#作図) に従って、記号を動かし、回路図からネットリストを編集できます。S3 も実装し、[SPICE-05〜SPICE-07](spice.ja.md#実行) に従って、実行を一時停止し、途中の波形を見られます。S5 のうち、回路図への値の表示を実装しました。どの段階も、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
+[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S1 を実装し、[SPICE-04、SPICE-05、SPICE-07](spice.ja.md#波形) に従って、ネットリストを実行し、波形を表示します。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。S7a と S7b も実装し、[SPICE-12](spice.ja.md#作図) に従って、記号を動かし、回路図からネットリストを編集できます。S3 と S4 も実装し、[SPICE-05〜SPICE-09](spice.ja.md#実行) に従って、実行を一時停止し、途中の波形を見て、設定を変えられます。S5 のうち、回路図への値の表示を実装しました。どの段階も、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
@@ -100,6 +100,7 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 | `kirimasim.runSpice` | S1 | 実行のたびに確認し（RUN-01）、`runs/<id>/` を作業ディレクトリにして `kirimaspice` を1回実行する。その前と後に `kirimaspice inspect` を実行する。実行が書いた[波形](../README.ja.md#spice-のネットリストを実行するs1)を開く。過渡解析の波形は、[計算の途中から](../README.ja.md#実行を一時停止し途中の波形を見るs3)開く |
 | `kirimasim.startSpicePaused` | S3 | `kirimasim.runSpice` と同じ。ただし、過渡解析の最初の点で止まって待つ。待てないプログラムなら、何も起動しない |
 | `kirimasim.pauseSpice` ・ `kirimasim.resumeSpice` ・ `kirimasim.stepSpice` ・ `kirimasim.runSpiceUntil` ・ `kirimasim.paceSpice` | S3 | このウィンドウの、要求を受け付ける実行に要求を1つ送る。相手は、使用中の波形パネルの実行、なければただ1つの実行、複数あれば利用者が選んだ実行。プログラムは起動しない。`kirimasim.cancelRun` は実行を終わらせ、計算済みの点を残す |
+| `kirimasim.changeSpiceSettings` | S4 | 設定、電源、抵抗の新しい値を尋ね、上と同じように選んだ実行に、1つの要求として送る。プログラムは起動しない。その後、パネルから、これらの値で最初から実行し直す（確認あり）ことと、ネットリスト用の行としてコピーすることができる。ネットリストは変えない |
 | `kirimasim.openSpiceWaveform` | S1 | SPICE3 の raw ファイルか、kirimaspice の AC の表を、[波形のパネル](../README.ja.md#spice-のネットリストを実行するs1)で開く。プログラムは起動しない |
 
 確認が一度だけなのは、実行のたびに確認する RUN-01 の例外です。求解をせず、ファイルも書かない `inspect` だけに認めます。実行記録は作らず、答えはメモリーにだけ置きます。

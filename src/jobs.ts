@@ -11,7 +11,8 @@ import { processState } from './records';
 import type { RunEntry } from './runs';
 import { coverageAssociation, designChangedWarning, exitWarning, filesChangedWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList, shortList, variables } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
-import { Action, Control, seconds, spiceTime, standing } from './spiceControl';
+import { Action, Control, Given, givenText, originOf, seconds, spiceTime, standing } from './spiceControl';
+import { changeSettings } from './spiceSettings';
 import { noLinks, quote } from './text';
 
 const t = vscode.l10n.t;
@@ -81,7 +82,8 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused
     t('Workspace folder and working directory  {0}', quote(plan.cwd)),
     t('Host  {0} ({1})', quote(hostname()), vscode.env.remoteName || t('local')),
     t('Executable  {0}', quote(plan.executable)),
-    ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'regression' ? planDetail(plan) : plan.kind === 'uvmRegression' ? projectDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? ''))] : [
+    ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'regression' ? planDetail(plan) : plan.kind === 'uvmRegression' ? projectDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? '')),
+      ...(plan.set ? [t('In place of the values of the netlist  {0}', givenText(plan.set, t))] : [])] : [
       t('Top  {0}', subject(plan)),
       t('Sources in order  {0}', Object.keys(plan.sources ?? {}).map(quote).join(', ')),
     ]),
@@ -185,8 +187,8 @@ export class Jobs implements vscode.Disposable {
       attempts?: string) => Promise<RunEntry | undefined | void>,
     private readonly dialogs: RunDialogs = vscode.window) {}
 
-  /** Run the netlist of the active editor, or the one that was chosen. */
-  async runSpice(uri = vscode.window.activeTextEditor?.document.uri, paused = false): Promise<void> {
+  /** Run the netlist of the active editor, or the one that was chosen, with `set` in place of its own values. */
+  async runSpice(uri = vscode.window.activeTextEditor?.document.uri, paused = false, set?: Given): Promise<void> {
     const folder = uri && vscode.workspace.getWorkspaceFolder(uri);
     const root = folder && folderPath(folder);
     if (!uri || !folder || !root) {
@@ -194,7 +196,7 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     const netlist = path.relative(root, uri.fsPath).split(path.sep).join('/');
-    await this.execute(folder, { kind: 'spice', netlist }, [netlist], undefined, paused);
+    await this.execute(folder, { kind: 'spice', netlist, ...(set ? { set } : {}) }, [netlist], undefined, paused);
   }
 
   /** Repeat the failed attempts of one test. Returns the new regression when it was opened. */
@@ -511,6 +513,7 @@ export class Jobs implements vscode.Disposable {
         const subscription = token.onCancellationRequested(() => job.cancel());
         try {
           const runs = plan.runs ?? plan.seeds?.length;
+          let refused: string | undefined;
           return await job.run((state, reason, counts, control) => {
             progress.report({
               message: state === 'stopping' && reason === 'timeout'
@@ -521,6 +524,8 @@ export class Jobs implements vscode.Disposable {
                   : state === 'running' && control ? standing(control, t) : processState(state, t),
             });
             if (control) {
+              if (control.refused !== undefined && refused === undefined) { this.refuse(control.refused); }
+              refused = control.refused;
               this.controlled(session, control);
               this.followSpice(folder, plan, control, (action) => void this.control(action, plan.output));
             }
@@ -582,6 +587,18 @@ export class Jobs implements vscode.Disposable {
       job.cancel();
       return;
     }
+    if (action === 'set') {
+      try {
+        await changeSettings(this.dialogs, t, (elements) => job.settings(elements), (group) => job.control('set', group), (error) => this.refuse(error.body.message));
+      } catch (error) {
+        if (error instanceof ServiceError && error.body.code === 'UNAVAILABLE') {
+          warn(t('This kirimaspice cannot change settings during a run. Use a version newer than 0.0.4.'));
+        } else {
+          this.refuse(error instanceof ServiceError ? error.body.message : String(error));
+        }
+      }
+      return;
+    }
     let method: string = action;
     let params = {};
     if (action === 'until' || action === 'pace') {
@@ -608,8 +625,12 @@ export class Jobs implements vscode.Disposable {
     try {
       await job.control(method, params);
     } catch (error) {
-      warn(error instanceof ServiceError ? t('The simulation did not take the request: {0}', error.body.message) : String(error));
+      this.refuse(error instanceof ServiceError ? error.body.message : String(error));
     }
+  }
+
+  private refuse(reason: string): void {
+    warn(t('The simulation did not take the request: {0}', reason));
   }
 
   private failure(error: unknown, rerun: boolean, project: boolean): string {
@@ -715,7 +736,8 @@ export class Jobs implements vscode.Disposable {
     } else if (result.schematicRefused) {
       parts.push(t('This kirimasim has no schematics. Use 0.7.4 or later, or inspect the hierarchy only.'));
     } else if (result.controlRefused && result.state === 'failedToStart') {
-      parts.push(t('This kirimaspice cannot pause. Use a version newer than 0.0.4, or run the netlist without a pause.'));
+      parts.push(plan.set ? t('This kirimaspice takes no other values than those of the netlist. Use a version newer than 0.0.4.')
+        : t('This kirimaspice cannot pause. Use a version newer than 0.0.4, or run the netlist without a pause.'));
     } else if (result.waveDigestRefused) {
       parts.push(t('This kirimasim cannot record the SHA-256 of a waveform. Use 0.7.2 or later, or turn off the setting kirimasim.waveformDigest.'));
     } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {
@@ -729,6 +751,7 @@ export class Jobs implements vscode.Disposable {
       } else if (result.state === 'cancelled' && waves) {
         parts.push(t('The waveform holds the points computed before the stop.'));
       }
+      parts.push(...originOf({ set: plan.set, changes: result.control?.changes }, t));
     } else if (result.state === 'finished' && !result.result && !result.recordError && !result.truncated?.includes('design.json')) {
       parts.push(t('No readable result. Check stderr.log.'));
     }

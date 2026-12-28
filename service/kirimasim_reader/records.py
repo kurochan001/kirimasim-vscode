@@ -113,7 +113,11 @@ def _request(doc: Record, directory: str) -> Record:
         _require(list(sources) == [netlist], "sources")
         _hash(sources[netlist], "sources")
         _require(doc.get("result") == directory + "/waves.raw", "result")
-        return {"executionId": job, "directory": directory, "operation": kind, "netlist": netlist,
+        try:
+            given = {"set": spice_control.settings_of(doc["set"], "set")} if "set" in doc else {}
+        except ReaderError as exc:
+            raise check.inconsistent("set", exc.message) from None
+        return {"executionId": job, "directory": directory, "operation": kind, "netlist": netlist, **given,
                 "started": _timestamp(doc, "started"), "sourcePaths": [netlist],
                 "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
     top = check.text(doc, "top")
@@ -347,7 +351,7 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
         _completion(completion, summary, request, doc["result"])
         sources.append(Source.from_file(file, execution_record=True))
         if summary["operation"] == "spice" and doc.get("args") not in (
-                spice_arguments(summary["netlist"]), spice_arguments(summary["netlist"], control=False)):
+                spice_arguments(summary["netlist"], given=summary.get("set")), spice_arguments(summary["netlist"], control=False)):
             summary["inputMismatch"] = True
             summary.pop("waves", None)
         if "artifact" in summary:
@@ -434,9 +438,12 @@ def regression_arguments(plan: str, place: str, tests: list[str], tags: list[str
             *[option for name, option in REGRESSION_OPTIONS.items() if options.get(name)], "--out", output + "/regression"]
 
 
-def spice_arguments(netlist: str, *, control: bool = True) -> list[str]:
-    """For a start in ``runs/<id>``. With this base name, the tables of .AC and .DISTO stay there too."""
-    return [*[SPICE_CONTROL] * control, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "../../" + netlist]
+def spice_arguments(netlist: str, *, control: bool = True, given: Record | None = None) -> list[str]:
+    """For a start in ``runs/<id>``. With this base name, the tables of .AC and .DISTO stay there too.
+    ``given``: settings and values of elements in place of those of the netlist."""
+    values = {**(given or {}).get("settings", {}), **(given or {}).get("elements", {})}
+    words = [f"--set={name}={int(value) if isinstance(value, bool) else value}" for name, value in values.items()]
+    return [*[SPICE_CONTROL] * control, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", *words, "../../" + netlist]
 
 
 def scan_arguments(plan: str, output: str) -> list[str]:
@@ -584,7 +591,7 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
     elif summary["operation"] in REGRESS_KINDS:
         reserved += tuple("regression/" + name for name in (*RERUN_FILES, "summary.json"))
     elif summary["operation"] == "spice":
-        reserved += ("waves.ssf",)
+        reserved += ("waves.ssf", "changes.jsonl")
     items: list[Item] = []
     for name in streams:
         path = directory + "/" + name

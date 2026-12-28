@@ -65,6 +65,7 @@
   "command.stepSpice": "Step SPICE Simulation",
   "command.runSpiceUntil": "Run SPICE Simulation Until…",
   "command.paceSpice": "Set Pace of SPICE Simulation…",
+  "command.changeSpiceSettings": "Change Settings of SPICE Simulation…",
   "command.openSpiceSchematic": "Open SPICE Schematic",
   "command.openSpiceWaveform": "Open SPICE Waveform",
   "config.spicePath": "Absolute path to a trusted kirimaspice on this host. Empty searches absolute directories on `PATH`. The program needs the command `inspect`, in version 0.0.4 and later.",

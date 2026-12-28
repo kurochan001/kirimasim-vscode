@@ -36,5 +36,10 @@ main { display: flex; }
 #values th:first-child { text-align: left; }
 #values thead th { color: var(--vscode-descriptionForeground); }
 #values button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
+#changes { margin-top: 6px; }
+#changes .tools { align-items: center; }
+#changed { color: var(--vscode-descriptionForeground); }
+#log { margin: 4px 0; padding-left: 2.5em; font-variant-numeric: tabular-nums; }
+#log button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; text-align: left; }
 .sign { width: 22px; height: 12px; margin-right: 6px; vertical-align: middle; }
 #said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
