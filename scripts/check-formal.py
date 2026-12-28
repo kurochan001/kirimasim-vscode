@@ -87,6 +87,7 @@ def check(directory: Path, native: Path, informal: Path) -> None:
     vectors(reader, directory, native, informal)
     conditions(reader, directory, native)
     antecedents(reader, directory, native)
+    combinational(reader, directory, native)
 
 
 def vectors(reader: Service, directory: Path, native: Path, informal: Path) -> None:
@@ -176,6 +177,33 @@ def antecedents(reader: Service, directory: Path, native: Path) -> None:
         finally:
             job.close()
     print("native antecedents: nothing triggers ap_late")
+
+
+def combinational(reader: Service, directory: Path, native: Path) -> None:
+    """A design without a clock, whose checks stand in a combinational block."""
+    source = "priority_pick.sv"
+    (directory / source).write_bytes((ROOT / "test/fixtures/formal" / source).read_bytes())
+    job = Execution(reader.root, str(native))
+    try:
+        preview = job.preview({"kind": "formal", "backend": "native", "sources": [source],
+                               "top": "priority_pick", "depth": 2, "timeoutSeconds": 60})
+        ref = {"runId": preview["runId"]}
+        status = job.start(ref)
+        while status["state"] not in TERMINAL:
+            time.sleep(0.05)
+            status = job.status(ref)
+        require(status["state"] == "finished" and status["exitCode"] == 1, "native did not fail as_lowest")
+        opened = reader.open({"path": status["result"], "expectedSha256": status["resultSha256"], "cwd": "."})
+        require(opened.get("conditions") == {"combinational": ["as_lowest", "as_served", "cp_locked"]}
+                and opened.get("clocks") == [] and not opened["warnings"], "the report does not say that there is no clock")
+        rows = reader.list({"runId": opened["runId"], "view": "formal", "limit": 10})["items"]
+        found = {row["id"]: (row["status"], reader.detail({"runId": opened["runId"], "itemId": row["itemId"]}).get("sample"))
+                 for row in rows}
+        require(found == {"as_served": ("BOUNDED_SAFE", None), "as_lowest": ("FAILED", 0), "cp_locked": ("COVERED", 0)},
+                f"wrong verdicts without a clock: {found}")
+    finally:
+        job.close()
+    print("native combinational: a design without a clock fails as_lowest at sample 0")
 
 
 if __name__ == "__main__":

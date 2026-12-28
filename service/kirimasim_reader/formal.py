@@ -32,7 +32,7 @@ TRACE_LIMIT = 512 * 1024  # Leave room for the other fields in a frame of 1 MiB.
 # What the native checker writes. Apart from READS, these say what a verdict covers.
 READS = ("memory", "literal", "last_writer", "before_start", "comparison", "held", "floating", "conflict",
          "read_before_change", "read_after_change", "glitch", "no_glitch", "call")
-LISTED = ("skipped", "free", "stable")
+LISTED = ("skipped", "free", "stable", "combinational")
 PLACED = ("unlabelled", "imported", "incomplete")
 NATIVE = frozenset(("schema", "backend", "top", "depth", "assumptions", "properties", "status", "first_illegal", "stop_reason",
                     "clock", "clocks", "signals", "arrays", "interfaces", "large_memories", "budget", "versions",
@@ -401,7 +401,8 @@ def read(doc: Any, source: FileBytes, root: Root, base: str) -> Opened:
         versions = report.get("versions")
         if isinstance(versions, dict) and all(isinstance(text, str) for text in versions.values()):
             summary["versions"] = versions
-        if clocks := _clocks(report):
+        # An empty list says that the design has no clock. Without the entry the report only does not name it.
+        if (clocks := _clocks(report)) or report.get("clocks") == []:
             summary["clocks"] = clocks
         if isinstance(report.get("stop_reason"), str):
             summary["stopReason"] = report["stop_reason"]

@@ -203,6 +203,7 @@ class FormalTests(ReaderCase):
         original["properties"][1]["antecedent"] = {"status": "NOT_REACHED", "reason": "bound_exhausted"}
         run = self.ok("results.open", path=self.put("more.json", original))
         self.assertEqual((run["stopReason"], run["clocks"]), ("interrupted", ["negedge ck", "posedge b[1]"]))
+        self.assertEqual(self.ok("results.open", path=self.put("none.json", {**original, "clocks": []}))["clocks"], [])
         detail = self.ok("results.detail", runId=run["runId"], itemId="p1")
         self.assertEqual(detail["resetPulses"], [{"input": "rst_n", "sample": 2}, {"input": "clear", "sample": 3, "moment": 1}])
         self.assertEqual(detail["unknownReads"], [{"memory": "mem", "sample": 1}, {"literal": "a.sv:3:7", "sample": 0}])
@@ -309,7 +310,8 @@ class FormalTests(ReaderCase):
     def test_io03_what_the_verdicts_of_the_native_checker_depend_on(self):
         original = json.loads((self.root / "docs/example/formal-vectors.json").read_bytes())
         self.assertNotIn("conditions", self.ok("results.open", path="docs/example/formal-vectors.json"))
-        conditions = {"skipped": ["ap_old"], "free": ["u.pick", "w[7:5]"], "stable": ["sel"], "delays": "ignored",
+        conditions = {"skipped": ["ap_old"], "free": ["u.pick", "w[7:5]"], "stable": ["sel"], "combinational": ["ap_one"],
+                      "delays": "ignored",
                       "periods": [{"clock": "a", "period": 3}, {"clock": "b", "period": 5, "phase": 0}],
                       "imported": {"ram": "int ram(input int i)"}, "incomplete": {"rdata": "read_port.sv:3:3"}}
         label = original["properties"][0]["id"]
@@ -321,7 +323,7 @@ class FormalTests(ReaderCase):
         self.assertEqual([row.get("place") for row in rows[:2]], ["fifo.sv:24:3", None])
         self.assertEqual(self.ok("results.detail", runId=run["runId"], itemId="p1")["place"], "fifo.sv:24:3")
         # What cannot be read is named, since the verdicts seem to cover more without it.
-        for key, value in (("free", []), ("stable", "sel"), ("skipped", [1]), ("imported", {"ram": 1}), ("unlabelled", []),
+        for key, value in (("free", []), ("stable", "sel"), ("combinational", {}), ("skipped", [1]), ("imported", {"ram": 1}), ("unlabelled", []),
                            ("periods", [{"clock": "a", "period": 0}]), ("periods", [{"clock": "a", "period": 2, "phase": 2}]),
                            ("delays", True)):
             with self.subTest(key=key, value=value):

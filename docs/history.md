@@ -2015,3 +2015,24 @@ The first run on macOS with 1.90.0 stopped at the step that pauses a SPICE run, 
 The first version of the desktop step failed in all four runs, because an earlier step had removed the second workspace folder. The step now adds the folder itself.
 
 [check-v1.py](../scripts/check-v1.py) also passed on macOS with a build of kirimasim's `main` at `c89090dba`, with all its options. The format of the schematics is unchanged. A complete run of `functional` with the evidence and the formal checks, 252 runs, was still going on when this was written. **Not run:** WSL2, Remote SSH, a regression with `--uvm kirima` or `--sync-random`, which the command does not offer, and the [steps by hand](acceptance.md#regression-attempts-t15-and-t36).
+
+### Designs without a clock in native reports (IO-03)
+
+kirimasim-formal-native changed again on 2026-12-28, from `87a0a30` to `9a999e5`. It now accepts immediate checks in combinational blocks, designs without any clock, and signals inside the design for `--stable`. The reader follows.
+
+| Entry of the report | Before | Now |
+|---|---|---|
+| `combinational`, the labels of checks in combinational blocks | The warning `UNKNOWN_ENTRY` | A [condition](interfaces.md#io-03-formal-verification) of the verdicts: **Checked at the samples only, not between them** |
+| An empty `clocks` | Not shown | **Samples at** says that there is no clock |
+| Signals of the kind `fixed` | Shown | The same. The [README](../README.md#running-formal-verification-v1) says what a verdict covers for them |
+
+| Check on macOS | Result |
+|---|---|
+| 465 reports that the tests of `9a999e5` for these features wrote, with 1,177 witnesses | All open without a warning, and all witnesses are shown. Before, 52 of them had the warning |
+| The [908 reports](#reports-of-the-current-native-checker-io-03-t27) of `87a0a30` | As before |
+| [`check-formal.py`](../scripts/check-formal.py) with `9a999e5` and kirimasim-formal | Passed. In the new design [priority_pick.sv](../test/fixtures/formal/priority_pick.sv) `as_lowest` fails at sample 0 |
+| Python and TypeScript tests | 545 and 249 passed |
+
+The desktop suite ran on macOS with VS Code 1.151.1 only. All 104 steps and Restricted Mode passed.
+
+34 of the new reports have `before_start` among their choices, which no report had before. **Not run:** kirimasim-unr with this checker.

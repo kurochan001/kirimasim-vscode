@@ -109,6 +109,7 @@ function conditionFields(value: unknown, t: Translate): Array<[string, string]> 
       : t('{0} every {1}, with a rising edge at {2}', str(p.clock), str(p.period), str(p.phase))).join(', ')],
     [t('C functions whose code was not read'), pairs('imported').map(([, declaration]) => str(declaration)).join(', ')],
     [t('Keep their value on some path of an always_comb'), pairs('incomplete').map(([name, place]) => `${name} (${str(place)})`).join(', ')],
+    [t('Checked at the samples only, not between them'), names('combinational')],
     [t('Delays in the RTL'), conditions.delays === undefined ? '' : conditions.delays === 'ignored' ? t('ignored') : str(conditions.delays)],
   ];
   return rows.filter(([, text]) => text);
@@ -898,7 +899,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
       rows.push([t('Tool'), Object.entries(o.versions).map(([name, version]) => `${name} ${str(version)}`).join(', ')]);
     }
     if (Array.isArray(o.clocks)) {
-      rows.push([t('Samples at'), o.clocks.map(str).join(', ')]);
+      rows.push([t('Samples at'), o.clocks.map(str).join(', ') || t('no clock. One sample is one set of input values')]);
     }
     if (o.stopReason !== undefined) {
       rows.push([t('Search stopped early'), str(o.stopReason)]);

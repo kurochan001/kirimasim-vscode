@@ -12,7 +12,7 @@
 - **Pausing SPICE runs (S3):** the waveforms of a longer transient appear while it is computed. Pause, resume, go on point by point or until a time, and limit the pace, in the waveform panel or by command. A stopped run keeps its points, and a pause changes no result. This needs a kirimaspice built from its `main` branch after 0.0.4.
 - Files with `.sp`, `.cir`, `.ckt` and `.spice` are highlighted as SPICE netlists.
 - **Coverage:** bins are shown with their names, which kirimasim 0.7.5 or later writes.
-- **Reports of kirimasim-formal-native:** the details show what a verdict depends on besides the assumptions, such as `--free` or a C function. They also name more kinds of choices that the evidence needs. A trace with one of these was shown as **evidence unverified** before.
+- **Reports of kirimasim-formal-native:** the details show what a verdict depends on besides the assumptions, such as `--free` or a C function. They also name more kinds of choices that the evidence needs. A trace with one of these was shown as **evidence unverified** before. Designs without a clock and checks in an `always_comb`, which its version `acc26b4` accepts, are named as such.
 - **Native with antecedents:** a new choice for formal runs finds assertions that pass only because nothing triggers them. They are marked **never triggered**.
 - **Comparisons of two regressions:** the coverage goals of the plan are listed, those no longer reached first, and the diagnostic reruns with the verdict of their first run.
 - **Regressions of the UVM template:** **Runs** also shows the number of simulations that passed, the answers of the formal checks and the coverage of each build. The details of a failed attempt name each simulation that failed and the command that repeats it.

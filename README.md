@@ -395,16 +395,19 @@ Below the table the details name what the evidence needs besides these values. T
 
 A larger depth can still reach the antecedent. At depth 3 `ap_retry` counts as never triggered too, because its last sample would be sample 3.
 
-**Conditions of a verdict.** A verdict of the native checker can depend on more than the assumptions, or leave something out. The details of the run and of each property then list it. The extension passes no option except `--antecedents`, so its own runs can only have the last three.
+**Designs without a clock.** Since its version `acc26b4` the native checker also takes combinational designs. Put the checks into an `always_comb`. One sample is then one set of input values, and **Runs** says so in **Samples at**. Try [priority_pick.sv](test/fixtures/formal/priority_pick.sv), top `priority_pick`, depth 2. `as_lowest` fails at sample 0, because request 1 is served before request 0. An older checker stops with `missing input clk`.
+
+**Conditions of a verdict.** A verdict of the native checker can depend on more than the assumptions, or leave something out. The details of the run and of each property then list it. The extension passes no option except `--antecedents`, so its own runs can only have the last four.
 
 | Shown as | Cause |
 |---|---|
 | **Not checked** | Asserts and covers left out with `--skip` |
 | **Can have any value** | Signals without a driver that `--free` allows. If one of them lacks its driver by mistake, the verdict is about another design |
-| **Keep one value for the whole run** | Inputs named with `--stable` |
+| **Keep one value for the whole run** | Inputs, or signals inside the design, named with `--stable`. For a signal inside the design the verdict also covers values that the design never gives it |
 | **Fixed clock periods** | Periods given with `--period` |
 | **C functions whose code was not read** | Functions that the design imports. They can return any value |
 | **Keep their value on some path of an always_comb** | Signals that such a block does not assign on every path |
+| **Checked at the samples only, not between them** | Immediate checks in a block such as `always_comb`. A simulation also runs them while the signals still change |
 | **Delays in the RTL** | Delays such as `#1`, which the checker ignores |
 
 Try it with the saved report [formal-conditions.json](docs/example/formal-conditions.json) of [bus_port.sv](test/fixtures/formal/bus_port.sv). `cp_found` is only covered because the checker let the C function `lookup` return 9:

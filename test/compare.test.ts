@@ -218,6 +218,8 @@ test('T27 vectors show their range, and wide ones are hexadecimal', () => {
   assert.match(doc, /Sample 0 needs a value for the X bits at a\.sv:3:7/);
   const fields = Object.fromEntries(runFields({ ...run, opened: { clocks: ['negedge ck'], stopReason: 'interrupted' } as never }, plain));
   assert.equal(fields['Samples at'], 'negedge ck');
+  const without = Object.fromEntries(runFields({ ...run, opened: { clocks: [] } as never }, plain));
+  assert.equal(without['Samples at'], 'no clock. One sample is one set of input values');
   assert.equal(fields['Search stopped early'], 'interrupted');
 });
 
@@ -241,7 +243,7 @@ test('T27 each thing that the native checker chose for its evidence has a senten
 });
 
 test('IO-03 conditions of the native checker stand beside each verdict and in a comparison', () => {
-  const conditions = { skipped: ['ap_old'], free: ['u.pick', 'w[7:5]'], stable: ['sel'], delays: 'ignored',
+  const conditions = { skipped: ['ap_old'], free: ['u.pick', 'w[7:5]'], stable: ['sel'], combinational: ['ap_one', 'cp_two'], delays: 'ignored',
     periods: [{ clock: 'a', period: 3 }, { clock: 'b', period: 5, phase: 0 }],
     imported: { ram: 'int ram(input int i)' }, incomplete: { rdata: 'read_port.sv:3:3' } };
   const opened = { ...runs.vectors, conditions, versions: { native: '0.1.0', z3: '5.3.3' } } as never;
@@ -250,6 +252,7 @@ test('IO-03 conditions of the native checker stand beside each verdict and in a 
   assert.equal(fields['Not checked'], 'ap_old');
   assert.equal(fields['Can have any value'], 'u.pick, w[7:5]');
   assert.equal(fields['Keep one value for the whole run'], 'sel');
+  assert.equal(fields['Checked at the samples only, not between them'], 'ap_one, cp_two');
   assert.equal(fields['Fixed clock periods'], 'a every 3, b every 5, with a rising edge at 0');
   assert.equal(fields['C functions whose code was not read'], 'int ram(input int i)');
   assert.equal(fields['Keep their value on some path of an always_comb'], 'rdata (read_port.sv:3:3)');
