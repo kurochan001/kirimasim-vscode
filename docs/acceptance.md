@@ -170,6 +170,27 @@ For editing (S7b), with a kirimaspice that has `inspect --stdin`, go on with a f
 
 The desktop suite uses [a stand-in](../test/fixtures/fake_kirimaspice.py) for kirimaspice. The steps above passed on macOS and [on Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3). WSL2 and Remote SSH are still open. The history has all [checks of S2](history.md#the-schematic-of-a-spice-netlist-s2) and [of S7a](history.md#moving-the-symbols-of-a-spice-schematic-s7a).
 
+### Runs and waveforms of SPICE netlists (S1)
+
+This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../test/fixtures/spice) with their folder `lib` into a trusted workspace, and open `opamp_two_stage.sp`.
+
+1. Choose **Run SPICE Netlist…**. The dialog must name the netlist, the program and a new directory below `runs/`. Cancel it. No directory may appear.
+2. Choose it again, and then **Run**. **Runs** must show the netlist with the state **Finished**, and a panel must show the AC analysis with signals in decibels over a logarithmic frequency axis. No file may appear beside the netlist.
+3. Show only `v(out)` and click in the waveform where it crosses 0 dB. Cursor A must stand on the nearest point. The table must show its frequency, gain and phase. **Left** and **Right** must move it by one point.
+4. Press **B** and click elsewhere. The table must show the difference as well. Mark a range with **Shift** and the mouse. The panel must zoom into it. Press `0`. The whole range must be back.
+5. Choose the operating point at the top. A table must show the voltage of each node.
+6. Click `v(x1)` in the table of values. The schematic must open and select the net `x1`. Select `out` there and press **W**. The panel must come to the front with `v(out)`.
+7. Change a value in the netlist and save it. Press **W** in the schematic again. A message must say that the files have changed since the last run, with **Run…**.
+8. Choose **Open SPICE Waveform** in Explorer for `runs/<id>/waves.raw`. The names of its signals must be no links.
+
+| ID | Case | Where |
+| --- | --- | --- |
+| T41 | Raw files in ASCII and binary, several plots, a cut file, a header that promises more points: complete points are shown, and what is missing is named | [Service tests](../tests/test_waves.py), [desktop suite](../test/vscode/suite.ts) |
+| T42 | 4 million points with a spike of one point: visible at every zoom level, and only the visible range is read | [Service tests](../tests/test_waves.py), [page tests](../test/spice-waves.test.ts) |
+| T51 | Restricted Mode starts nothing and opens no file, and a message of the wrong form is refused | [Desktop suite](../test/vscode/suite.ts) |
+| — | A run with an included file, a stop, a timeout, a netlist that changes meanwhile, a program without `inspect`, a record that was edited | [Service tests](../tests/test_spice_run.py) |
+| — | From a net, an element and a terminal to the signal and back, in a subcircuit too, and not after an edit | [Extension tests](../test/spice.test.ts), [desktop suite](../test/vscode/suite.ts) |
+
 ### Inspecting a definition (UI-04, T09 and T32)
 
 Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.
@@ -364,6 +385,7 @@ The stage of each test is given in the second column. V0 runs T01–T11, T18, T2
 | V4 | T20 | 1 |
 | S2 | T43–T45, T51 | 4, [listed separately](#schematics-of-spice-netlists-s2) |
 | S7a, S7b | T52 | 1, [listed there too](#schematics-of-spice-netlists-s2) |
+| S1 | T41, T42 | 2, [listed separately](#runs-and-waveforms-of-spice-netlists-s1) |
 
 | ID | Stage and requirement | Input or operation | Expected result |
 |---|---|---|---|

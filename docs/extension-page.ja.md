@@ -16,6 +16,7 @@ VS Code から [kirimasim](https://github.com/kurochan001/kirimasim) で SystemV
 | [シミュレーションを実行](../README.ja.md#kirimasim-を実行するv1)し、カバレッジを見て、数値のもとになった RTL を開く | kirimasim |
 | [設計を解析](../README.ja.md#保存した設計階層を表示するv1)し、[回路図を描く](../README.ja.md#回路図を表示するv3) | kirimasim 0.7.4 以降 |
 | ネットリストの横に [SPICE の回路図を表示する](../README.ja.md#spice-のネットリストを図で表示するs2) | 0.0.4 以降の [kirimaspice](https://github.com/kurochan001/kirimaspice) |
+| [SPICE のネットリストを実行](../README.ja.md#spice-のネットリストを実行するs1)し、波形を見る | kirimaspice 0.0.4 以降 |
 | 信号と時刻を指定して[波形を開く](../README.ja.md#surfer-で波形を開くv2) | Surfer 0.7.0 とローカルのフォルダー |
 | [UVM プロジェクトを作る](../README.ja.md#new-uvm-project) | Git と [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) のクローン |
 | [フォーマル検証を実行する](../README.ja.md#フォーマル検証を実行するv1) | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) または [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) |

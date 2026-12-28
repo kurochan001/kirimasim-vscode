@@ -406,7 +406,9 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | `viewer.status` · `viewer.focus` | Apply only to the window that this connection opened. `viewer.status` takes no parameters and returns `linked`. `viewer.focus` takes `signals` and `tick` and returns the same fields as `focus` above. Without a link it sends nothing and returns `linked=false` |
 | `spice.preview` | Takes the `path` of a netlist, relative to the root. Returns the `executable`, its `executableSha256` and a single-use `token`. It starts nothing |
 | `spice.inspect` · `spice.read` | `spice.inspect` takes the `token` and optionally a `text`, rechecks the executable and runs `kirimaspice inspect` once. It returns the first block of the [checked circuit](#spice-netlists). `spice.read` takes the `token` and an `offset` and returns a further block |
-| `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `antecedents=true` adds `--antecedents` after the four arguments, only with `backend=native`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
+| `waves.open` · `waves.plot` | Only on a connection started with `--waves`. `waves.open` takes 1 to 100 relative `paths` and returns the `files` with their SHA-256, the `plots` with points, signals and axis, and `notes`. `waves.plot` takes the number of a `plot` and an optional `offset`, and returns the names of up to 2,000 signals and the range of the axis |
+| `waves.read` · `waves.at` | `waves.read` takes one `signal`, the `part` of its value, a range `begin` to `end`, the number of `columns` and `log`. It returns every point or, for more points, [four values for each column](#spice-netlists). `waves.at` takes up to 64 `signals` and a place `x`, and returns the values at the nearest computed point |
+| `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `antecedents=true` adds `--antecedents` after the four arguments, only with `backend=native`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. `spice` takes only the root-relative `netlist` ([SPICE-05](#spice-netlists)). Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
 | `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
 
@@ -702,6 +704,33 @@ The reader refuses a graph whose edges leave its nodes or whose fields have the 
 Each entry of `files` gets `rel` if it is inside the root, or `library` if it is inside one of the folders of the setting. The extension opens only these, and only while their SHA-256 is that of the document. The circuit travels as JSON in blocks of up to 512 KiB with its size and SHA-256, like the graph of a [schematic](#5-mapping-sources-signals-and-time).
 
 **SPICE-02**　The page places the circuit and then reads its own drawing back: from the end points of the wires, the pins of the symbols and the labels it derives which terminals are connected, and compares that with the circuit. It reports `drawn` only if both agree. Otherwise it reports `different` with the terminals and nets concerned. The rules for names and the content security policy are those of the RTL schematic above.
+
+**SPICE-05**　A run of the kind `spice` starts `kirimaspice` in the new directory `runs/<id>/`:
+
+```text
+kirimaspice --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
+```
+
+The netlist must be a regular file inside the root and no link. [The runner](../service/kirimasim_reader/spice_run.py) adds to the rules of [the other runs](#4-proposed-internal-protocol-between-the-extension-and-the-python-service):
+
+| When | What |
+|---|---|
+| Before the launch | `kirimaspice inspect` names the files that the netlist reads. `request.json` gets them as `inputFiles`, relative path to SHA-256. A file outside the root keeps its absolute path |
+| After a natural exit | `waves.raw` and the tables `waves_ac…csv` and `waves_disto…csv` are hashed, up to 4 GiB each. `completion.json` gets them as `waves` |
+| After that | `inspect` runs once more. `sourcesVerified=true` means that it named the same files with the same hashes |
+| After a stop | No waveform is recorded |
+
+A program without `inspect`, or a netlist with an error, leaves `inputFiles` out. The run still starts, so that the message of the simulation is seen. When a saved record is opened, the reader builds the argument list anew from the netlist and compares it. With a difference it sets `inputMismatch=true` and offers no waveform. The summary carries `waves` and `inputFiles` as lists of `path` and `sha256`.
+
+**SPICE-04**　[The waveform service](../service/kirimasim_reader/waves.py) reads two formats: SPICE3 raw files, ASCII or binary, real or complex, with several plots, and the tables of kirimaspice for AC and distortion. It keeps the files open, reads only the signals that are shown and sends doubles in base64, never decimal text.
+
+- **Columns.** If a signal has more points in the range than fit, each column of pixels gets its first, smallest, largest and last value with their places. No peak is lost.
+- **Curves.** Where the axis jumps back, a new curve of a nested sweep begins. Up to 200 curves are sent for one signal.
+- **Limits.** 100 files of up to 4 GiB, tables of up to 512 MiB, 1,000 plots, 20 million points in a plot.
+- **Incomplete files.** Only complete points count. `promised` gives the number in the header if it is larger.
+- **Changed files.** A file whose identity, size or time has changed gives `STALE_REFERENCE`, and the panel offers **Reload**.
+
+**SPICE-03, waveforms.**　[The extension](../src/netlist.ts) translates between the names of `inspect` and those of the results: a net `x1.n1` is `v(x1.n1)`, an element `x1.M3` is `i(x1.m3)`, and its drain `i(x1.m3:d)`. Upper and lower case do not differ. A link needs `sourcesVerified=true`, waveform files with the hashes of the record, and a drawing whose files have the paths and hashes of `inputFiles`.
 
 **SPICE-12, places.**　The places of the symbols are kept in `<netlist>.layout.json`, in UTF-8 and up to 4 MiB. The extension reads and writes this file itself, and the service does not know it.
 

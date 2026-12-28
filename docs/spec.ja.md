@@ -92,11 +92,13 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 
 ### SPICE ネットリスト
 
-[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。S7a と S7b も実装し、[SPICE-12](spice.ja.md#作図) に従って、記号を動かし、回路図からネットリストを編集できます。どの段階も、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
+[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S1 を実装し、[SPICE-04、SPICE-05、SPICE-07](spice.ja.md#波形) に従って、ネットリストを実行し、波形を表示します。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。S7a と S7b も実装し、[SPICE-12](spice.ja.md#作図) に従って、記号を動かし、回路図からネットリストを編集できます。どの段階も、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
 | `kirimasim.openSpiceSchematic` | S2 | プログラムとワークスペースフォルダーごとに一度確認し、`kirimaspice inspect` をネットリストに実行して、[回路を描く](../README.ja.md#spice-のネットリストを図で表示するs2)。実行ファイルのパスと SHA-256 が同じ間は、構成するファイルの保存のたびに描き直す。接続がネットリストと違う図は表示しない |
+| `kirimasim.runSpice` | S1 | 実行のたびに確認し（RUN-01）、`runs/<id>/` を作業ディレクトリにして `kirimaspice` を1回実行する。その前と後に `kirimaspice inspect` を実行する。実行が書いた[波形](../README.ja.md#spice-のネットリストを実行するs1)を開く |
+| `kirimasim.openSpiceWaveform` | S1 | SPICE3 の raw ファイルか、kirimaspice の AC の表を、[波形のパネル](../README.ja.md#spice-のネットリストを実行するs1)で開く。プログラムは起動しない |
 
 確認が一度だけなのは、実行のたびに確認する RUN-01 の例外です。求解をせず、ファイルも書かない `inspect` だけに認めます。実行記録は作らず、答えはメモリーにだけ置きます。
 

@@ -1832,3 +1832,22 @@ On 2026-12-28 the [steps for editing](acceptance.md#schematics-of-spice-netlists
 - **One run on Ubuntu stopped after 80 steps.** It had reached the time limit of 180 seconds while a build ran beside it. Without the build, all steps passed in less than two minutes.
 
 WSL2 and Remote SSH are still open.
+
+### Runs and waveforms of SPICE netlists (S1)
+
+[S1](spice.md#waveforms) followed on 2026-12-28. **Run SPICE Netlist…** simulates a netlist with kirimaspice and keeps a record in **Runs**. [The panel](../README.md#running-a-spice-netlist-s1) shows its waveforms, and a selection leads from the schematic to the waveform and back.
+
+**The panel is our own code on a Canvas**, without a chart library. The [service](../service/kirimasim_reader/waves.py) sends at most four values for each column of pixels, so a drawing takes about the same time for a thousand points and for a million.
+
+**kirimaspice starts in `runs/<id>/`**, not beside the netlist. A `write` command of a netlist can therefore not replace a file of the project. The waveforms are linked to a schematic only if both come from the same files, which `inspect` names before and after the run.
+
+| Check on macOS 27.3, Apple M5 Max | Result |
+|---|---|
+| `npm test` with Node.js 26.13.1 | 228 tests passed |
+| Python tests with Python 3.14.7 | 498 passed, among them 4 million points with a spike of one point |
+| The 20 example netlists of kirimaspice through the new runner, with a real kirimaspice `78fa4c7` | All finished, and nothing was written beside them. 18 gave waveforms. `rc_noise.sp` only prints, and `lowpass_sparam.sp` writes a Touchstone file |
+| 721,925 values in 19 files of these runs, read by the service and by a separate program | All equal. 21 long signals, which came in columns, had the same extremes, and 2,850 values at cursors were those of the file |
+| The page in Chrome 159 without a window, with the real service | A file of 128 MB with 4 million points opened in 2.9 s. Zooming and moving took 28 to 218 ms while other programs kept the computer busy |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 99 steps and Restricted Mode passed, among them the two new ones for waveforms and runs |
+
+**Not run:** the [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.

@@ -173,7 +173,7 @@ The diagram shows which process runs each source file. The table lists the direc
 | [`scripts/`](scripts) | The translation check that `npm test` runs, the [packaging](scripts/package.py), the opt-in checks with real tools (`check-v1.py`, `check-formal.py`, `check-unr.py`, `check-waveforms.py`, `check-spice.py` and [`check-uvm.py`](scripts/check-uvm.py)) and the reader benchmark |
 | [`check.sh`](check.sh), [`.github/workflows/`](.github/workflows) | The check to run before a push, and CI |
 | [`docs/`](docs) | The documents, the [diagrams](docs/diagrams/README.md), the screenshots in [`docs/images/`](docs/images) and the [bundled example](docs/example) |
-| [`media/`](media) | The pages of [RTL](media/schematic) and [SPICE](media/spice) schematics and the activity bar icon, which is provisional |
+| [`media/`](media) | The pages of [RTL](media/schematic) and [SPICE](media/spice) schematics and of [SPICE waveforms](media/waves) and the activity bar icon, which is provisional |
 | [`syntaxes/`](syntaxes) | The highlighting of SPICE netlists |
 
 ## Using V0
@@ -540,7 +540,7 @@ Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the 
 | Double-click an `X` block, or select its arrow | Opens the body of that subcircuit. The path at the top leads back |
 | Choose **Connections** | Shows a table of every terminal with its net and the name of the net in the results |
 
-The keyboard works as in the [RTL schematic](#drawing-a-schematic-v3): **Tab**, **Enter**, **Backspace**, the arrow keys, `+`, `-`, `0` and `/` for the search. **Escape** ends the selection. More keys [move the symbols](#moving-the-symbols-s7a) and [edit the netlist](#editing-the-netlist-s7b).
+The keyboard works as in the [RTL schematic](#drawing-a-schematic-v3): **Tab**, **Enter**, **Backspace**, the arrow keys, `+`, `-`, `0` and `/` for the search. **Escape** ends the selection, and **W** shows its [waveform](#running-a-spice-netlist-s1). More keys [move the symbols](#moving-the-symbols-s7a) and [edit the netlist](#editing-the-netlist-s7b).
 
 **Reading the drawing.** Current flows from top to bottom. A net that a constant voltage source holds against ground gets a supply symbol, whatever its name. A net with many pins is named at each pin instead of wired. The model, `W=` and `L=` stand as the netlist writes them. The bulk of a MOSFET is left out where you expect it: at the source, or at the lowest voltage of the drawing for the n-type and the highest for the p-type. A bulk at the wrong rail is drawn.
 
@@ -608,7 +608,39 @@ Select an element or a terminal first. If you chose the element, a menu asks for
 - **Text that you type comes first.** While the netlist holds text that is not drawn, the drawing cannot be edited. Save it, or undo it in the editor. The drawing's own **Undo** ends at such a text.
 - **Once you have moved a symbol, everything stays where it is.** A new element then appears in the middle of the view. A circuit without places is placed again after each edit, so its symbols can jump.
 
-Not yet possible: simulating from the schematic, waveforms and operating points. The [SPICE support plan](docs/spice.md#stages) names their stages.
+## Running a SPICE netlist (S1)
+
+**Simulate a netlist with kirimaspice and look at its waveforms** in a panel that knows the schematic.
+
+1. Open a netlist in a trusted workspace, for example a copy of [opamp_two_stage.sp](test/fixtures/spice/opamp_two_stage.sp). Choose **Run SPICE Netlist…**, the ▷ at the top right of the editor.
+2. Check the netlist, the program and the new directory in the dialog, and choose **Run**.
+3. The run appears in **Runs**, and its waveforms open beside the netlist. To see them again later, choose **Open Waveform** below the run.
+
+![The waveform panel with the AC analysis of the amplifier. The upper pane shows the magnitude of v(out) in decibels, the lower one its phase. Cursor A stands where the gain has fallen to about 0 dB, and the table at the bottom gives frequency, gain and phase there.](docs/images/spice-waveform.png)
+
+*Captured in a browser, like the pictures above.*
+
+| Do this | Result |
+| --- | --- |
+| Check a signal in the list | Shows it, up to eight at once. Type part of a name to shorten the list |
+| Choose a plot at the top | Shows another analysis of the run. An operating point is a table of values |
+| Click in a waveform | Puts the cursor on the nearest computed point. The table below has the values of all shown signals there |
+| **A** and **B**, by key or button | Two cursors. With both, the table also has the difference, and for a time axis its frequency |
+| **Left** and **Right**, with **Shift** for bigger steps | Moves the cursor from point to point. **Home** and **End** go to the first and last point. In a nested sweep, **Up** and **Down** choose the curve |
+| Drag, or **Page Up** and **Page Down** | Moves along the axis |
+| Drag with **Shift** | Zooms into the marked range. `+`, `-`, `0` and **Ctrl** or **Cmd** with the mouse wheel zoom as well |
+| **Log X**, **Log Y**, **Split** | Logarithmic axes, and one pane for each signal |
+
+**Between waveform and schematic.** Select a net, an element or a terminal in the [schematic](#drawing-a-spice-netlist-s2) and press **W** or **Waveform** to add its signal: the voltage of a net, or the current of an element. A click on the name of a signal in the table of the panel leads back, also into a subcircuit. This works as long as the netlist is the one that was run. After an edit, run it again.
+
+- **Every value is one that kirimaspice computed.** A cursor never stands between two points. A peak of a single point stays visible at every zoom level.
+- **Voltages and currents never share an axis**, and lines differ by the shape of their marks as well as by color. Values that a logarithmic axis cannot show are drawn by their magnitude.
+- **Currents of elements** are recorded if the netlist has `.options savecurrents`. Without it, only the currents of voltage sources are there.
+- **Nothing is written beside the netlist.** kirimaspice starts in the directory of the run, so files of a `write` command go there too.
+- **Stopping a run discards its waveform.** kirimaspice writes the file at the end.
+- **A saved file** opens with **Open SPICE Waveform** from Explorer: a SPICE3 raw file in ASCII or binary form (`.raw`), or a table of kirimaspice (`…_ac.csv`, `…_disto.csv`). It has no link to a schematic. Raw files of LTspice have another format and are refused.
+
+What noise, transfer function, pole-zero and sensitivity analyses print is in `stdout.log`. Not yet possible: watching a run while it goes on, pausing it, and values in the schematic. The [SPICE support plan](docs/spice.md#stages) names their stages.
 
 ## Viewing coverage (V1)
 

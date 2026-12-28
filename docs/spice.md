@@ -2,7 +2,7 @@
 
 [日本語](spice.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [UVM plan](uvm.md#uvm-integration-plan) · [Glossary](glossary.md)
 
-Proposal of 2026-12-25, with the order of the stages decided on 2026-12-27 · **S2 and the first part of S7 are implemented: the extension [draws the circuit of a netlist](../README.md#drawing-a-spice-netlist-s2) and lets you [move its symbols](../README.md#moving-the-symbols-s7a).** The prototype S0 and the addition K1 are done as well. The [result of S0](spice-s0.md) supports decisions 3, 5 and 6 and proposes four changes. This text contains the two that concern K1 and S2. The rest of S7 comes [next](#stages), and nothing else here is implemented. [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
+Proposal of 2026-12-25, with the order of the stages decided on 2026-12-27 · **S1, S2 and S7 are implemented: the extension [draws the circuit of a netlist](../README.md#drawing-a-spice-netlist-s2), lets you [move its symbols](../README.md#moving-the-symbols-s7a) and [edit it](../README.md#editing-the-netlist-s7b) there, and [runs it and shows its waveforms](../README.md#running-a-spice-netlist-s1).** The prototype S0 and the additions K1 and K7 are done as well. The [result of S0](spice-s0.md) supports decisions 3, 5 and 6 and proposes four changes. This text contains the three that concern K1, S1 and S2. The [other stages](#stages) are not implemented. [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
 
 The extension should also serve [kirimaspice](https://github.com/kurochan001/kirimaspice), the SPICE simulator of the series: draw the circuit of a netlist, link netlist, schematic and waveform, let the user draw a circuit, and start, pause, stop and reconfigure a running transient. The stages S0–S7 below are a track of their own. V0–V4, U0–U9 and the UNR stages do not change.
 
@@ -10,7 +10,7 @@ The extension should also serve [kirimaspice](https://github.com/kurochan001/kir
 | --- | --- | --- | --- |
 | Analog waveforms | A waveform panel in VS Code for SPICE results. Surfer stays the viewer for digital waveforms | S1 | Nothing |
 | Schematic | Drawn from the circuit that kirimaspice read, with SPICE symbols | S2 | [K1](#what-kirimaspice-has-to-add) |
-| Cross-probing | One selection, shown in the netlist, the schematic and the waveform | S2, with the waveform once S1 is there | K1 |
+| Cross-probing | One selection, shown in the netlist, the schematic and the waveform | S2, and with the waveform S1 | K1 |
 | Draw a circuit | Place and wire symbols in the schematic. The netlist stays the source, and a file beside it holds the positions | S7 | K1 |
 | Start, stop | Batch runs with today's program | S1 | Nothing |
 | Pause, resume, live waveforms | A control mode of the program | S3 | K2, K3 |
@@ -58,7 +58,7 @@ Two conclusions shape the plan. **Small circuits end before anyone can press Pau
 
 ## Decisions
 
-![The structure, of which the parts of S2 are implemented. In the VS Code window, the netlist editor and the schematic panel came in S2, and the waveform panel comes in S1. The three share one selection: an element, a net or a terminal. The run controls for pausing, stepping and changing settings come in S3 and S4. The TypeScript extension holds the views and commands and does not interpret netlists. It talks to a Python service, one process per inspection, run or waveform view, with JSON lines over standard input and output and without a listening port. The service relays run, pause, step, set and finish to kirimaspice, which reads the netlist, solves it and decides where to pause. kirimaspice appends each accepted point to waves.raw below runs/<id>/, and the service reads that file in ranges and thins it for the screen. The same folder holds changes.jsonl and result.json. The answer of inspect is not stored. kirimaspice needs the additions K1 to K6, of which K1 is done.](diagrams/spice-structure.svg)
+![The structure, of which the parts of S1 and S2 are implemented. In the VS Code window, the netlist editor and the schematic panel came in S2, and the waveform panel came in S1. The three share one selection: an element, a net or a terminal. The run controls for pausing, stepping and changing settings come in S3 and S4. The TypeScript extension holds the views and commands and does not interpret netlists. It talks to a Python service, one process per inspection, run or waveform view, with JSON lines over standard input and output and without a listening port. The service relays run, pause, step, set and finish to kirimaspice, which reads the netlist, solves it and decides where to pause. kirimaspice appends each accepted point to waves.raw below runs/<id>/, and the service reads that file in ranges and thins it for the screen. The same folder holds changes.jsonl and result.json. The answer of inspect is not stored. kirimaspice needs the additions K1 to K7, of which K1 and K7 are done.](diagrams/spice-structure.svg)
 
 **1. One extension.** SPICE support joins this extension instead of a second one. It shares the trust checks, the run records, the schematic page and the Python service, and mixed-signal work needs both sides in one window.
 
@@ -118,7 +118,8 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 
 - One line of a `.SUBCKT` body stands for all of its instances. The path at the top names the instance that is shown. The others open through their own `X` elements. For a port inside an instance, the table of connections names the net outside.
 - A selection does not jump to another editor by itself. It highlights what is visible, and **Show in Netlist** goes there. The cursor in the netlist selects what the drawing shows at that place.
-- Links hold only between files of one run. After an edit, the marks in the netlist disappear until the netlist has been inspected again. A raw file opened alone shows its signals without links. This follows [RUN-04 and RUN-05](spec.md#5-running-and-storing).
+- **Waveform** in the schematic, or the key `W`, adds the signals of the selection to the last run that read the same files. An element without a recorded current of its own offers the currents of its terminals, and a terminal without one the voltage of its net. A click on a signal in the panel selects it in the schematic.
+- Links hold only between files of one run: the paths and SHA-256 of all files that the program read must agree. After an edit, the marks in the netlist disappear until the netlist has been inspected again. A raw file opened alone shows its signals without links. This follows [RUN-04 and RUN-05](spec.md#5-running-and-storing).
 
 ### Drawing a circuit
 
@@ -147,8 +148,10 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 **SPICE-04 Waveform panel**
 
 - Reads the plots of a SPICE3 raw file, ASCII or binary, and the AC table of kirimaspice.
-- Several panes over one axis, with zoom, pan, two cursors and their difference, linear and logarithmic axes, and magnitude in decibels with phase in degrees for AC.
-- Every pixel column is drawn from its first, last, smallest and largest value, so that a narrow spike is never lost. The value at a cursor is that of a computed point or marked as interpolated.
+- Up to eight signals at once, with one pane for each unit or for each signal. Several panes over one axis, with zoom, pan, two cursors and their difference, linear and logarithmic axes, and magnitude in decibels with phase in degrees for AC.
+- Every pixel column is drawn from its first, last, smallest and largest value, so that a narrow spike is never lost.
+- A cursor stands on a computed point, never between two. The phase is continuous. A logarithmic axis shows the magnitude of a value.
+- The points of a nested sweep are curves of one signal. An operating point is a table. A raw file of LTspice is refused by name.
 - Everything works with the keyboard, and lines differ by more than color.
 - Fourier analysis, eye diagrams, waveform arithmetic and overlays of several runs are left for later.
 
@@ -157,6 +160,8 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 ![A SPICE run starts in Preparing while the point at time 0 is solved. It then becomes Running, or Paused if it was started that way. A running simulation pauses on request, at a chosen time, after a single step or when a step does not converge. A paused one resumes or takes one step. It becomes Finished once it has reached TSTOP and the end of the process is confirmed. Stop leads from Running or Paused to Cancelled and keeps the points computed so far. The simulation pauses only at accepted points, so a pause changes no result. The rules of RUN-03 stay: a stop counts only once the end of the process is confirmed.](diagrams/spice-run-states.svg)
 
 **SPICE-05 Start**　The preview shows the executable, the netlist, the output folder and, from S2 on, the analyses and the included files. **Start Paused** stops at time 0. A run needs a new `runs/<id>/`, and the netlist is never edited.
+
+In S1, kirimaspice starts in `runs/<id>/` and not beside the netlist. The files that commands such as `write` make stay there, as the program refuses to write outside the folder where it started. `inspect` runs before and after the simulation. The record then names every file that was read, with its SHA-256, and says whether one of them changed meanwhile. A program without `inspect` still runs, but its waveforms have no link to the schematic.
 
 **SPICE-06 Pause, resume, step**　The program pauses after the point that it is solving. No point is added for a pause: **Run Until** stops at the first ordinary point at or after the given time. A run that was paused and resumed any number of times without a change therefore writes the same values as one without a pause. **Pace** limits how much simulated time passes per second. While a pause has been requested but not reached, the panel says so.
 
@@ -187,13 +192,13 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 
 | Command | Stage | Effect |
 | --- | --- | --- |
-| Kirimasim: Run SPICE Netlist… | S1 | Preview, confirmation, batch run |
-| Kirimasim: Open SPICE Waveform | S1 | Opens the raw file or AC table of a run, or a selected file |
+| Kirimasim: Run SPICE Netlist… | S1, implemented | Preview, confirmation, batch run. Also in the title bar of the editor and in Explorer |
+| Kirimasim: Open SPICE Waveform | S1, implemented | Opens a raw file or an AC table. The waveforms of a run open by themselves, and again from **Runs** |
 | Kirimasim: Open SPICE Schematic | S2, implemented | Inspects the netlist and draws it. Also in the title bar of the editor and in Explorer |
 | Show in Netlist | S2, implemented | A button of the schematic. Goes to the selection in the file |
 | Rotate, Mirror, Undo, Redo, Auto | S7a, implemented | Buttons of the schematic. [Move the symbols](../README.md#moving-the-symbols-s7a) |
 | Add…, Connect…, Disconnect, Value…, Delete | S7b, implemented | Buttons of the schematic. [Edit the netlist](../README.md#editing-the-netlist-s7b) |
-| Show in Schematic, Show in Waveform | S1 | Goes to the selection in another view |
+| Show in Schematic, Show in Waveform | S1, implemented | A click on a signal in the panel, and a button of the schematic. They go to the selection in the other view |
 | Start Paused, Pause, Resume, Step, Run Until…, Pace… | S3 | Control of the run in the waveform panel. **Stop** is the existing `kirimasim.cancelRun` |
 | Change Settings…, Run Again from the Start, Copy as .OPTIONS | S4 | [SPICE-08 and SPICE-09](#running) |
 
@@ -244,7 +249,7 @@ A draft for K3. Requests carry an `id`, and events do not. `points` tells the re
 ← {"event":"finished","reason":"request","time":2e-4,"points":402}
 ```
 
-Between the extension and the service, S2 has added [`spice.preview`, `spice.inspect` and `spice.read`](interfaces.md#spice-netlists). For S3 the runner gains `runs.control` for these commands. A waveform connection offers `waves.open` and `waves.read`, which takes the signals, a range and a width in pixels. One signal over 2,000 columns needs about 85 KB in base64, so a reply for up to ten signals stays below the 1 MiB frame limit.
+Between the extension and the service, S2 has added [`spice.preview`, `spice.inspect` and `spice.read`](interfaces.md#spice-netlists). For S3 the runner gains `runs.control` for these commands. A waveform connection offers [`waves.open`, `waves.plot`, `waves.read` and `waves.at`](interfaces.md#spice-netlists) since S1. One reply holds one signal, a range and a width in pixels, and stays below the 1 MiB frame limit.
 
 | File in `runs/<id>/` | Written by | Stage |
 | --- | --- | --- |
@@ -258,7 +263,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | Stage | Content | Complete when |
 | --- | --- | --- |
 | S0, [done](spice-s0.md) | Prototype on a branch. Layout of all examples of kirimaspice and of larger subcircuits. Live drawing with the C interface as a stand-in for K3 | A note records layout time, crossings and overlaps, the delay from an accepted point to the screen, and the delay of a pause. It confirms or changes decisions 3, 5 and 6 and the limits |
-| S1 | Batch runs, run records, the waveform panel and its links to the schematic | Every example of kirimaspice that writes a raw file or an AC table can be run and shown. Every value read equals the file. Works on macOS, Linux, WSL2 and over Remote SSH |
+| S1, implemented | Batch runs, run records, the waveform panel and its links to the schematic | Every example of kirimaspice that writes a raw file or an AC table can be run and shown. Every value read equals the file. Works on macOS, Linux, WSL2 and over Remote SSH. [Checked so far](history.md#runs-and-waveforms-of-spice-netlists-s1): macOS |
 | S2, implemented | K1, the schematic, cross-probing with the netlist, the language `spice` | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits. Works on the systems named for S1. Checked so far: [macOS](history.md#the-schematic-of-a-spice-netlist-s2) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S3 | K2, K3, pause, resume, step, pace, live waveforms, stopping without loss | 100 pauses at random points leave the values identical, bit for bit, for fixed and adaptive steps. A stopped run can be opened |
 | S4 | K4, settings during a run, `changes.jsonl` | For every setting of SPICE-08, the points before the change are identical to those of the unchanged run, and the error against an exact solution stays within the limit set in the proposal. Refused values change nothing |
@@ -270,19 +275,17 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 **Order, decided on 2026-12-27: K1, then S2, then S7.** The numbers are names and not the order.
 
 1. **K1**, done, is work in kirimaspice. Showing a circuit and drawing one both need it.
-2. **S2**, implemented, shows the circuit of a netlist, placed as [S0](spice-s0.md#schematics) tried it. Until S1 is there, the schematic is linked to the netlist only.
+2. **S2**, implemented, shows the circuit of a netlist, placed as [S0](spice-s0.md#schematics) tried it. S1 then links it to the waveforms.
 3. **S7** adds drawing to the page of S2. **S7a** moves the symbols, and **S7b** edits the netlist with the help of **K7** in kirimaspice. All three are implemented.
 
-The other stages follow. The next one is not decided yet. S1 needs nothing from kirimaspice and none of these three, so it can be moved forward at any time. S3 needs nothing from S2. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
+**S1** followed on 2026-12-28. It needs nothing from kirimaspice beyond K1. The order of the other stages is not decided. S3 needs nothing from S2. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
 
 ## Tests
 
-The numbers continue those of the [acceptance tests](acceptance.md) and move there with each stage. T43–T45 T52 and the part of T51 for S2 are [there](acceptance.md#schematics-of-spice-netlists-s2).
+The numbers continue those of the [acceptance tests](acceptance.md) and move there with each stage. T43–T45, T52 and the part of T51 for S2 are [there](acceptance.md#schematics-of-spice-netlists-s2), and T41 and T42 [below them](acceptance.md#runs-and-waveforms-of-spice-netlists-s1).
 
 | ID | Stage | Case | Expected |
 | --- | --- | --- | --- |
-| T41 | S1 | Raw files in ASCII and binary, several plots, a cut file, a header that promises more points | Complete points are shown, and what is missing is named |
-| T42 | S1 | 4 million points with a spike of one point | The spike is visible at every zoom level. Scrolling reads only the visible range |
 | T46 | S3 | Pause at the start, during a long step, right before the end, twice in a row, after the end | One defined state each time, and no lost point |
 | T47 | S3 | The extension or the service ends during a run | The program ends, and the complete points stay readable |
 | T48 | S4 | Each setting during a run and in a pause, an unknown name, a value out of range, a mixed group | Applied completely or refused completely |
@@ -305,14 +308,14 @@ Running other SPICE simulators, language features such as completion, and digita
 
 ## Approvals
 
-The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-12-27 and number 8 on 2026-12-28. The others are open. Of the four changes proposed by the [result of S0](spice-s0.md#what-should-change-in-the-plan), K1 contains the third and S2 the first. S1 needs the second and K3 the fourth.
+The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-12-27 and numbers 6 and 8 on 2026-12-28. Number 3 is open. Of the four changes proposed by the [result of S0](spice-s0.md#what-should-change-in-the-plan), K1 contains the third, S2 the first and S1 the second. K3 needs the fourth.
 
-1. This plan and the names S0–S7 and K1–K7. **S0, K1, S2, S7 and K7 were approved.** Every other stage and addition starts after its own approval.
+1. This plan and the names S0–S7 and K1–K7. **S0, S1, K1, S2, S7 and K7 were approved.** Every other stage and addition starts after its own approval.
 2. An exception for SPICE results to the exclusion of a waveform viewer in the specification. **Approved.** [Section 1](spec.md#1-purpose-and-design-decisions) names it.
 3. Control through standard input and output with the form of P9. **Recommended: yes.** Its proposal belongs in kirimaspice. K3 needs this decision.
 4. `nlohmann/json`, which kirimaspice today uses in its tests only, or a small reader of its own for K1 and K3. **Decided on 2026-12-27: `nlohmann/json`**, under kirimaspice's rules for dependencies.
 5. Fewer confirmations: after the first confirmation of a netlist, inspecting it again when it is saved needs no further one while the executable and its hash stay the same. **Decided on 2026-12-27: yes, for `inspect` only.** Runs keep their confirmation.
-6. The drawing of waveforms with our own Canvas code. **Recommended: yes.** No chart library was examined, and one would be a second runtime dependency. S1 needs this decision.
+6. The drawing of waveforms with our own Canvas code. **Decided on 2026-12-28: yes**, as recommended. No chart library was examined, and one would be a second runtime dependency.
 7. The order K1, S2, S7, and with it drawing a circuit, which this plan had left out of scope. **Decided on 2026-12-27.**
 8. The specification of S7 as [SPICE-12](#drawing-a-circuit) states it, in the order S7a, K7, S7b. **Approved on 2026-12-28.** The page asks once per netlist before it creates the file with the places.
 

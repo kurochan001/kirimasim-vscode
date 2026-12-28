@@ -22,6 +22,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Scan UNR Plan (U0)…](../README.md#scanning-a-unr-plan-v1) | Yes | — | `kirimasim-unr scan` |
 | [Rerun Failed Attempt…](../README.md#running-a-failed-attempt-again) | — | A failed attempt in **Regression** | `kirimasim-regress run --rerun` |
 | [Open SPICE Schematic](../README.md#drawing-a-spice-netlist-s2) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice inspect`, which simulates nothing. Asks once for each program and folder |
+| [Run SPICE Netlist…](../README.md#running-a-spice-netlist-s1) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice` once, and `kirimaspice inspect` before and after it |
 | [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a waveform, a trace or a diagnostic rerun in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 
@@ -32,6 +33,7 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Open Results…](faq.md#which-file-should-i-open) | Yes | Title of **Runs**, a folder, a `.json` file or `results.jsonl` in Explorer | Checks the files and adds the result to **Runs** |
 | [Open Formal Report with Plan…](../README.md#using-v0) | Yes | A `.json` file in Explorer | Shows which targets and assumptions of the plan are missing or extra |
 | [Compare Results…](../README.md#using-v0) | Yes | Title of **Runs** and **Comparison** | Lays the same point of several results side by side |
+| [Open SPICE Waveform](../README.md#running-a-spice-netlist-s1) | Yes | A `.raw`, `…_ac.csv` or `…_disto.csv` file in Explorer. **Open Waveform** below a SPICE run in **Runs** | Shows the signals of a SPICE result in a panel |
 | Show Details | — | Any item | Opens its details as read-only text |
 | [Open Schematic](../README.md#drawing-a-schematic-v3) | — | An instance in **Design**, if the inspection wrote schematics | Draws the ports, instances and logic of its module |
 | [Go to Source](#when-the-rtl-does-not-open) | — | Items in **Formal**, **Coverage / UNR** and **Design**, **First error** in **Runs**, and an attempt in **Regression** whose first error names a file and line | Opens checked RTL, or says why not. For an attempt it opens the current file, marked `provenance unverified` |
@@ -100,6 +102,8 @@ An example for the host's user settings. Replace the paths with your own.
 | **Open in Surfer** in the dialog | One Surfer window with a private copy of the file | File, size, hashes and executable |
 | **Run Preview**, then **Create Project** | `dv.py` of the template, once each | [Two dialogs](uvm.md#2-review-the-two-confirmations) |
 | **Open SPICE Schematic**, and later each save of a drawn netlist | One Python process, and in it `kirimaspice inspect`, once. It writes no file | Host, executable, netlist and arguments, the first time for each program and folder |
+| **Run** in the dialog of **Run SPICE Netlist…** | `kirimaspice` once, and `kirimaspice inspect` before and after it | Host, executable, netlist, arguments, hashes and new directory |
+| **Open SPICE Waveform** | One Python process for each panel, which reads the file | None |
 | Move, rotate or mirror a symbol of a SPICE schematic | None. The extension writes [`<netlist>.layout.json`](interfaces.md#spice-netlists) itself | Netlist and file, before the file is created |
 | [Edit a netlist](../README.md#editing-the-netlist-s7b) in its schematic, and undo that | The same as for a save, with `--stdin` and the changed text. The extension then edits the open document and saves nothing | Only before two nets are joined, and once for a subcircuit used several times |
 | Anything in Restricted Mode | None | — |
@@ -123,6 +127,8 @@ Each run gets a new directory `runs/<id>/` in the workspace folder. `<id>` has 3
 | `native/report.json` or `informal/report.json` | — | — | — | — | — | — | Yes | — |
 | `scan/manifest.json` and three more files | — | — | — | — | — | — | — | Yes |
 
+A SPICE run writes `request.json`, `completion.json`, both logs, `waves.raw`, `waves.ssf`, for AC and distortion `waves_ac.csv` and `waves_disto.csv`, and what commands of the netlist write.
+
 A rerun writes `request.json`, `completion.json` and both logs, and `kirimasim-regress` fills `regression/` with `regression.json`, `results.jsonl`, `plan.json` and the directories of the attempts.
 
 The arguments are fixed for each operation, and the dialog shows them in full.
@@ -137,6 +143,7 @@ preset 4   … --code-coverage=line,branch,expression,fsm ./<source>…
 preset 5   … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
+SPICE run  --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        (started in runs/<id>/)
 rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
 
@@ -240,6 +247,21 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | … could not be written… | The folder or the file is write-protected, or the disk is full | Remove the cause and repeat the step |
 | No wire fits: … | The symbols leave no way for a wire, so the net is named at its pins | Move the symbols apart |
 
+### When SPICE waveforms are missing
+
+| Message | Cause | Next step |
+| --- | --- | --- |
+| kirimaspice reported a failure. Check stderr.log. | An error in the netlist, or no convergence | Open `stderr.log` below the run in **Runs**. It names the line |
+| The run wrote no waveform… | Its analyses only print values, for example noise or a transfer function, or it has none | Read `stdout.log`, or add an analysis such as `.tran` |
+| This plot has no …. With .options savecurrents… | The current of this element was not recorded | Add `.options savecurrents` and run again, or show the voltage of a net |
+| The files of this netlist have changed since its last run… | You saved an edit after the run | Choose **Run…** in the message |
+| No run of this netlist is open… | The run is not in **Runs** | Run it, or open the directory of the run with **Open Results…** |
+| The schematic does not show the files that this run read… | The drawing shows a newer text than the waveform | Save the netlist and run it again |
+| A file that the netlist uses changed during the run… | Another program or an edit wrote it meanwhile | Run it again |
+| … is not the file that the run wrote… | Its SHA-256 differs from the record | Run the netlist again |
+| This is a raw file of LTspice… | Its format is another one | Export the data there in another format. The panel reads what kirimaspice and ngspice write |
+| the header promises … the rest is missing | The program ended while it wrote the file | Use the complete points, or run it again |
+
 ### When a SPICE netlist is not edited
 
 Nothing has changed after any of these messages, except the last one.
@@ -331,6 +353,7 @@ They appear under the result in **Runs**. The result stays readable.
 | Draw a schematic | Tested | Development build only | Tested | Tested | No |
 | Draw a SPICE netlist and move its symbols | Tested | Tested | Not tested | Not tested | No |
 | Edit a SPICE netlist in its schematic | Tested | Not tested | Not tested | Not tested | No |
+| Run a SPICE netlist and show its waveforms | Tested | Not tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a failed attempt again | Tested | Tested | Tested | Tested | No |

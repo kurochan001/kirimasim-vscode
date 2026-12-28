@@ -406,7 +406,9 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ項目を返す。連携していなければ何も送らず `linked=false` を返す |
 | `spice.preview` | ルートからの相対パス `path` でネットリストを受け取る。`executable`、`executableSha256`、一度だけ使える `token` を返す。何も起動しない |
 | `spice.inspect` ・ `spice.read` | `spice.inspect` は `token` と任意の `text` を受け取り、実行ファイルを照合し直して、`kirimaspice inspect` を1回実行する。[検査した回路](#spice-のネットリスト)の最初のブロックを返す。`spice.read` は `token` と `offset` を受け取り、続きのブロックを返す |
-| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
+| `waves.open` ・ `waves.plot` | `--waves` で起動した接続だけにある。`waves.open` は相対パス `paths` を1〜100個受け、`files` と SHA-256、点数・信号数・横軸の付いた `plots`、`notes` を返す。`waves.plot` は `plot` の番号と任意の `offset` を受け、最大 2,000 個の信号の名前と、横軸の範囲を返す |
+| `waves.read` ・ `waves.at` | `waves.read` は、1つの `signal`、値の `part`、範囲 `begin`〜`end`、列の数 `columns`、`log` を受ける。すべての点か、点が多ければ[列ごとに4つの値](#spice-のネットリスト)を返す。`waves.at` は最大64個の `signals` と位置 `x` を受け、いちばん近い計算点の値を返す |
+| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`spice` はルート相対の `netlist` だけを受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
 
@@ -702,6 +704,33 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 `files` の各項目には、ルートの中にあれば `rel`、設定のフォルダーの中にあれば `library` を付けます。拡張機能が開くのはこの2つだけで、それも SHA-256 が文書のものと同じ間だけです。回路は、[回路図](#5-ソース信号時間の対応)のグラフと同じく、サイズと SHA-256 を付けた JSON を最大 512 KiB のブロックに分けて送ります。
 
 **SPICE-02**　ページは回路を配置した後、自分の図を読み戻します。配線の端、記号のピン、ラベルから、どの端子がつながっているかを求め、回路と比べます。一致したときだけ `drawn` を報告し、違うときは、関係する端子とネットを付けて `different` を報告します。名前の扱いとコンテンツセキュリティポリシーは、上の RTL の回路図と同じです。
+
+**SPICE-05**　種類 `spice` の実行は、新しいディレクトリ `runs/<id>/` で `kirimaspice` を起動します。
+
+```text
+kirimaspice --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
+```
+
+ネットリストは、ルートの中にある通常のファイルに限ります。リンクは使えません。[実行サービス](../service/kirimasim_reader/spice_run.py)は、[ほかの実行](#4-拡張機能と-python-サービスの内部通信案)の規則に次の処理を加えます。
+
+| 時点 | 内容 |
+|---|---|
+| 起動の前 | `kirimaspice inspect` が、ネットリストの読み込むファイルを報告する。`request.json` の `inputFiles` に、相対パスと SHA-256 を入れる。ルートの外のファイルは絶対パスのまま |
+| 自然に終了した後 | `waves.raw` と、表 `waves_ac…csv`、`waves_disto…csv` のハッシュを計算する。上限は各 4 GiB。`completion.json` の `waves` に入れる |
+| その後 | もう一度 `inspect` を実行する。同じファイルと同じハッシュを報告すれば `sourcesVerified=true` |
+| 中止した後 | 波形は記録しない |
+
+プログラムに `inspect` がないか、ネットリストに誤りがあると、`inputFiles` は入りません。シミュレーションのメッセージを見られるように、実行はそのまま始めます。保存した記録を開くときは、ネットリストから引数を組み立て直して比べます。違っていれば `inputMismatch=true` とし、波形は開きません。概要には、`waves` と `inputFiles` が、`path` と `sha256` のリストとして入ります。
+
+**SPICE-04**　[波形のサービス](../service/kirimasim_reader/waves.py)が読む形式は2つです。1つは SPICE3 の raw ファイルで、ASCII とバイナリ、実数と複素数、複数のプロットに対応します。もう1つは、kirimaspice が書く AC 解析と歪み解析の表です。ファイルは開いたままにし、表示する信号だけを読みます。値は倍精度のまま base64 で送り、10進の文字列にはしません。
+
+- **列**　範囲の中の点が収まらないときは、画素の列ごとに、最初・最小・最大・最後の値とその位置を送ります。鋭い山も失われません。
+- **曲線**　横軸が戻るところから、入れ子の掃引の新しい曲線が始まります。1つの信号について送るのは、200本までです。
+- **上限**　4 GiB までのファイルを100個、512 MiB までの表、1,000 個のプロット、1つのプロットに 2,000 万点。
+- **途中で切れたファイル**　そろっている点だけを数えます。ヘッダーの点数のほうが多ければ、`promised` に示します。
+- **変わったファイル**　実体、サイズ、時刻のどれかが変わると `STALE_REFERENCE` になり、パネルに **読み込み直す** が出ます。
+
+**SPICE-03（波形）**　[拡張機能](../src/netlist.ts)が、`inspect` の名前と結果の名前を対応させます。ネット `x1.n1` は `v(x1.n1)`、素子 `x1.M3` は `i(x1.m3)`、そのドレインは `i(x1.m3:d)` です。大文字と小文字は区別しません。結び付けるには、`sourcesVerified=true` であること、波形のファイルのハッシュが記録と同じであること、図のファイルのパスとハッシュが `inputFiles` と同じであることが必要です。
 
 **SPICE-12（位置）**　記号の位置は `<ネットリスト>.layout.json` に保存します。UTF-8 で、上限は 4 MiB です。このファイルは拡張機能が直接読み書きし、サービスは扱いません。
 

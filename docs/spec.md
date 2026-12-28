@@ -92,11 +92,13 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 ### SPICE netlists
 
-Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) follows the [SPICE support plan](spice.md), with the stages S0–S7. S2 is implemented and shows the circuit of a netlist, as [SPICE-01 to SPICE-03](spice.md#schematic-and-cross-probing) require. S7a and S7b are implemented too. They move its symbols and edit the netlist from the schematic, as [SPICE-12](spice.md#drawing-a-circuit) requires. Every stage needs its own approval. The exception in [section 1](#1-purpose-and-design-decisions) is approved too.
+Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) follows the [SPICE support plan](spice.md), with the stages S0–S7. S1 is implemented: it runs a netlist and shows its waveforms, as [SPICE-04, SPICE-05 and SPICE-07](spice.md#waveforms) require. S2 is implemented and shows the circuit of a netlist, as [SPICE-01 to SPICE-03](spice.md#schematic-and-cross-probing) require. S7a and S7b are implemented too. They move its symbols and edit the netlist from the schematic, as [SPICE-12](spice.md#drawing-a-circuit) requires. Every stage needs its own approval. The exception in [section 1](#1-purpose-and-design-decisions) is approved too.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
 | `kirimasim.openSpiceSchematic` | S2 | Asks once for each program and workspace folder, runs `kirimaspice inspect` on a netlist and [draws its circuit](../README.md#drawing-a-spice-netlist-s2). Draws it again when one of its files is saved, as long as the executable has the same path and SHA-256. Refuses to show a drawing whose connections differ from the netlist |
+| `kirimasim.runSpice` | S1 | After a confirmation for each run (RUN-01), runs `kirimaspice` once with `runs/<id>/` as its working directory, and before and after it `kirimaspice inspect`. Opens the [waveforms](../README.md#running-a-spice-netlist-s1) that the run wrote |
+| `kirimasim.openSpiceWaveform` | S1 | Opens a SPICE3 raw file or an AC table of kirimaspice in the [waveform panel](../README.md#running-a-spice-netlist-s1). Starts no program |
 
 This one confirmation is an exception to RUN-01, which asks before every run. It covers `inspect` only, which solves nothing and writes no file. No run record is made, and the answer stays in memory.
 
