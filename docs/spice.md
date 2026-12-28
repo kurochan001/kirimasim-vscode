@@ -155,6 +155,14 @@ The trial also shows what is missing: a wire crosses the ground symbol of `VP`, 
 - Everything works with the keyboard, and lines differ by more than color.
 - Fourier analysis, eye diagrams, waveform arithmetic and overlays of several runs are left for later.
 
+**SPICE-13 Values on the schematic (S5)**
+
+- The schematic shows voltages at its nets and currents at its elements, from the last run that read the same files. After an edit it shows none.
+- All of them belong to one computed point: that at cursor A of the waveform panel, or else the operating point, or else the first point of the first analysis. The page names the analysis and the point.
+- The doubles come unchanged from the file. Only the text is rounded, and a click leads to more digits.
+- The drawing does not change for the values, and no value covers anything. Those without room are counted, and they can be read by selecting their net or element.
+- A current has its magnitude and an arrow in the direction in which it flows. A complex value has its magnitude and phase.
+
 ### Running
 
 ![A SPICE run starts in Preparing while the point at time 0 is solved. It then becomes Running, or Paused if it was started that way. A running simulation pauses on request, at a chosen time, after a single step or when a step does not converge. A paused one resumes or takes one step. It becomes Finished once it has reached TSTOP and the end of the process is confirmed. Stop leads from Running or Paused to Cancelled and keeps the points computed so far. The simulation pauses only at accepted points, so a pause changes no result. The rules of RUN-03 stay: a stop counts only once the end of the process is confirmed.](diagrams/spice-run-states.svg)
@@ -267,7 +275,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 | S2, implemented | K1, the schematic, cross-probing with the netlist, the language `spice` | Every element of every example is drawn, and every drawing passes the read-back. Every element and node name leads to its place, also in included files and subcircuits. Works on the systems named for S1. Checked so far: [macOS](history.md#the-schematic-of-a-spice-netlist-s2) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S3 | K2, K3, pause, resume, step, pace, live waveforms, stopping without loss | 100 pauses at random points leave the values identical, bit for bit, for fixed and adaptive steps. A stopped run can be opened |
 | S4 | K4, settings during a run, `changes.jsonl` | For every setting of SPICE-08, the points before the change are identical to those of the unchanged run, and the error against an exact solution stays within the limit set in the proposal. Refused values change nothing |
-| S5 | K5, K6, operating values and cursor values on the schematic, marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point |
+| S5, values implemented | K5, K6, operating values and [cursor values on the schematic](#waveforms), marks for nodes that did not converge, measures as a table | Every value on the schematic equals the value in the file at that point. [Checked](history.md#values-of-a-run-on-the-schematic-s5) on macOS |
 | S6 | Later, each with its own decision: comparing two methods from the same pause, mixed-signal runs through [kirimasim-ams](https://github.com/kurochan001/kirimasim-ams) | Set in its proposal |
 | S7a, implemented | [Moving symbols](#drawing-a-circuit): drag, rotate, mirror, the file with the places | Every drawing from places passes the read-back, whatever was moved. The netlist never changes. Checked so far: [macOS](history.md#moving-the-symbols-of-a-spice-schematic-s7a) and [Ubuntu](history.md#spice-schematics-and-kirimasim-075-on-ubuntu-s2-s7a-v3) |
 | S7b, implemented | K7, [editing the netlist](#drawing-a-circuit): adding, connecting and deleting elements, editing values | Every step passes the read-back and leaves all other lines of the netlist as they were. A drawn circuit gives the same result as the same netlist written by hand. [Checked so far](history.md#editing-a-netlist-in-its-schematic-s7b): macOS |
@@ -278,7 +286,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 2. **S2**, implemented, shows the circuit of a netlist, placed as [S0](spice-s0.md#schematics) tried it. S1 then links it to the waveforms.
 3. **S7** adds drawing to the page of S2. **S7a** moves the symbols, and **S7b** edits the netlist with the help of **K7** in kirimaspice. All three are implemented.
 
-**S1** followed on 2026-12-28. It needs nothing from kirimaspice beyond K1. The order of the other stages is not decided. S3 needs nothing from S2. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
+**S1** followed on 2026-12-28. It needs nothing from kirimaspice beyond K1. The same holds for the **values on the schematic**, the first part of S5, which followed on the same day. The rest of S5 waits for K5 and K6. The order of the other stages is not decided. S3 needs nothing from S2. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
 
 ## Tests
 
@@ -308,7 +316,7 @@ Running other SPICE simulators, language features such as completion, and digita
 
 ## Approvals
 
-The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-12-27 and numbers 6 and 8 on 2026-12-28. Number 3 is open. Of the four changes proposed by the [result of S0](spice-s0.md#what-should-change-in-the-plan), K1 contains the third, S2 the first and S1 the second. K3 needs the fourth.
+The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-12-27 and numbers 6, 8 and 9 on 2026-12-28. Number 3 is open. Of the four changes proposed by the [result of S0](spice-s0.md#what-should-change-in-the-plan), K1 contains the third, S2 the first and S1 the second. K3 needs the fourth.
 
 1. This plan and the names S0–S7 and K1–K7. **S0, S1, K1, S2, S7 and K7 were approved.** Every other stage and addition starts after its own approval.
 2. An exception for SPICE results to the exclusion of a waveform viewer in the specification. **Approved.** [Section 1](spec.md#1-purpose-and-design-decisions) names it.
@@ -318,6 +326,7 @@ The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-1
 6. The drawing of waveforms with our own Canvas code. **Decided on 2026-12-28: yes**, as recommended. No chart library was examined, and one would be a second runtime dependency.
 7. The order K1, S2, S7, and with it drawing a circuit, which this plan had left out of scope. **Decided on 2026-12-27.**
 8. The specification of S7 as [SPICE-12](#drawing-a-circuit) states it, in the order S7a, K7, S7b. **Approved on 2026-12-28.** The page asks once per netlist before it creates the file with the places.
+9. The values on the schematic as [SPICE-13](#waveforms) states them, as a first part of S5. **Decided on 2026-12-28**, under the maintainer's advance approval of recommended choices. They need nothing new from kirimaspice.
 
 ## Sources
 

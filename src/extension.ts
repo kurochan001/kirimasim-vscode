@@ -14,7 +14,8 @@ import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { boundedInteger } from './settings';
 import { SchematicView } from './schematic';
-import { sameFiles, SpiceView } from './spice';
+import { sameFiles, Shown, SpiceView } from './spice';
+import { SpiceValues } from './spiceValues';
 import { Result, WaveView } from './spiceWaves';
 import { str } from './tables';
 import { ComparisonProvider, describeItem, describePoint, ItemsProvider, Node, RunsProvider, runLabel } from './views';
@@ -626,25 +627,43 @@ export function activate(context: vscode.ExtensionContext): Api {
       void spice.locate(folder, netlist, signal, read);
     }
   };
-  /** The last run of the netlist that read the files of the drawing: an open panel, or a record that is open. */
-  spice.showWaveform = async (shown, groups) => {
+  /** The last run of the netlist that read the files of the drawing: an open panel, or a record that is open. If
+      there is none, whether another one is known. */
+  function lastRun(shown: Shown): { result?: Result; other: boolean } {
     const key = rootKey(shown.folder);
     const own = (result?: Result) => !!result && rootKey(result.folder) === key && result.netlist === shown.path;
     const recorded = registry.forRoot(key).flatMap((entry) => spiceResult(entry) ?? []).filter((result) => own(result) && result.paths.length);
     const results = [...recorded.reverse(), ...waves.open.map(({ result }) => result).filter(own)];
-    const result = results.find((r) => sameFiles(shown.files, r.read));
-    if (result) {
-      (await waves.show(result, true)).add(...groups);
-      return;
-    }
+    return { result: results.find((r) => sameFiles(shown.files, r.read)), other: results.length > 0 };
+  }
+  async function offerRun(shown: Shown, reason: string): Promise<void> {
     const run = t('Run…');
-    const choice = await vscode.window.showWarningMessage(noLinks(results.length
-      ? t('The files of this netlist have changed since its last run. Run it again to see their waveforms.')
-      : t('No run of this netlist is open. Run it, or open the record of an earlier run.')), run);
-    if (choice === run && trusted()) {
+    if (await vscode.window.showWarningMessage(noLinks(reason), run) === run && trusted()) {
       await jobs.runSpice(vscode.Uri.joinPath(shown.folder.uri, shown.path));
     }
+  }
+  const noRun = t('No run of this netlist is open. Run it, or open the record of an earlier run.');
+  spice.showWaveform = async (shown, groups) => {
+    const { result, other } = lastRun(shown);
+    if (result) {
+      (await waves.show(result, true)).add(...groups);
+    } else {
+      await offerRun(shown, other ? t('The files of this netlist have changed since its last run. Run it again to see their waveforms.') : noRun);
+    }
   };
+  const values = new SpiceValues(services, waves);
+  spice.leaveValues = () => values.release();
+  spice.readValues = async (shown, wanted, ask) => {
+    const { result, other } = lastRun(shown);
+    if (result) {
+      return values.read(result, wanted);
+    }
+    values.release();
+    const reason = other ? t('The files of this netlist have changed since its last run. Run it again to see its values.') : noRun;
+    if (ask) { void offerRun(shown, reason); }
+    return reason;
+  };
+  context.subscriptions.push(waves.onDidMove(() => void spice.updateValues()));
   const projects = new Projects(services, context.workspaceState, log, undefined, context.globalState);
   context.subscriptions.push(jobs, projects, vscode.window.registerTreeDataProvider('kirimasim.project', projects));
   register('kirimasim.newUvmProject', () => trusted() && projects.create());

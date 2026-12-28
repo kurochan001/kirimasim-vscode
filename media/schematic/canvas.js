@@ -46,6 +46,12 @@
       }
     }
 
+    /** The drawing takes more or less room than before. */
+    function resize(extent) {
+      size = { x: 0, y: 0, ...extent };
+      if (scene && !moved) { fit(); }
+    }
+
     /** Bring a part of the drawing into view and to a readable size. */
     function reveal({ x, y, width, height }) {
       const area = svg.getBoundingClientRect();
@@ -110,7 +116,7 @@
     new ResizeObserver(() => { if (scene && !moved) { fit(); } }).observe(svg);
 
     return {
-      show, reveal, key,
+      show, resize, reveal, key,
       clear: () => { scene = undefined; },
       fit: () => { if (scene) { fit(); } },
       zoom: (factor) => { if (scene) { zoom(factor); } },

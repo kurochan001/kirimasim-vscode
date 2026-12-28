@@ -317,3 +317,22 @@ test('SPICE-04 an answer to an older request changes nothing', () => {
   page.hear({ request: 1, type: 'failed', plot: 0, text: 'The file has changed' });
   assert.deepEqual([page.part('stale').hidden, page.part('why').textContent], [false, 'The file has changed']);
 });
+
+test('SPICE-04 the extension hears when cursor A is taken away, since the schematic shows the values there', () => {
+  const page = openPage(['step.raw']);
+  page.show();
+  const left = (seen: Message[]) => seen.filter((m) => m.type === 'left').map(({ request, plot }) => [request, plot]);
+  page.key('Home');
+  page.key('b');
+  assert.deepEqual(left(page.key('Escape')), [[1, 0]]);
+  assert.deepEqual(left(page.key('Escape')), [], 'there is none any more');
+  page.key('a');
+  assert.deepEqual([left(page.press('cursorA')), page.rows()], [[[1, 0]], [['time'], ['v(in)'], ['v(out)']]]);
+  // The key comes before the answer to the last place. The cursor stays away all the same.
+  page.part('plot').send('keydown', { key: 'a' });
+  page.part('plot').send('keydown', { key: 'Escape' });
+  assert.deepEqual(left(page.serve()), [[1, 0]], 'and the extension hears it after the place');
+  assert.deepEqual([page.rows()[0], page.part('cursorA').getAttribute('aria-pressed')], [['time'], 'false']);
+  page.key('End');
+  assert.equal(page.rows()[0][1], 'A: 4 ms');
+});

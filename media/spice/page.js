@@ -7,7 +7,7 @@
 // asked for here. The drawing changes when the extension sends the edited circuit (SPICE-12).
 // Every name comes from the netlist. It is only ever set as text.
 'use strict';
-/* global acquireVsCodeApi, ELK, schematicCanvas, schematicLayouts, spiceArrange, spiceCheck, spiceLayout, spiceMover, spicePlace, spiceSheet, spiceWirer */
+/* global acquireVsCodeApi, ELK, schematicCanvas, schematicLayouts, spiceArrange, spiceCheck, spiceLayout, spiceMover, spicePlace, spiceSheet, spiceValues, spiceWirer, waveScale */
 (() => {
   const vscode = acquireVsCodeApi();
   const NS = 'http://www.w3.org/2000/svg';
@@ -40,6 +40,9 @@
   let rows = new Map(); // of the table, by net
   let cells = new Map(); // of the table, by terminal
   let found = { spots: [], at: 0 }; // by the search
+  let valued; // whether the user wants to see the values of the last run. The first sheet says how it was before.
+  let values; // of that run for this sheet: what the extension sent, and the numbers by net, element and terminal
+  let scene; // the group with the drawing
   const labels = {}; // of the buttons for edits
 
   // A webview starts a worker only from a blob: address, so the unmodified file of elkjs is fetched.
@@ -72,6 +75,29 @@
   const pinName = (element, terminal) => `${shown.sheet.elements[element].name}:${shown.sheet.elements[element].terminals[terminal].name}`;
   const fullName = (net) => shown.names.get(net) ?? net;
 
+  /** With six digits, like the table of the waveform panel. */
+  function valueOf({ net, element, terminal }) {
+    if (!values) { return undefined; }
+    if (net !== undefined) { return net === GROUND ? undefined : phrase(values.nets.get(net), 'V'); }
+    if (terminal !== undefined) {
+      const own = phrase(values.pins.get(`${element}:${terminal}`), 'A');
+      const voltage = valueOf({ net: shown.sheet.elements[element].terminals[terminal].net });
+      return [voltage, own].filter(Boolean).join(' · ') || undefined;
+    }
+    const { terminals } = shown.sheet.elements[element];
+    const whole = phrase(values.elements.get(element), 'A');
+    return whole ?? (terminals.map((t, i) => [t.name, phrase(values.pins.get(`${element}:${i}`), 'A')]).filter(([, text]) => text)
+      .map(([name, text]) => `i(${name}) ${text}`).join(', ') || undefined);
+  }
+
+  /** A number, or the magnitude and phase of a complex one. */
+  function phrase(numbers, unit, digits = 6) {
+    if (!numbers) { return undefined; }
+    const [real, imag] = numbers;
+    return imag === undefined ? waveScale.written(real, unit, digits)
+      : `${waveScale.written(Math.hypot(real, imag), unit, digits)} ∠${waveScale.written(Math.atan2(imag, real) * 180 / Math.PI, '°', digits)}`;
+  }
+
   function describe(selection) {
     if (!selection) { return ''; }
     const { elements } = shown.sheet;
@@ -101,7 +127,7 @@
           : [parts.elements[element]?.g, ...shown.sheet.elements[element].terminals.map((_, i) => cells.get(`${element}:${i}`))])].filter(Boolean);
       lit.forEach((part) => part.classList.add('lit'));
     }
-    at('selected').textContent = shown ? describe(selected) : '';
+    at('selected').textContent = shown ? [describe(selected), selected && valueOf(selected)].filter(Boolean).join(' · ') : '';
     at('goto').disabled = at('wave').disabled = !selected;
   }
 
@@ -198,7 +224,7 @@
     spots = new Map(shown.places ? sheet.elements.map(({ name }, i) => [name.toLowerCase(), elements[i]]) : []);
     svg.replaceChildren();
     parts = { elements: [], nets: new Map(), pins: new Map() };
-    const scene = make('g', { class: 'scene' }, svg);
+    scene = make('g', { class: 'scene' }, svg);
     const wires = make('g', {}, scene);
     wirer.take(scene);
     /** Everything that shows a net can be chosen for it, and a wire can end there. */
@@ -237,7 +263,7 @@
       make('rect', { class: 'touch', x: x + left, y: y + top, width: right - left, height: bottom - top }, body);
       make('path', { class: symbol.box ? 'body box' : 'body', d: symbol.path,
         transform: `translate(${x} ${y})${way.turn ? ` rotate(${90 * way.turn})` : ''}${way.mirror ? ' scale(-1 1)' : ''} translate(${-symbol.from[0]} ${-symbol.from[1]})` }, body);
-      if (symbol.leads) { make('path', { class: 'body', d: symbol.leads, transform: `translate(${x} ${y})` }, body); }
+      if (symbol.leads?.length) { make('path', { class: 'body', d: symbol.leads.map(([a, b]) => `M${a.join(' ')}L${b.join(' ')}`).join(''), transform: `translate(${x} ${y})` }, body); }
       for (const text of symbol.texts) {
         const [tx, ty] = [x + text.at[0], y + text.at[1]];
         const written = make('text', { ...(text.tall ? { transform: `translate(${tx} ${ty}) rotate(-90)` } : { x: tx, y: ty }),
@@ -285,6 +311,7 @@
     drawn = true;
     mover.take({ sheet, drawing, scene, wires: (net) => (parts.nets.get(net) ?? []).filter((part) => wires.contains(part)) });
     canvas.show(scene, drawing, keep || still, still);
+    writeValues();
     const { lost = [] } = drawing;
     at('counts').textContent = [texts.counts, ...(lost.length ? [fill(texts.named, lost.slice(0, 3).join(', ') + (lost.length > 3 ? '…' : ''))] : [])].join(' · ');
     at('counts').title = lost.join(', ');
@@ -299,6 +326,85 @@
       if (document.hasFocus()) { part.g.focus({ preventScroll: true }); } // The keyboard goes on at what was added.
     }
     reveal = false;
+  }
+
+  // The values of the last run
+
+  /** What the drawing says about a current: how much, and an arrow for its way. The terminal is the first one of
+      a transistor, its drain or collector. */
+  function current(symbol) {
+    const { element } = symbol;
+    const numbers = values.elements.get(element) ?? values.pins.get(`${element}:0`);
+    if (!numbers) { return undefined; }
+    const arrow = numbers.length === 1 ? spiceValues.arrow(symbol, numbers[0]) : undefined;
+    return arrow ? `${arrow} ${phrase([Math.abs(numbers[0])], 'A', 3)}` : phrase(numbers, 'A', 3);
+  }
+
+  /** The room of a drawing with its values. */
+  function extent({ x = 0, y = 0, width, height }, boxes) {
+    const [left, top] = [Math.min(x, ...boxes.map((b) => b.x)), Math.min(y, ...boxes.map((b) => b.y))];
+    return { x: left, y: top, width: Math.max(x + width, ...boxes.map((b) => b.x + b.width)) - left, height: Math.max(y + height, ...boxes.map((b) => b.y + b.height)) - top };
+  }
+
+  /** Write the values where the drawing leaves room for them. */
+  function writeValues() {
+    svg.querySelector('.values')?.remove();
+    placeText();
+    if (drawing) { canvas.resize(drawing); }
+    if (!values || values.reason !== undefined || !drawing) { return; }
+    const { sheet } = shown;
+    const voltages = new Map([...values.nets].map(([net, numbers]) => [net, phrase(numbers, 'V', 4)]));
+    const currents = new Map(drawing.symbols.filter((s) => s.element !== undefined).map((s) => [s.element, current(s)]).filter(([, text]) => text));
+    const { placed, missing } = spiceValues.values(drawing, voltages, currents);
+    const layer = make('g', { class: 'values' }, scene);
+    for (const { net, element, text, x, y, width, height } of placed) {
+      const what = net === undefined ? { element } : { net };
+      const g = make('g', { class: net === undefined ? 'value current' : 'value' }, layer);
+      make('title', {}, g, `${net === undefined ? sheet.elements[element].name : fullName(net)}: ${valueOf(what)}`);
+      make('rect', { x, y, width, height, rx: 2 }, g);
+      make('text', { x: x + 3, y: y + 10 }, g, text);
+      onPress(g, () => choose(what));
+    }
+    placeText(missing.length);
+    if (placed.length) { canvas.resize(extent(drawing, placed)); }
+    post('valued', { values: placed.length, missing: missing.length });
+  }
+
+  /** Where the values are from, or why there are none. */
+  function placeText(missing = 0) {
+    const line = at('place');
+    line.hidden = !valued;
+    if (!valued || !shown) { return; }
+    const { texts } = shown;
+    const { reason, plot, axis, x, cursor, title } = values ?? { reason: texts.reading };
+    line.textContent = reason ?? [plot, ...(axis ? [`${axis.name} = ${waveScale.written(waveScale.numbers(x)[0], waveScale.unitOf(axis))}`, cursor ? texts.cursor : texts.first] : []),
+      ...(missing ? [fill(texts.noRoom, missing)] : [])].join(' · ');
+    line.title = title ?? '';
+  }
+
+  /** The extension sends the values of this sheet, or a reason why there are none. */
+  function take(message) {
+    const { numbers } = waveScale;
+    const each = (list, key) => new Map(list.map((item) => [key(item), [...numbers(item.at(-1))]]));
+    values = message.reason !== undefined ? { reason: message.reason, nets: new Map(), elements: new Map(), pins: new Map() } : { ...message,
+      nets: each(message.nets, ([net]) => net), elements: each(message.currents.filter((c) => c[1] < 0), ([element]) => element),
+      pins: each(message.currents.filter((c) => c[1] >= 0), ([element, terminal]) => `${element}:${terminal}`) };
+    refresh();
+  }
+
+  function refresh() {
+    if (rows.size) { table(); }
+    light();
+    writeValues();
+  }
+
+  function toggleValues() {
+    if (at('values').disabled) { return; }
+    valued = !valued;
+    at('values').setAttribute('aria-pressed', String(valued));
+    values = undefined;
+    refresh();
+    post('values', { on: valued });
   }
 
   /** Where the keyboard goes on: at the same element after an update, at the first one in a body that was
@@ -370,7 +476,8 @@
     rows = new Map();
     cells = new Map();
     const head = tag('tr', tag('thead', body));
-    for (const title of [texts.net, texts.resultName, texts.terminals]) { tag('th', head, title, { scope: 'col' }); }
+    const own = values?.nets.size > 0; // A column for the voltages
+    for (const title of [texts.net, texts.resultName, ...(own ? [texts.value] : []), texts.terminals]) { tag('th', head, title, { scope: 'col' }); }
     const list = tag('tbody', body);
     for (const [net, pins] of shown.pins) {
       const row = tag('tr', list);
@@ -378,6 +485,7 @@
       const name = tag('button', tag('th', row, undefined, { scope: 'row' }), net === GROUND ? `0 (${texts.ground})` : net);
       name.onclick = () => choose({ net });
       tag('td', row, [fullName(net), ...(shown.rails.has(net) ? [`${shown.rails.get(net)} V`] : [])].join(' · '));
+      if (own) { tag('td', row, valueOf({ net }) ?? ''); }
       const cell = tag('td', row);
       if (shown.sheet.ports.includes(net)) { tag('span', cell, texts.port); }
       for (const [element, terminal] of pins) {
@@ -430,6 +538,7 @@
   function clear() {
     ending?.('replaced');
     svg.replaceChildren();
+    scene = undefined;
     canvas.clear();
     mover.take(undefined);
     wirer.take(undefined);
@@ -598,6 +707,7 @@
     }
     if (message.keep && message.places) { remember(message); }
     drawing = undefined;
+    values = undefined; // The extension sends those of this sheet.
     busy = false;
     reveal = message.reveal === true;
     shown = Object.assign(message, { names, pins, rails: new Map(message.sheet.rails) });
@@ -607,7 +717,11 @@
     if (!message.keep) { at('find').value = ''; }
     crumbs(message.path);
     at('counts').textContent = message.texts.counts;
+    valued ??= message.values === true;
+    at('values').setAttribute('aria-pressed', String(valued));
+    at('values').disabled = false;
     showTable(tabular);
+    placeText();
     light();
     buttons();
     void run(message, agreed);
@@ -623,7 +737,8 @@
     at('counts').textContent = '';
     at('table').hidden = true;
     svg.toggleAttribute('hidden', true);
-    at('connections').disabled = true;
+    at('connections').disabled = at('values').disabled = true;
+    at('place').hidden = true;
     notice(message.text);
     for (const { name, label } of message.choices ?? []) {
       tag('button', at('choices'), label).onclick = () => vscode.postMessage({ type: 'choose', request: message.request, name });
@@ -653,6 +768,8 @@
       act(KEYS[letter]);
     } else if (plainKey && !event.shiftKey && !event.repeat && letter === 'w' && selected) {
       post('wave');
+    } else if (plainKey && !event.shiftKey && !event.repeat && letter === 'o') {
+      toggleValues();
     } else if (arrow && event.altKey && !event.ctrlKey && !event.metaKey && at('table').hidden) {
       if (!at('turn').disabled) { mover.nudge(held, ...arrow); }
     } else if (drawn && (event.key === '/' || (event.ctrlKey || event.metaKey) && event.key === 'f')) {
@@ -679,6 +796,7 @@
   for (const id of ['turn', 'mirror']) { at(id).onclick = () => turn(id); }
   for (const id of ['undo', 'redo']) { at(id).onclick = () => trace(id); }
   at('automatic').onclick = () => rearrange('automatic');
+  at('values').onclick = toggleValues;
   at('connections').onclick = () => shown && showTable(at('table').hidden);
 
   addEventListener('message', ({ data }) => {
@@ -696,6 +814,8 @@
         busy = false;
         buttons();
       }
+    } else if (data.type === 'values') {
+      if (valued && shown?.request === data.request) { take(data); }
     } else if (data.type === 'stale') {
       at('stale').hidden = !data.text;
       at('stale').textContent = data.text ?? '';

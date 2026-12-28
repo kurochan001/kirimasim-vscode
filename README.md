@@ -70,7 +70,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) and [moving its symbols](#moving-the-symbols-s7a) (S7a) and [editing the netlist in it](#editing-the-netlist-s7b) (S7b) are implemented after 0.1.0. Simulating and showing waveforms (S1) is the next stage.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) and [moving its symbols](#moving-the-symbols-s7a) (S7a) and [editing the netlist in it](#editing-the-netlist-s7b) (S7b) are implemented after 0.1.0, and so are [simulating it with its waveforms](#running-a-spice-netlist-s1) (S1) and [the values of a run on the schematic](#values-on-the-schematic-s5), the first part of S5.
 
 ## New UVM Project
 
@@ -640,7 +640,21 @@ Select an element or a terminal first. If you chose the element, a menu asks for
 - **Stopping a run discards its waveform.** kirimaspice writes the file at the end.
 - **A saved file** opens with **Open SPICE Waveform** from Explorer: a SPICE3 raw file in ASCII or binary form (`.raw`), or a table of kirimaspice (`…_ac.csv`, `…_disto.csv`). It has no link to a schematic. Raw files of LTspice have another format and are refused.
 
-What noise, transfer function, pole-zero and sensitivity analyses print is in `stdout.log`. Not yet possible: watching a run while it goes on, pausing it, and values in the schematic. The [SPICE support plan](docs/spice.md#stages) names their stages.
+What noise, transfer function, pole-zero and sensitivity analyses print is in `stdout.log`. Not yet possible: watching a run while it goes on, and pausing it. The [SPICE support plan](docs/spice.md#stages) names their stages.
+
+### Values on the schematic (S5)
+
+**Read the voltages and currents of a run in the circuit itself.** Press **O**, or **Values**, in the schematic. The voltage of each net appears beside its name, and the current of each element beside its symbol.
+
+![The amplifier at its operating point. Boxes with a blue frame beside the names of the nets give the voltages, such as 1.728 V at out. Boxes with an orange frame beside the symbols give the currents, with an arrow for their direction. M6 is selected, and the line at the bottom gives the current of each of its four terminals.](docs/images/spice-values.png)
+
+*Captured in a browser, like the pictures above. The netlist has `.options savecurrents` added.*
+
+- **The values follow cursor A** of the waveform panel of this run. Without a cursor they are those of the operating point or, if the run has none, of its first point. The line above the drawing always names the analysis and the place.
+- **An arrow shows which way a current flows** through its symbol. For a transistor it is the current of the drain or collector. In an AC analysis, a value has a magnitude and a phase instead.
+- **Nothing is covered and nothing moves.** A value without room is left out, and the line above the drawing says how many there are. Select a net, an element or a terminal to read its value at the bottom. **Connections** lists the voltages of all nets.
+- **The boxes are rounded**, voltages to four digits and currents to three. Everywhere else a value has six digits.
+- **After an edit there are no values** until you run the netlist again. Currents of elements need `.options savecurrents`, as in the panel.
 
 ## Viewing coverage (V1)
 

@@ -2239,10 +2239,53 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await until('the net of the top level', () => spice.current?.level?.trail.length === 1);
       assert.deepEqual(spice.current?.selection, { net: 'out' });
 
+      // The values of the run on the schematic: those of the operating point, and then those at cursor A
+      const valued = (what: string, work: () => unknown) => new Promise<SpiceDrawn>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`no values: ${what}`)), 60_000);
+        const done = spice.onDidEnd((result) => {
+          if (result.type !== 'valued') { return; }
+          clearTimeout(timer);
+          done.dispose();
+          resolve(result);
+        });
+        void work();
+      });
+      const read = async () => {
+        const { level } = spice.current!;
+        const got = await spice.readValues(spice.current!, level!.quantities(), false);
+        assert.ok(typeof got === 'object', String(got));
+        const numbers = (value: string) => [...new Float64Array(Uint8Array.from(Buffer.from(value, 'base64')).buffer)];
+        return { ...got, x: numbers(got.x)[0], nets: Object.fromEntries(got.nets.map(([net, value]) => [net, numbers(value)])) };
+      };
+      // What the file holds: v(in), v(mid) and v(out) behind the time, in the points of the second plot
+      const raw = Buffer.from(await vscode.workspace.fs.readFile(uri(result.paths[0])));
+      const points = raw.subarray(raw.lastIndexOf('Binary:\n') + 8);
+      const held = (index: number) => Object.fromEntries(['in', 'mid', 'out'].map((net, k) => [net, [points.readDoubleLE(32 * index + 8 * (k + 1))]]));
+      await send({ type: 'values', on: true });
+      (spice as unknown as { panel: vscode.WebviewPanel }).panel.dispose();
+      const start = await valued('the first ones', () => spice.open(netlist)); // A panel that is opened again goes on with them.
+      assert.deepEqual([start.values, start.missing], [4, 0], 'three nets, of which the supply is named at two pins. The program of the test records no currents');
+      const first_ = await read();
+      assert.deepEqual([first_.plot, first_.axis, first_.cursor, Object.keys(first_.nets)], ['Operating Point', undefined, false, ['in', 'mid', 'out']]);
+      const at = (x: number) => first.panel.receive({ request: 1, type: 'at', plot: 1, cursor: 'A', signals: [0], parts: ['value'], x: Buffer.from(Float64Array.of(x).buffer).toString('base64'), branch: 0 });
+      for (const index of [3, 1]) {
+        await valued(`point ${index}`, () => at(index * 1e-3));
+        const { plot, x, cursor, nets } = await read();
+        assert.deepEqual([plot, x, cursor, nets], ['Transient Analysis', points.readDoubleLE(32 * index), true, held(index)], 'every bit is that of the file');
+      }
+      // In the body of an instance the names are others, and the cursor stays.
+      const inside = await valued('the body of X2', () => send({ type: 'open', element: 2 }));
+      assert.ok(inside.values! > 0);
+      assert.deepEqual((await read()).nets, { a: held(1).mid, b: held(1).out });
+      await valued('without the cursor', () => first.panel.receive({ request: 1, type: 'left', plot: 1 }));
+      assert.equal((await read()).plot, 'Operating Point');
+      await send({ type: 'up', index: 0 });
+
       // After an edit the netlist is another one, and the old waveforms no longer belong to it.
-      const count = warned.length;
       await vscode.workspace.fs.writeFile(included, Buffer.from('.subckt buf a b\nR1 a b 200\n.ends\n'));
       await spice.open(netlist);
+      assert.match(String(await spice.readValues(spice.current!, spice.current!.level!.quantities(), false)), /changed since its last run/, 'and neither do its values');
+      const count = warned.length;
       await send({ type: 'select', selection: { net: 'out' } });
       await send({ type: 'wave' });
       await first.panel.receive({ request: 1, type: 'goto', plot: 1, name: 'v(out)' });
@@ -2251,7 +2294,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.match(warned[count + 1], /does not show the files that this run read/);
 
       // The new run has a panel of its own, and the record leads to it again.
-      const second = await drawn('the second run', () => jobs.runSpice(netlist), first.panel);
+      let second!: WavesDrawn;
+      await valued('those of the second run', async () => { second = await drawn('the second run', () => jobs.runSpice(netlist), first.panel); });
+      await until('the second run', () => second);
       assert.equal(waves.open.length, 2);
       second.panel.panel.dispose();
       const node = await until('the waveform of the record', async () => {
@@ -2270,6 +2315,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     } finally {
       Object.assign(vscode.window, { showWarningMessage: original_ });
       spice.approve = approve;
+      await send({ type: 'values', on: false });
       jobs.dispose();
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       await vscode.workspace.fs.writeFile(included, original);

@@ -9,13 +9,14 @@ import * as vscode from 'vscode';
 import type { ServiceClient } from './client';
 import { apply, difference, Edit, editable, Editor, inverse, leftovers, Refusal, Target } from './edit';
 import { Change, LayoutFile, watchFile } from './layoutFile';
-import { choose, find, follow, Level, library, Netlist, NetlistError, Place, Selection, SourceFile, Step, top } from './netlist';
+import { choose, find, follow, Level, library, Netlist, NetlistError, Place, Quantity, Selection, SourceFile, Step, top } from './netlist';
 import { checked, ENDING, Places, placed, placesFor } from './places';
 import { DetailResult, isObject, ServiceError } from './protocol';
 import { utf16Column, verifiedBytes } from './records';
 import { LIMIT } from './schematic';
 import { folderPath, matchEditor, MAX_FRAME_BYTES, rootKey, Services } from './services';
 import { asks, OPS, planned, refused, Wish } from './spiceAsk';
+import type { Values } from './spiceValues';
 import { noLinks, quote } from './text';
 
 const t = vscode.l10n.t;
@@ -34,7 +35,7 @@ interface Plan {
   executableSha256: string;
 }
 
-interface Shown {
+export interface Shown {
   folder: vscode.WorkspaceFolder;
   /** Relative to the folder. */
   path: string;
@@ -50,7 +51,7 @@ interface Shown {
   live?: boolean;
 }
 
-const ENDS = ['drawn', 'different', 'failed', 'timeout', 'cancelled', 'empty', 'asked', 'said'] as const;
+const ENDS = ['drawn', 'different', 'failed', 'timeout', 'cancelled', 'empty', 'asked', 'said', 'valued'] as const;
 
 /** What the page reports about a drawing. */
 export interface SpiceDrawn {
@@ -63,6 +64,9 @@ export interface SpiceDrawn {
   /** Whether the user placed the symbols, and how many nets are named at their pins because no wire fits. */
   placed?: boolean;
   named?: number;
+  /** How many values of the last run the drawing shows, and how many find no room in it. */
+  values?: number;
+  missing?: number;
 }
 
 async function confirm(folder: vscode.WorkspaceFolder, plan: Plan): Promise<boolean> {
@@ -135,6 +139,15 @@ export class SpiceView implements vscode.Disposable {
   approveFile = confirmFile;
   /** Shows a selection in the waveforms of the last run. Each group holds names that the results may have. */
   showWaveform: (shown: Shown, groups: string[][]) => Promise<void> = async () => undefined;
+  /** Reads the values of the last run, or tells why there are none. With `ask` it offers to run the netlist. */
+  readValues: (shown: Shown, wanted: Quantity[], ask: boolean) => Promise<Values | string> = async () => '';
+  /** The user no longer looks at values. */
+  leaveValues: () => void = () => undefined;
+  /** Whether the page shows the values of the last run. It stays so when the panel is opened again. */
+  private valued = false;
+  /** While values are read. `more` asks for them once more, since something has changed. */
+  private reading = false;
+  private more = false;
   /** Asks what an edit needs. */
   ask = asks;
   private readonly ended = new vscode.EventEmitter<SpiceDrawn>();
@@ -311,6 +324,7 @@ export class SpiceView implements vscode.Disposable {
     }
     if ('error' in answer && last) {
       this.send({ type: 'stale', text: this.stale });
+      void this.updateValues();
     } else {
       this.post(!!before?.level, added !== undefined);
     }
@@ -359,7 +373,7 @@ export class SpiceView implements vscode.Disposable {
     const at = (...parts: string[]) => vscode.Uri.joinPath(this.extension, ...parts);
     const panel = vscode.window.createWebviewPanel('kirimasim.spice', t('SPICE Schematic'), vscode.ViewColumn.Beside, {
       enableScripts: true, retainContextWhenHidden: true,
-      localResourceRoots: [at('media', 'schematic'), at('media', 'spice'), at('node_modules', 'elkjs', 'lib')],
+      localResourceRoots: [at('media', 'schematic'), at('media', 'spice'), at('media', 'waves'), at('node_modules', 'elkjs', 'lib')],
     });
     this.panel = panel;
     this.ready = false;
@@ -384,16 +398,18 @@ export class SpiceView implements vscode.Disposable {
 <div class="tools">${button('turn', t('Rotate (R)'), t('Rotate'), ' disabled')}${button('mirror', t('Mirror (X)'), t('Mirror'), ' disabled')}${
       button('undo', t('Undo'), undefined, ' disabled')}${button('redo', t('Redo'), undefined, ' disabled')}${
       button('automatic', t('Place Automatically'), t('Auto'), ' disabled')}</div>
-<div class="tools">${button('goto', t('Show in Netlist'), undefined, ' disabled')}${button('wave', t('Show in Waveform (W)'), t('Waveform'), ' disabled')}${button('connections', t('Connections'), undefined, ' aria-pressed="false" disabled')}${
+<div class="tools">${button('goto', t('Show in Netlist'), undefined, ' disabled')}${button('wave', t('Show in Waveform (W)'), t('Waveform'), ' disabled')}${button('values', t('Values of the Last Run (O)'), t('Values'), ' aria-pressed="false" disabled')}${
+      button('connections', t('Connections'), undefined, ' aria-pressed="false" disabled')}${
       button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
-<div id="stale" role="alert" hidden></div>
+<div id="stale" role="alert" hidden></div><div id="place" role="status" hidden></div>
 <main><svg id="drawing" role="group" aria-label="${text(t('SPICE Schematic'))}"></svg>
 <div id="table" hidden><div id="problems" role="alert" hidden></div><table id="nets"></table></div>
 <div id="notice" role="status" hidden><div id="text"></div><div id="choices"></div><button id="action" hidden></button></div></main>
 <footer id="selected" role="status"></footer>
 ${['elk-api.js'].map((name) => script('node_modules', 'elkjs', 'lib', name)).join('\n')}
 ${['layout.js', 'canvas.js'].map((name) => script('media', 'schematic', name)).join('\n')}
-${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js', 'wire.js', 'page.js'].map((name) => script('media', 'spice', name)).join('\n')}
+${script('media', 'waves', 'scale.js')}
+${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'values.js', 'move.js', 'wire.js', 'page.js'].map((name) => script('media', 'spice', name)).join('\n')}
 </body></html>`;
     webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
     panel.onDidDispose(() => this.close());
@@ -408,6 +424,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     this.running = undefined;
     this.panel = undefined;
     this.shown = undefined;
+    this.leaveValues();
     this.note = this.stale = undefined;
     this.layout?.dispose();
     this.layout = undefined;
@@ -444,7 +461,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
     } else {
       const { sheet } = level;
       this.send({ type: 'show', request, keep, reveal, path: names, sheet, selection: selection ?? null, limit: LIMIT, places: this.places(level), ...this.steps(),
-        edits: this.edits(level), texts: {
+        edits: this.edits(level), values: this.valued, texts: {
         counts: t('{0} elements · {1} nets', sheet.elements.length, new Set(sheet.elements.flatMap((e) => e.terminals.map((p) => p.net))).size),
         large: t('This circuit has {0} elements and {1} wires. The drawing can take a minute and be hard to read.', '{0}', '{1}'),
         empty: t('Nothing to draw. This circuit has no elements.'), placing: t('Placing the elements…'), cancel: t('Cancel'),
@@ -456,9 +473,40 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
         named: t('No wire fits: {0}', '{0}'),
         notDrawn: t('{0} is not drawn', '{0}'), split: t('The net {0} is drawn in several parts: {1}', '{0}', '{1}'),
         joined: t('The nets {0} and {1} are drawn as one', '{0}', '{1}'),
+        value: t('Value'), reading: t('Reading…'), cursor: t('Cursor A'), first: t('First point'), noRoom: t('Values without room: {0}. Select a net or element to read its value.', '{0}'),
       } });
     }
     this.send({ type: 'stale', text: this.stale });
+    void this.updateValues();
+  }
+
+  // The values of the last run
+
+  /** Give the page the values that hold now: another circuit is shown, or a run, a panel or its cursor has changed. */
+  async updateValues(ask = false): Promise<void> {
+    if (this.reading || !this.valued) {
+      this.more = this.reading;
+      return;
+    }
+    this.reading = true;
+    try {
+      do {
+        this.more = false;
+        const { shown } = this;
+        const level = shown?.level;
+        if (!shown || !level) {
+          return;
+        }
+        const wanted = level.quantities();
+        const answer = wanted.length ? await this.readValues(shown, wanted, ask) : t('No instance of this subcircuit is shown, so the results have no values for it.');
+        ask = false;
+        if (this.valued && this.shown === shown) {
+          this.send({ type: 'values', request: shown.request, ...(typeof answer === 'string' ? { reason: answer } : answer) });
+        }
+      } while (this.more && this.valued);
+    } finally {
+      this.reading = false;
+    }
   }
 
   /** The page can only name an element, a terminal, a net or a step of what it was sent. */
@@ -481,7 +529,8 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       const count = (value: unknown) => typeof value === 'number' ? value : undefined;
       this.ended.fire({ type: end, symbols: count(message.symbols), wires: count(message.wires), problems: count(message.problems), ms: count(message.ms),
         ...(typeof message.reason === 'string' ? { reason: message.reason } : {}),
-        ...(message.placed === true ? { placed: true, named: count(message.named) } : {}) });
+        ...(message.placed === true ? { placed: true, named: count(message.named) } : {}),
+        ...(end === 'valued' ? { values: count(message.values), missing: count(message.missing) } : {}) });
     } else if (message.type === 'select') {
       const selection = this.selection(level, message.selection);
       if (selection || message.selection === null) {
@@ -502,6 +551,9 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       } else {
         warn(t('The results have no signal for this: ground is always 0 V, and a subcircuit needs an instance.'));
       }
+    } else if (message.type === 'values') {
+      this.valued = message.on === true;
+      if (this.valued) { await this.updateValues(true); } else { this.leaveValues(); }
     } else if (message.type === 'edit') {
       const wish = this.wish(level, message);
       if (wish) {

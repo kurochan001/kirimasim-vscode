@@ -37,6 +37,7 @@ MAX_FILES = 100
 MAX_BRANCHES = 200
 CACHE_BYTES = 640 << 20
 SIGNALS = 2000  # In one answer
+NAMES = 2000  # In one question
 DOUBLES = 90_000  # In one answer. They take 960 KB of its 1 MiB
 TEXT = 500  # Characters of a title
 TITLE = b"Title:"
@@ -62,6 +63,7 @@ class Plot:
     start: int = 0
     rows: Column | None = None  # The values of a text, point after point
     branches: list[tuple[int, int, bool]] | None = None  # First point, end, and whether the axis falls
+    places: dict[str, int] | None = None  # Of the variables, by their names in small letters
 
     @property
     def lone(self) -> bool:
@@ -440,6 +442,27 @@ class Waves:
         return {"index": index, "branch": branch, "x": _pack([axis[index]]),
                 "values": _pack([self._trace(number, signal, part).values[index] for signal in signals])}
 
+    def point(self, params: Record) -> Record:
+        """What one computed point holds for signals by their names. Only this point is read, not the signals.
+        ``found`` lists the names that the plot has, by their places in the question. A complex value has two parts."""
+        if params.keys() != {"plot", "index", "names"}:
+            raise _bad("expected a point and names")
+        number, plot = self._plot(params)
+        names = check.strings(params, "names")
+        if len(names) > NAMES:
+            raise ReaderError(LIMIT_EXCEEDED, f"at most {NAMES} names", field="names", limit=NAMES)
+        index = check.integer(params, "index")
+        if not 0 <= index < plot.points:
+            raise ReaderError(INVALID_INPUT, "there is no such point", field="index")
+        if plot.places is None:
+            # The first variable with a name has it.
+            plot.places = {name.lower(): i for i, name in reversed(list(enumerate(plot.names)))}
+        row = self._row(number, index)
+        parts = 2 if plot.complex else 1
+        found = [(i, place) for i, name in enumerate(names) if (place := plot.places.get(name.lower())) is not None]
+        return {"x": _pack([0.0 if plot.lone else row[0]]), "found": [i for i, _ in found],
+                "values": _pack([row[place * parts + k] for _, place in found for k in range(parts)])}
+
     def close(self) -> None:
         for source in self.sources:
             os.close(source.fd)
@@ -470,6 +493,13 @@ class Waves:
         return part
 
     # -- values ------------------------------------------------------------------
+
+    def _row(self, number: int, index: int) -> Column:
+        """All variables at one point."""
+        source, plot = self.plots[number]
+        if plot.rows is not None:
+            return plot.rows[index * plot.width:(index + 1) * plot.width]
+        return array.array("d", source.bytes(plot.start + 8 * plot.width * index, 8 * plot.width))
 
     def _column(self, source: Source, plot: Plot, index: int) -> Column:
         if plot.rows is not None:

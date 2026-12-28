@@ -408,6 +408,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `spice.inspect` ・ `spice.read` | `spice.inspect` は `token` と任意の `text` を受け取り、実行ファイルを照合し直して、`kirimaspice inspect` を1回実行する。[検査した回路](#spice-のネットリスト)の最初のブロックを返す。`spice.read` は `token` と `offset` を受け取り、続きのブロックを返す |
 | `waves.open` ・ `waves.plot` | `--waves` で起動した接続だけにある。`waves.open` は相対パス `paths` を1〜100個受け、`files` と SHA-256、点数・信号数・横軸の付いた `plots`、`notes` を返す。`waves.plot` は `plot` の番号と任意の `offset` を受け、最大 2,000 個の信号の名前と、横軸の範囲を返す |
 | `waves.read` ・ `waves.at` | `waves.read` は、1つの `signal`、値の `part`、範囲 `begin`〜`end`、列の数 `columns`、`log` を受ける。すべての点か、点が多ければ[列ごとに4つの値](#spice-のネットリスト)を返す。`waves.at` は最大64個の `signals` と位置 `x` を受け、いちばん近い計算点の値を返す |
+| `waves.point` | `plot`、点の番号 `index`、最大 2,000 個の名前 `names`（大文字と小文字は区別しない）を受ける。横軸の値 `x`、見つかった名前の質問の中での番号 `found`、その値 `values` を返す。複素数は1つにつき2個の倍精度。バイナリのファイルでは、この点だけを読む |
 | `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`spice` はルート相対の `netlist` だけを受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
 | `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
@@ -731,6 +732,8 @@ kirimaspice --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<n
 - **変わったファイル**　実体、サイズ、時刻のどれかが変わると `STALE_REFERENCE` になり、パネルに **読み込み直す** が出ます。
 
 **SPICE-03（波形）**　[拡張機能](../src/netlist.ts)が、`inspect` の名前と結果の名前を対応させます。ネット `x1.n1` は `v(x1.n1)`、素子 `x1.M3` は `i(x1.m3)`、そのドレインは `i(x1.m3:d)` です。大文字と小文字は区別しません。結び付けるには、`sourcesVerified=true` であること、波形のファイルのハッシュが記録と同じであること、図のファイルのパスとハッシュが `inputFiles` と同じであることが必要です。
+
+**SPICE-13（回路図の値）**　[拡張機能](../src/spiceValues.ts)が、波形パネルの接続を使って、カーソル A の点の値を求めます。パネルがなければ、実行のファイルを自分で開きます。ハッシュの照合はパネルと同じです。回路図が値を表示しなくなると閉じます。値を置く場所は[ページ](../media/spice/values.js)が探します。電流の符号は結果のファイルのままで、最初の端子に流れ込む向きが正です。
 
 **SPICE-12（位置）**　記号の位置は `<ネットリスト>.layout.json` に保存します。UTF-8 で、上限は 4 MiB です。このファイルは拡張機能が直接読み書きし、サービスは扱いません。
 

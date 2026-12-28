@@ -193,6 +193,14 @@ test('SPICE-03 a selection has names in the results, and each of them leads back
       if (back) { assert.deepEqual(new Level(devices, back.trail).signals(back.selection), [[signal]]); } else { assert.equal(net, '0'); }
     }
   }
+  // All of them at once, for the values on the drawing
+  for (const level of levels(devices)) {
+    const wanted = level.quantities();
+    const nets = new Set([...level.sheet.ports, ...level.sheet.elements.flatMap((e) => e.terminals.map((t) => t.net))]);
+    assert.equal(wanted.length, [...nets].filter((net) => net !== '0').length + level.circuit.elements.reduce((sum, e) => sum + 1 + e.terminals.length, 0));
+    for (const { name, ...selection } of wanted) { assert.equal(level.signals(selection)[0][0], name); }
+  }
+  assert.deepEqual(cells.quantities(), []);
   for (const signal of ['v(nowhere)', 'v(x1.nowhere)', 'i(x9.r1)', 'frequency', 'v()', '@m1[gm]', 'v(0)']) {
     assert.equal(find(devices, 'devices.sp', signal), undefined, signal);
   }

@@ -104,6 +104,7 @@ An example for the host's user settings. Replace the paths with your own.
 | **Open SPICE Schematic**, and later each save of a drawn netlist | One Python process, and in it `kirimaspice inspect`, once. It writes no file | Host, executable, netlist and arguments, the first time for each program and folder |
 | **Run** in the dialog of **Run SPICE Netlist…** | `kirimaspice` once, and `kirimaspice inspect` before and after it | Host, executable, netlist, arguments, hashes and new directory |
 | **Open SPICE Waveform** | One Python process for each panel, which reads the file | None |
+| **Values** in a SPICE schematic | One Python process, which reads the files of the run, unless its waveform panel is open | None. Without a run of the shown netlist, a message offers **Run…** |
 | Move, rotate or mirror a symbol of a SPICE schematic | None. The extension writes [`<netlist>.layout.json`](interfaces.md#spice-netlists) itself | Netlist and file, before the file is created |
 | [Edit a netlist](../README.md#editing-the-netlist-s7b) in its schematic, and undo that | The same as for a save, with `--stdin` and the changed text. The extension then edits the open document and saves nothing | Only before two nets are joined, and once for a subcircuit used several times |
 | Anything in Restricted Mode | None | — |

@@ -14,7 +14,7 @@ const t = vscode.l10n.t;
 const warn = (message: string) => void vscode.window.showWarningMessage(noLinks(message));
 
 /** Reading a large file or a signal of it for the first time takes longer than other requests. */
-const READ_MS = 120_000;
+export const READ_MS = 120_000;
 const MOST_ITEMS = 32;
 
 interface PlotInfo {
@@ -30,7 +30,7 @@ interface PlotInfo {
   promised?: number;
 }
 
-interface Opened {
+export interface Opened {
   files: Array<{ path: string; size: number; sha256: string }>;
   notes: Array<{ kind: string; path?: string; bytes?: number; limit?: number; message?: string }>;
   plots: PlotInfo[];
@@ -66,6 +66,29 @@ export interface Result {
   read?: { [path: string]: string };
 }
 
+/** Where the values on a schematic come from: a computed point of a plot. */
+export interface PointOf {
+  plot: number;
+  index: number;
+  /** Whether cursor A stands there. */
+  cursor: boolean;
+}
+
+/** Another file has the place of one that the run wrote. */
+class OtherFile extends Error {}
+
+/** Let a new connection open the files of a result. Those of a run have to be the files that it wrote. */
+export async function openResult(client: ServiceClient, { paths, written }: Result): Promise<Opened> {
+  await client.start();
+  const opened = await client.request<Opened>('waves.open', { paths }, READ_MS);
+  const other = written && opened.files.find((file) => written[file.path] !== file.sha256);
+  if (other) {
+    client.dispose();
+    throw new OtherFile(t('{0} is not the file that the run wrote. Run the netlist again.', other.path));
+  }
+  return opened;
+}
+
 const isIndex = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const isDouble = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9+/]{11}=$/.test(value);
 
@@ -82,10 +105,13 @@ export class WavePanel implements vscode.Disposable {
   private shownOnce = false;
   /** The page has the signals of `plot`. */
   private shown = false;
+  /** The point at cursor A. */
+  private cursor?: number;
   private readonly watchers: vscode.Disposable[];
 
   constructor(readonly result: Result, readonly panel: vscode.WebviewPanel, private readonly services: Services,
-    private readonly goto: (panel: WavePanel, name: string) => void, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void) {
+    private readonly goto: (panel: WavePanel, name: string) => void, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void,
+    private readonly moved: () => void) {
     panel.webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
     panel.onDidDispose(() => this.dispose());
     this.watchers = result.run === undefined ? result.paths.map((file) => watchFile(vscode.Uri.joinPath(result.folder.uri, file), () => {
@@ -98,23 +124,36 @@ export class WavePanel implements vscode.Disposable {
     return this.opened?.files ?? [];
   }
 
+  /** The connection and what it serves, once the files are open. */
+  get source(): { client: ServiceClient; opened: Opened } | undefined {
+    const { client, opened } = this;
+    return client && opened && !client.closed ? { client, opened } : undefined;
+  }
+
+  /** The point that the user looks at: at cursor A, or the operating point that is shown. */
+  get place(): PointOf | undefined {
+    const info = this.opened?.plots[this.plot];
+    return this.shown && this.cursor !== undefined ? { plot: this.plot, index: this.cursor, cursor: true }
+      : this.shown && info?.points && !info.axis ? { plot: this.plot, index: 0, cursor: false } : undefined;
+  }
+
+  private stand(cursor?: number): void {
+    if (this.cursor !== cursor) {
+      this.cursor = cursor;
+      this.moved();
+    }
+  }
+
   async load(): Promise<void> {
     const request = this.leave();
     this.opened = this.error = this.stale = undefined;
     this.shown = false;
+    this.cursor = undefined;
     const client = this.client = this.services.waves(this.result.folder);
     try {
-      await client.start();
-      const opened = await client.request<Opened>('waves.open', { paths: this.result.paths }, READ_MS);
+      const opened = await openResult(client, this.result);
       if (request !== this.request) {
         return;
-      }
-      const { written } = this.result;
-      const other = written && opened.files.find((file) => written[file.path] !== file.sha256);
-      if (other) {
-        client.dispose();
-        this.error = t('{0} is not the file that the run wrote. Run the netlist again.', other.path);
-        return this.show();
       }
       this.opened = opened;
       if (!this.shownOnce) { // A run with .op writes the operating point first.
@@ -133,6 +172,7 @@ export class WavePanel implements vscode.Disposable {
       this.error = reasonOf(error);
     }
     this.show();
+    this.moved();
   }
 
   private notes({ notes, plots }: Opened): string[] {
@@ -224,7 +264,9 @@ export class WavePanel implements vscode.Disposable {
         this.send({ type: 'failed', plot, text: reasonOf(error) });
       }
     }
-    if (message.type === 'goto' && typeof message.name === 'string') {
+    if (message.type === 'left' && plot === this.plot) {
+      this.stand();
+    } else if (message.type === 'goto' && typeof message.name === 'string') {
       this.goto(this, message.name);
     } else if (message.type === 'drawn' && Array.isArray(message.signals)) {
       const signals = message.signals.filter((name): name is string => typeof name === 'string');
@@ -242,8 +284,10 @@ export class WavePanel implements vscode.Disposable {
     if (request === this.request) {
       this.plot = plot;
       this.shown = true;
+      this.cursor = undefined; // The page takes its cursors away as well.
       this.send({ ...first, type: 'plot' });
       this.giveAsked();
+      this.moved();
     }
   }
 
@@ -280,6 +324,9 @@ export class WavePanel implements vscode.Disposable {
     }
     if (request === this.request) {
       this.send({ ...place, type: 'at', plot, cursor, signals, values });
+      if (cursor === 'A' && plot === this.plot && isIndex(place.index)) {
+        this.stand(place.index);
+      }
     }
   }
 
@@ -295,12 +342,13 @@ export class WavePanel implements vscode.Disposable {
     this.leave();
     this.watchers.forEach((watcher) => watcher.dispose());
     this.closed();
+    this.moved();
   }
 }
 
-function reasonOf(error: unknown): string {
+export function reasonOf(error: unknown): string {
   if (!(error instanceof ServiceError)) {
-    return String(error);
+    return error instanceof OtherFile ? error.message : String(error);
   }
   const { code, message, kind } = error.body;
   return kind === 'ltspice' ? t('This is a raw file of LTspice. The panel reads SPICE3 raw files, as kirimaspice and ngspice write them.')
@@ -312,6 +360,9 @@ export class WaveView implements vscode.Disposable {
   private readonly panels = new Map<string, WavePanel>();
   private readonly drawn = new vscode.EventEmitter<WavesDrawn>();
   readonly onDidDraw = this.drawn.event;
+  private readonly moved = new vscode.EventEmitter<void>();
+  /** A panel was loaded or closed, or shows another plot, or its cursor A moved. */
+  readonly onDidMove = this.moved.event;
   /** Leads from a signal to the schematic. */
   goto: (panel: WavePanel, name: string) => void = () => undefined;
 
@@ -320,6 +371,11 @@ export class WaveView implements vscode.Disposable {
   /** The panels that are open, the latest last. */
   get open(): WavePanel[] {
     return [...this.panels.values()];
+  }
+
+  /** The panel that shows a run. */
+  panelOf({ folder, run }: Result): WavePanel | undefined {
+    return this.open.find(({ result }) => run !== undefined && result.run === run && rootKey(result.folder) === rootKey(folder));
   }
 
   /** A file that the user chose. */
@@ -347,7 +403,7 @@ export class WaveView implements vscode.Disposable {
       return known;
     }
     const panel: WavePanel = new WavePanel(result, this.create(result.title), this.services, (from, name) => this.goto(from, name),
-      (what) => this.drawn.fire(what), () => { if (this.panels.get(key) === panel) { this.panels.delete(key); } });
+      (what) => this.drawn.fire(what), () => { if (this.panels.get(key) === panel) { this.panels.delete(key); } }, () => this.moved.fire());
     this.panels.set(key, panel);
     await panel.load();
     return panel;
@@ -396,5 +452,6 @@ ${['scale.js', 'plot.js', 'page.js'].map((name) => `<script nonce="${nonce}" src
   dispose(): void {
     this.open.forEach(({ panel }) => panel.dispose());
     this.drawn.dispose();
+    this.moved.dispose();
   }
 }

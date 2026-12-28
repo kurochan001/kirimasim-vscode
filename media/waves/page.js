@@ -31,6 +31,7 @@
   let round; // The reading that is under way
   let again = false;
   const wanted = {}; // The latest place of each cursor that is still to be asked for
+  const gone = {}; // Whether a cursor was taken away while its place was asked for
   const asking = {};
   let painting = false;
 
@@ -202,7 +203,10 @@
 
   function placed({ cursor, index, branch, x, values, signals }) {
     asking[cursor] = false;
-    if (index !== undefined && !(cursor === 'pointer' && !hovering)) {
+    if (gone[cursor]) {
+      gone[cursor] = false;
+      if (cursor === 'A') { post({ type: 'left', plot: plot.plot }); }
+    } else if (index !== undefined && !(cursor === 'pointer' && !hovering)) {
       cursors[cursor] = { index, branch, x: numbers(x)[0], values: new Map(signals.map((signal, i) => [signal, values.map((v) => numbers(v)[i])])) };
       table();
       repaint();
@@ -217,10 +221,17 @@
     }
   }
 
+  /** Take a cursor away. The schematic shows the values at cursor A, so the extension has to know. */
+  function leave(name) {
+    gone[name] = !!asking[name];
+    if (name === 'A' && cursors.A && !gone.A) { post({ type: 'left', plot: plot.plot }); }
+    delete cursors[name];
+    delete wanted[name];
+  }
+
   function toggle(name) {
     if (cursors[name] && active === name) {
-      delete cursors[name];
-      delete wanted[name];
+      leave(name);
       active = name === 'A' && cursors.B ? 'B' : 'A';
       table();
       repaint();
@@ -397,7 +408,7 @@
   function pressed() {
     for (const name of ['A', 'B']) {
       const button = $(name === 'A' ? 'cursorA' : 'cursorB');
-      button.setAttribute('aria-pressed', String(!!cursors[name] || (name in asking && asking[name])));
+      button.setAttribute('aria-pressed', String(!!(cursors[name] || wanted[name] || asking[name] && !gone[name])));
       if (name === active) { button.setAttribute('data-active', ''); } else { button.removeAttribute('data-active'); }
     }
   }
@@ -407,7 +418,7 @@
     for (const key of ['low', 'high', 'positive']) { plot[key] = answer[key] === undefined ? undefined : numbers(answer[key])[0]; }
     plot.index = new Map(plot.signals.map(({ name }, i) => [name.toLowerCase(), i]));
     traces.clear();
-    for (const name of ['A', 'B', 'pointer']) { delete cursors[name]; delete wanted[name]; asking[name] = false; }
+    for (const name of ['A', 'B', 'pointer']) { delete cursors[name]; delete wanted[name]; asking[name] = gone[name] = false; }
     round = undefined;
     active = 'A';
     $('plots').value = String(plot.plot);
@@ -498,7 +509,7 @@
       $('stale').hidden = false;
       $('why').textContent = data.text;
       round = undefined;
-      for (const name of Object.keys(asking)) { asking[name] = false; }
+      for (const name of Object.keys(asking)) { asking[name] = gone[name] = false; }
     }
     if (!plot || data.plot !== plot.plot) { return; }
     if (data.type === 'data') { take(data); }
@@ -573,7 +584,7 @@
       PageUp: () => pan(-width / 2), PageDown: () => pan(width / 2),
       '+': () => zoom(1.5), '=': () => zoom(1.5), '-': () => zoom(1 / 1.5), 0: () => show(whole.begin, whole.end),
       a: () => toggle('A'), b: () => toggle('B'),
-      Escape: () => { for (const name of ['A', 'B']) { delete cursors[name]; } active = 'A'; table(); pressed(); repaint(); },
+      Escape: () => { leave('A'); leave('B'); active = 'A'; table(); pressed(); repaint(); },
     }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (act) {
       event.preventDefault();

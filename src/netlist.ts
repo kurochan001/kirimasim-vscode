@@ -103,6 +103,9 @@ export interface Sheet {
 
 export type Selection = { element: number; terminal?: number } | { net: string };
 
+/** A net, an element or a terminal, with the name of its signal in the results. */
+export type Quantity = Selection & { name: string };
+
 const GROUND = '0';
 
 export class Level {
@@ -161,6 +164,24 @@ export class Level {
       : [[current(element.terminals[selection.terminal])], ...(element.terminals.length === 2 ? [whole] : []),
         voltage(this.sheet.elements[selection.element].terminals[selection.terminal].net)];
     return groups.filter((group) => group.length);
+  }
+
+  /**
+   * Everything on the sheet of which a result can hold a value: the voltage of each net, and the current of
+   * each element, as a whole or at each terminal. Empty in a subcircuit that no instance was chosen for.
+   */
+  quantities(): Quantity[] {
+    const { path } = this.trail[this.trail.length - 1];
+    if (path === undefined) {
+      return [];
+    }
+    const nets = new Set([...this.sheet.ports, ...this.sheet.elements.flatMap((e) => e.terminals.map((t) => t.net))]);
+    nets.delete(GROUND);
+    return [...[...nets].map((net) => ({ net, name: `v(${this.resultName(net)})` })),
+      ...this.circuit.elements.flatMap(({ name, terminals }, element) => {
+        const own = (path ? `${path}.` : '') + name;
+        return [{ element, name: `i(${own})` }, ...terminals.map((t, terminal) => ({ element, terminal, name: `i(${own}:${t.name})` }))];
+      })];
   }
 
   /** The way into the body of an X element. */

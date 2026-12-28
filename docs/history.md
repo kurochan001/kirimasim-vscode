@@ -1886,3 +1886,22 @@ The largest memory use stays the same within 2 %.
 | 34,000 files made from the examples and fixtures by random changes, opened by the old and the new reader | The same answers and the same errors. In 24 files with both a lone surrogate and too many levels, the other of the two errors may be named |
 | 978 real files: 908 formal reports, 70 files of kirimasim-unr and its simulations, and the two files above with the result | Every page is the same, and so are the compared details |
 | Python tests | 499 passed |
+
+### Values of a run on the schematic (S5)
+
+The first part of [S5](spice.md#waveforms) followed on 2026-12-28. The schematic of a netlist can show [the voltages and currents of its last run](../README.md#values-on-the-schematic-s5), at cursor A of the waveform panel or at the operating point. This needs nothing new from kirimaspice. The rest of S5 waits for K5 and K6.
+
+**The drawing stays as it is, and the values take what room is left.** Placing the symbols again with room for every value would have moved the circuit under the eyes of its reader. A current keeps a distance from other elements, because one that stood above the name of a neighbor could be read as belonging to it.
+
+| Check on macOS 27.3, Apple M5 Max | Result |
+|---|---|
+| 1,521 values at 82 points of 26 netlists, from a real kirimaspice `78fa4c7`: its examples, the fixtures and a netlist with the kinds of sources and transistors that they lack. A separate program read the files | All equal, bit for bit |
+| 349 sums of the currents at a net, taken as the arrows show them | 344 are zero. Three are those of one global net, whose elements are on three drawings. Two are at time 0 at nets that `.ic` holds, which supplies a current of its own |
+| Room in 91 drawings with 2,895 elements and 1,603 nets, for made-up values of the usual length | Nothing is covered. 222 currents (8 %) and 12 voltages (1 %) found no place. Placing took at most 75 ms while other programs kept the computer busy |
+| `npm test` with Node.js 26.13.1 | 233 tests passed |
+| Python tests with Python 3.14.7 | 502 passed |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 99 steps and Restricted Mode passed, without a skipped step |
+
+**Two faults of S1 are corrected.** The desktop suite of S1 stopped in most runs, because the panel gave no answer when all the signals that the schematic asked for were shown already. And if several points shared the time at the edge of the visible range, as after a jump at time 0, only one of them was drawn.
+
+**Not run:** the new [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.

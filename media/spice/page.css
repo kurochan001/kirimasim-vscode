@@ -38,6 +38,15 @@ footer { min-height: 1.4em; padding: 4px 12px; overflow: hidden; text-overflow: 
 #drawing .open path { stroke: var(--vscode-textLink-foreground); }
 .open:hover rect, .open:focus-visible rect { fill: var(--vscode-toolbar-hoverBackground, transparent); stroke: var(--vscode-focusBorder); }
 
+/* The values of the last run. They stand where nothing else is, and wait while a symbol is moved. */
+#values[aria-pressed="true"] { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#place { padding: 3px 12px; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-descriptionForeground); border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
+.value { cursor: pointer; }
+.value rect { fill: var(--vscode-editorWidget-background); stroke: var(--vscode-charts-blue); stroke-width: 0.75; }
+.value.current rect { stroke: var(--vscode-charts-orange); }
+#drawing .value text { fill: var(--vscode-editor-foreground); }
+.scene:has(.held) .values { display: none; }
+
 /* What the pointer holds, straight lines to where its pins are connected, and the wires that will change */
 .held { cursor: grabbing; }
 #drawing .guides path { stroke: var(--vscode-focusBorder); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }

@@ -182,12 +182,16 @@ This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../te
 6. Click `v(x1)` in the table of values. The schematic must open and select the net `x1`. Select `out` there and press **W**. The panel must come to the front with `v(out)`.
 7. Change a value in the netlist and save it. Press **W** in the schematic again. A message must say that the files have changed since the last run, with **Run…**.
 8. Choose **Open SPICE Waveform** in Explorer for `runs/<id>/waves.raw`. The names of its signals must be no links.
+9. Undo the change of step 7, add the line `.options savecurrents` before `.end`, save and run the netlist again. Press **O** in the schematic. The voltage at `out` and the current of `M6` must be those of the operating point in the panel.
+10. Choose the AC analysis in the panel and click in the waveform. The values in the schematic must change to magnitudes and phases, and the line above the drawing must name the frequency of cursor A. Press **Left**. Both must follow.
+11. Change a value in the netlist and save it. The values must disappear, and the line must say why.
 
 | ID | Case | Where |
 | --- | --- | --- |
 | T41 | Raw files in ASCII and binary, several plots, a cut file, a header that promises more points: complete points are shown, and what is missing is named | [Service tests](../tests/test_waves.py), [desktop suite](../test/vscode/suite.ts) |
 | T42 | 4 million points with a spike of one point: visible at every zoom level, and only the visible range is read | [Service tests](../tests/test_waves.py), [page tests](../test/spice-waves.test.ts) |
 | T51 | Restricted Mode starts nothing and opens no file, and a message of the wrong form is refused | [Desktop suite](../test/vscode/suite.ts) |
+| — | The values on the schematic are those of the file at the cursor, bit for bit. They cover nothing, follow the cursor and go after an edit | [Extension tests](../test/spice-values.test.ts), [page tests](../test/spice-page.test.ts), [desktop suite](../test/vscode/suite.ts) |
 | — | A run with an included file, a stop, a timeout, a netlist that changes meanwhile, a program without `inspect`, a record that was edited | [Service tests](../tests/test_spice_run.py) |
 | — | From a net, an element and a terminal to the signal and back, in a subcircuit too, and not after an edit | [Extension tests](../test/spice.test.ts), [desktop suite](../test/vscode/suite.ts) |
 

@@ -666,6 +666,7 @@ def main(argv: list[str]) -> int:
         service.methods = {
             "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "waves.open": execution.open, "waves.plot": execution.plot, "waves.read": execution.read, "waves.at": execution.at,
+            "waves.point": execution.point,
         }
     try:
         return service.serve(stdin, stdout)

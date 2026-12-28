@@ -165,18 +165,19 @@
       pins: [{ net: port, at: [0, 0], side: sideOf('EAST', way), flag: !wired.net(port) }], texts: [turned({ text, net: port, at: [5 - width, 0], dir: 1 }, way)] };
   }
 
-  /** The room of a shape for elkjs, which wants every wired pin at the edge: a lead brings it there. */
+  /** The room of a shape for elkjs, which wants every wired pin at the edge: a lead brings it there. What was
+      to be left free inside stays known as `inner`. */
   function framed(shape) {
     const frame = shape.rects.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
-    let leads = '';
+    const leads = [];
     const pins = shape.pins.map((pin) => {
       if (pin.flag) { return pin; }
       const [x, y] = pin.at;
       const at = { NORTH: [x, frame[1]], EAST: [frame[2], y], SOUTH: [x, frame[3]], WEST: [frame[0], y] }[pin.side];
-      if (at[0] !== x || at[1] !== y) { leads += `M${x} ${y}L${at.join(' ')}`; }
+      if (at[0] !== x || at[1] !== y) { leads.push([pin.at, at]); }
       return { ...pin, at };
     });
-    return { ...shape, pins, leads, frame, rects: [frame] };
+    return { ...shape, pins, leads, frame, rects: [frame], inner: shape.rects };
   }
 
   const UPRIGHT = { turn: 0, mirror: false };
@@ -370,6 +371,6 @@
       height: (notes.length ? below + notes.length * LINE : bottom) - top, notes: notes.map((n, i) => ({ ...n, at: [left, below + (i + 1) * LINE - 3] })) };
   }
 
-  const api = { convert, drawing, plan, shapeOf, portOf, put, dots, withNotes, notesUnder, textWidth, OUT, UPRIGHT };
+  const api = { convert, drawing, plan, shapeOf, portOf, put, dots, withNotes, notesUnder, textWidth, flagRoom, OUT, UPRIGHT };
   if (node) { module.exports = api; } else { root.spiceLayout = api; }
 })(typeof self === 'object' ? self : this);

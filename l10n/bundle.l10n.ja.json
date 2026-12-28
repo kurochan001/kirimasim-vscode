@@ -1014,5 +1014,13 @@
   "Run…": "実行…",
   "The files of this netlist have changed since its last run. Run it again to see their waveforms.": "このネットリストのファイルは、前回の実行の後に変わっています。波形を見るには、もう一度実行してください。",
   "No run of this netlist is open. Run it, or open the record of an earlier run.": "このネットリストの実行結果が開かれていません。実行するか、以前の実行記録を開いてください。",
-  "Netlist": "ネットリスト"
+  "Netlist": "ネットリスト",
+  "The files of this netlist have changed since its last run. Run it again to see its values.": "このネットリストのファイルは、前回の実行の後に変わっています。値を見るには、もう一度実行してください。",
+  "Values of the Last Run (O)": "前回の実行の値 (O)",
+  "Values": "値の表示",
+  "Cursor A": "カーソル A",
+  "First point": "最初の点",
+  "Values without room: {0}. Select a net or element to read its value.": "置く場所のない値: {0} 個。ネットか素子を選ぶと、その値を読めます。",
+  "No instance of this subcircuit is shown, so the results have no values for it.": "このサブサーキットは、インスタンスを選ばずに開いています。そのため、結果に対応する値がありません。",
+  "The results of this run have no points.": "この実行の結果には、点がありません。"
 }

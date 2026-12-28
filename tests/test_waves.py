@@ -414,6 +414,33 @@ class ColumnTests(WavesCase):
         self.fails("INVALID_INPUT", lambda: self.at(0.0, (2,)))
         self.fails("LIMIT_EXCEEDED", lambda: self.at(0.0, [0] * 65))
 
+    def test_one_point_by_the_names_of_the_signals(self):
+        names = ["time", "v(a)", "i(M1:d)", "v(b)", "V(A)"]
+        columns = [[0.0, 1.0, 2.5], [1.0, -0.0, 3.0], [1e-9, math.nan, 2e-9], [5.0, 6.0, math.inf], [7.0, 8.0, 9.0]]
+        for data in (binary(names, columns), ascii_(names, columns)):
+            self.open(data)
+            for index in range(3):
+                answer = self.waves.point({"plot": 0, "index": index, "names": ["i(m1:D)", "v(none)", "V(a)", "v(b)", "time"]})
+                self.assertEqual((unpack(answer["x"]), answer["found"]), ([columns[0][index]], [0, 2, 3, 4]))
+                self.assertEqual(answer["values"], pack(*(columns[c][index] for c in (2, 1, 3, 0))), "every bit is that of the file")
+            self.assertEqual(self.waves.traces, {}, "no signal is read as a whole")
+        ask = {"plot": 0, "index": 0, "names": ["v(a)"]}
+        self.fails("INVALID_INPUT", lambda: self.waves.point({**ask, "index": 3}))
+        self.fails("INVALID_INPUT", lambda: self.waves.point({**ask, "index": -1}))
+        self.fails("INVALID_INPUT", lambda: self.waves.point({**ask, "names": [1]}))
+        self.fails("INVALID_INPUT", lambda: self.waves.point({**ask, "part": "value"}))
+        self.fails("STALE_REFERENCE", lambda: self.waves.point({**ask, "plot": 1}))
+        self.fails("LIMIT_EXCEEDED", lambda: self.waves.point({**ask, "names": ["v(a)"] * 2001}))
+
+    def test_one_point_of_complex_values_and_of_an_operating_point(self):
+        rows = array.array("d", (1.0, 0.0, 3.0, 4.0, 2.0, 0.0, 5.0, -6.0))
+        single = binary(["v(a)", "i(v1)"], [[1.5], [-2e-3]], plotname="Operating Point")
+        self.open(header(["frequency", "v(a)"], 2, flags="complex") + b"Binary:\n" + rows.tobytes() + single)
+        answer = self.waves.point({"plot": 0, "index": 1, "names": ["v(b)", "v(a)"]})
+        self.assertEqual((unpack(answer["x"]), answer["found"], unpack(answer["values"])), ([2.0], [1], [5.0, -6.0]))
+        answer = self.waves.point({"plot": 1, "index": 0, "names": ["i(v1)", "v(a)"]})
+        self.assertEqual((answer["found"], unpack(answer["values"])), ([0, 1], [-2e-3, 1.5]), "its first variable is a signal like the others")
+
     def test_the_memory_of_signals_is_bounded(self):
         self.addCleanup(setattr, waves, "CACHE_BYTES", waves.CACHE_BYTES)
         waves.CACHE_BYTES = 3 * 8 * 1100
@@ -478,7 +505,7 @@ class ServiceTests(WavesCase):
         lines = [json.dumps({"v": 1, "id": str(i), "method": m, "params": p}).encode() for i, (m, p) in enumerate(ask)]
         done = run_service(self.root, lines, "--waves")
         hello, opened, plot, at, refused = (json.loads(line) for line in done.stdout.splitlines())
-        self.assertEqual(hello["result"]["capabilities"], ["waves.open", "waves.plot", "waves.read", "waves.at"])
+        self.assertEqual(hello["result"]["capabilities"], ["waves.open", "waves.plot", "waves.read", "waves.at", "waves.point"])
         self.assertEqual(opened["result"]["plots"][0]["points"], 2)
         self.assertEqual(plot["result"]["total"], 1)
         self.assertEqual(unpack(at["result"]["values"]), [3.0])

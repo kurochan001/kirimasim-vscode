@@ -15,7 +15,10 @@ const { Worker } = require('elkjs/lib/elk-worker.min.js');
 const devices: Netlist = JSON.parse(readFileSync('test/fixtures/spice/devices.json', 'utf8'));
 const TEXTS = { counts: '', large: 'Large: {0} elements, {1} wires', drawAnyway: 'Draw Anyway', drawAgain: 'Draw Again', placing: 'Placing', cancel: 'Cancel',
   timeout: 'Too long', empty: 'Empty', failed: 'Failed', open: 'Open', noMatch: 'No match', ground: 'Ground', port: 'port', net: 'Net', resultName: 'Result',
-  named: 'No wire: {0}', terminals: 'Terminals', different: 'Different', notDrawn: '{0} is not drawn', split: '{0} is split: {1}', joined: '{0} and {1} are one' };
+  named: 'No wire: {0}', terminals: 'Terminals', different: 'Different', notDrawn: '{0} is not drawn', split: '{0} is split: {1}', joined: '{0} and {1} are one',
+  value: 'Value', reading: 'Reading', cursor: 'Cursor A', first: 'First point', noRoom: 'Without room: {0}' };
+/** Doubles as the service sends them. */
+const packed = (...values: number[]) => Buffer.from(Float64Array.from(values).buffer).toString('base64');
 
 /** The real scripts of the page with as much of a document as they need. */
 function openPage() {
@@ -101,11 +104,12 @@ function openPage() {
     Worker, URL: { createObjectURL: () => 'blob:' }, fetch: async () => ({ blob: async () => undefined }),
     document: { body, getElementById: part, createElement: create, createElementNS: create, elementFromPoint: () => under, get activeElement() { return focused ?? body; }, hasFocus: () => true },
     addEventListener: (type: string, listener: Listener, capture = false) => (capture ? early : late).addEventListener(type, listener),
-    ResizeObserver: class { observe() {} }, performance, setTimeout, clearTimeout,
+    ResizeObserver: class { observe() {} }, performance, setTimeout, clearTimeout, atob, btoa,
   });
   const load = (...file: string[]) => runInContext(readFileSync(join(media, ...file), 'utf8'), context);
   for (const name of ['layout.js', 'canvas.js']) { load('schematic', name); }
-  for (const name of ['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'move.js', 'wire.js']) { load('spice', name); }
+  load('waves', 'scale.js');
+  for (const name of ['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 'place.js', 'values.js', 'move.js', 'wire.js']) { load('spice', name); }
   load('spice', 'page.js');
   const send = (data: object) => late.send('message', { data });
   let request = 0;
@@ -569,4 +573,82 @@ test('SPICE-12 an edit takes the places along, and what is new comes into view a
   await page.show(level, 'drawn', { edits: true, keep: true, selection: { element: 3 }, places: { ...known, elements: [...known.elements] } });
   page.key('v');
   assert.deepEqual((edits(page).at(-1)!.places as Places).elements[3], elements[3]);
+});
+
+test('SPICE-13 the values of the last run stand on the drawing, in the table and at the selection', async () => {
+  const page = openPage();
+  await page.show(whole);
+  const drawing = () => page.part('drawing').all().filter((e) => e.classes.has('value')).map((e) => [e.children[0].text, e.children.at(-1)!.text]);
+  const [m1, q1, rpar] = ['M1', 'Q1', 'Rpar'].map((name) => index(whole, name));
+  const message = { type: 'values', request: 1, title: 'devices.sp', plot: 'Transient Analysis', axis: { name: 'time', kind: 'time' }, x: packed(1.25e-6), cursor: true,
+    nets: [['a', packed(1.23456789)], ['d', packed(-0.0005)], ['j', packed(NaN)]], currents: [[rpar, -1, packed(-19.6923e-6)], [m1, 0, packed(3e-3)], [m1, 1, packed(0)], [q1, 1, packed(1e-6)]] };
+  page.send(message);
+  assert.deepEqual(drawing(), [], 'nobody asked for them');
+  page.click(page.part('values'));
+  assert.deepEqual([page.posted.at(-1), page.part('values').getAttribute('aria-pressed')], [{ type: 'values', request: 1, on: true }, 'true']);
+  assert.deepEqual([page.part('place').hidden, page.part('place').textContent], [false, 'Reading']);
+  page.send({ ...message, request: 0 });
+  assert.deepEqual(drawing(), [], 'those of another drawing are not shown');
+  page.send(message);
+  const { values, missing } = page.posted.at(-1)!;
+  assert.deepEqual([page.posted.at(-1)!.type, Number(values) + Number(missing) >= 5, missing], ['valued', true, 0]);
+  assert.equal(page.part('place').textContent, 'Transient Analysis · time = 1.25 µs · Cursor A');
+  const seen = new Map(drawing() as Array<[string, string]>);
+  assert.equal(seen.get('a: 1.23457 V'), '1.235 V', 'four digits on the drawing, and six at the pointer');
+  assert.equal(seen.get('d: −500 µV'), '−500 µV');
+  assert.equal(seen.get('j: –'), '–', 'no number');
+  assert.match(seen.get('Rpar: −19.6923 µA')!, /^[↑↓←→] 19\.7 µA$/);
+  assert.match(seen.get('M1: i(d) 3 mA, i(g) 0 A')!, /^[↑↓] 3 mA$/, 'the drain current');
+  assert.equal(seen.has('Q1: i(b) 1 µA'), false, 'the current of the base alone is not that of the transistor');
+
+  page.click(page.part('drawing').all().find((e) => e.classes.has('value') && e.children[0].text.startsWith('Rpar'))!);
+  assert.deepEqual(page.posted.at(-1)!.selection, { element: rpar }, 'a value leads to its element');
+  assert.match(page.part('selected').textContent, / · −19\.6923 µA$/);
+  page.click(page.element('M1').all().filter((e) => e.classes.has('terminal'))[0]);
+  assert.match(page.part('selected').textContent, /^M1:d → d · −500 µV · 3 mA$/);
+  page.click(page.part('connections'));
+  const rows = () => page.part('nets').children[1].children.map((row) => row.children.map((cell) => cell.textContent));
+  assert.deepEqual(rows().find(([net]) => net === 'a')!.slice(0, 3), ['a', 'a', '1.23457 V']);
+  assert.deepEqual(rows().find(([net]) => net === '0 (Ground)')![2], '', 'ground is no signal of the results');
+
+  // Off again, with the key this time
+  page.click(page.part('connections'));
+  page.key('o');
+  assert.deepEqual([page.posted.at(-1), drawing(), page.part('place').hidden], [{ type: 'values', request: 1, on: false }, [], true]);
+  assert.equal(page.part('selected').textContent, 'M1:d → d');
+  assert.equal(page.part('nets').children[0].children[0].children.length, 3, 'the column is gone');
+});
+
+test('SPICE-13 values end with their drawing, and a reason stands in their place', async () => {
+  const page = openPage();
+  await page.show(whole);
+  const count = () => page.part('drawing').all().filter((e) => e.classes.has('value')).length;
+  const operating = { type: 'values', request: 1, title: '', plot: 'Operating Point', x: packed(0), cursor: false, nets: [['j', packed(1)]], currents: [] };
+  page.key('o');
+  page.send(operating);
+  assert.deepEqual([count(), page.part('place').textContent], [1, 'Operating Point']);
+  page.send({ ...operating, plot: 'AC Analysis', axis: { name: 'frequency', kind: 'frequency' }, x: packed(1e3), nets: [['j', packed(0.3, -0.4)]] });
+  assert.equal(page.part('place').textContent, 'AC Analysis · frequency = 1 kHz · First point');
+  assert.equal(page.part('drawing').all().find((e) => e.classes.has('value'))!.children.at(-1)!.text, '500 mV ∠−53.13°');
+  // The same circuit is read again, and the user still wants the values.
+  const again = page.show(whole, 'drawn', { keep: true });
+  assert.equal(page.part('place').textContent, 'Reading');
+  await again;
+  assert.equal(count(), 0, 'the new drawing waits for its own values');
+  page.send(operating);
+  assert.equal(count(), 0, 'and does not take those of the last one');
+  page.send({ ...operating, request: 2 });
+  assert.equal(count(), 1);
+  page.send({ type: 'values', request: 2, reason: 'The netlist has changed' });
+  assert.deepEqual([count(), page.part('place').textContent], [0, 'The netlist has changed']);
+  page.send({ type: 'say', request: 3, path: ['devices.sp'], text: 'It cannot be read' });
+  assert.deepEqual([page.part('values').disabled, page.part('place').hidden], [true, true]);
+
+  // A panel that is opened again goes on as the last one ended. From then on, the page knows better.
+  const next = openPage();
+  await next.show(whole, 'drawn', { values: true });
+  assert.deepEqual([next.part('values').getAttribute('aria-pressed'), next.part('place').textContent], ['true', 'Reading']);
+  next.key('o');
+  await next.show(whole, 'drawn', { values: true });
+  assert.deepEqual([next.part('values').getAttribute('aria-pressed'), next.part('place').hidden], ['false', true]);
 });
