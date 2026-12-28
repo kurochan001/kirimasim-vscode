@@ -290,6 +290,8 @@ test('SPICE-04 at most eight signals share the panel, and each keeps its colour'
   assert.deepEqual(page.names(), [['v(n1)', false], ['v(n10)', true]]);
   add(['v(nowhere)']);
   assert.equal(page.part('note').textContent, 'No v(nowhere)');
+  page.hear({ request: 1, type: 'add', plot: 0, groups: [['v(n10)']] });
+  assert.deepEqual(page.serve().map((m) => m.type), ['drawn'], 'a signal that is shown already is answered for at once');
   add(['i(R1)'], ['i(R1:a)', 'i(R1:b)']);
   assert.equal(page.part('note').textContent, 'Not recorded: i(R1)');
 });

@@ -131,8 +131,10 @@
     $('more').textContent = more ? fill(file.texts.curves, more) : '';
     if (again) { read(); return; }
     paint();
-    post({ type: 'drawn', plot: plot.plot, signals: chosen.map(({ name }) => name), begin: view.begin, end: view.end });
+    report();
   }
+
+  const report = () => post({ type: 'drawn', plot: plot.plot, signals: chosen.map(({ name }) => name), begin: view.begin, end: view.end });
 
   // The range
 
@@ -385,6 +387,7 @@
     const known = groups.map((names) => names.filter((name) => indexOf(name) !== undefined)).find((names) => names.length) ?? [];
     if (!plot.lone) { known.forEach((name) => choose(plot.signals[indexOf(name)].name, true)); } // An operating point shows all of them.
     list();
+    if (known.length && view && !round) { report(); } // All of them were shown already.
     if (!known.length && groups.length) {
       const [name] = groups[0];
       $('said').textContent = $('note').textContent = fill(name.startsWith('i(') ? file.texts.unrecorded : file.texts.missing, name);
