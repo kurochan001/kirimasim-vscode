@@ -22,7 +22,8 @@ The extension compares results only after it has checked that they come from the
 | [Create a UVM project](../README.md#new-uvm-project) | Git and a clone of [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) |
 | [Run formal verification](../README.md#running-formal-verification-v1) | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) or [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) |
 | [Scan a UNR plan](../README.md#scanning-a-unr-plan-v1) | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) |
-| [Repeat a failed regression attempt](../README.md#running-a-failed-attempt-again) | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) |
+| [Run a regression](../README.md#running-a-regression) from a verification plan, and [repeat a failed attempt](../README.md#running-a-failed-attempt-again) | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) |
+| [Run the regression of a UVM project](../README.md#running-the-regression-of-a-uvm-project), with merged coverage | The tools that the project names, kirimasim and kirimasim-regress among them |
 
 The formal checkers, kirimasim-unr and kirimasim-regress have no releases yet. Follow the instructions in their repositories.
 

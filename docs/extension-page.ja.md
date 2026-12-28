@@ -22,7 +22,8 @@ VS Code から [kirimasim](https://github.com/kurochan001/kirimasim) で SystemV
 | [UVM プロジェクトを作る](../README.ja.md#new-uvm-project) | Git と [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) のクローン |
 | [フォーマル検証を実行する](../README.ja.md#フォーマル検証を実行するv1) | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) または [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) |
 | [UNR 計画をスキャンする](../README.ja.md#unr-計画をスキャンするv1) | [kirimasim-unr](https://github.com/kurochan001/kirimasim-unr) |
-| [失敗した回帰テストの試行を再実行する](../README.ja.md#失敗した試行を再実行する) | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) |
+| 検証計画から[回帰テストを実行する](../README.ja.md#回帰テストを実行する)、[失敗した試行を再実行する](../README.ja.md#失敗した試行を再実行する) | [kirimasim-regress](https://github.com/kurochan001/kirimasim-regress) |
+| [UVM プロジェクトの回帰テストを実行する](../README.ja.md#uvm-プロジェクトの回帰テストを実行する)。カバレッジも統合する | プロジェクトが使うツール（kirimasim、kirimasim-regress など） |
 
 フォーマル検証器、kirimasim-unr、kirimasim-regress には、まだリリースがありません。それぞれのリポジトリの手順に従って用意してください。
 
