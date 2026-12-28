@@ -14,7 +14,9 @@ import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { boundedInteger } from './settings';
 import { SchematicView } from './schematic';
-import { SpiceView } from './spice';
+import { sameFiles, SpiceView } from './spice';
+import { Result, WaveView } from './spiceWaves';
+import { str } from './tables';
 import { ComparisonProvider, describeItem, describePoint, ItemsProvider, Node, RunsProvider, runLabel } from './views';
 import { noLinks } from './text';
 import { Jobs } from './jobs';
@@ -61,6 +63,8 @@ export interface Api {
   regression: ItemsProvider;
   schematic: SchematicView;
   spice: SpiceView;
+  waves: WaveView;
+  showSpice: Jobs['showSpice'];
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder,
     attemptsSha256?: string): Promise<RunEntry | undefined>;
@@ -126,7 +130,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   const details = new DetailsProvider(registry, services, invalidate);
   const schematic = new SchematicView(context.extensionUri, registry, services, details, invalidate);
   const spice = new SpiceView(context.extensionUri, services, context.workspaceState);
-  context.subscriptions.push(spice);
+  const waves = new WaveView(context.extensionUri, services);
+  context.subscriptions.push(spice, waves);
 
   function releasePages(entry: RunEntry): void {
     providers.forEach((provider) => provider.release(entry));
@@ -594,6 +599,52 @@ export function activate(context: vscode.ExtensionContext): Api {
     return openRun(folder, rel, { cwd: '.', uri, completion: { sha256, exitCode, attemptsSha256 } });
   }
   const jobs = new Jobs(services, openCompleted);
+  jobs.showSpice = async (folder, plan) => {
+    const entry = await openRun(folder, plan.output, { cwd: '.', uri: vscode.Uri.joinPath(folder.uri, plan.output) });
+    const result = entry && spiceResult(entry);
+    if (result?.paths.length) {
+      await waves.show(result);
+    }
+  };
+
+  /** The waveforms of a run of kirimaspice, as its record names them. */
+  function spiceResult(entry: RunEntry): Result | undefined {
+    const o = entry.opened;
+    const folder = folderOf(entry);
+    if (!folder || entry.state !== 'open' || o?.kind !== 'execution' || o.operation !== 'spice' || typeof o.netlist !== 'string') {
+      return undefined;
+    }
+    const files = (list: unknown) => Object.fromEntries((Array.isArray(list) ? list : []).filter(isObject).map((file) => [str(file.path), str(file.sha256)]));
+    const written = files(o.waves);
+    return { folder, paths: Object.keys(written), title: `${path.posix.basename(o.netlist)} · ${new Date(str(o.started)).toLocaleString(vscode.env.language)}`, run: str(o.directory),
+      netlist: o.netlist, written, read: o.sourcesVerified === true && Array.isArray(o.inputFiles) ? files(o.inputFiles) : undefined };
+  }
+
+  waves.goto = (panel, signal) => {
+    const { folder, netlist, read } = panel.result;
+    if (netlist !== undefined && trusted()) {
+      void spice.locate(folder, netlist, signal, read);
+    }
+  };
+  /** The last run of the netlist that read the files of the drawing: an open panel, or a record that is open. */
+  spice.showWaveform = async (shown, groups) => {
+    const key = rootKey(shown.folder);
+    const own = (result?: Result) => !!result && rootKey(result.folder) === key && result.netlist === shown.path;
+    const recorded = registry.forRoot(key).flatMap((entry) => spiceResult(entry) ?? []).filter((result) => own(result) && result.paths.length);
+    const results = [...recorded.reverse(), ...waves.open.map(({ result }) => result).filter(own)];
+    const result = results.find((r) => sameFiles(shown.files, r.read));
+    if (result) {
+      (await waves.show(result, true)).add(...groups);
+      return;
+    }
+    const run = t('Run…');
+    const choice = await vscode.window.showWarningMessage(noLinks(results.length
+      ? t('The files of this netlist have changed since its last run. Run it again to see their waveforms.')
+      : t('No run of this netlist is open. Run it, or open the record of an earlier run.')), run);
+    if (choice === run && trusted()) {
+      await jobs.runSpice(vscode.Uri.joinPath(shown.folder.uri, shown.path));
+    }
+  };
   const projects = new Projects(services, context.workspaceState, log, undefined, context.globalState);
   context.subscriptions.push(jobs, projects, vscode.window.registerTreeDataProvider('kirimasim.project', projects));
   register('kirimasim.newUvmProject', () => trusted() && projects.create());
@@ -603,7 +654,9 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.inspectDesign', () => trusted() && jobs.launch('inspect'));
   register('kirimasim.runFormal', () => trusted() && jobs.launch('formal'));
   register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
+  register('kirimasim.runSpice', (uri?: unknown) => trusted() && jobs.runSpice(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.openSpiceSchematic', (uri?: unknown) => trusted() && spice.open(uri instanceof vscode.Uri ? uri : undefined));
+  register('kirimasim.openSpiceWaveform', (uri?: unknown) => trusted() && waves.choose(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.cancelRun', () => trusted() && jobs.cancel());
   register('kirimasim.openWaveform', (target?: Node | vscode.Uri) =>
     trusted() && openWaveform(services, registry, target));
@@ -801,6 +854,11 @@ export function activate(context: vscode.ExtensionContext): Api {
           await vscode.window.showTextDocument(doc, { preview: true });
         }
       }
+      return;
+    }
+    const result = spiceResult(entry);
+    if (result?.paths.length) {
+      await waves.show(result);
       return;
     }
     const folder = folderOf(entry);
@@ -1068,6 +1126,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         jobs.release(key);
         schematic.release(key);
         spice.release(key);
+        waves.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
           unwatch(entry);
@@ -1107,7 +1166,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, spice, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, spice, waves, showSpice: jobs.showSpice, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
     marks: (uri) => details.marks(uri) };
 }
 

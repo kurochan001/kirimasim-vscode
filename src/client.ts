@@ -33,6 +33,8 @@ export interface ClientOptions {
   uvm?: string;
   /** One inspection of a netlist. An empty path searches PATH for kirimaspice. */
   spice?: { path: string; libraries: string[] };
+  /** The waveforms of one SPICE result. */
+  waves?: boolean;
   /** A function is read for each request, so a changed setting needs no new connection. */
   timeoutMs: number | (() => number);
   log?: (line: string) => void;
@@ -102,6 +104,9 @@ export class ServiceClient {
     }
     if (o.spice !== undefined) {
       args.push('--spice=' + o.spice.path, ...o.spice.libraries.map((folder) => '--spice-library=' + folder));
+    }
+    if (o.waves) {
+      args.push('--waves');
     }
     const spawn = o.spawn ?? nodeSpawn;
     let child: ChildProcess;

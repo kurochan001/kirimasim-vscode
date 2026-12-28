@@ -1,0 +1,38 @@
+/* Copyright (c) 2026 The kirimasim Authors
+   SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
+/* The frame of the page (header, notice, buttons) comes from media/schematic/page.css. */
+/* The colours of the lines, in a fixed order. Neighbours differ also for the common kinds of colour blindness, and every line has a mark of its own shape. */
+body { --line-1: #257de0; --line-2: #f47230; --line-3: #00b894; --line-4: #f2a600; --line-5: #ee7fac; --line-6: #008a17; --line-7: #6a4ce2; --line-8: #ec4647;
+  --grid: color-mix(in srgb, var(--vscode-editor-foreground) 12%, var(--vscode-editor-background)); }
+body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { --line-1: #338ced; --line-2: #e76624; --line-3: #00a888; --line-4: #d28e05; --line-5: #e24d8b; --line-6: #0aac23;
+  --line-7: #9887ef; --line-8: #eb6263; }
+#plots, #form { font: inherit; padding: 2px 6px; max-width: 24em; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-contrastBorder, transparent)); border-radius: 2px; }
+#counts { flex: 1 1 auto; }
+.tools button[aria-pressed="true"] { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.tools button[data-active] { text-decoration: underline; }
+.tools button:disabled, select:disabled { opacity: 0.6; cursor: default; }
+#stale button { margin-left: 12px; font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
+#notes { padding: 6px 12px; background: var(--vscode-inputValidation-warningBackground); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder); }
+main { display: flex; }
+#signals { flex: 0 0 auto; width: min(15em, 35%); display: flex; flex-direction: column; gap: 4px; padding: 6px 0 6px 12px; box-sizing: border-box; border-right: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
+#find { flex: 0 0 auto; max-width: none; margin-right: 8px; }
+#list { flex: 1; overflow: auto; }
+#list label { display: flex; align-items: center; gap: 4px; padding: 1px 4px 1px 0; cursor: pointer; font-family: var(--vscode-editor-font-family, monospace); }
+#list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#list input { flex: 0 0 auto; margin: 0; accent-color: var(--vscode-focusBorder); }
+#found { flex: 0 0 auto; white-space: normal; padding-right: 8px; }
+#view { position: relative; flex: 1; min-width: 0; overflow: hidden auto; }
+#plot { display: block; touch-action: pan-y; cursor: crosshair; outline: none; }
+#view:has(#plot:focus-visible) { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#band { position: absolute; top: 0; bottom: 0; background: var(--vscode-editor-selectionBackground); opacity: 0.4; pointer-events: none; }
+#bottom { max-height: 40%; overflow: auto; padding: 4px 12px; border-top: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
+#bottom.alone { flex: 1; max-height: none; border-top: 0; } /* An operating point has values and no lines. */
+#more, #note { color: var(--vscode-descriptionForeground); }
+#values { border-collapse: collapse; font-family: var(--vscode-editor-font-family, monospace); }
+#values th, #values td { padding: 2px 20px 2px 0; text-align: right; font-weight: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#values th:first-child { text-align: left; }
+#values thead th { color: var(--vscode-descriptionForeground); }
+#values button { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
+.sign { width: 22px; height: 12px; margin-right: 6px; vertical-align: middle; }
+#said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

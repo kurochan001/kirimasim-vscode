@@ -342,6 +342,20 @@ test('RUN-03 only a stopped rerun keeps a result, and only a rerun names a file 
   }
 });
 
+test('SPICE-05 a run of kirimaspice names its waveforms and the files that it read', async () => {
+  const hash = '1'.repeat(64);
+  const spice: Preview = { ...plan, kind: 'spice', top: undefined, netlist: 'deck/top.sp', sources: { 'deck/top.sp': 'abc' }, result: 'runs/job1/waves.raw' };
+  assert.equal(subject(spice), 'deck/top.sp');
+  assert.deepEqual(inputPaths(spice), ['deck/top.sp']);
+  const end = { state: 'finished', exitCode: 1, version: '0.0.4', sourcesVerified: true, waves: { 'waves.raw': hash, 'waves_ac_r_1000.csv': hash }, inputFiles: { 'deck/top.sp': hash, '/lib/x.inc': hash } } as const;
+  for (const [change, state, preview] of [[{}, 'finished'], [{ waves: {} }, 'finished'], [{ waves: undefined, inputFiles: undefined }, 'finished'],
+    [{ waves: { '../waves.raw': hash } }, 'endUnconfirmed'], [{ waves: { 'waves.raw': 'x' } }, 'endUnconfirmed'], [{ waves: null }, 'endUnconfirmed'], [{ inputFiles: { 'deck/top.sp': 1 } }, 'endUnconfirmed'],
+    [{ result: spice.result, resultSha256: hash }, 'endUnconfirmed'], [{ state: 'cancelled', stopReason: 'requested' }, 'endUnconfirmed'], [{}, 'endUnconfirmed', { ...spice, kind: 'scan' }]] as Array<[object, string, Preview?]>) {
+    const final = await simulateFor(preview ?? spice, { state: 'running' }, { ...end, ...change }).job.run(() => undefined);
+    assert.equal(final.state, state, JSON.stringify(change));
+  }
+});
+
 test('T37 a late status cannot put a stopped job back into an earlier phase', async () => {
   const pending = { state: 'stopping', stopReason: 'timeout' } as const;
   for (const [first, late] of [[{ state: 'running' }, { state: 'waiting' }],

@@ -108,7 +108,7 @@ export class Services implements vscode.Disposable {
   ) {}
 
   private make(folder: vscode.WorkspaceFolder, tool?: { runner: string } | { viewer: string } | { uvm: string }
-    | { spice: { path: string; libraries: string[] } }): ServiceClient {
+    | { spice: { path: string; libraries: string[] } } | { waves: true }): ServiceClient {
     if (!vscode.workspace.isTrusted) {
       throw ServiceError.of(CLIENT_CODES.unavailable, vscode.l10n.t('The workspace is not trusted.'));
     }
@@ -144,7 +144,7 @@ export class Services implements vscode.Disposable {
 
   /** The caller owns this connection. It cannot serve results or control another job. */
   runner(folder: vscode.WorkspaceFolder, request: RunRequest): ServiceClient {
-    const setting = request.kind === 'scan' ? 'unrPath'
+    const setting = request.kind === 'scan' ? 'unrPath' : request.kind === 'spice' ? 'spicePath'
       : request.kind === 'rerun' ? 'regressPath' : request.kind === 'formal' ? (request.backend === 'native' ? 'formalNativePath' : 'formalPath')
       : 'executablePath';
     const binary = vscode.workspace.getConfiguration('kirimasim', folder.uri).get<string>(setting) ?? '';
@@ -157,6 +157,11 @@ export class Services implements vscode.Disposable {
     const libraries = config.get<unknown>('spiceLibraryFolders');
     return this.make(folder, { spice: { path: config.get<string>('spicePath') ?? '',
       libraries: Array.isArray(libraries) ? libraries.filter((path): path is string => typeof path === 'string' && path !== '') : [] } });
+  }
+
+  /** The waveforms of one SPICE result. The panel ends the connection. */
+  waves(folder: vscode.WorkspaceFolder): ServiceClient {
+    return this.make(folder, { waves: true });
   }
 
   viewer(folder: vscode.WorkspaceFolder): ServiceClient {

@@ -138,6 +138,31 @@ export class Level {
     };
   }
 
+  /** The name of a net in the results. */
+  resultName(net: string): string {
+    return this.sheet.names.find(([name]) => name === net)?.[1] ?? net;
+  }
+
+  /** What a result can call the selection. The first group of which it holds a signal is the one to show. */
+  signals(selection: Selection): string[][] {
+    const voltage = (net: string) => net === GROUND ? [] : [`v(${this.resultName(net)})`];
+    const { path } = this.trail[this.trail.length - 1];
+    if (path === undefined) {
+      return []; // The body of a subcircuit without an instance has no results.
+    }
+    if ('net' in selection) {
+      return [voltage(selection.net)].filter((group) => group.length);
+    }
+    const element = this.circuit.elements[selection.element];
+    const name = (path ? `${path}.` : '') + element.name;
+    const current = (terminal: Terminal) => `i(${name}:${terminal.name})`;
+    const whole = [`i(${name})`];
+    const groups = selection.terminal === undefined ? [whole, element.terminals.map(current)]
+      : [[current(element.terminals[selection.terminal])], ...(element.terminals.length === 2 ? [whole] : []),
+        voltage(this.sheet.elements[selection.element].terminals[selection.terminal].net)];
+    return groups.filter((group) => group.length);
+  }
+
   /** The way into the body of an X element. */
   inside(index: number): Step[] | undefined {
     const element = this.circuit.elements[index];
@@ -205,6 +230,37 @@ export function follow(netlist: Netlist, trail: Step[]): Level {
     level = new Level(netlist, next);
   }
   return level;
+}
+
+/** Where the circuit has a signal of its results, such as `v(x1.mid)`, `i(v1)` or `i(x1.m3:d)`. */
+export function find(netlist: Netlist, file: string, signal: string): { trail: Step[]; selection: Selection } | undefined {
+  const [, kind, name] = /^([vi])\((.+)\)$/.exec(signal.toLowerCase()) ?? [];
+  let trail: Step[] | undefined = name ? top(file) : undefined;
+  while (trail) {
+    const level: Level = new Level(netlist, trail);
+    const { path } = trail[trail.length - 1];
+    if (kind === 'v') {
+      const nets = [...level.circuit.ports, ...level.sheet.elements.flatMap((e) => e.terminals.map((t) => t.net))];
+      const net = nets.find((n) => n !== GROUND && level.resultName(n).toLowerCase() === name);
+      if (net !== undefined) {
+        return { trail, selection: { net } };
+      }
+    } else {
+      const own = path ? name.slice(path.length + 1) : name;
+      for (const [element, { name: device, terminals }] of level.circuit.elements.entries()) {
+        const terminal = terminals.findIndex((t) => `${device}:${t.name}`.toLowerCase() === own);
+        if (terminal >= 0 || device.toLowerCase() === own) {
+          return { trail, selection: terminal < 0 ? { element } : { element, terminal } };
+        }
+      }
+    }
+    // Into the instance that holds it
+    trail = level.circuit.elements.map((_, e) => level.inside(e)).find((way) => {
+      const inner = way?.[way.length - 1].path;
+      return inner !== undefined && name.startsWith(`${inner.toLowerCase()}.`);
+    });
+  }
+  return undefined;
 }
 
 /** The subcircuits of a file without a circuit of its own, such as a library. */

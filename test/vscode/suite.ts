@@ -12,6 +12,7 @@ import { ServiceError } from '../../src/protocol';
 import type { RunEntry } from '../../src/runs';
 import { Drawn, LIMIT } from '../../src/schematic';
 import type { SpiceDrawn } from '../../src/spice';
+import type { WavesDrawn } from '../../src/spiceWaves';
 import { matchEditor } from '../../src/services';
 import { memberText, type Node } from '../../src/views';
 import { momentText, openWaveform, suggested } from '../../src/waveform';
@@ -2113,6 +2114,168 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await Promise.all([netlist, included].map((file, i) => vscode.workspace.fs.writeFile(file, originals[i])));
     }
     assert.equal(spice.current, undefined);
+  });
+
+  await step('SPICE-04, T41 and T51 show the waveforms of a result, and ask before a changed file is read again', async () => {
+    const { waves } = api;
+    const file = uri('spice/waves/step.raw');
+    const original = await vscode.workspace.fs.readFile(file);
+    // A panel can draw again when its size changes, so each wait names the panels that it does not mean.
+    const drawn = (what: string, work: () => unknown, ...others: unknown[]) => new Promise<WavesDrawn>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`not drawn: ${what}`)), 30_000);
+      const done = waves.onDidDraw((drawing) => {
+        if (others.includes(drawing.panel)) { return; }
+        clearTimeout(timer);
+        done.dispose();
+        resolve(drawing);
+      });
+      void work();
+    });
+    try {
+      const first = await drawn('the file', () => vscode.commands.executeCommand('kirimasim.openSpiceWaveform', file));
+      const { panel } = first;
+      assert.deepEqual([first.plot, first.signals, first.begin, first.end], [0, ['v(in)', 'v(out)'], 0, 4e-3]);
+      assert.deepEqual(panel.files.map((f) => [f.path, f.size]), [['spice/waves/step.raw', original.length]]);
+      await vscode.commands.executeCommand('kirimasim.openSpiceWaveform', file);
+      assert.deepEqual(waves.open, [panel], 'a file has one panel');
+      const more = await drawn('one more signal', () => panel.add(['v(nowhere)'], ['I(V1)'], ['v(out)']));
+      assert.deepEqual(more.signals, ['v(in)', 'v(out)', 'i(v1)']);
+
+      // Whatever the page sends, it reads only signals of the files that the panel holds.
+      const zero = Buffer.alloc(8).toString('base64');
+      for (const message of [undefined, 'plot', { type: 'plot', plot: 7 }, { type: 'plot', plot: '0' }, { type: 'read', plot: 0, items: [['v(in)', 'value']], begin: zero, end: zero, columns: 9, log: false },
+        { type: 'read', plot: 0, items: [[0, 'value']], begin: '../x', end: zero, columns: 9, log: false }, { type: 'at', plot: 0, cursor: 'A', signals: [-1], parts: ['value'], x: zero, branch: 0 },
+        { type: 'plot', plot: 0, request: -1 }]) {
+        await panel.receive(typeof message === 'object' ? { request: 1, ...message } : message);
+      }
+      assert.deepEqual(waves.open, [panel]);
+
+      const text = Buffer.from(original).toString();
+      await vscode.workspace.fs.writeFile(file, Buffer.from(text.slice(0, text.lastIndexOf(' 5\t')).replace(/v\(out\)/, 'v(end)')));
+      await until('the note on the changed file', () => (panel as unknown as { stale?: string }).stale);
+      const again = await drawn('the changed file', () => panel.load());
+      assert.deepEqual([again.panel, again.signals, again.end], [panel, ['v(in)', 'i(v1)'], 3e-3], 'the signals that are still there stay');
+
+      const table = await drawn('the table', () => vscode.commands.executeCommand('kirimasim.openSpiceWaveform', uri('spice/waves/pole_ac.csv')), panel);
+      assert.deepEqual([table.signals, table.begin, table.end], [['v(in)', 'v(out)'], 1, 1e4]);
+      assert.equal(waves.open.length, 2);
+      // A file that is no result opens a panel with the reason.
+      await vscode.commands.executeCommand('kirimasim.openSpiceWaveform', uri('spice/top.sp'));
+      assert.ok((waves.open.at(-1) as unknown as { error?: string }).error);
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.writeFile(file, original);
+    }
+    await until('the panels are closed', () => !waves.open.length);
+  });
+
+  await step('SPICE-03, SPICE-05 and T51 run a netlist and lead from its waveforms to the schematic and back', async () => {
+    const { spice, waves } = api;
+    const [netlist, included] = [uri('spice/run.sp'), uri('spice/lib/buf.inc')];
+    const original = await vscode.workspace.fs.readFile(included);
+    const text = 'Two buffers\n.include lib/buf.inc\nV1 in 0 5\nX1 in mid buf\nX2 mid out buf\nR1 out 0 1k\n* write\n.op\n.tran 1m 4m\n.ac dec 1 1 100\n.end\n';
+    await vscode.workspace.fs.writeFile(netlist, Buffer.from(text));
+    const before = new Set(api.registry.all());
+    const runs = () => api.registry.all().filter((entry) => !before.has(entry) && entry.opened?.operation === 'spice');
+    const details: string[] = [];
+    let answer = true;
+    const jobs = new Jobs(api.services, async () => assert.fail('a run of kirimaspice has a record, but no result of kirimasim'), {
+      showOpenDialog: async () => undefined, showInputBox: async () => undefined, showQuickPick: async () => undefined,
+      showWarningMessage: async (message, options, ...items) => {
+        details.push(`${message}\n${options.detail}`);
+        return answer ? items.at(-1) : undefined;
+      },
+    });
+    jobs.showSpice = api.showSpice;
+    const drawn = (what: string, work: () => unknown, ...others: unknown[]) => new Promise<WavesDrawn>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`not drawn: ${what}`)), 60_000);
+      const done = waves.onDidDraw((drawing) => {
+        if (others.includes(drawing.panel)) { return; }
+        clearTimeout(timer);
+        done.dispose();
+        resolve(drawing);
+      });
+      void work();
+    });
+    const send = (message: object) => spice.receive({ request: spice.current?.request, ...message });
+    const { approve } = spice;
+    spice.approve = async () => true;
+    const original_ = vscode.window.showWarningMessage;
+    const warned: string[] = [];
+    Object.assign(vscode.window, { showWarningMessage: async (message: string) => { warned.push(message); } });
+    try {
+      const doc = await vscode.workspace.openTextDocument(included);
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(included, new vscode.Position(0, 0), '* unsaved\n');
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      answer = false;
+      await jobs.runSpice(netlist);
+      assert.match(details[0], /kirimaspice\?[^]*spice\/run\.sp[^]*--raw-binary-out=waves\.raw[^]*Unsaved edits in "?spice\/lib\/buf\.inc/, 'every unsaved file of the folder may be an included one');
+      assert.deepEqual([runs(), waves.open], [[], []], 'nothing starts without the answer');
+      await doc.save();
+      answer = true;
+
+      const first = await drawn('the run', () => jobs.runSpice(netlist));
+      const [entry] = runs();
+      const { result } = first.panel;
+      assert.deepEqual([first.signals, first.end, result.netlist], [['v(in)', 'v(mid)', 'v(out)'], 4e-3, 'spice/run.sp'], 'the operating point comes first in the file, but has no axis');
+      assert.deepEqual(result.paths, ['waves.raw', 'waves_ac.csv'].map((name) => `${entry.path}/${name}`));
+      assert.deepEqual(Object.keys(result.read!), ['spice/run.sp', 'spice/lib/buf.inc']);
+      assert.deepEqual([entry.opened?.state, entry.opened?.recordedExitCode, entry.opened?.sourcesVerified], ['finished', 0, true]);
+      const names = (await vscode.workspace.fs.readDirectory(uri('spice'))).map(([name]) => name);
+      assert.ok(!names.some((name) => /^(waves.*\.(raw|csv|ssf)|extra\.raw)$/.test(name)), 'nothing is written beside the netlist');
+
+      // From a signal to the schematic, which is opened for it, and back
+      await first.panel.receive({ request: 1, type: 'goto', plot: 1, name: 'v(mid)' });
+      await until('the net in the schematic', () => spice.current?.selection);
+      assert.deepEqual([spice.current?.path, spice.current?.selection], ['spice/run.sp', { net: 'mid' }]);
+      await first.panel.receive({ request: 1, type: 'goto', plot: 1, name: 'v(nowhere)' });
+      await until('the word on the unknown name', () => warned.find((message) => message.includes('v(nowhere)')));
+      await send({ type: 'open', element: 1 });
+      await send({ type: 'select', selection: { net: 'b' } });
+      const back = await drawn('the port of the instance', () => send({ type: 'wave' }));
+      assert.deepEqual([back.panel, back.signals], [first.panel, ['v(in)', 'v(mid)', 'v(out)']], 'the port b of X1 is the net mid');
+      await first.panel.receive({ request: 1, type: 'goto', plot: 1, name: 'v(out)' });
+      await until('the net of the top level', () => spice.current?.level?.trail.length === 1);
+      assert.deepEqual(spice.current?.selection, { net: 'out' });
+
+      // After an edit the netlist is another one, and the old waveforms no longer belong to it.
+      const count = warned.length;
+      await vscode.workspace.fs.writeFile(included, Buffer.from('.subckt buf a b\nR1 a b 200\n.ends\n'));
+      await spice.open(netlist);
+      await send({ type: 'select', selection: { net: 'out' } });
+      await send({ type: 'wave' });
+      await first.panel.receive({ request: 1, type: 'goto', plot: 1, name: 'v(out)' });
+      await until('two warnings', () => warned.length >= count + 2);
+      assert.match(warned[count], /changed since its last run/);
+      assert.match(warned[count + 1], /does not show the files that this run read/);
+
+      // The new run has a panel of its own, and the record leads to it again.
+      const second = await drawn('the second run', () => jobs.runSpice(netlist), first.panel);
+      assert.equal(waves.open.length, 2);
+      second.panel.panel.dispose();
+      const node = await until('the waveform of the record', async () => {
+        const run = (await children(api.runs)).find((n) => n.type === 'run' && n.entry === runs()[1]);
+        return run && (await children(api.runs, run)).find((n) => n.type === 'output' && !n.streamId);
+      });
+      const again = await drawn('the waveform of the record', () => vscode.commands.executeCommand('kirimasim.openRunOutput', node), first.panel);
+      assert.deepEqual(again.signals, second.signals);
+
+      // A file that is not the one of the record is not shown as its waveform.
+      again.panel.panel.dispose();
+      const wave = uri(`${runs()[1].path}/waves.raw`);
+      await vscode.workspace.fs.writeFile(wave, await vscode.workspace.fs.readFile(uri('spice/waves/step.raw')));
+      await vscode.commands.executeCommand('kirimasim.openRunOutput', node);
+      assert.match((waves.open.at(-1) as unknown as { error?: string }).error ?? '', /is not the file that the run wrote/);
+    } finally {
+      Object.assign(vscode.window, { showWarningMessage: original_ });
+      spice.approve = approve;
+      jobs.dispose();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.writeFile(included, original);
+      await vscode.workspace.fs.delete(netlist);
+    }
+    await until('the panels are closed', () => !waves.open.length && !spice.current);
   });
 
   await step('SPICE-12 and T52 keep the places of the symbols in a file beside the netlist, and undo each move', async () => {
@@ -4825,6 +4988,9 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     assert.equal(api.schematic.current, undefined);
     await vscode.commands.executeCommand('kirimasim.openSpiceSchematic', vscode.Uri.joinPath(folder.uri, 'spice/top.sp'));
     assert.equal(api.spice.current, undefined);
+    await vscode.commands.executeCommand('kirimasim.openSpiceWaveform', vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
+    await vscode.commands.executeCommand('kirimasim.runSpice', vscode.Uri.joinPath(folder.uri, 'spice/top.sp'));
+    assert.equal(api.waves.open.length, 0);
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'firstError' });
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     assert.equal(entry, undefined);

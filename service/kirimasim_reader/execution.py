@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, design, formal, regression, rerun, scan, strictjson, unr
+from . import check, design, formal, regression, rerun, scan, spice_run, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
 from .records import LOG_LIMIT, SCHEMATIC, TERMINAL, WAVE_DIGEST, formal_arguments, planned_waveform, simulator_args
@@ -96,9 +96,10 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         "scan": {"plan"},
         "formal": {"sources", "top", "depth", "backend", "antecedents"},
         "rerun": {"regression", "resultsSha256", "root", "test"},
+        "spice": {"netlist"},
     }
     if kind not in allowed:
-        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal, scan or rerun", field="kind")
+        raise ReaderError(INVALID_INPUT, "expected inspect, simulation, formal, scan, rerun or spice", field="kind")
     if params.keys() - allowed[kind] - {"kind", "timeoutSeconds"}:
         raise ReaderError(INVALID_INPUT, "unexpected run settings")
     timeout = check.integer(params, "timeoutSeconds") if "timeoutSeconds" in params else 600
@@ -111,6 +112,9 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
     elif kind == "rerun":
         command = rerun.prepare(inputs.root, params, output, read=inputs.read)
         name = "kirimasim-regress"
+    elif kind == "spice":
+        command = spice_run.prepare(inputs.root, params, output, read=inputs.read)
+        name = "kirimaspice"
     elif kind == "formal":
         command = _formal(inputs, params, output)
         name = "kirimasim-formal-native" if command["backend"] == "native" else "kirimasim-formal"
@@ -247,6 +251,8 @@ def _outputs_available(folder: int, plan: Record) -> bool:
         names.append("coverage.json")
         if wave := planned_waveform(plan["output"], plan["args"]):
             names.append(os.path.basename(wave))
+    if plan["kind"] == "spice":
+        names.append("waves.ssf")
     for name in names:
         try:
             os.stat(name, dir_fd=folder, follow_symlinks=False)
@@ -512,6 +518,8 @@ class Execution:
             except FileExistsError:
                 result["outputConflict"] = True
                 return
+            spice = plan["kind"] == "spice"
+            known = spice_run.inputs(self.root, plan, self.stop.is_set, monitor_process) if spice else {}
             # A long input list must not delay accepting a stop or disconnect.
             current = not self.stop.is_set() and inputs.files_current() and inputs.tools_current()
             # Serialize launch with cancel and EOF. After launch only the monitor
@@ -543,7 +551,14 @@ class Execution:
                 # Keep the observed exit independent of anything learned from the result file.
                 candidate = result.copy()
                 design_sha256 = capture.hashes["design.json"].hexdigest() if inspection else None
-                self._artifact(plan, candidate, design_sha256)
+                if spice:
+                    candidate.update(known, waves=spice_run.waves(self.root, plan))
+                    if "inputFiles" in known:
+                        # The program names and hashes its files again. A library can lie where the service opens nothing.
+                        again = spice_run.inputs(self.root, plan, self.stop.is_set, monitor_process)
+                        candidate["sourcesVerified"] = again == known
+                else:
+                    self._artifact(plan, candidate, design_sha256)
                 if candidate["exitCode"] == 2:
                     if plan.get("schematic") and self._refused(plan, f"invalid inspect option '{SCHEMATIC}'"):
                         candidate["schematicRefused"] = True

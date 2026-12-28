@@ -9,7 +9,7 @@ import * as vscode from 'vscode';
 import type { ServiceClient } from './client';
 import { apply, difference, Edit, editable, Editor, inverse, leftovers, Refusal, Target } from './edit';
 import { Change, LayoutFile, watchFile } from './layoutFile';
-import { choose, follow, Level, library, Netlist, NetlistError, Place, Selection, SourceFile, Step, top } from './netlist';
+import { choose, find, follow, Level, library, Netlist, NetlistError, Place, Selection, SourceFile, Step, top } from './netlist';
 import { checked, ENDING, Places, placed, placesFor } from './places';
 import { DetailResult, isObject, ServiceError } from './protocol';
 import { utf16Column, verifiedBytes } from './records';
@@ -93,6 +93,11 @@ async function confirmFile(folder: vscode.WorkspaceFolder, netlist: string, name
   return await vscode.window.showInformationMessage(t('Keep the places of the symbols in a file?'), { modal: true, detail: noLinks(detail) }, create) === create;
 }
 
+/** Whether a run read the files that a drawing shows. Paths and SHA-256 must agree, and none may be missing. */
+export function sameFiles(files: readonly SourceFile[], read: { [path: string]: string } | undefined): boolean {
+  return !!read && files.length === Object.keys(read).length && files.every((file) => read[file.path] === file.sha256);
+}
+
 export class SpiceView implements vscode.Disposable {
   private panel?: vscode.WebviewPanel;
   private shown?: Shown;
@@ -128,6 +133,8 @@ export class SpiceView implements vscode.Disposable {
   approve = confirm;
   /** Asks before the file with the places is created. */
   approveFile = confirmFile;
+  /** Shows a selection in the waveforms of the last run. Each group holds names that the results may have. */
+  showWaveform: (shown: Shown, groups: string[][]) => Promise<void> = async () => undefined;
   /** Asks what an edit needs. */
   ask = asks;
   private readonly ended = new vscode.EventEmitter<SpiceDrawn>();
@@ -377,7 +384,7 @@ export class SpiceView implements vscode.Disposable {
 <div class="tools">${button('turn', t('Rotate (R)'), t('Rotate'), ' disabled')}${button('mirror', t('Mirror (X)'), t('Mirror'), ' disabled')}${
       button('undo', t('Undo'), undefined, ' disabled')}${button('redo', t('Redo'), undefined, ' disabled')}${
       button('automatic', t('Place Automatically'), t('Auto'), ' disabled')}</div>
-<div class="tools">${button('goto', t('Show in Netlist'), undefined, ' disabled')}${button('connections', t('Connections'), undefined, ' aria-pressed="false" disabled')}${
+<div class="tools">${button('goto', t('Show in Netlist'), undefined, ' disabled')}${button('wave', t('Show in Waveform (W)'), t('Waveform'), ' disabled')}${button('connections', t('Connections'), undefined, ' aria-pressed="false" disabled')}${
       button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
 <div id="stale" role="alert" hidden></div>
 <main><svg id="drawing" role="group" aria-label="${text(t('SPICE Schematic'))}"></svg>
@@ -488,6 +495,13 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       this.go(level.trail.slice(0, message.index + 1));
     } else if (message.type === 'goto') {
       await this.goto();
+    } else if (message.type === 'wave' && shown.selection) {
+      const groups = level.signals(shown.selection);
+      if (groups.length) {
+        await this.showWaveform(shown, groups);
+      } else {
+        warn(t('The results have no signal for this: ground is always 0 V, and a subcircuit needs an instance.'));
+      }
     } else if (message.type === 'edit') {
       const wish = this.wish(level, message);
       if (wish) {
@@ -892,6 +906,31 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
       this.showMarks();
       this.send({ type: 'select', request: shown.request, selection: found });
     }
+  }
+
+  /** Show in Schematic: a signal of a run, if the drawing shows the files that the run read. */
+  async locate(folder: vscode.WorkspaceFolder, netlist: string, signal: string, read: { [path: string]: string } | undefined): Promise<void> {
+    const shows = () => this.shown && !this.shown.error && this.shown.path === netlist && rootKey(this.shown.folder) === rootKey(folder) ? this.shown : undefined;
+    if (!shows()?.level) {
+      await this.open(vscode.Uri.joinPath(folder.uri, netlist));
+    }
+    const shown = shows();
+    if (!shown?.level) {
+      return; // Not confirmed, or an error that the panel shows
+    }
+    if (!sameFiles(shown.files, read)) {
+      return warn(t('The schematic does not show the files that this run read. Save the netlist and run it again to link them.'));
+    }
+    const found = find(shown.level.netlist, path.posix.basename(netlist), signal);
+    if (!found) {
+      return warn(t('The schematic has nothing with the name {0}.', signal));
+    }
+    this.panel?.reveal(undefined, false);
+    if (found.trail.length !== shown.level.trail.length || found.trail.some((step, i) => step.path !== shown.level!.trail[i].path)) {
+      this.go(found.trail);
+    }
+    this.select(found.selection);
+    this.send({ type: 'select', request: this.shown?.request, selection: found.selection });
   }
 
   /** Show in Netlist: the only way from the drawing into another file. */

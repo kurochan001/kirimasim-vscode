@@ -250,6 +250,7 @@ async function runMode(mode: 'trusted' | 'untrusted'): Promise<boolean> {
     chmodSync(spice, 0o700);
     mkdirSync(path.join(tmp, 'a', 'spice', 'lib'), { recursive: true });
     writeFileSync(path.join(tmp, 'a', 'spice', 'top.sp'), 'Two buffers\n.include lib/buf.inc\nV1 in 0 5\nX1 in mid buf\nX2 mid out buf\nR1 out 0 1k\n.op\n.end\n');
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'waves'), path.join(tmp, 'a', 'spice', 'waves'), { recursive: true });
     writeFileSync(path.join(tmp, 'a', 'spice', 'lib', 'buf.inc'), '.subckt buf a b\nR1 a b 100\nC1 b 0 1p\n.ends\n');
     cpSync(path.join(ROOT, 'test', 'fixtures', 'unr'), path.join(tmp, 'a', 'test', 'fixtures', 'unr'), { recursive: true });
     for (const name of ['design.sv', 'control.sv', 'toggle.sv', 'schematic.sv']) {

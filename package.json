@@ -231,10 +231,24 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "kirimasim.runSpice",
+        "title": "%command.runSpice%",
+        "category": "Kirimasim",
+        "icon": "$(play)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
         "command": "kirimasim.openSpiceSchematic",
         "title": "%command.openSpiceSchematic%",
         "category": "Kirimasim",
         "icon": "$(circuit-board)",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "command": "kirimasim.openSpiceWaveform",
+        "title": "%command.openSpiceWaveform%",
+        "category": "Kirimasim",
+        "icon": "$(graph-line)",
         "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
       },
       {
@@ -470,6 +484,16 @@
           "command": "kirimasim.openSpiceSchematic",
           "when": "isWorkspaceTrusted && resourceScheme =~ /^(file|vscode-remote)$/ && resourceExtname =~ /^\\.(sp|cir|ckt|spice)$/i",
           "group": "navigation@93"
+        },
+        {
+          "command": "kirimasim.runSpice",
+          "when": "isWorkspaceTrusted && resourceScheme =~ /^(file|vscode-remote)$/ && resourceExtname =~ /^\\.(sp|cir|ckt|spice)$/i",
+          "group": "navigation@92"
+        },
+        {
+          "command": "kirimasim.openSpiceWaveform",
+          "when": "isWorkspaceTrusted && resourceScheme =~ /^(file|vscode-remote)$/ && resourceFilename =~ /(\\.raw|_(ac|disto)(_.*)?\\.csv)$/i",
+          "group": "navigation@94"
         }
       ],
       "editor/title": [
@@ -477,6 +501,11 @@
           "command": "kirimasim.openSpiceSchematic",
           "when": "isWorkspaceTrusted && resourceScheme =~ /^(file|vscode-remote)$/ && (resourceExtname =~ /^\\.(sp|cir|ckt|spice)$/i || resourceLangId == spice)",
           "group": "navigation@1"
+        },
+        {
+          "command": "kirimasim.runSpice",
+          "when": "isWorkspaceTrusted && resourceScheme =~ /^(file|vscode-remote)$/ && (resourceExtname =~ /^\\.(sp|cir|ckt|spice)$/i || resourceLangId == spice)",
+          "group": "navigation@2"
         }
       ]
     },

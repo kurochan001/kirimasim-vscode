@@ -1,0 +1,400 @@
+// The waveform panel of a SPICE result (SPICE-04). The service keeps the files open and thins the signals,
+// the page draws them. This module passes on what the page asks for, after it has checked its form.
+
+import { randomBytes } from 'node:crypto';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import type { ServiceClient } from './client';
+import { watchFile } from './layoutFile';
+import { isObject, Json, ServiceError } from './protocol';
+import { folderPath, rootKey, Services } from './services';
+import { noLinks } from './text';
+
+const t = vscode.l10n.t;
+const warn = (message: string) => void vscode.window.showWarningMessage(noLinks(message));
+
+/** Reading a large file or a signal of it for the first time takes longer than other requests. */
+const READ_MS = 120_000;
+const MOST_ITEMS = 32;
+
+interface PlotInfo {
+  file: number;
+  name: string;
+  title: string;
+  points: number;
+  signals: number;
+  complex: boolean;
+  /** Missing for an operating point. */
+  axis?: { name: string; kind: string };
+  /** What the header promises, if the file holds other points. */
+  promised?: number;
+}
+
+interface Opened {
+  files: Array<{ path: string; size: number; sha256: string }>;
+  notes: Array<{ kind: string; path?: string; bytes?: number; limit?: number; message?: string }>;
+  plots: PlotInfo[];
+}
+
+interface PlotPage {
+  plot: number;
+  total: number;
+  signals: Array<{ name: string; kind: string }>;
+  [key: string]: unknown;
+}
+
+/** What the page reports when it has drawn everything that it asked for. */
+export interface WavesDrawn {
+  panel: WavePanel;
+  plot: number;
+  signals: string[];
+  begin?: number;
+  end?: number;
+}
+
+/** What a panel shows: files of one folder, and the run that wrote them, if one did. */
+export interface Result {
+  folder: vscode.WorkspaceFolder;
+  /** Relative to the folder. */
+  paths: string[];
+  title: string;
+  /** The directory of the run, `runs/<id>`. */
+  run?: string;
+  /** What the record of the run says: its netlist, and the SHA-256 of the files that it wrote and read. */
+  netlist?: string;
+  written?: { [path: string]: string };
+  read?: { [path: string]: string };
+}
+
+const isIndex = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const isDouble = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9+/]{11}=$/.test(value);
+
+export class WavePanel implements vscode.Disposable {
+  private ready = false;
+  private request = 0;
+  private client?: ServiceClient;
+  private opened?: Opened;
+  private error?: string;
+  private stale?: string;
+  private plot = 0;
+  /** What the schematic asked for before the page could show it. Of each request the page takes the first group that it knows. */
+  private asked: string[][][] = [];
+  private shownOnce = false;
+  /** The page has the signals of `plot`. */
+  private shown = false;
+  private readonly watchers: vscode.Disposable[];
+
+  constructor(readonly result: Result, readonly panel: vscode.WebviewPanel, private readonly services: Services,
+    private readonly goto: (panel: WavePanel, name: string) => void, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void) {
+    panel.webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
+    panel.onDidDispose(() => this.dispose());
+    this.watchers = result.run === undefined ? result.paths.map((file) => watchFile(vscode.Uri.joinPath(result.folder.uri, file), () => {
+      this.stale = t('The file has changed. The panel shows what it held before.');
+      this.send({ type: 'stale', text: this.stale });
+    })) : []; // Nothing writes to the directory of a run once it has ended.
+  }
+
+  get files(): Opened['files'] {
+    return this.opened?.files ?? [];
+  }
+
+  async load(): Promise<void> {
+    const request = this.leave();
+    this.opened = this.error = this.stale = undefined;
+    this.shown = false;
+    const client = this.client = this.services.waves(this.result.folder);
+    try {
+      await client.start();
+      const opened = await client.request<Opened>('waves.open', { paths: this.result.paths }, READ_MS);
+      if (request !== this.request) {
+        return;
+      }
+      const { written } = this.result;
+      const other = written && opened.files.find((file) => written[file.path] !== file.sha256);
+      if (other) {
+        client.dispose();
+        this.error = t('{0} is not the file that the run wrote. Run the netlist again.', other.path);
+        return this.show();
+      }
+      this.opened = opened;
+      if (!this.shownOnce) { // A run with .op writes the operating point first.
+        this.plot = Math.max(0, opened.plots.findIndex((plot) => plot.axis && plot.points));
+      }
+      client.onClose((reason) => {
+        if (this.client === client) {
+          this.stale = t('The connection to the reader service was lost ({0}).', reason.code);
+          this.send({ type: 'stale', text: this.stale });
+        }
+      });
+    } catch (error) {
+      if (request !== this.request) {
+        return;
+      }
+      this.error = reasonOf(error);
+    }
+    this.show();
+  }
+
+  private notes({ notes, plots }: Opened): string[] {
+    return notes.map((note) => note.kind === 'failed' ? t('{0} cannot be read: {1}', note.path ?? '', note.message ?? '')
+      : note.kind === 'plots' ? t('Only the first {0} plots are shown.', note.limit ?? plots.length)
+      : t('{0} has {1} bytes behind its last plot, which are not shown.', note.path ?? '', note.bytes ?? 0));
+  }
+
+  private show(): void {
+    if (!this.ready || !(this.opened || this.error)) {
+      return;
+    }
+    if (!this.opened) {
+      this.send({ type: 'show', plots: [], notes: [], texts: this.texts(), fresh: true, error: this.error });
+      return;
+    }
+    const files = this.opened.files.length > 1;
+    this.send({ type: 'show', plot: this.plot, notes: this.notes(this.opened), texts: this.texts(), fresh: !this.shownOnce, linked: this.result.netlist !== undefined,
+      plots: this.opened.plots.map((plot) => ({ ...plot, name: files ? `${plot.name} (${path.posix.basename(this.opened!.files[plot.file].path)})` : plot.name })) });
+    this.send({ type: 'stale', text: this.stale });
+    this.shownOnce = true;
+  }
+
+  private texts(): object {
+    return {
+      signal: t('Signal'), value: t('Value'), pointer: t('Pointer'), schematic: t('Show in Schematic'), noMatch: t('No match'),
+      listed: t('{0} of {1} are listed. Type a part of the name.', '{0}', '{1}'), most: t('At most {0} signals are shown at once.', '{0}'),
+      missing: t('This plot has no {0}.', '{0}'),
+      unrecorded: t('This plot has no {0}. With .options savecurrents in the netlist, kirimaspice records the current of every element.', '{0}'), counts: t('{0} points · {1} signals', '{0}', '{1}'), points: t('{0} points', '{0}'), signals: t('{0} signals', '{0}'),
+      cut: t('the header promises {0}, the rest is missing', '{0}'), unfinished: t('the file was not completed'),
+      curve: t('curve {0} of {1}', '{0}', '{1}'), curves: t('{0} more curves are not drawn. Zoom in to see them.', '{0}'),
+      none: t('Choose a signal in the list.'), noPoints: t('This plot has no complete point.'), noPlots: t('The file holds no plot.'), reading: t('Reading…'),
+      parts: { value: '', db: t('Magnitude'), mag: t('Magnitude'), phase: t('Phase'), real: t('Real part'), imag: t('Imaginary part') },
+    };
+  }
+
+  private send(message: { type: string; [key: string]: unknown }): void {
+    if (this.ready) {
+      void this.panel.webview.postMessage({ request: this.request, ...message });
+    }
+  }
+
+  /** Show signals by their names in the netlist: the first group of which the plot has one. */
+  add(...groups: string[][]): void {
+    this.asked.push(groups);
+    this.panel.reveal(undefined, true);
+    if (this.shown) {
+      this.giveAsked();
+    }
+  }
+
+  private giveAsked(): void {
+    for (const groups of this.asked.splice(0)) {
+      this.send({ type: 'add', plot: this.plot, groups });
+    }
+  }
+
+  /** The page can only name plots and signals by their numbers, and places on the axis. */
+  async receive(message: unknown): Promise<void> {
+    if (!isObject(message)) {
+      return;
+    }
+    if (message.type === 'ready') {
+      this.ready = true;
+      this.show();
+      return;
+    }
+    const { client, opened, request } = this;
+    if (message.request !== request) {
+      return;
+    }
+    if (message.type === 'reload') {
+      return this.load();
+    }
+    if (!client || !opened || !isIndex(message.plot) || message.plot >= opened.plots.length) {
+      return;
+    }
+    const { plot } = message;
+    try {
+      if (message.type === 'plot') {
+        await this.signals(client, plot, request);
+      } else if (message.type === 'read') {
+        await this.read(client, plot, message, request);
+      } else if (message.type === 'at') {
+        await this.at(client, plot, message, request);
+      }
+    } catch (error) {
+      if (request === this.request && !client.closed) {
+        this.send({ type: 'failed', plot, text: reasonOf(error) });
+      }
+    }
+    if (message.type === 'goto' && typeof message.name === 'string') {
+      this.goto(this, message.name);
+    } else if (message.type === 'drawn' && Array.isArray(message.signals)) {
+      const signals = message.signals.filter((name): name is string => typeof name === 'string');
+      this.drawn({ panel: this, plot, signals, ...(typeof message.begin === 'number' && typeof message.end === 'number' ? { begin: message.begin, end: message.end } : {}) });
+    }
+  }
+
+  private async signals(client: ServiceClient, plot: number, request: number): Promise<void> {
+    const first = await client.request<PlotPage>('waves.plot', { plot }, READ_MS);
+    while (first.signals.length < first.total) {
+      const next = await client.request<PlotPage>('waves.plot', { plot, offset: first.signals.length });
+      if (!next.signals.length) { break; }
+      first.signals.push(...next.signals);
+    }
+    if (request === this.request) {
+      this.plot = plot;
+      this.shown = true;
+      this.send({ ...first, type: 'plot' });
+      this.giveAsked();
+    }
+  }
+
+  private async read(client: ServiceClient, plot: number, message: { [key: string]: unknown }, request: number): Promise<void> {
+    const { items, begin, end, columns, log } = message;
+    if (!Array.isArray(items) || items.length > MOST_ITEMS || !isDouble(begin) || !isDouble(end) || !isIndex(columns) || typeof log !== 'boolean') {
+      return;
+    }
+    for (const item of items as unknown[]) {
+      if (!Array.isArray(item) || !isIndex(item[0]) || typeof item[1] !== 'string') {
+        return;
+      }
+      const [signal, part] = item as [number, string];
+      const answer = await client.request<{ [key: string]: Json }>('waves.read', { plot, signal, part, begin, end, columns, log }, READ_MS);
+      if (request !== this.request) {
+        return;
+      }
+      this.send({ ...answer, type: 'data', plot, signal, part });
+    }
+    this.send({ type: 'done', plot });
+  }
+
+  private async at(client: ServiceClient, plot: number, message: { [key: string]: unknown }, request: number): Promise<void> {
+    const { cursor, signals, parts, x, branch, past } = message;
+    if (typeof cursor !== 'string' || !Array.isArray(signals) || !signals.every(isIndex) || !Array.isArray(parts) || !parts.length || parts.length > 2
+        || !parts.every((part): part is string => typeof part === 'string') || !isDouble(x) || !isIndex(branch) || (past !== undefined && !isIndex(past))) {
+      return;
+    }
+    const values: Json[] = [];
+    let place: { [key: string]: Json } = {};
+    for (const part of parts) {
+      place = await client.request<{ [key: string]: Json }>('waves.at', { plot, signals, part, x, branch, ...(past === undefined ? {} : { past }) }, READ_MS);
+      values.push(place.values);
+    }
+    if (request === this.request) {
+      this.send({ ...place, type: 'at', plot, cursor, signals, values });
+    }
+  }
+
+  /** Ends the connection. What it still says is no news. */
+  private leave(): number {
+    const { client } = this;
+    this.client = undefined;
+    client?.dispose();
+    return ++this.request;
+  }
+
+  dispose(): void {
+    this.leave();
+    this.watchers.forEach((watcher) => watcher.dispose());
+    this.closed();
+  }
+}
+
+function reasonOf(error: unknown): string {
+  if (!(error instanceof ServiceError)) {
+    return String(error);
+  }
+  const { code, message, kind } = error.body;
+  return kind === 'ltspice' ? t('This is a raw file of LTspice. The panel reads SPICE3 raw files, as kirimaspice and ngspice write them.')
+    : kind === 'unknown' ? t('This is neither a SPICE3 raw file nor an AC table of kirimaspice.')
+    : code === 'STALE_REFERENCE' ? t('The file has changed since it was opened. Reload it.') : `${code}: ${message}`;
+}
+
+export class WaveView implements vscode.Disposable {
+  private readonly panels = new Map<string, WavePanel>();
+  private readonly drawn = new vscode.EventEmitter<WavesDrawn>();
+  readonly onDidDraw = this.drawn.event;
+  /** Leads from a signal to the schematic. */
+  goto: (panel: WavePanel, name: string) => void = () => undefined;
+
+  constructor(private readonly extension: vscode.Uri, private readonly services: Services) {}
+
+  /** The panels that are open, the latest last. */
+  get open(): WavePanel[] {
+    return [...this.panels.values()];
+  }
+
+  /** A file that the user chose. */
+  async choose(uri?: vscode.Uri): Promise<WavePanel | undefined> {
+    const [file] = uri ? [uri] : await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: t('Open Waveform'),
+      defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri, filters: { [t('SPICE results')]: ['raw', 'csv'], [t('All files')]: ['*'] } }) ?? [];
+    if (!file) {
+      return undefined;
+    }
+    const folder = vscode.workspace.getWorkspaceFolder(file);
+    const root = folder && folderPath(folder);
+    if (!folder || !root) {
+      warn(t('Open a result in a workspace folder of files on this host.'));
+      return undefined;
+    }
+    return this.show({ folder, paths: [path.relative(root, file.fsPath).split(path.sep).join('/')], title: path.basename(file.fsPath) });
+  }
+
+  /** One panel for the files, and another one if a run links them to its netlist. */
+  async show(result: Result, keepFocus = false): Promise<WavePanel> {
+    const key = [rootKey(result.folder), result.netlist ?? '', ...result.paths].join('\n');
+    const known = this.panels.get(key);
+    if (known) {
+      known.panel.reveal(undefined, keepFocus);
+      return known;
+    }
+    const panel: WavePanel = new WavePanel(result, this.create(result.title), this.services, (from, name) => this.goto(from, name),
+      (what) => this.drawn.fire(what), () => { if (this.panels.get(key) === panel) { this.panels.delete(key); } });
+    this.panels.set(key, panel);
+    await panel.load();
+    return panel;
+  }
+
+  private create(title: string): vscode.WebviewPanel {
+    const at = (...parts: string[]) => vscode.Uri.joinPath(this.extension, ...parts);
+    const panel = vscode.window.createWebviewPanel('kirimasim.waves', noLinks(t('SPICE Waveform · {0}', title)), vscode.ViewColumn.Beside, {
+      enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [at('media', 'schematic'), at('media', 'waves')],
+    });
+    const { webview } = panel;
+    const uri = (...parts: string[]) => webview.asWebviewUri(at(...parts));
+    const nonce = randomBytes(16).toString('hex');
+    const text = (value: string) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+    const button = (id: string, label: string, sign = label, more = '') =>
+      `<button id="${id}" title="${text(label)}" aria-label="${text(label)}"${more}>${text(sign)}</button>`;
+    const off = ' aria-pressed="false"';
+    webview.html = `<!DOCTYPE html>
+<html lang="${text(vscode.env.language)}"><head><meta charset="utf-8"><title>${text(t('SPICE Waveform'))}</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource};">
+<link rel="stylesheet" href="${uri('media', 'schematic', 'page.css')}"><link rel="stylesheet" href="${uri('media', 'waves', 'page.css')}"></head>
+<body><header id="header"><select id="plots" aria-label="${text(t('Plot'))}"></select><span id="counts"></span>
+<div class="tools">${button('cursorA', t('Cursor A (A)'), 'A', off)}${button('cursorB', t('Cursor B (B)'), 'B', off)}</div>
+<div class="tools"><select id="form" aria-label="${text(t('Form of complex values'))}" hidden><option value="db">${text(t('dB and phase'))}</option><option value="mag">${
+  text(t('Magnitude and phase'))}</option><option value="real">${text(t('Real and imaginary part'))}</option></select>${
+  button('logx', t('Logarithmic Axis Below'), t('Log X'), off)}${button('logy', t('Logarithmic Axis of the Values'), t('Log Y'), off)}${
+  button('split', t('One Pane for Each Signal'), t('Split'), off)}</div>
+<div class="tools">${button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
+<div id="stale" role="alert" hidden><span id="why"></span>${button('reload', t('Reload'))}</div><div id="notes" role="status" hidden></div>
+<main id="main"><div id="signals"><input id="find" type="search" spellcheck="false" placeholder="${text(t('Find a signal'))}" aria-label="${text(t('Find a signal'))}">
+<div id="list" role="group" aria-label="${text(t('Signals'))}"></div><span id="found" role="status"></span></div>
+<div id="view"><canvas id="plot" tabindex="0" role="application" aria-label="${
+  text(t('Waveforms. Left and Right move the cursor, + and − zoom, Page Up and Page Down go along the axis, A and B choose the cursor.'))}" hidden></canvas><div id="band" hidden></div><div id="notice" role="status"></div></div></main>
+<div id="bottom"><span id="note"></span> <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table></div><div id="said" role="status"></div>
+${['scale.js', 'plot.js', 'page.js'].map((name) => `<script nonce="${nonce}" src="${uri('media', 'waves', name)}"></script>`).join('\n')}
+</body></html>`;
+    return panel;
+  }
+
+  release(key: string): void {
+    for (const panel of this.open.filter(({ result }) => rootKey(result.folder) === key)) {
+      panel.panel.dispose();
+    }
+  }
+
+  dispose(): void {
+    this.open.forEach(({ panel }) => panel.dispose());
+    this.drawn.dispose();
+  }
+}

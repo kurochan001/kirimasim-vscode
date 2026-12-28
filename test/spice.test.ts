@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { choose, follow, Level, library, Netlist, Place, Selection, Sheet, Step, top } from '../src/netlist';
+import { choose, find, follow, Level, library, Netlist, Place, Selection, Sheet, Step, top } from '../src/netlist';
 
 interface Pin { index: number; at: [number, number]; net: string; flag?: boolean; text?: string }
 /** `x` and `y` are the middle of the symbol. */
@@ -153,6 +153,49 @@ test('SPICE-02 a file that only defines subcircuits offers them', () => {
   assert.equal(inner[2].path, undefined);
   assert.equal(new Level(cells, inner).circuit.name, 'stage');
   assert.equal(choose(cells, top('cells.sp'), 'other'), undefined);
+});
+
+test('SPICE-03 a selection has names in the results, and each of them leads back to it', () => {
+  const [whole] = levels(devices);
+  const inner = new Level(devices, [...top('devices.sp'), X1]);
+  const stage = new Level(devices, inner.inside(0)!);
+  const of = (level: Level, name: string, terminal?: string) => {
+    const element = named(level, name);
+    const { terminals } = level.circuit.elements[element];
+    return { element, ...(terminal === undefined ? {} : { terminal: terminals.findIndex((t) => t.name === terminal) }) };
+  };
+  assert.deepEqual(whole.signals({ net: 'a' }), [['v(a)']]);
+  assert.deepEqual(inner.signals({ net: 'mid' }), [['v(x1.mid)']]);
+  assert.deepEqual(inner.signals({ net: 'in' }), [['v(a)']], 'a port is the net outside');
+  assert.deepEqual(stage.signals({ net: 'vcc' }), [['v(vcc)']]);
+  assert.deepEqual(whole.signals({ net: '0' }), []);
+  assert.deepEqual(whole.signals(of(whole, 'Rpar')).slice(0, 1), [['i(Rpar)']]);
+  assert.deepEqual(whole.signals(of(whole, 'Q1')), [['i(Q1)'], ['i(Q1:c)', 'i(Q1:b)', 'i(Q1:e)']]);
+  assert.deepEqual(whole.signals(of(whole, 'M1', 'd')), [['i(M1:d)'], ['v(d)']], 'the voltage, if no current was recorded');
+  assert.deepEqual(whole.signals(of(whole, 'M1', 's')), [['i(M1:s)']]);
+  assert.deepEqual(inner.signals(of(inner, 'Rb'))[0], ['i(x1.Rb)']);
+  const cells = new Level(devices, [...top('devices.sp'), { name: 'stage', circuit: 1 }]);
+  assert.deepEqual([cells.signals({ net: 'in' }), cells.signals({ element: 0 })], [[], []], 'without an instance nothing was simulated');
+
+  for (const level of levels(devices)) {
+    // An instance deeper down has its full path in the name of its step here, so only the last step is compared.
+    const path = level.trail.at(-1)!.path;
+    for (const [element, { name, terminals }] of level.circuit.elements.entries()) {
+      for (const selection of [{ element }, ...terminals.map((_, terminal) => ({ element, terminal }))]) {
+        const [[signal]] = level.signals(selection);
+        const back = find(devices, 'devices.sp', signal.toUpperCase().replace(/^I/, 'i'));
+        assert.deepEqual([back?.trail.at(-1)!.path, back?.selection], [path, selection], `${path} ${name} ${signal}`);
+      }
+    }
+    for (const net of new Set(level.sheet.elements.flatMap((e) => e.terminals.map((t) => t.net)))) {
+      const [[signal] = []] = level.signals({ net });
+      const back = signal && find(devices, 'devices.sp', signal);
+      if (back) { assert.deepEqual(new Level(devices, back.trail).signals(back.selection), [[signal]]); } else { assert.equal(net, '0'); }
+    }
+  }
+  for (const signal of ['v(nowhere)', 'v(x1.nowhere)', 'i(x9.r1)', 'frequency', 'v()', '@m1[gm]', 'v(0)']) {
+    assert.equal(find(devices, 'devices.sp', signal), undefined, signal);
+  }
 });
 
 /** The text that a place marks in the fixture. */

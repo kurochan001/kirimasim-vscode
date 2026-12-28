@@ -225,9 +225,9 @@ class Root:
             if before is not None or exc.code != INCOMPLETE:
                 raise
 
-    def waveform_digest(self, real: str) -> str:
+    def waveform_digest(self, real: str, *, limit: int | None = None) -> str:
         """Hash a completed waveform in bounded chunks without retaining its contents."""
-        with self._preview(real, "waveform", INCOMPLETE, self.max_file_bytes) as (fd, info):
+        with self._preview(real, "waveform", INCOMPLETE, limit or self.max_file_bytes) as (fd, info):
             if not info.st_size or info.st_nlink != 1:
                 raise ReaderError(REFUSED, "expected a nonempty waveform with a single link", field="waveform")
             digest = hashlib.sha256()

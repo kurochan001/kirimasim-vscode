@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ServiceClient } from './client';
 import { CLIENT_CODES, ServiceError } from './protocol';
 
-export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun';
+export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun' | 'spice';
 export type Backend = 'native' | 'informal';
 export type RunRequest =
   | { kind: 'simulation' | 'inspect'; top: string; sources: string[]; instrument: boolean;
@@ -14,7 +14,8 @@ export type RunRequest =
   | { kind: 'scan'; plan: string }
   | { kind: 'formal'; top: string; sources: string[]; backend: Backend; depth: number }
   /** Paths are relative to the workspace folder. `root` is where the plan of the regression finds its files. */
-  | { kind: 'rerun'; regression: string; resultsSha256: string; root: string; test: string };
+  | { kind: 'rerun'; regression: string; resultsSha256: string; root: string; test: string }
+  | { kind: 'spice'; netlist: string };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
 export interface Snapshot {
@@ -46,6 +47,9 @@ export interface Snapshot {
   schematicRefused?: boolean;
   /** This kirimasim does not know the option for the digest of a waveform. */
   waveDigestRefused?: boolean;
+  /** What a run of kirimaspice wrote, by the names in its directory, and which files it read. */
+  waves?: Record<string, string>;
+  inputFiles?: Record<string, string>;
 }
 
 export interface Preview extends Snapshot {
@@ -53,6 +57,7 @@ export interface Preview extends Snapshot {
   /** Missing for a rerun, which names a test instead. */
   top?: string;
   test?: string;
+  netlist?: string;
   /** Every failed seed of the test, null for an unseeded attempt. */
   seeds?: Array<string | null>;
   regression?: string;
@@ -77,9 +82,9 @@ export interface Preview extends Snapshot {
   timeoutSeconds: number;
 }
 
-/** The top or the test, as a short name of the run. */
+/** The top, the test or the netlist, as a short name of the run. */
 export function subject(plan: Preview): string {
-  return plan.top ?? plan.test ?? plan.kind;
+  return plan.top ?? plan.test ?? plan.netlist ?? plan.kind;
 }
 
 /** A stopped kirimasim-regress still records the attempts that ended. No other tool leaves a result then. */
@@ -199,8 +204,14 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
     return false;
   }
   if (result !== undefined || resultSha256 !== undefined) {
-    if (!endedWithResult(plan, snapshot) || snapshot.inputMismatch || result !== plan.result
+    if (plan.kind === 'spice' || !endedWithResult(plan, snapshot) || snapshot.inputMismatch || result !== plan.result
         || typeof resultSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(resultSha256)) {
+      return false;
+    }
+  }
+  for (const [files, name] of [[snapshot.waves, /^waves(?:\.raw|_(?:ac|disto)[^/\\]*\.csv)$/], [snapshot.inputFiles, /./]] as const) {
+    if (files !== undefined && (plan.kind !== 'spice' || state !== 'finished' || typeof files !== 'object' || files === null
+        || !Object.entries(files).every(([file, hash]) => name.test(file) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)))) {
       return false;
     }
   }

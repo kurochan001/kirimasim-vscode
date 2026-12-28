@@ -556,6 +556,9 @@ export class RunsProvider implements vscode.TreeDataProvider<Node> {
         if (isObject(o.artifact) && typeof o.artifact.path === 'string') {
           out.push({ type: 'output', ...ref, label: t('Open {0}', base(o.artifact.path)) });
         }
+        if (Array.isArray(o.waves) && o.waves.length) {
+          out.push({ type: 'output', ...ref, label: t('Open Waveform') });
+        }
         for (const stream of streams(o)) {
           out.push({ type: 'output', ...ref, streamId: stream.itemId, label: t('Open {0} ({1} bytes)', stream.name, stream.size) });
         }
@@ -673,7 +676,7 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
   }
   const parts: string[] = [];
   if (o.kind === 'execution') {
-    parts.push(entry.rootName, str(o.operation), str(o.top ?? o.test), processState(o.state, t, o.cancelledBeforeLaunch === true));
+    parts.push(entry.rootName, str(o.operation), str(o.top ?? o.test ?? o.netlist), processState(o.state, t, o.cancelledBeforeLaunch === true));
     if (typeof o.recordedExitCode === 'number') {
       parts.push(t('exit code {0}', o.recordedExitCode));
     }

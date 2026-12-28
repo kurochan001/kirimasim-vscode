@@ -102,7 +102,7 @@
       lit.forEach((part) => part.classList.add('lit'));
     }
     at('selected').textContent = shown ? describe(selected) : '';
-    at('goto').disabled = !selected;
+    at('goto').disabled = at('wave').disabled = !selected;
   }
 
   function select(selection, reveal) {
@@ -651,6 +651,8 @@
       turn(letter === 'r' ? 'turn' : 'mirror');
     } else if (plainKey && !event.shiftKey && !event.repeat && KEYS[letter]) {
       act(KEYS[letter]);
+    } else if (plainKey && !event.shiftKey && !event.repeat && letter === 'w' && selected) {
+      post('wave');
     } else if (arrow && event.altKey && !event.ctrlKey && !event.metaKey && at('table').hidden) {
       if (!at('turn').disabled) { mover.nudge(held, ...arrow); }
     } else if (drawn && (event.key === '/' || (event.ctrlKey || event.metaKey) && event.key === 'f')) {
@@ -672,7 +674,7 @@
   at('in').onclick = () => canvas.zoom(1.25);
   at('out').onclick = () => canvas.zoom(0.8);
   at('fit').onclick = () => canvas.fit();
-  at('goto').onclick = () => post('goto');
+  for (const id of ['goto', 'wave']) { at(id).onclick = () => post(id); }
   for (const id of EDITS) { at(id).onclick = () => act(id); }
   for (const id of ['turn', 'mirror']) { at(id).onclick = () => turn(id); }
   for (const id of ['undo', 'redo']) { at(id).onclick = () => trace(id); }

@@ -8,7 +8,7 @@ import { Backend, canSaveEdits, Choice, Edit, endedWithResult, inputPaths, Job, 
 import { ServiceError } from './protocol';
 import { processState } from './records';
 import type { RunEntry } from './runs';
-import { coverageAssociation, designChangedWarning, exitWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList } from './format';
+import { coverageAssociation, designChangedWarning, exitWarning, filesChangedWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
 import { noLinks, quote } from './text';
 
@@ -42,7 +42,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     t('Workspace folder and working directory  {0}', quote(plan.cwd)),
     t('Host  {0} ({1})', quote(hostname()), vscode.env.remoteName || t('local')),
     t('Executable  {0}', quote(plan.executable)),
-    ...(plan.kind === 'rerun' ? rerunDetail(plan) : [
+    ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? ''))] : [
       t('Top  {0}', subject(plan)),
       t('Sources in order  {0}', Object.keys(plan.sources ?? {}).map(quote).join(', ')),
     ]),
@@ -58,6 +58,11 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
   }
   if (plan.kind === 'rerun') {
     detail.push(t('The plan decides what is started, with your permissions. A second attempt with waveforms follows each new failure.'));
+  }
+  if (plan.kind === 'spice') {
+    detail.push(t('Before and after the run, the program names the files that it reads (inspect). Their hashes go into the run record.'),
+      t('Files that commands of the netlist write, such as write, go into the output directory too.'),
+      t('Stopping the run discards its waveform.'));
   }
   if (plan.kind === 'scan' && plan.inputs) {
     detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
@@ -86,6 +91,7 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
     plan.kind === 'formal' ? t('Run bounded formal verification?')
       : plan.kind === 'scan' ? t('Scan this plan with kirimasim-unr U0?')
       : plan.kind === 'rerun' ? t('Run the failed attempts of this test again?')
+      : plan.kind === 'spice' ? t('Run this netlist with kirimaspice?')
       : plan.kind === 'inspect' ? t('Inspect this design with kirimasim?') : t('Run this simulation with kirimasim?'),
     { modal: true, detail: noLinks(detail.join('\n')) }, ...(canSaveEdits(dirty) ? [save, run] : [run]));
   return choice === save ? 'save' : choice === run ? 'disk' : undefined;
@@ -117,11 +123,25 @@ interface Session {
 
 export class Jobs implements vscode.Disposable {
   private readonly sessions = new Map<ServiceClient, Session>();
+  /** Shows the record of a run of kirimaspice, and its waveforms if there are any. */
+  showSpice: (folder: vscode.WorkspaceFolder, plan: Preview, result: Snapshot) => Promise<void> = async () => undefined;
 
   constructor(private readonly services: Services,
     private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null, owner: vscode.WorkspaceFolder,
       attempts?: string) => Promise<RunEntry | undefined | void>,
     private readonly dialogs: RunDialogs = vscode.window) {}
+
+  /** Run the netlist of the active editor, or the one that was chosen. */
+  async runSpice(uri = vscode.window.activeTextEditor?.document.uri): Promise<void> {
+    const folder = uri && vscode.workspace.getWorkspaceFolder(uri);
+    const root = folder && folderPath(folder);
+    if (!uri || !folder || !root) {
+      warn(t('Open a netlist in a workspace folder of files on this host.'));
+      return;
+    }
+    const netlist = path.relative(root, uri.fsPath).split(path.sep).join('/');
+    await this.execute(folder, { kind: 'spice', netlist }, [netlist]);
+  }
 
   /** Repeat the failed attempts of one test. Returns the new regression when it was opened. */
   async rerun(folder: vscode.WorkspaceFolder, attempts: { regression: string; resultsSha256: string; test: string },
@@ -148,7 +168,7 @@ export class Jobs implements vscode.Disposable {
     return picked && (path.relative(folder.uri.fsPath, picked.fsPath).split(path.sep).join('/') || '.');
   }
 
-  async launch(kind: Exclude<Kind, 'rerun'>): Promise<void> {
+  async launch(kind: Exclude<Kind, 'rerun' | 'spice'>): Promise<void> {
     const files = await this.dialogs.showOpenDialog({
       canSelectFiles: true, canSelectFolders: false, canSelectMany: kind === 'simulation' || kind === 'inspect',
       filters: kind === 'scan' ? { JSON: ['json'] } : { SystemVerilog: ['sv', 'v'] },
@@ -237,6 +257,7 @@ export class Jobs implements vscode.Disposable {
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest,
     paths: string[]): Promise<RunEntry | undefined> {
     const rerun = request.kind === 'rerun';
+    const spice = request.kind === 'spice';
     const select = (names: string[], inputs?: Preview['inputs'], records?: Preview['simulationRecords']) => {
       if (rerun) {
         // The saved regression is evidence. One that a rerun made lies below runs/, which can be a nested folder.
@@ -267,8 +288,8 @@ export class Jobs implements vscode.Disposable {
         return via && (via === 'hardLink' || local || input.projectOutput) ? [{ ...input, via }] : [];
       });
       if (!inputs.length) {
-        // A plan names scripts, not the files that they read. Ask about every unsaved file of the folder.
-        return rerun && local && doc.uri.scheme === folder.uri.scheme ? [{
+        // A plan names scripts, and a netlist includes files. Ask about every unsaved file of the folder.
+        return (rerun || spice) && local && doc.uri.scheme === folder.uri.scheme ? [{
           name: path.relative(folder.uri.fsPath, doc.uri.fsPath).split(path.sep).join('/'), document: doc, version: doc.version,
           save: () => doc.save() }] : [];
       }
@@ -324,6 +345,10 @@ export class Jobs implements vscode.Disposable {
       });
       if (result) {
         this.notify(folder, plan, result);
+        if (spice && result.state === 'finished' && !result.recordError && current() && !client.closed) {
+          await this.showSpice(folder, plan, result);
+          return undefined;
+        }
         if (endedWithResult(plan, result) && result.result === plan.result && result.resultSha256
             && !result.recordError && current() && !client.closed) {
           return await this.showResult(vscode.Uri.joinPath(folder.uri, plan.result), result.resultSha256, result.exitCode ?? null, folder,
@@ -376,6 +401,7 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     const parts = [subject(plan), state, plan.output];
+    const waves = Object.keys(result.waves ?? {}).length > 0;
     if (typeof result.exitCode === 'number') {
       parts.push(t('exit code {0}', result.exitCode));
     }
@@ -394,7 +420,9 @@ export class Jobs implements vscode.Disposable {
     if (result.truncated?.length) {
       parts.push(t('Truncated output in {0}', result.truncated.join(', ')));
     }
-    if (result.sourcesVerified === false) {
+    if (result.sourcesVerified === false && plan.kind === 'spice') {
+      parts.push(filesChangedWarning(t));
+    } else if (result.sourcesVerified === false) {
       parts.push(t('Inputs changed or could not be checked after the run. Go to Source is unavailable.'));
     }
     if (result.exitMismatch) {
@@ -409,6 +437,7 @@ export class Jobs implements vscode.Disposable {
         simulation: t('The simulation arguments differ from the preview. The result was left unopened.'),
         scan: t('The scan manifest does not match the confirmed inputs. The result was left unopened.'),
         rerun: t('The new regression does not hold the confirmed attempts. It was left unopened.'),
+        spice: '', // Its arguments are checked when the record is opened.
       };
       parts.push(mismatch[plan.kind]);
     } else if (result.jobsMayRemain) {
@@ -427,6 +456,11 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('kirimasim could not prepare the design for schematics. Check stderr.log, or inspect the hierarchy only.'));
     } else if (plan.antecedents && result.state === 'finished' && result.exitCode === 2 && !result.result) {
       parts.push(t('The checker refused the design or the check of antecedents. Check stderr.log, or run Native without it.'));
+    } else if (plan.kind === 'spice') {
+      if (result.state === 'finished' && !result.recordError) {
+        parts.push(...(result.exitCode ? [t('kirimaspice reported a failure. Check stderr.log.')]
+          : waves ? [] : [t('The run wrote no waveform. What it printed is in stdout.log.')]));
+      }
     } else if (result.state === 'finished' && !result.result && !result.recordError && !result.truncated?.includes('design.json')) {
       parts.push(t('No readable result. Check stderr.log.'));
     }
@@ -437,7 +471,7 @@ export class Jobs implements vscode.Disposable {
     }
     const review = t('View Run Record');
     // An attempt that fails again is what a rerun is for.
-    const ok = result.state === 'finished' && (result.exitCode === 0 || (plan.kind === 'rerun' && result.exitCode === 1)) && result.result
+    const ok = result.state === 'finished' && (result.exitCode === 0 || (plan.kind === 'rerun' && result.exitCode === 1)) && (result.result || plan.kind === 'spice')
       && result.sourcesVerified !== false && !result.exitMismatch && !result.jobsMayRemain && !result.truncated?.length;
     const setting = t('Open Setting');
     const response = ok ? vscode.window.showInformationMessage(message, review)

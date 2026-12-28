@@ -756,6 +756,19 @@ function rerunFields(o: Fields, t: Translate): RunField[] {
     [t('Repeated regression'), logText(str(o.rerunOf))], [t('Root of the plan'), logText(str(o.rerunRoot))]];
 }
 
+export function filesChangedWarning(t: Translate): string {
+  return t('A file that the netlist uses changed during the run, so the waveform may belong to neither version. Its links to the schematic are off.');
+}
+
+/** What a run of kirimaspice read and wrote. */
+function spiceFields(o: Fields, t: Translate): RunField[] {
+  const names = (files: unknown) => Array.isArray(files) ? files.filter(isObject).map((f) => logText(str(f.path))) : [];
+  const read = names(o.inputFiles);
+  return [[t('Netlist'), logText(str(o.netlist))],
+    [t('Files read'), read.length ? read.join(', ') : t('not obtained')],
+    ...(Array.isArray(o.waves) ? [[t('Waveforms'), names(o.waves).map((path) => path.slice(path.lastIndexOf('/') + 1)).join(', ') || t('none')] as RunField] : [])];
+}
+
 /** Field rows of a run. Keep actions independent of the translated label. */
 export function runFields(run: RunView, t: Translate): RunField[] {
   const o = run.opened;
@@ -777,7 +790,7 @@ export function runFields(run: RunView, t: Translate): RunField[] {
     rows.push(
       [t('Execution ID'), str(o.executionId)],
       [t('Operation'), [o.operation, o.backend].filter(Boolean).map(str).join(' · ')],
-      ...(o.operation === 'rerun' ? rerunFields(o, t) : [[t('Top'), str(o.top)] as RunField]),
+      ...(o.operation === 'rerun' ? rerunFields(o, t) : o.operation === 'spice' ? spiceFields(o, t) : [[t('Top'), str(o.top)] as RunField]),
       [t('Process state'), processState(o.state, t, o.cancelledBeforeLaunch === true)],
       [t('Started'), str(o.started)],
       [o.state === 'endUnconfirmed' ? t('Last recorded') : t('Ended'), str(o.ended)],
@@ -799,10 +812,12 @@ export function runFields(run: RunView, t: Translate): RunField[] {
         [t('Formal source'), logText(str(o.scanInputs.dut))],
       );
     }
-    if (Array.isArray(o.sourcePaths)) {
+    if (Array.isArray(o.sourcePaths) && o.operation !== 'spice') {
       rows.push([t('Sources'), o.sourcePaths.map((s) => logText(str(s))).join(', ')]);
     }
-    if (o.sourcesVerified === false) {
+    if (o.sourcesVerified === false && o.operation === 'spice') {
+      rows.push([t('Warning'), filesChangedWarning(t)]);
+    } else if (o.sourcesVerified === false) {
       rows.push([t('Warning'), t('Inputs changed or could not be checked after the run. Go to Source is unavailable.')]);
     }
     if (o.outputConflict) {

@@ -59,7 +59,7 @@ def collect(package):
     files |= {f"node_modules/elkjs/{name}": f"node_modules/elkjs/{name}" for name in ELK}
     # Compiled files of sources that no longer exist can still be in out/.
     files |= {f"out/src/{source.stem}.js": f"out/src/{source.stem}.js" for source in (ROOT / "src").glob("*.ts")}
-    for pattern in ("package.nls*.json", "l10n/*.json", "media/*.svg", "media/schematic/*.*", "media/spice/*.*", "syntaxes/*.json", "service/kirimasim_reader/**/*.py"):
+    for pattern in ("package.nls*.json", "l10n/*.json", "media/*.svg", "media/schematic/*.*", "media/spice/*.*", "media/waves/*.*", "syntaxes/*.json", "service/kirimasim_reader/**/*.py"):
         found = [path.relative_to(ROOT).as_posix() for path in ROOT.glob(pattern)]
         require(found, f"nothing matches {pattern}")
         files |= {name: name for name in found}

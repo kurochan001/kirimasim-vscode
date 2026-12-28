@@ -31,6 +31,7 @@ SCHEMATIC = "--schematic"
 ANTECEDENTS = "--antecedents"
 WAVE_DIGEST = "--wave-digest=sha256"
 TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")  # As kirimasim-regress reads the name of a test.
+SPICE_WAVES = re.compile(r"waves(?:\.raw|_(?:ac|disto)[^/\\\x00-\x1f\x7f]{0,200}\.csv)")
 RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
 
@@ -86,6 +87,16 @@ def _request(doc: Record, directory: str) -> Record:
     if kind == "rerun":
         return {"executionId": job, "directory": directory, "operation": kind, **_rerun_fields(doc, directory),
                 "started": _timestamp(doc, "started"),
+                "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
+    if kind == "spice":
+        netlist = check.text(doc, "netlist")
+        _require(is_child_path(netlist), "netlist")
+        sources = check.obj(doc.get("sources"), "sources")
+        _require(list(sources) == [netlist], "sources")
+        _hash(sources[netlist], "sources")
+        _require(doc.get("result") == directory + "/waves.raw", "result")
+        return {"executionId": job, "directory": directory, "operation": kind, "netlist": netlist,
+                "started": _timestamp(doc, "started"), "sourcePaths": [netlist],
                 "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
     top = check.text(doc, "top")
     _require(bool(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9$]*", top)), "top")
@@ -157,7 +168,7 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
         _require(state == "failedToStart" and not summary.get("outputConflict"), "inputsChanged")
         summary["inputsChanged"] = True
     metadata = {"result", "resultSha256", "waveformSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch",
-                "jobsMayRemain"}
+                "jobsMayRemain", "waves", "inputFiles"}
     if _before_launch(doc):
         _require(not doc.get("truncated") and not doc.get("logSha256") and metadata.isdisjoint(doc), "state")
     truncated = check.strings(doc, "truncated", optional=True) or []
@@ -176,8 +187,9 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     for key in ("inputMismatch", "exitMismatch"):
         if key in doc:
             summary[key] = check.boolean(doc, key)
-    if summary["operation"] in ("inspect", "simulation") and "sourcesVerified" in doc:
+    if summary["operation"] in ("inspect", "simulation", "spice") and "sourcesVerified" in doc:
         summary["sourcesVerified"] = check.boolean(doc, "sourcesVerified")
+    _spice_files(doc, summary)
     if "result" in doc or "resultSha256" in doc:
         # kirimasim-regress records the attempts that ended before a stop. Other tools leave no such result.
         ended = state == "finished" or (state == "cancelled" and summary["operation"] == "rerun")
@@ -189,6 +201,21 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
     if "jobsMayRemain" in doc:
         _require("artifact" in summary and summary["operation"] == "rerun", "jobsMayRemain")
         summary["jobsMayRemain"] = check.boolean(doc, "jobsMayRemain")
+
+
+def _spice_files(doc: Record, summary: Record) -> None:
+    """The waveforms of a run of kirimaspice, and the files that the program read for it."""
+    if "waves" in doc or "inputFiles" in doc:
+        _require(summary["operation"] == "spice" and summary["state"] == "finished", "waves")
+    if "waves" in doc:
+        found = check.obj(doc["waves"], "waves")
+        _require(all(SPICE_WAVES.fullmatch(name) for name in found), "waves")
+        summary["waves"] = [{"path": summary["directory"] + "/" + name, "sha256": _hash(digest, "waves")}
+                            for name, digest in found.items()]
+    if "inputFiles" in doc:
+        found = check.obj(doc["inputFiles"], "inputFiles")
+        _require(all(is_child_path(path) or os.path.isabs(path) for path in found), "inputFiles")
+        summary["inputFiles"] = [{"path": path, "sha256": _hash(digest, "inputFiles")} for path, digest in found.items()]
 
 
 def matches(record: Opened, result: Opened) -> bool:
@@ -240,6 +267,9 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
         completion = _record(file)
         _completion(completion, summary, request, doc["result"])
         sources.append(Source.from_file(file, execution_record=True))
+        if summary["operation"] == "spice" and doc.get("args") != spice_arguments(summary["netlist"]):
+            summary["inputMismatch"] = True
+            summary.pop("waves", None)
         if "artifact" in summary:
             if summary["operation"] in ("inspect", "simulation"):
                 args = doc.get("args")
@@ -302,6 +332,11 @@ def rerun_arguments(regression: str, place: str, test: str, output: str) -> list
     """Neither a path nor the name of a test can be read as an option."""
     source, base = ("." if path == "." else "./" + path for path in (regression, place))
     return ["run", "--rerun", source, "--root", base, "--test", test, "--wave-rerun", "--out", output + "/regression"]
+
+
+def spice_arguments(netlist: str) -> list[str]:
+    """For a start in ``runs/<id>``. With this base name, the tables of .AC and .DISTO stay there too."""
+    return ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "../../" + netlist]
 
 
 def scan_arguments(plan: str, output: str) -> list[str]:
@@ -448,6 +483,8 @@ def read(root: Root, directory: str, *, include_logs: bool = True) -> ExecutionR
         reserved += tuple("scan/" + name for name in unr.OUTPUTS)
     elif summary["operation"] == "rerun":
         reserved += tuple("regression/" + name for name in RERUN_FILES)
+    elif summary["operation"] == "spice":
+        reserved += ("waves.ssf",)
     items: list[Item] = []
     for name in streams:
         path = directory + "/" + name

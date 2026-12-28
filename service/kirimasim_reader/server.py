@@ -590,6 +590,7 @@ def main(argv: list[str]) -> int:
     modes.add_argument("--viewer", help="use a viewer-only connection with this Surfer path or empty for PATH")
     modes.add_argument("--uvm", help="dedicated project connection, with a template directory for creation only")
     modes.add_argument("--spice", help="inspect one netlist with this absolute kirimaspice path or empty for PATH")
+    modes.add_argument("--waves", action="store_true", help="read the waveforms of one SPICE result file")
     parser.add_argument("--spice-library", action="append", default=[], help="a folder whose files may be opened")
     parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
     parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
@@ -640,6 +641,13 @@ def main(argv: list[str]) -> int:
         service.methods = {
             "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "spice.preview": execution.preview, "spice.inspect": execution.inspect, "spice.read": execution.read,
+        }
+    elif args.waves:
+        from .waves import Waves
+        execution = Waves(root)
+        service.methods = {
+            "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
+            "waves.open": execution.open, "waves.plot": execution.plot, "waves.read": execution.read, "waves.at": execution.at,
         }
     try:
         return service.serve(stdin, stdout)

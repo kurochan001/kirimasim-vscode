@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""A stand-in for ``kirimaspice inspect --format=json`` that needs no simulator.
+"""A stand-in for ``kirimaspice inspect --format=json`` and for a batch run, which needs no simulator.
 
 It knows a title, comments, continuation lines, ``.include``, ``.subckt``, ``.model`` and the elements
 R, C, V, M and X. Everything else ends as the real program ends for a netlist that it cannot read.
+A run solves nothing: ``.tran`` and ``.ac`` give a fixed ramp for each node of the top level, and ``.op`` its last point.
 """
 
 import hashlib
 import json
 import re
+import struct
 import sys
+import time
 from pathlib import Path
 
 KINDS = {"R": "resistor", "C": "capacitor", "V": "voltage_source", "X": "subcircuit"}
@@ -22,6 +25,7 @@ class Unreadable(Exception):
 class Reader:
     def __init__(self, netlist, text=None):
         self.files = []
+        self.analyses = []
         self.circuits = [{"name": "", "ports": [], "models": [], "elements": []}]
         self.current = self.circuits[0]
         self.read(netlist, title=True, data=text)
@@ -74,7 +78,9 @@ class Reader:
                                            "location": places[1], "end": self.end(words, places)})
         elif first == ".ends":
             self.current = self.circuits[0]
-        elif first not in (".op", ".end", ".print"):
+        elif first in (".op", ".tran", ".ac"):
+            self.analyses.append(first[1:])
+        elif first not in (".end", ".print"):
             if any(e["name"].lower() == first for e in self.current["elements"]):
                 raise Unreadable(f"Element '{words[0]}' is already defined", {k: places[0][k] for k in ("file", "line")})
             self.current["elements"].append(self.element(words, places))
@@ -112,7 +118,46 @@ class Reader:
         }
 
 
+def run(netlist):
+    """The arguments are those of the extension, which starts the program in the folder of the run."""
+    source = netlist.read_text()
+    reader = Reader.__new__(Reader)
+    try:
+        reader.__init__(netlist)
+    except Unreadable as error:
+        print(f"kirimaspice: error: Parse error at {netlist}:{error.args[1]['line']}: {error.args[0]}", file=sys.stderr)
+        return 2
+    nets = sorted({t["net"] for e in reader.circuits[0]["elements"] for t in e["terminals"]} - {"0"})
+    print("results on standard output", flush=True)
+    if "* hold" in source:
+        time.sleep(60)
+    if "* change" in source:
+        netlist.write_text(source + "* changed\n")
+    if "* write" in source:
+        Path("extra.raw").write_text("a file of a .control block")
+    ramps = [struct.pack(f"={len(nets) + 1}d", t * 1e-3, *(t * (i + 1) for i in range(len(nets)))) for t in range(5)]
+    plots = [("Operating Point", ramps[4][8:], 1, []), ("Transient Analysis", b"".join(ramps), 5, [("time", "time")])]
+    raw = b""
+    for kind, (title, data, points, axis) in zip(("op", "tran"), plots):
+        if kind in reader.analyses:
+            names = [*axis, *((f"v({n})", "voltage") for n in nets)]
+            raw += "".join([f"Title: ramps\nDate: x\nPlotname: {title}\nFlags: real\nNo. Variables: {len(names)}\nNo. Points: {points}\nVariables:\n",
+                            *(f"\t{i}\t{name}\t{unit}\n" for i, (name, unit) in enumerate(names)), "Binary:\n"]).encode() + data
+    if raw:
+        Path("waves.raw").write_bytes(raw)
+    if "ac" in reader.analyses:
+        columns = [f"v({n})_{part}" for n in nets for part in ("real", "imag", "mag_dB", "phase_deg")]
+        Path("waves_ac.csv").write_text("# AC Analysis Result\n" + ",".join(["frequency", *columns]) + "\n"
+                                        + "".join(",".join([f"{f}", *["1", "0", "0", "0"] * len(nets)]) + "\n" for f in (1, 10, 100)))
+    if "* fail" in source:
+        print("kirimaspice: error: the transient analysis did not converge", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main():
+    if sys.argv[1:-1] == ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf"]:
+        return run(Path(sys.argv[-1]))
     if sys.argv[1:-1] not in (["inspect", "--format=json"], ["inspect", "--format=json", "--stdin"]):
         print("Invalid command-line option", file=sys.stderr)
         return 2

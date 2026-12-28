@@ -228,8 +228,13 @@ test('SPICE-03 a selection from the netlist is shown and not sent back', async (
   select({ element: 1 }, 0);
   assert.ok(page.element('VCC').classes.has('lit'), 'a message for an earlier drawing changes nothing');
   assert.equal(page.posted.length, count);
-  page.part('goto').onclick?.();
-  assert.equal(page.posted.at(-1)!.type, 'goto');
+  for (const id of ['goto', 'wave']) {
+    page.part(id).onclick?.();
+    assert.equal(page.posted.at(-1)!.type, id);
+  }
+  page.posted.length = 0;
+  page.key('w');
+  assert.deepEqual(page.posted.map(({ type }) => type), ['wave']);
 });
 
 test('SPICE-02 the keyboard opens a body, goes on there and comes back', async () => {
