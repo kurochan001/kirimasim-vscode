@@ -5,6 +5,7 @@ __pycache__/
 /.vscode-test/
 *.vsix
 CLAUDE.local.md
+HANDOFF.local.md
 .claude/settings.local.json
 
 # Local settings, interpreter paths and credentials

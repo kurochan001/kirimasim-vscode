@@ -1,0 +1,29 @@
+# AGENTS.md: guide for coding agents working on kirimasim-vscode
+
+[日本語](AGENTS.ja.md) · The English text is authoritative.
+
+Read [HANDOFF.md](HANDOFF.md) before changing anything. It holds the current status, the open checks, the known limitations and the boundaries of this repository. Claude Code loads it through [CLAUDE.md](CLAUDE.md), and other tools have to open it themselves. If the untracked file `HANDOFF.local.md` exists, read it too. It describes this computer only and stays out of Git.
+
+## Checks
+
+| When | Command |
+|---|---|
+| After each change | `./check.sh`, which is what CI runs: type check, Python and TypeScript tests, translations and the package |
+| After a change to the extension or the service | `npm run test:vscode` with the variables of [the integration checks](HANDOFF.md#ci-and-integration-checks). It opens windows of VS Code, so run one suite at a time |
+| After a change to what a real tool writes or reads | The scripts `check-*.py` in [`scripts/`](scripts) with a trusted tool |
+
+A new message of the extension needs its Japanese text in [the bundle](l10n/bundle.l10n.ja.json), or `npm test` fails.
+
+## Documents
+
+- Change `X.md` and `X.ja.md` in the same commit, and take the terms from the [glossary](docs/glossary.md).
+- After a change to a command, setting, preset or message, update the [reference](docs/reference.md) and [troubleshooting](docs/troubleshooting.md), and add the change to [CHANGELOG.md](CHANGELOG.md).
+- Put the record of each check at the end of the [development history](docs/history.md), with what was not run. [HANDOFF.md](HANDOFF.md) keeps only the current state.
+
+## Commits and other repositories
+
+- Write commit messages in English. If you add a line that names the coding agent, name the tool that did the work.
+- Fetch before a push. Several sessions push to `main`, so rebase and keep the changes of both.
+- The sibling repositories, such as kirimasim, kirimaspice and the formal checkers, have rules of their own. Read their `AGENTS.md` or `CLAUDE.md` before changing them.
+- The maintainer decides on releases. [Next work](HANDOFF.md#next-work) names the stages that wait for a contract or a proposal.
+- Before adding a dependency, check that its license is compatible with [that of this repository](README.md#license).
