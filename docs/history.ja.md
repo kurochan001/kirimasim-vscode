@@ -2146,6 +2146,7 @@ kirimaspice に K4 が入った後、2026年12月28日に [S4](spice.ja.md#実�
 |---|---|
 | Python と TypeScript のテスト | 559 件と 261 件に合格 |
 | kirimasim `463ff9f63` で、すべてのオプションを付けた `check-v1.py` | 合格。ハッシュとコミットを除いて、出力は `c89090dba` のときと同じ |
+| kirimasim `463ff9f63` と kirimasim-unr `cf3d3e5` での `check-unr.py` | 合格。HIT が1つ、MISS が1つ、到達性の判定は2つとも NOT_RUN |
 | macOS でのデスクトップ試験。VS Code 1.151.1 と kirimasim `463ff9f63`、1.90.0 と 0.7.5 | どちらも 107 の手順すべてと制限モードに合格。1つは新しい手順で、`ga?e.sv` という名前のファイルを選ぶ |
 | Ubuntu でのデスクトップ試験。両方の版と 0.7.5 | どちらも 107 の手順すべてと制限モードに合格 |
 

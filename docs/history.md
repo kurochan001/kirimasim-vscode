@@ -2146,6 +2146,7 @@ kirimasim after 0.7.5 also runs commands of the host with `$system`, but only wi
 |---|---|
 | Python and TypeScript tests | 559 and 261 passed |
 | `check-v1.py` with all options and kirimasim `463ff9f63` | Passed. Apart from hashes and the commit, its output is the same as with `c89090dba` |
+| `check-unr.py` with kirimasim `463ff9f63` and kirimasim-unr `cf3d3e5` | Passed with one HIT, one MISS and two NOT_RUN reachability verdicts |
 | Desktop suite on macOS: VS Code 1.151.1 with kirimasim `463ff9f63`, and 1.90.0 with 0.7.5 | All 107 steps and Restricted Mode passed with both. One step is new and chooses a file named `ga?e.sv` |
 | Desktop suite on Ubuntu: both versions with 0.7.5 | All 107 steps and Restricted Mode passed with both |
 
