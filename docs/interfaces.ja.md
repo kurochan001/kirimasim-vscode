@@ -759,7 +759,7 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 
 プログラムに `inspect` がないか、ネットリストに誤りがあると、`inputFiles` は入りません。シミュレーションのメッセージを見られるように、実行はそのまま始めます。保存した記録を開くときは、ネットリストから引数を組み立て直して比べます。違っていれば `inputMismatch=true` とし、波形は開きません。概要には、`waves` と `inputFiles` が、`path` と `sha256` のリストとして入ります。
 
-**S5 の測定結果**　報告のハッシュが記録と同じで、スキーマが `kirimaspice.result/1` なら、概要に `measures` の最初の 1,000 件が入ります。それより多ければ、全体の数が `measuresTotal` に入ります。各項目には `name`、`analysis`、`value` があり、プログラムが出力していれば `error`、`outer`、`step`、`temperature` も入ります。数値 `at`、`with`、`trig`、`targ`、`from`、`to` は、`more` にまとめます。報告が変わっているか読めないときは、`reportRefused` に理由が入ります。その場合も、記録のほかの部分は開きます。この引数ができる前の記録も有効です。
+**S5 の測定結果**　報告のハッシュが記録と同じで、スキーマが `kirimaspice.result/1` なら、概要に `measures` の最初の 1,000 件が入ります。512 KiB を超えるときは、もっと少なくなります。入りきらなければ、全体の数が `measuresTotal` に入ります。各項目には `name`、`analysis`、`value` があり、プログラムが出力していれば `error`、`outer`、`step`、`temperature` も入ります。数値 `at`、`with`、`trig`、`targ`、`from`、`to` は、`more` にまとめます。報告が変わっているか読めないときは、`reportRefused` に理由が入ります。その場合も、記録のほかの部分は開きます。この引数ができる前の記録も有効です。
 
 **SPICE-06・SPICE-07**　[実行サービス](../service/kirimasim_reader/spice_control.py)は、プログラムの標準入出力を通して [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md) でやり取りします。ポートは開きません。
 

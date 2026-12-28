@@ -35,6 +35,7 @@ SPICE_CONTROL = "--control=stdio"
 SPICE_REPORT = "kirimaspice.json"  # What the program says of its run: the measures, for example
 SPICE_REPORT_SCHEMA = "kirimaspice.result/1"
 MOST_MEASURES = 1000  # A sweep repeats them.
+MEASURE_BYTES = 1 << 19  # Half of the answer that opens a record
 SPICE_WAVES = re.compile(r"waves(?:\.raw|_(?:ac|disto)[^/\\\x00-\x1f\x7f]{0,200}\.csv)")
 RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
@@ -314,8 +315,15 @@ def _spice_report(doc: Record, summary: Record, read: Callable[[], FileBytes]) -
         if report.get("schema") != SPICE_REPORT_SCHEMA:
             raise ReaderError(INVALID_INPUT, f"{SPICE_REPORT} has another schema", field="schema")
         found = check.array(report, "measures")
-        summary["measures"] = [_measure(check.obj(value, f"measures[{i}]")) for i, value in enumerate(found[:MOST_MEASURES])]
-        if len(found) > MOST_MEASURES:
+        shown, room = [], MEASURE_BYTES
+        for i, value in enumerate(found[:MOST_MEASURES]):
+            measure = _measure(check.obj(value, f"measures[{i}]"))
+            room -= len(strictjson.dumps(measure).encode())
+            if room < 0:
+                break
+            shown.append(measure)
+        summary["measures"] = shown
+        if len(shown) < len(found):
             summary["measuresTotal"] = len(found)
     except ReaderError as exc:
         summary["reportRefused"] = exc.message[:200]

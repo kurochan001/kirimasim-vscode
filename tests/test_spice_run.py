@@ -421,6 +421,10 @@ class SpiceRunTests(ReaderCase):
         self.assertEqual(told([swept])["measures"], [swept])
         opened = told([swept] * 1001)
         self.assertEqual((len(opened["measures"]), opened["measuresTotal"]), (1000, 1001))
+        long = {"name": "測" * 300, "analysis": "x" * 50, "value": None, "error": "誤" * 600, "step": {"name": "測" * 300, "value": 1}}
+        opened = told([long] * 1000)
+        self.assertTrue(100 < len(opened["measures"]) < opened["measuresTotal"] == 1000)
+        self.assertLess(len(json.dumps(opened, ensure_ascii=False).encode()), self.max_frame_bytes * 0.6, "the record still opens")
 
         # The run opens without the measures if their file is not as the run left it or is not understood.
         for opened in (told([], schema="kirimaspice.result/2"), told([swept | {"value": "1"}]), told([swept | {"value": True}]), told([{"name": "a"}]), told({}), told([swept | {"step": 1}])):
