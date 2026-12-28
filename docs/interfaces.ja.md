@@ -411,17 +411,19 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `waves.open` ・ `waves.plot` | `--waves` で起動した接続だけにある。`waves.open` は相対パス `paths` を1〜100個受け、`files` と SHA-256、点数・信号数・横軸の付いた `plots`、`notes` を返す。`waves.plot` は `plot` の番号と任意の `offset` を受け、最大 2,000 個の信号の名前と、横軸の範囲を返す |
 | `waves.read` ・ `waves.at` | `waves.read` は、1つの `signal`、値の `part`、範囲 `begin`〜`end`、列の数 `columns`、`log` を受ける。すべての点か、点が多ければ[列ごとに4つの値](#spice-のネットリスト)を返す。`waves.at` は最大64個の `signals` と位置 `x` を受け、いちばん近い計算点の値を返す |
 | `waves.point` | `plot`、点の番号 `index`、最大 2,000 個の名前 `names`（大文字と小文字は区別しない）を受ける。横軸の値 `x`、見つかった名前の質問の中での番号 `found`、その値 `values` を返す。複素数は1つにつき2個の倍精度。バイナリのファイルでは、この点だけを読む |
+| `waves.grow` | 実行が書き終えた `plot` と `points` を受ける。先に、パス1つと、同じ形の `growing` を付けて `waves.open` を呼ぶ。新しいか、長くなった `plots` を返す |
 | `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`regression` は、ルート相対の `plan` と、任意でディレクトリ `root`、一覧 `tests` と `tags`、フラグ `waveRerun`・`coverage`・`randomSeeds` を受ける。`spice` はルート相対の `netlist` だけを受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
-| `runs.start` | 直近のプレビューの `runId` だけを受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
+| `runs.start` | 直近のプレビューの `runId` を受ける。`spice` では任意で `paused` も受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
+| `runs.control` | その接続の `runId` と、`method`、`params` を受ける。`run`（任意の `until`）、`step`（任意の `count`）、`pause`、`pace`（`rate`。`null` なら上限なし）の4つ。要求を受け付ける[kirimaspice の実行](#spice-のネットリスト)だけで使える。現在の状態を返す |
 
-実行用の接続（`--runner=<絶対パス>`、PATH 検索は `--runner=`）ごとに起動できる実行は最大1件です。過去の結果を引数として使うコマンドはありません。プレビューごとに128ビットのランダムな ID を割り当て、前のプレビューは無効にします。拡張機能はホストとプレビューを表示し、利用者の確認後に `runs.start` を送ります。実行中は250ミリ秒間隔で状態を問い合わせます。
+実行用の接続（`--runner=<絶対パス>`、PATH 検索は `--runner=`）ごとに起動できる実行は最大1件です。過去の結果を引数として使うコマンドはありません。プレビューごとに128ビットのランダムな ID を割り当て、前のプレビューは無効にします。拡張機能はホストとプレビューを表示し、利用者の確認後に `runs.start` を送ります。実行中は250ミリ秒間隔で状態を問い合わせます。kirimaspice が進み具合を報告している間は、100ミリ秒間隔です。
 
 実行中に停止要求を受けるか `timeoutSeconds` に達すると、実行サービスは TERM を送る前に `seq` を進めて `stopping` を通知します。停止要求が先なら `stopReason` は `requested`、時間切れが先なら `timeout` です。停止を再度求めたり接続が切れたりしても理由と連番は変わりません。信号を送る前に自然終了を確認できた場合は、`finished` で終了コードを保ち、暫定の停止理由を消します。
 
 手動で停止すると250ミリ秒の待機を打ち切ります。クライアントが送る `runs.cancel` は最大1回です。時間切れの場合も含め、`stopping` を受け取った後は `runs.status` だけを繰り返します。同じ `seq` で状態や停止理由が変わった応答は受け付けません。`running` から `waiting`、`stopping` から `waiting` や `running` には戻れません。最初の停止理由を別の理由に変更することもできません。`runs.start` を送らずにプレビューを取り消した場合、起動前の取消だけを確定できます。
 
-`finished` と起動後の取消には符号付き32ビット整数の終了コードが必要です。実行中の応答には終了コードを含められません。`endUnconfirmed` にはグループリーダーの終了コードが入る場合があります。結果を返せるのは、`finished`（回帰テストと再実行では `cancelled` も可）で入力の不一致がなく、プレビューしたパスと SHA-256（小文字16進数64桁）がそろっている場合だけです。未知の状態や矛盾した応答を受け取ると、クライアントは状態の問い合わせを終え、`endUnconfirmed` として未確認の結果と終了コードを破棄します。自然終了が確認できた場合は引き続き停止要求よりも優先します。
+`finished` と起動後の取消には符号付き32ビット整数の終了コードが必要です。実行中の応答には終了コードを含められません。`endUnconfirmed` にはグループリーダーの終了コードが入る場合があります。結果を返せるのは、`finished`（回帰テスト、再実行、`control` のある kirimaspice の実行では `cancelled` も可）で入力の不一致がなく、プレビューしたパスと SHA-256（小文字16進数64桁）がそろっている場合だけです。未知の状態や矛盾した応答を受け取ると、クライアントは状態の問い合わせを終え、`endUnconfirmed` として未確認の結果と終了コードを破棄します。自然終了が確認できた場合は引き続き停止要求よりも優先します。
 
 `runs.start` の前にプレビューを取り消すと、その ID で起動できなくなり、ディレクトリは作りません。新しいプレビューは取得できます。すでに出力先を確保した場合、実行サービスは要求を保存し、起動前に停止要求や切断の有無を確認します。起動前の取消では `state=cancelled`、`cancelledBeforeLaunch=true`、`stopReason=requested`、`exitCode=null` を返します。保存した記録の `started` は要求の時刻です。読取サービスはこの記録にログや結果へのリンクを表示しません。起動後に停止が確定した場合はプロセスの終了コードが必要です。
 
@@ -727,19 +729,28 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 **SPICE-05**　種類 `spice` の実行は、新しいディレクトリ `runs/<id>/` で `kirimaspice` を起動します。
 
 ```text
-kirimaspice --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
 ```
 
 ネットリストは、ルートの中にある通常のファイルに限ります。リンクは使えません。[実行サービス](../service/kirimasim_reader/spice_run.py)は、[ほかの実行](#4-拡張機能と-python-サービスの内部通信案)の規則に次の処理を加えます。
 
 | 時点 | 内容 |
 |---|---|
+| 確認の後 | `kirimaspice --help` に `--control stdio` があるかを調べる。なければ、その引数を付けずに実行する。要求は受け付けず、状態と記録に `controlRefused=true` を入れる。`paused` が付いていれば、何も起動しない |
 | 起動の前 | `kirimaspice inspect` が、ネットリストの読み込むファイルを報告する。`request.json` の `inputFiles` に、相対パスと SHA-256 を入れる。ルートの外のファイルは絶対パスのまま |
 | 自然に終了した後 | `waves.raw` と、表 `waves_ac…csv`、`waves_disto…csv` のハッシュを計算する。上限は各 4 GiB。`completion.json` の `waves` に入れる |
 | その後 | もう一度 `inspect` を実行する。同じファイルと同じハッシュを報告すれば `sourcesVerified=true` |
-| 中止した後 | 波形は記録しない |
+| 停止した後 | 要求を受け付ける実行には `finish` を送り、ファイルを完成させる時間を3秒与える。その後は、ほかの実行と同じように終わらせる。どちらの場合も `waves` と `inputFiles` を記録する。要求を受け付けない実行では、波形は記録しない |
 
 プログラムに `inspect` がないか、ネットリストに誤りがあると、`inputFiles` は入りません。シミュレーションのメッセージを見られるように、実行はそのまま始めます。保存した記録を開くときは、ネットリストから引数を組み立て直して比べます。違っていれば `inputMismatch=true` とし、波形は開きません。概要には、`waves` と `inputFiles` が、`path` と `sha256` のリストとして入ります。
+
+**SPICE-06・SPICE-07**　[実行サービス](../service/kirimasim_reader/spice_control.py)は、プログラムの標準入出力を通して [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md) でやり取りします。ポートは開きません。
+
+- **状態**　現在の状態と記録に `control` が入ります。`state`（`running`、`pausing`、`paused`、`ended`）、止まった理由か終わった理由の `reason` と、分かる範囲で `analysis`、`plot`、`points`、`plots`、`start`、`stop`、`time`、`step`、`pace` です。時刻の単位は秒です。
+- **要求**　内容を検査してから渡します。応答を待つのは最長1秒です。それより遅い応答も受け取り、要求の結果は状態に現れます。
+- **メッセージ**　プログラムからのメッセージは、項目ごとに検査します。形式が違うものは状態を変えず、表示された文字と同じく `stdout.log` に残します。
+- **制限時間**　止まっていた時間を `timeoutSeconds` に加えます。
+- **サービスがなくなったとき**　プログラムの標準入力が閉じます。プログラムはファイルを完成させて終了します。
 
 **SPICE-04**　[波形のサービス](../service/kirimasim_reader/waves.py)が読む形式は2つです。1つは SPICE3 の raw ファイルで、ASCII とバイナリ、実数と複素数、複数のプロットに対応します。もう1つは、kirimaspice が書く AC 解析と歪み解析の表です。ファイルは開いたままにし、表示する信号だけを読みます。値は倍精度のまま base64 で送り、10進の文字列にはしません。
 
@@ -747,6 +758,7 @@ kirimaspice --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<n
 - **曲線**　横軸が戻るところから、入れ子の掃引の新しい曲線が始まります。1つの信号について送るのは、200本までです。
 - **上限**　4 GiB までのファイルを100個、512 MiB までの表、1,000 個のプロット、1つのプロットに 2,000 万点。
 - **途中で切れたファイル**　そろっている点だけを数えます。ヘッダーの点数のほうが多ければ、`promised` に示します。
+- **伸びていくファイル**　`growing` を付けると、kirimaspice が報告した点数までだけ、バイナリの raw ファイルを読みます。このときハッシュはありません。実行が終わると、パネルはファイルを開き直して記録と比べます。
 - **変わったファイル**　実体、サイズ、時刻のどれかが変わると `STALE_REFERENCE` になり、パネルに **読み込み直す** が出ます。
 
 **SPICE-03（波形）**　[拡張機能](../src/netlist.ts)が、`inspect` の名前と結果の名前を対応させます。ネット `x1.n1` は `v(x1.n1)`、素子 `x1.M3` は `i(x1.m3)`、そのドレインは `i(x1.m3:d)` です。大文字と小文字は区別しません。結び付けるには、`sourcesVerified=true` であること、波形のファイルのハッシュが記録と同じであること、図のファイルのパスとハッシュが `inputFiles` と同じであることが必要です。

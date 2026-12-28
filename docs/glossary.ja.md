@@ -22,7 +22,7 @@
 | P8・P9・P12 | 本体の計画です。P8 は設計の照会、P9 は一時停止した実行の制御、P12 はコード計測です。V1 は P8 の静的照会と P12 の行・分岐・式・FSM の計測結果を利用します |
 | UVM | Universal Verification Methodology の略です。[New UVM Project](uvm.ja.md) ではローカルのテンプレートから検証プロジェクトを作ります |
 | UVM U0〜U9 | [プロジェクト連携の段階](uvm.ja.md#uvm-連携計画)です。U0 は CLI と JSON の契約、U1 は雛形の生成、U2 は VS Code のコマンド、U3 は両者の結合試験を指します |
-| SPICE S0〜S7 | kirimaspice を使う [SPICE 対応の段階](spice.ja.md#段階)です。試作の S0、追加の K1、ネットリストの回路図を表示する S2 は終わり、次は作図の S7 です。K1〜K6 は、各段階のために kirimaspice に必要な追加です |
+| SPICE S0〜S7 | kirimaspice を使う [SPICE 対応の段階](spice.ja.md#段階)です。試作の S0、実行と波形の S1、回路図の S2、一時停止の S3、作図の S7 と、S5 のうち回路図への値の表示は終わりました。K1〜K7 は、各段階のために kirimaspice に必要な追加です |
 | ネットリスト | SPICE シミュレーターに回路を伝えるテキストです。素子ごとに1行を使い、端子につながるネットの名前を書きます |
 | UNR U0〜U2 | kirimasim-unr の段階です。U0 は `scan`、U1a と U1b は到達例の探索と独自版との比較、U2 は証明の検査です。拡張機能は U0 を実行でき、U1 は保存済みの結果を開けます。U2 の証明はまだ表示しません |
 

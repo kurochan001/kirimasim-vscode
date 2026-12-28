@@ -195,6 +195,25 @@ This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../te
 | — | A run with an included file, a stop, a timeout, a netlist that changes meanwhile, a program without `inspect`, a record that was edited | [Service tests](../tests/test_spice_run.py) |
 | — | From a net, an element and a terminal to the signal and back, in a subcircuit too, and not after an edit | [Extension tests](../test/spice.test.ts), [desktop suite](../test/vscode/suite.ts) |
 
+### Pausing and watching a SPICE run (S3)
+
+This needs a kirimaspice newer than 0.0.4, with `--control` in the output of `kirimaspice --help`. Copy [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) into a trusted workspace and open it.
+
+1. Choose **Run SPICE Netlist Paused…** from the Command Palette. The dialog must say that the run pauses at the first point and that a stop keeps the points. Choose **Run**.
+2. A panel must open beside the netlist, with the state **Paused** at 0 s of 1 ms and an axis up to 1 ms. The cursor must still be in the netlist.
+3. Press **Step** three times. The number of points must grow by one each time.
+4. Choose **Run Until…** and enter `200u`. The run must pause there, with the waveforms up to 200 µs. Choose it again and enter `100u`. The input must refuse it.
+5. Choose **Pace…** and enter `100u`. Press **Space**. The waveforms must grow, by about 100 µs in each second. Click in them. The cursor must stay where it is while they grow.
+6. Press **Space**. The state must be **Paused**. Choose **Pace…**, clear the input and press **Space**. The run must end at once. The buttons must disappear, and the cursor must still be there.
+7. Repeat steps 1 and 4 and press **Stop**. **Runs** must show **Cancelled** with the simulated time, and the waveforms up to 200 µs must stay. Close the panel and choose **Open Waveform** below the run. They must be there again.
+8. Set `kirimasim.spicePath` to kirimaspice 0.0.4 and repeat step 1. A message must say that this version cannot pause, and nothing may be started. **Run SPICE Netlist…** must work.
+
+| ID | Case | Where |
+| --- | --- | --- |
+| T46 | Pause at the start, during a long step, right before the end, twice in a row and after the end: one defined state each time and no lost point | `tests/test_spice_run.py`, and by hand with a mesh of 8,100 nodes |
+| T47 | The extension or the service ends during a run: the program ends, and the complete points stay readable | `tests/test_spice_run.py`, `test/vscode/suite.ts` |
+| T51, part of S3 | Messages and requests of the wrong form are refused. Restricted Mode starts nothing | `tests/test_spice_run.py`, `test/spice-control.test.ts`, `test/vscode/suite.ts` |
+
 ### Inspecting a definition (UI-04, T09 and T32)
 
 Inspect a temporary copy of [design.sv](../test/fixtures/design.sv) with top `demo`. **Go to Source** on `\child.0` must show the exact input in a read-only tab at line 5. Edit the original without saving. The preview must expire, and using the command again must leave the dirty editor alone. Revert the edit and try again. Replace the on-disk source, reopen the design and check that neither an old item nor a new one opens the changed source. The saved hierarchy stays readable.

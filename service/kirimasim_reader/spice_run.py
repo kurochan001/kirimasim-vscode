@@ -16,10 +16,11 @@ from typing import Any
 from . import check, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .paths import FileBytes, Root
-from .records import SPICE_WAVES, spice_arguments
+from .records import SPICE_CONTROL, SPICE_WAVES, spice_arguments
 
 INSPECT_SCHEMA = "kirimaspice.inspect/1"
 INSPECT_SECONDS = 60
+HELP_SECONDS = 10
 MOST_FILES = 1000
 WAVE_LIMIT = 4 << 30  # Of the waveform panel
 Record = dict[str, Any]
@@ -36,13 +37,9 @@ def prepare(root: Root, params: Record, output: str, *, read: Callable[..., File
             "result": output + "/waves.raw", "cwd": os.path.join(root.real, output)}
 
 
-def inputs(root: Root, plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> Record:
-    """The version of the program and the files that it reads, or nothing if it does not say.
-
-    Releases up to 0.0.3 have no ``inspect``. The simulation then still runs, without a link to the schematic.
-    """
+def _ask(plan: Record, args: list[str], limit: int, seconds: int, stopped: Callable[[], bool], watch: Callable[..., Record]) -> bytes | None:
+    """What the program writes to its standard output for a question that solves nothing."""
     output = bytearray()
-    limit = root.max_file_bytes
 
     def receive(is_error: bool, data: bytes) -> None:
         if not is_error and len(output) <= limit:
@@ -52,17 +49,36 @@ def inputs(root: Root, plan: Record, stopped: Callable[[], bool], watch: Callabl
         return "timeout" if expired or len(output) > limit else "requested" if stopped() else None
 
     try:
-        process = subprocess.Popen([plan["executable"], "inspect", "--format=json", os.path.join(root.real, plan["netlist"])],
-                                   cwd=plan["cwd"], shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, start_new_session=True)
+        process = subprocess.Popen([plan["executable"], *args], cwd=plan["cwd"], shell=False, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     except OSError:
-        return {}
+        return None
     with process.stdout, process.stderr:
-        end = watch(process, stop, min(INSPECT_SECONDS, plan["timeoutSeconds"]), receive)
-    if end["state"] != "finished":
+        end = watch(process, stop, min(seconds, plan["timeoutSeconds"]), receive)
+    return bytes(output) if end["state"] == "finished" else None
+
+
+def controllable(plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> bool:
+    """Whether the program takes requests while it runs. Releases up to 0.0.4 do not know the option."""
+    usage = _ask(plan, ["--help"], 1 << 20, HELP_SECONDS, stopped, watch)
+    return usage is not None and re.search(rb"^\s*--control stdio\s", usage, re.MULTILINE) is not None
+
+
+def uncontrolled(args: list[str]) -> list[str]:
+    return [arg for arg in args if arg != SPICE_CONTROL]
+
+
+def inputs(root: Root, plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> Record:
+    """The version of the program and the files that it reads, or nothing if it does not say.
+
+    Releases up to 0.0.3 have no ``inspect``. The simulation then still runs, without a link to the schematic.
+    """
+    output = _ask(plan, ["inspect", "--format=json", os.path.join(root.real, plan["netlist"])], root.max_file_bytes,
+                  INSPECT_SECONDS, stopped, watch)
+    if output is None:
         return {}
     try:
-        doc = check.obj(strictjson.loads(bytes(output)), "")
+        doc = check.obj(strictjson.loads(output), "")
         if doc.get("schema") != INSPECT_SCHEMA:
             return {}
         files = {}

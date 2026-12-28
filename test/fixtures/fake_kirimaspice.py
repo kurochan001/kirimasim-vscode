@@ -4,11 +4,14 @@
 It knows a title, comments, continuation lines, ``.include``, ``.subckt``, ``.model`` and the elements
 R, C, V, M and X. Everything else ends as the real program ends for a netlist that it cannot read.
 A run solves nothing: ``.tran`` and ``.ac`` give a fixed ramp for each node of the top level, and ``.op`` its last point.
+With ``--control=stdio`` it speaks the protocol ``kirimaspice.control/1`` for this ramp.
 """
 
 import hashlib
 import json
+import os
 import re
+import select
 import struct
 import sys
 import time
@@ -118,9 +121,87 @@ class Reader:
         }
 
 
-def run(netlist):
+class Control:
+    """The points of the transient, one by one. ``* slow`` waits before each, and ``* hold`` computes the third for ever.
+    ``* deaf`` then reads no request."""
+
+    def __init__(self, source):
+        self.pause, self.until, self.steps = "start", None, None
+        self.slow, self.hold, self.deaf = "* slow" in source, "* hold" in source, "* deaf" in source
+        self.time = 0.0
+        self.rest = b""
+        self.ended = False
+
+    def tell(self, **message):
+        self.ended = message.get("event") == "finished"
+        print(json.dumps(message), flush=True)
+
+    def go_on(self, paused=False):
+        """The requests that are there, and those that come until the end of a pause. False at the end of the run."""
+        while paused or b"\n" in self.rest or select.select([0], [], [], 0)[0]:
+            while b"\n" not in self.rest:
+                if not (data := os.read(0, 4096)):
+                    return False
+                self.rest += data
+            line, _, self.rest = self.rest.partition(b"\n")
+            request = json.loads(line)
+            method, params = request["method"], request.get("params", {})
+            if params.get("until", 1) <= self.time:
+                self.tell(id=request["id"], error={"code": "INVALID_PARAMS", "message": "until must be after the present time"})
+                continue
+            if method in ("run", "step"):
+                paused, self.pause = False, None
+                self.until, self.steps = params.get("until"), params.get("count", 1) if method == "step" else None
+            elif method == "pause":
+                self.pause = self.pause or "request"
+            self.tell(id=request["id"], result={"state": "paused" if paused else "pausing" if self.pause else "running"})
+            if method == "finish":
+                return False
+        return True
+
+    def ramp(self, head, rows, plot):
+        self.tell(event="started", analysis="tran", plot=plot, start=0.0, stop=4e-3)
+        where = {}
+        going = self.go_on()
+        at = Path("waves.raw").stat().st_size if plot else 0
+        for i, row in enumerate(rows):
+            if not going:
+                break
+            self.time = i * 1e-3
+            with open("waves.raw", "r+b" if plot or i else "wb") as raw:
+                raw.seek(0, 2)
+                raw.write((b"" if i else head.replace("No. Points: 5", f"No. Points: {0:<20}").encode()) + row)
+                raw.seek(at + head.index("No. Points: ") + 12)
+                raw.write(b"%d" % (i + 1))
+            where = {"time": self.time, "points": i + 1}
+            self.tell(event="progress", **where, step=1e-3 if i else 0.0)
+            time.sleep(0.05 * self.slow)
+            going = self.go_on()
+            self.steps = self.steps and self.steps - bool(i)
+            if self.steps == 0 or self.until is not None and self.time >= self.until:
+                self.pause = "step" if self.steps == 0 else "until"
+            if going and self.pause:
+                self.tell(event="paused", reason=self.pause, **where)
+                going = self.go_on(paused=True)
+            while going and self.hold and i == 1:
+                time.sleep(0.02)
+                going = self.deaf or self.go_on()
+        end = {"event": "completed"} if going else {"event": "finished", "reason": "request", "exit": 0}
+        self.tell(**end, analysis="tran", plot=plot, **where)
+        return going
+
+
+def run(netlist, controlled=False):
     """The arguments are those of the extension, which starts the program in the folder of the run."""
     source = netlist.read_text()
+    control = Control(source) if controlled else None
+    code = solve(netlist, source, control)
+    if control and not control.ended:
+        control.tell(event="finished", reason="error" if code else "end", exit=code)
+    return code
+
+
+def solve(netlist, source, control):
     reader = Reader.__new__(Reader)
     try:
         reader.__init__(netlist)
@@ -128,8 +209,11 @@ def run(netlist):
         print(f"kirimaspice: error: Parse error at {netlist}:{error.args[1]['line']}: {error.args[0]}", file=sys.stderr)
         return 2
     nets = sorted({t["net"] for e in reader.circuits[0]["elements"] for t in e["terminals"]} - {"0"})
-    print("results on standard output", flush=True)
-    if "* hold" in source:
+    say = (lambda text: control.tell(event="output", text=text + "\n")) if control else lambda text: print(text, flush=True)
+    say("results on standard output")
+    if "* noise" in source:
+        print("no message", flush=True)
+    if "* hold" in source and not control:
         time.sleep(60)
     if "* change" in source:
         netlist.write_text(source + "* changed\n")
@@ -138,12 +222,23 @@ def run(netlist):
     ramps = [struct.pack(f"={len(nets) + 1}d", t * 1e-3, *(t * (i + 1) for i in range(len(nets)))) for t in range(5)]
     plots = [("Operating Point", ramps[4][8:], 1, []), ("Transient Analysis", b"".join(ramps), 5, [("time", "time")])]
     raw = b""
+    pieces = []
     for kind, (title, data, points, axis) in zip(("op", "tran"), plots):
         if kind in reader.analyses:
             names = [*axis, *((f"v({n})", "voltage") for n in nets)]
-            raw += "".join([f"Title: ramps\nDate: x\nPlotname: {title}\nFlags: real\nNo. Variables: {len(names)}\nNo. Points: {points}\nVariables:\n",
-                            *(f"\t{i}\t{name}\t{unit}\n" for i, (name, unit) in enumerate(names)), "Binary:\n"]).encode() + data
-    if raw:
+            head = "".join([f"Title: ramps\nDate: x\nPlotname: {title}\nFlags: real\nNo. Variables: {len(names)}\nNo. Points: {points}\nVariables:\n",
+                            *(f"\t{i}\t{name}\t{unit}\n" for i, (name, unit) in enumerate(names)), "Binary:\n"])
+            raw += head.encode() + data
+            pieces.append((kind, head, data))
+    if control:
+        for plot, (kind, head, data) in enumerate(pieces):
+            if kind == "op":
+                control.tell(event="started", analysis="op", plot=plot)
+                Path("waves.raw").write_bytes(head.encode() + data)
+                control.tell(event="completed", analysis="op", plot=plot, points=1)
+            elif not control.ramp(head, ramps, plot):
+                return 0
+    elif raw:
         Path("waves.raw").write_bytes(raw)
     if "ac" in reader.analyses:
         columns = [f"v({n})_{part}" for n in nets for part in ("real", "imag", "mag_dB", "phase_deg")]
@@ -156,7 +251,13 @@ def run(netlist):
 
 
 def main():
-    if sys.argv[1:-1] == ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf"]:
+    if sys.argv[1:] == ["--help"]:
+        print("Usage: kirimaspice [options] <netlist.cir>\n  --control stdio             Take requests")
+        return 0
+    arguments = ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf"]
+    if sys.argv[1:-1] == ["--control=stdio", *arguments]:
+        return run(Path(sys.argv[-1]), controlled=True)
+    if sys.argv[1:-1] == arguments:
         return run(Path(sys.argv[-1]))
     if sys.argv[1:-1] not in (["inspect", "--format=json"], ["inspect", "--format=json", "--stdin"]):
         print("Invalid command-line option", file=sys.stderr)

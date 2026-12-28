@@ -1,9 +1,9 @@
 // RUN-01–03. A preview belongs to one service connection. Keep UI decisions
 // and process status separate from the verdict inside a result file.
 
-import { setTimeout as delay } from 'node:timers/promises';
 import { ServiceClient } from './client';
-import { CLIENT_CODES, ServiceError } from './protocol';
+import { CLIENT_CODES, Json, ServiceError } from './protocol';
+import { Control, isControl } from './spiceControl';
 
 export type Kind = 'simulation' | 'inspect' | 'scan' | 'formal' | 'rerun' | 'regression' | 'spice';
 export type Backend = 'native' | 'informal';
@@ -54,6 +54,9 @@ export interface Snapshot {
   /** What a run of kirimaspice wrote, by the names in its directory, and which files it read. */
   waves?: Record<string, string>;
   inputFiles?: Record<string, string>;
+  /** Where a run of kirimaspice stands that can be paused, or that the program is too old for it. */
+  control?: Control;
+  controlRefused?: boolean;
 }
 
 export interface PlanTest {
@@ -240,8 +243,14 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
       return false;
     }
   }
+  if ((snapshot.control !== undefined && (plan.kind !== 'spice' || snapshot.controlRefused !== undefined || !isControl(snapshot.control)))
+      || (snapshot.controlRefused !== undefined && (plan.kind !== 'spice' || snapshot.controlRefused !== true))) {
+    return false;
+  }
+  // Of a program that takes requests, the points up to a stop are kept.
+  const written = state === 'finished' || (state === 'cancelled' && snapshot.control !== undefined);
   for (const [files, name] of [[snapshot.waves, /^waves(?:\.raw|_(?:ac|disto)[^/\\]*\.csv)$/], [snapshot.inputFiles, /./]] as const) {
-    if (files !== undefined && (plan.kind !== 'spice' || state !== 'finished' || typeof files !== 'object' || files === null
+    if (files !== undefined && (plan.kind !== 'spice' || !written || typeof files !== 'object' || files === null
         || !Object.entries(files).every(([file, hash]) => name.test(file) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)))) {
       return false;
     }
@@ -300,14 +309,33 @@ function consistentStatus(snapshot: Snapshot, plan: Preview, ran: boolean, previ
 /** Serial requests prevent a delayed poll from replacing a cancellation response. */
 export class Job {
   private readonly stop = new AbortController();
+  private wake: () => void = () => undefined;
 
   constructor(readonly plan: Preview, private readonly client: Pick<ServiceClient, 'request'>) {}
 
   cancel(): void {
     this.stop.abort();
+    this.wake();
   }
 
-  async run(report: (state: State, reason: Snapshot['stopReason'], progress?: Snapshot['progress']) => void): Promise<Snapshot> {
+  /** A request to a run of kirimaspice. What it leads to comes with the next status, which follows at once. */
+  async control(method: string, params: { [key: string]: Json } = {}): Promise<void> {
+    await this.client.request('runs.control', { runId: this.plan.runId, method, params });
+    this.wake();
+  }
+
+  private rest(milliseconds: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, milliseconds);
+      this.wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+  }
+
+  async run(report: (state: State, reason: Snapshot['stopReason'], progress?: Snapshot['progress'], control?: Control) => void,
+    paused = false): Promise<Snapshot> {
     const ref = { runId: this.plan.runId };
     const signal = this.stop.signal;
     let stopping = signal.aborted;
@@ -318,7 +346,7 @@ export class Job {
       const last = previous?.seq ?? -1;
       let next: Snapshot;
       try {
-        next = await this.client.request<Snapshot>(method, ref);
+        next = await this.client.request<Snapshot>(method, method === 'runs.start' && paused ? { ...ref, paused } : ref);
       } catch (error) {
         if (method === 'runs.start' && error instanceof ServiceError &&
             ['INVALID_INPUT', 'STALE_REFERENCE', 'REFUSED', 'UNAVAILABLE', CLIENT_CODES.limitExceeded].includes(error.code)) {
@@ -338,23 +366,15 @@ export class Job {
         stopping = true;
       }
       if (next.seq !== last) {
-        report(next.state, next.stopReason, next.progress);
+        report(next.state, next.stopReason, next.progress, next.control);
         previous = next;
       }
       if (!['waiting', 'running', 'stopping'].includes(next.state)) {
         return next;
       }
-      if (stopping) {
-        await delay(250);
-      } else if (!signal.aborted) {
-        // Wake a pending poll immediately. After the single stop request, poll normally.
-        try {
-          await delay(250, undefined, { signal });
-        } catch (error) {
-          if (!signal.aborted) {
-            throw error;
-          }
-        }
+      if (stopping || !signal.aborted) {
+        // A stop or a request ends the rest at once. The waveform of a run that goes on is drawn ten times in a second.
+        await this.rest(next.control && next.control.state !== 'paused' ? 100 : 250);
       }
       method = signal.aborted && !stopping ? 'runs.cancel' : 'runs.status';
       stopping ||= signal.aborted;

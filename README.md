@@ -71,7 +71,7 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) and [moving its symbols](#moving-the-symbols-s7a) (S7a) and [editing the netlist in it](#editing-the-netlist-s7b) (S7b) are implemented after 0.1.0, and so are [simulating it with its waveforms](#running-a-spice-netlist-s1) (S1) and [the values of a run on the schematic](#values-on-the-schematic-s5), the first part of S5.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) and [moving its symbols](#moving-the-symbols-s7a) (S7a) and [editing the netlist in it](#editing-the-netlist-s7b) (S7b) are implemented after 0.1.0, and so are [simulating it with its waveforms](#running-a-spice-netlist-s1) (S1), [pausing the simulation](#pausing-and-watching-a-run-s3) (S3) and [the values of a run on the schematic](#values-on-the-schematic-s5), the first part of S5.
 
 ## New UVM Project
 
@@ -638,10 +638,33 @@ Select an element or a terminal first. If you chose the element, a menu asks for
 - **Voltages and currents never share an axis**, and lines differ by the shape of their marks as well as by color. Values that a logarithmic axis cannot show are drawn by their magnitude.
 - **Currents of elements** are recorded if the netlist has `.options savecurrents`. Without it, only the currents of voltage sources are there.
 - **Nothing is written beside the netlist.** kirimaspice starts in the directory of the run, so files of a `write` command go there too.
-- **Stopping a run discards its waveform.** kirimaspice writes the file at the end.
+- **Stopping a run keeps the points** computed so far, if kirimaspice is newer than 0.0.4. Up to 0.0.4 it writes the file at the end, so a stop discards the waveform.
 - **A saved file** opens with **Open SPICE Waveform** from Explorer: a SPICE3 raw file in ASCII or binary form (`.raw`), or a table of kirimaspice (`…_ac.csv`, `…_disto.csv`). It has no link to a schematic. Raw files of LTspice have another format and are refused.
 
-What noise, transfer function, pole-zero and sensitivity analyses print is in `stdout.log`. Not yet possible: watching a run while it goes on, and pausing it. The [SPICE support plan](docs/spice.md#stages) names their stages.
+What noise, transfer function, pole-zero and sensitivity analyses print is in `stdout.log`. Not yet possible: changing settings such as the integration method during a run. The [SPICE support plan](docs/spice.md#stages) names its stage.
+
+### Pausing and watching a run (S3)
+
+**The waveforms of a longer transient appear while it is computed.** The panel opens by itself after half a second, and the buttons above the waveforms control the run.
+
+![The waveform panel with a run that is paused at 420 µs of 1 ms. The step response of an RLC circuit fills the left part of the axis, and the rest is still empty. The buttons Resume, Step, Run Until, Pace and Stop are above it, and cursor A reads v(out) at 48.5 µs.](docs/images/spice-live.png)
+
+*The example [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) of kirimaspice. Captured in a browser.*
+
+| Button | Effect |
+| --- | --- |
+| **Pause** and **Resume**, or **Space** | Stops after the point that is being computed, and goes on from there |
+| **Step**, or **S** | Computes one more point |
+| **Run Until…** | Goes on to the first computed point at or after a time such as `1.5m` or `20us` |
+| **Pace…** | Limits the simulated time that passes in one second |
+| **Stop** | Ends the run and keeps its points |
+
+A small circuit is done before you can press **Pause**. For such a one choose **Run SPICE Netlist Paused…** from the Command Palette. The run then waits at the first point of its transient. All these actions are commands too, so you can give them keys of your own.
+
+- **A pause changes no result.** No point is added for it, and the file is the same as without a pause. A pause does not count towards `kirimasim.runTimeoutSeconds` either.
+- **Cursors and zoom work during the run.** The panel stays with what you look at. Without a cursor or a zoom it goes on to the next transient of the netlist.
+- **The links to the schematic** come at the end of the run, when it is known which files were read.
+- **This needs a kirimaspice newer than 0.0.4.** Until its next release, [build](https://github.com/kurochan001/kirimaspice#building) its branch `main`, from commit [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) on. Older programs run as before and show their waveforms at the end.
 
 ### Values on the schematic (S5)
 

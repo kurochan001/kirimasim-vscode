@@ -14,6 +14,7 @@ import { RunEntry, RunRegistry, sourcesOf, viewOf } from './runs';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { boundedInteger } from './settings';
 import { SchematicView } from './schematic';
+import type { Preview } from './execution';
 import { sameFiles, Shown, SpiceView } from './spice';
 import { SpiceValues } from './spiceValues';
 import { Result, WaveView } from './spiceWaves';
@@ -65,7 +66,8 @@ export interface Api {
   schematic: SchematicView;
   spice: SpiceView;
   waves: WaveView;
-  showSpice: Jobs['showSpice'];
+  /** What the views do for a run of kirimaspice. */
+  spiceRuns: Pick<Jobs, 'showSpice' | 'followSpice' | 'leaveSpice'>;
   open(uri: vscode.Uri, cwd?: string, plan?: vscode.Uri): Promise<RunEntry | undefined>;
   openCompleted(uri: vscode.Uri, sha256: string, exitCode: number | null, owner: vscode.WorkspaceFolder,
     attemptsSha256?: string): Promise<RunEntry | undefined>;
@@ -607,6 +609,11 @@ export function activate(context: vscode.ExtensionContext): Api {
       await waves.show(result);
     }
   };
+  /** A run that goes on has no record yet that could link it to the schematic. */
+  const goingOn = (folder: vscode.WorkspaceFolder, plan: Preview): Result => ({ folder, paths: [plan.result], run: plan.output, netlist: plan.netlist,
+    title: `${path.posix.basename(plan.netlist ?? '')} · ${new Date().toLocaleString(vscode.env.language)}` });
+  jobs.followSpice = (folder, plan, control, act) => waves.follow(goingOn(folder, plan), control, act);
+  jobs.leaveSpice = (folder, plan) => waves.leave(goingOn(folder, plan));
 
   /** The waveforms of a run of kirimaspice, as its record names them. */
   function spiceResult(entry: RunEntry): Result | undefined {
@@ -633,7 +640,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const key = rootKey(shown.folder);
     const own = (result?: Result) => !!result && rootKey(result.folder) === key && result.netlist === shown.path;
     const recorded = registry.forRoot(key).flatMap((entry) => spiceResult(entry) ?? []).filter((result) => own(result) && result.paths.length);
-    const results = [...recorded.reverse(), ...waves.open.map(({ result }) => result).filter(own)];
+    const results = [...recorded.reverse(), ...waves.open.map(({ result }) => result).filter((result) => own(result) && !result.live)];
     return { result: results.find((r) => sameFiles(shown.files, r.read)), other: results.length > 0 };
   }
   async function offerRun(shown: Shown, reason: string): Promise<void> {
@@ -675,6 +682,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.scanUnr', () => trusted() && jobs.launch('scan'));
   register('kirimasim.runRegression', () => trusted() && jobs.regress());
   register('kirimasim.runSpice', (uri?: unknown) => trusted() && jobs.runSpice(uri instanceof vscode.Uri ? uri : undefined));
+  register('kirimasim.startSpicePaused', (uri?: unknown) => trusted() && jobs.runSpice(uri instanceof vscode.Uri ? uri : undefined, true));
+  register('kirimasim.pauseSpice', () => trusted() && jobs.control('pause', waves.active));
+  register('kirimasim.resumeSpice', () => trusted() && jobs.control('run', waves.active));
+  register('kirimasim.stepSpice', () => trusted() && jobs.control('step', waves.active));
+  register('kirimasim.runSpiceUntil', () => trusted() && jobs.control('until', waves.active));
+  register('kirimasim.paceSpice', () => trusted() && jobs.control('pace', waves.active));
   register('kirimasim.openSpiceSchematic', (uri?: unknown) => trusted() && spice.open(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.openSpiceWaveform', (uri?: unknown) => trusted() && waves.choose(uri instanceof vscode.Uri ? uri : undefined));
   register('kirimasim.cancelRun', () => trusted() && jobs.cancel());
@@ -1186,7 +1199,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, spice, waves, showSpice: jobs.showSpice, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
+  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, spice, waves,
+    spiceRuns: { showSpice: jobs.showSpice, followSpice: jobs.followSpice, leaveSpice: jobs.leaveSpice }, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
     marks: (uri) => details.marks(uri) };
 }
 

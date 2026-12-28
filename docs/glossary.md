@@ -22,7 +22,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | P8, P9, P12 | Plans of the main project. P8 covers design inspection, P9 controls paused execution and P12 covers code measurements. V1 uses P8 static queries and P12 line, branch, expression and FSM data |
 | UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
 | UVM U0–U9 | [Project integration stages](uvm.md#uvm-integration-plan). U0 defines the CLI and JSON contract, U1 provides the generator, U2 adds the VS Code commands and U3 tests the two together |
-| SPICE S0–S7 | The [stages of the SPICE support](spice.md#stages) with kirimaspice. S0, the addition K1 and S2, the schematic of a netlist, are done. S7, drawing a circuit, comes next. K1–K6 are the additions that the stages need in kirimaspice |
+| SPICE S0–S7 | The [stages of the SPICE support](spice.md#stages) with kirimaspice. The prototype S0, S1 with runs and waveforms, S2 with schematics, S3 with pauses, S7 with drawing and the values of S5 are done. K1–K7 are the additions that the stages need in kirimaspice |
 | Netlist | The text that describes a circuit for a SPICE simulator, with one line for each element and the names of the nets at its terminals |
 | UNR U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension runs U0 and opens saved U1 results. Proofs from U2 are not displayed yet |
 

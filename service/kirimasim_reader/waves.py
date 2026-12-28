@@ -3,6 +3,9 @@
 A connection serves the files of one result. They stay open, and only the signals that are shown are read.
 A drawing gets the first, smallest, largest and last value of each column of pixels, so that no spike is
 lost. Values are passed on as the doubles of the file, never as text.
+
+The file of a run that still goes on grows (SPICE-06). The run says how many points are complete, and only the
+new ones are read. When the run has ended, its file is opened anew like any other, with its digest.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from itertools import islice
 from typing import Any
 
 from . import check
-from .errors import INVALID_INPUT, LIMIT_EXCEEDED, REFUSED, STALE_REFERENCE, ReaderError
+from .errors import INCOMPLETE, INVALID_INPUT, LIMIT_EXCEEDED, REFUSED, STALE_REFERENCE, ReaderError
 from .paths import Root, same_version
 
 Record = dict[str, Any]
@@ -60,6 +63,7 @@ class Plot:
     complex: bool
     points: int = 0
     promised: int | None = None  # If the header promises other points than the file holds
+    head: int = 0  # Where its header and its values start in the file
     start: int = 0
     rows: Column | None = None  # The values of a text, point after point
     branches: list[tuple[int, int, bool]] | None = None  # First point, end, and whether the axis falls
@@ -90,9 +94,14 @@ class Trace:
     finite: bool = True
 
     def __post_init__(self) -> None:
+        values, self.values = self.values, array.array("d")
+        self.grow(values)
+
+    def grow(self, more: Column) -> None:
         # The sum tells of a value that is infinite or no number, and takes a tenth of a search.
-        self.finite = math.isfinite(sum(self.values))
-        for at in range(0, len(self.values) - BLOCK + 1, BLOCK):
+        self.finite = self.finite and math.isfinite(sum(more))
+        self.values.extend(more)
+        for at in range(len(self.low) * BLOCK, len(self.values) - BLOCK + 1, BLOCK):
             low, high = self.extent(self.values[at:at + BLOCK])
             self.low.append(low)
             self.high.append(high)
@@ -123,8 +132,9 @@ class Trace:
 class Source:
     """One file. It stays open, so that another file with its name is not mixed with it."""
 
-    def __init__(self, root: Root, rel: str) -> None:
+    def __init__(self, root: Root, rel: str, growing: bool = False) -> None:
         self.root = root
+        self.growing = growing
         real = root.resolve(rel, field="path")
         self.rel = root.rel(real)
         self.notes: list[Record] = []
@@ -138,9 +148,10 @@ class Source:
             self.info = os.fstat(self.fd)
             if not stat.S_ISREG(self.info.st_mode):
                 raise ReaderError(REFUSED, f"{self.rel} is not a regular file", path=self.rel, field="path")
-            if self.info.st_size > MAX_FILE_BYTES:
-                raise ReaderError(LIMIT_EXCEEDED, f"{self.rel} is larger than {MAX_FILE_BYTES} bytes", path=self.rel,
-                                  field="path", limit=MAX_FILE_BYTES)
+            self._limit()
+            if growing:
+                self.sha256, self.plots = "", []
+                return
             self.sha256, titles = self._scan()
             head = self.bytes(0, 256)
             if head.startswith(TITLE):
@@ -155,12 +166,55 @@ class Source:
             os.close(self.fd)
             raise
 
+    def _limit(self) -> None:
+        if self.info.st_size > MAX_FILE_BYTES:
+            raise ReaderError(LIMIT_EXCEEDED, f"{self.rel} is larger than {MAX_FILE_BYTES} bytes", path=self.rel,
+                              field="path", limit=MAX_FILE_BYTES)
+
+    def grow(self, last: int, points: int) -> list[int]:
+        """The numbers of the plots that are new or have new points. Plot ``last`` has ``points`` complete ones.
+        The plots before it are complete, and their headers tell how many they have."""
+        info = os.fstat(self.fd)
+        if info.st_size < self.info.st_size:
+            raise ReaderError(STALE_REFERENCE, f"{self.rel} changed after it was opened", path=self.rel)
+        self.info = info
+        self._limit()
+        changed = []
+        for number in range(max(0, len(self.plots) - 1), min(last + 1, MAX_PLOTS)):
+            plot = self.plots[number] if number < len(self.plots) else None
+            count = points
+            if not plot or number < last:
+                before = self.plots[-1] if self.plots else None
+                try:
+                    found, text, promised = self._head(plot.head if plot else before.start + 8 * before.width * before.points if before else 0)
+                except ReaderError as exc:
+                    if exc.code != INVALID_INPUT:
+                        raise
+                    break  # It is not written yet.
+                if text:
+                    raise _bad(f"{self.rel} holds text, which cannot be read while it grows", path=self.rel)
+                if not plot:
+                    plot = found
+                    self.plots.append(plot)
+                    changed.append(number)
+                count = points if number == last else promised
+            count = min(count, (info.st_size - plot.start) // (8 * plot.width))
+            if count > MAX_POINTS:
+                raise ReaderError(LIMIT_EXCEEDED, f"{plot.name} has more than {MAX_POINTS} points", field="path", path=self.rel,
+                                  limit=MAX_POINTS)
+            if count > plot.points:
+                plot.points = count
+                if number not in changed:
+                    changed.append(number)
+        return changed
+
     def bytes(self, offset: int, length: int) -> bytes:
         try:
             data = os.pread(self.fd, length, offset)
             while len(data) < length and (more := os.pread(self.fd, length - len(data), offset + len(data))):
                 data += more
-            if not same_version(self.info, os.fstat(self.fd)):
+            now = os.fstat(self.fd)
+            if not (now.st_size >= self.info.st_size if self.growing else same_version(self.info, now)):
                 raise ReaderError(STALE_REFERENCE, f"{self.rel} changed after it was opened", path=self.rel)
         except OSError as exc:
             raise ReaderError(REFUSED, f"{self.rel} cannot be read: {exc.strerror}", path=self.rel) from None
@@ -261,7 +315,7 @@ class Source:
         flags = texts.get("flags", "real").lower().split()
         return Plot(name=(texts.get("plotname") or texts.get("title") or "-")[:TEXT], title=texts.get("title", "")[:TEXT],
                     names=[words[1] for words in variables], kinds=[words[2] for words in variables],
-                    complex="complex" in flags, start=start), sign == b"\nValues:", points
+                    complex="complex" in flags, head=at, start=start), sign == b"\nValues:", points
 
     def _number(self, texts: dict[str, str], key: str, at: int) -> int:
         text = texts.get(key, "")
@@ -345,9 +399,11 @@ class Waves:
     def open(self, params: Record) -> Record:
         """The plots of all files. One that cannot be read is named, as long as another one can."""
         paths = check.strings(params, "paths")
-        if params.keys() != {"paths"} or not 1 <= len(paths) <= MAX_FILES or len(set(paths)) != len(paths):
+        if params.keys() - {"growing"} != {"paths"} or not 1 <= len(paths) <= MAX_FILES or len(set(paths)) != len(paths):
             raise ReaderError(INVALID_INPUT, f"expected 1 to {MAX_FILES} paths", field="paths")
         self.close()
+        if "growing" in params:
+            return self._follow(paths, check.obj(params["growing"], "growing"))
         notes: list[Record] = []
         failure = None
         for rel in paths:
@@ -366,10 +422,64 @@ class Waves:
             del self.plots[MAX_PLOTS:]
             notes.append({"kind": "plots", "limit": MAX_PLOTS})
         return {"files": [{"path": s.rel, "size": s.info.st_size, "sha256": s.sha256} for s in self.sources], "notes": notes,
-                "plots": [{"file": self.sources.index(source), "name": p.name, "title": p.title, "points": p.points,
-                           "signals": p.signals, "complex": p.complex,
-                           **({} if p.lone else {"axis": {"name": p.names[0], "kind": p.kinds[0]}}),
-                           **({"promised": p.promised} if p.promised is not None else {})} for source, p in self.plots]}
+                "plots": [self._info(number) for number in range(len(self.plots))]}
+
+    def _info(self, number: int) -> Record:
+        source, p = self.plots[number]
+        return {"file": self.sources.index(source), "name": p.name, "title": p.title, "points": p.points,
+                "signals": p.signals, "complex": p.complex,
+                **({} if p.lone else {"axis": {"name": p.names[0], "kind": p.kinds[0]}}),
+                **({"promised": p.promised} if p.promised is not None else {})}
+
+    def _follow(self, paths: list[str], growing: Record) -> Record:
+        """Open the file of a run that goes on. It has no digest yet."""
+        if len(paths) != 1:
+            raise ReaderError(INVALID_INPUT, "one file can grow", field="paths")
+        source = Source(self.root, paths[0], growing=True)
+        self.sources.append(source)
+        self.grow(growing)
+        if not self.plots:
+            raise ReaderError(INCOMPLETE, f"{source.rel} has no plot yet", path=source.rel, retryable=True)
+        return {"files": [{"path": source.rel, "size": source.info.st_size}], "notes": [],
+                "plots": [self._info(number) for number in range(len(self.plots))]}
+
+    def grow(self, params: Record) -> Record:
+        """What a run has added: it says that ``plot`` has so many complete ``points``."""
+        if params.keys() != {"plot", "points"}:
+            raise _bad("expected a plot and its points")
+        last, points = (check.integer(params, key) for key in ("plot", "points"))
+        if not 0 <= last < 2**53 or not 0 <= points < 2**53:
+            raise ReaderError(INVALID_INPUT, "the plot or its points are out of range", field="plot")
+        if not self.sources or not self.sources[0].growing:
+            raise ReaderError(STALE_REFERENCE, "open the file of a run first", field="plot")
+        source = self.sources[0]
+        before = [plot.points for plot in source.plots]
+        changed = source.grow(last, points)
+        self.plots = [(source, plot) for plot in source.plots]
+        for number in changed:
+            if number < len(before):
+                self._extend(number, before[number])
+        return {"plots": [{"plot": number, **self._info(number)} for number in changed]}
+
+    def _extend(self, number: int, before: int) -> None:
+        """Bring the signals that were read up to date. Only the new points are read."""
+        source, plot = self.plots[number]
+        kept = [(key[1], self.traces.pop(key)) for key in [k for k in self.traces if k[0] == number]]
+        branches, plot.branches = plot.branches, None
+        if plot.complex:
+            return
+        width = 8 * plot.width
+        for chunk in source.chunks(plot.start + before * width, plot.start + plot.points * width, max(1, CHUNK // width) * width) if kept else ():
+            rows = array.array("d")
+            rows.frombytes(chunk)
+            for index, trace in kept:
+                trace.grow(rows[index::plot.width])
+        self.traces.update({(number, index, "value"): trace for index, trace in kept})
+        axis = dict(kept).get(0)
+        if axis and axis.finite and branches == [(0, before, False)]:
+            new = axis.values[max(0, before - 1):]
+            if all(map(operator.le, new, islice(new, 1, None))):
+                plot.branches = [(0, plot.points, False)]  # Time goes on.
 
     def plot(self, params: Record) -> Record:
         """The signals of one plot, and the range of its axis."""

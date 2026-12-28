@@ -441,6 +441,106 @@ class ColumnTests(WavesCase):
         answer = self.waves.point({"plot": 1, "index": 0, "names": ["i(v1)", "v(a)"]})
         self.assertEqual((answer["found"], unpack(answer["values"])), ([0, 1], [-2e-3, 1.5]), "its first variable is a signal like the others")
 
+    # A file that a run is still writing (SPICE-06)
+
+    def write(self, data, name="waves.raw"):
+        with open(self.root / name, "ab") as file:
+            file.write(data)
+
+    def count(self, at, points):
+        with open(self.root / "waves.raw", "r+b") as file:
+            file.seek(file.read().index(b"No. Points: ", at) + 12)
+            file.write(b"%d" % points)
+
+    def test_a_growing_file_gives_the_same_answers_as_the_whole_one(self):
+        chance = random.Random(7)
+        names = ["time", "v(a)", "v(b)", "i(v1)"]
+        runs = []
+        for points in (1, 2999, 700):
+            axis = sorted(chance.random() for _ in range(points))
+            runs.append([axis, *([chance.gauss(0, 1) for _ in range(points)] for _ in names[1:])])
+        head = [binary(names, columns, points=f"{0:<20}", plotname=f"plot {i}")[:-32 * len(columns[0])] for i, columns in enumerate(runs)]
+        whole = waves.Waves(Root(str(self.root), max_file_bytes=1 << 20))
+        self.addCleanup(whole.close)
+        ask = {"part": "value", "begin": pack(0.0), "end": pack(1.0), "log": False}
+        reads = 0
+        original = waves.Source.bytes
+        def counted(source, offset, length):
+            nonlocal reads
+            reads += length if source.growing else 0
+            return original(source, offset, length)
+        self.addCleanup(setattr, waves.Source, "bytes", original)
+        waves.Source.bytes = counted
+        at = shown = 0
+        for number, columns in enumerate(runs):
+            rows = array.array("d", [value for row in zip(*columns) for value in row]).tobytes()
+            self.write(head[number][:50])
+            if number:
+                self.assertEqual(self.waves.grow({"plot": number, "points": 0}), {"plots": []}, "half a header")
+            self.write(head[number][50:])
+            done = 0
+            while done < len(columns[0]):
+                more = min(len(columns[0]) - done, chance.choice((1, 3, 255, 256, 600)))
+                # Behind the points that are announced there is a part of the next ones.
+                cut = min(len(rows), 32 * (done + more) + chance.randrange(0, 70))
+                self.write(rows[(self.root / "waves.raw").stat().st_size - at - len(head[number]):cut])
+                done += more
+                place = {"plot": number, "points": done}
+                if not shown:
+                    answer = self.waves.open({"paths": ["waves.raw"], "growing": place})
+                    self.assertEqual((answer["files"][0]["path"], "sha256" in answer["files"][0], len(answer["plots"])), ("waves.raw", False, 1))
+                else:
+                    before = reads
+                    answer = self.waves.grow(place)
+                    self.assertEqual([(p["plot"], p["points"]) for p in answer["plots"]], [(number, done)])
+                    self.assertLess(reads - before, 32 * more + (1 << 17), "only the new points and headers are read")
+                shown += 1
+                # A file with just these points
+                (self.root / "now.raw").write_bytes(b"".join(
+                    binary(names, [c[:done] if i == number else c for c in run], plotname=f"plot {i}") for i, run in enumerate(runs[:number + 1])))
+                self.assertEqual([p["points"] for p in whole.open({"paths": ["now.raw"]})["plots"]], [len(run[0]) for run in runs[:number]] + [done])
+                for plot in {0, number}:
+                    self.assertEqual(self.waves.plot({"plot": plot}), whole.plot({"plot": plot}))
+                    for signal in (0, 2):
+                        for columns_ in (1, 40, 8192):
+                            wanted = {**ask, "plot": plot, "signal": signal, "columns": columns_}
+                            self.assertEqual(self.waves.read(wanted), whole.read(wanted))
+                    x = {"plot": plot, "signals": [0, 1, 2], "part": "value", "x": pack(chance.random()), "branch": 0}
+                    self.assertEqual(self.waves.at(x), whole.at(x))
+            self.write(rows[(self.root / "waves.raw").stat().st_size - at - len(head[number]):])
+            self.count(at, done)
+            at += len(head[number]) + len(rows)
+        self.assertGreater(shown, 10)
+        self.assertEqual(self.waves.grow({"plot": 2, "points": 700}), {"plots": []})
+        self.assertEqual([p["points"] for p in self.open((self.root / "waves.raw").read_bytes())["plots"]], [1, 2999, 700])
+
+    def test_several_plots_can_come_at_once(self):
+        first = binary(["time", "v(a)"], [[0.0, 1.0], [1.0, 2.0]], points=f"{1:<20}")
+        (self.root / "waves.raw").write_bytes(first)
+        self.waves.open({"paths": ["waves.raw"], "growing": {"plot": 0, "points": 1}})
+        self.count(0, 2)
+        self.write(first.replace(b"Points: 1", b"Points: 2") + first)
+        self.assertEqual([(p["plot"], p["points"]) for p in self.waves.grow({"plot": 2, "points": 1})["plots"]], [(0, 2), (1, 2), (2, 1)])
+        self.assertEqual(self.read(plot=0)[0]["values"], [1.0, 2.0])
+
+    def test_a_growing_file_does_not_promise_what_it_does_not_hold(self):
+        data = binary(["time", "v(a)"], [[0.0, 1.0], [1.0, 2.0]])
+        (self.root / "waves.raw").write_bytes(data)
+        self.assertEqual(self.waves.open({"paths": ["waves.raw"], "growing": {"plot": 0, "points": 9}})["plots"][0]["points"], 2)
+        for wrong in ({}, {"plot": 0}, {"plot": -1, "points": 1}, {"plot": 0, "points": -1}, {"plot": 0, "points": 1.5}, {"plot": 0, "points": 1, "x": 1}):
+            self.fails("INVALID_INPUT", lambda: self.waves.grow(wrong))
+        self.assertEqual(self.waves.grow({"plot": 5, "points": 1}), {"plots": []})
+        os.truncate(self.root / "waves.raw", len(data) - 8)
+        self.fails("STALE_REFERENCE", lambda: self.waves.grow({"plot": 0, "points": 2}))
+        self.fails("STALE_REFERENCE", lambda: self.read())
+        (self.root / "waves.raw").write_bytes(ascii_(["time", "v(a)"], [[0.0], [1.0]]))
+        self.fails("INVALID_INPUT", lambda: self.waves.open({"paths": ["waves.raw"], "growing": {"plot": 0, "points": 1}}), "text")
+        (self.root / "waves.raw").write_bytes(data[:40])
+        self.fails("INCOMPLETE", lambda: self.waves.open({"paths": ["waves.raw"], "growing": {"plot": 0, "points": 1}}))
+        self.fails("INVALID_INPUT", lambda: self.waves.open({"paths": ["waves.raw", "b"], "growing": {"plot": 0, "points": 1}}))
+        self.open(data)
+        self.fails("STALE_REFERENCE", lambda: self.waves.grow({"plot": 0, "points": 2}), "of a run")
+
     def test_the_memory_of_signals_is_bounded(self):
         self.addCleanup(setattr, waves, "CACHE_BYTES", waves.CACHE_BYTES)
         waves.CACHE_BYTES = 3 * 8 * 1100
@@ -505,7 +605,7 @@ class ServiceTests(WavesCase):
         lines = [json.dumps({"v": 1, "id": str(i), "method": m, "params": p}).encode() for i, (m, p) in enumerate(ask)]
         done = run_service(self.root, lines, "--waves")
         hello, opened, plot, at, refused = (json.loads(line) for line in done.stdout.splitlines())
-        self.assertEqual(hello["result"]["capabilities"], ["waves.open", "waves.plot", "waves.read", "waves.at", "waves.point"])
+        self.assertEqual(hello["result"]["capabilities"], ["waves.open", "waves.plot", "waves.read", "waves.at", "waves.point", "waves.grow"])
         self.assertEqual(opened["result"]["plots"][0]["points"], 2)
         self.assertEqual(plot["result"]["total"], 1)
         self.assertEqual(unpack(at["result"]["values"]), [3.0])

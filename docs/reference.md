@@ -24,6 +24,8 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Rerun Failed Attempt…](../README.md#running-a-failed-attempt-again) | — | A failed attempt in **Regression** | `kirimasim-regress run --rerun` |
 | [Open SPICE Schematic](../README.md#drawing-a-spice-netlist-s2) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice inspect`, which simulates nothing. Asks once for each program and folder |
 | [Run SPICE Netlist…](../README.md#running-a-spice-netlist-s1) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice` once, and `kirimaspice inspect` before and after it |
+| [Run SPICE Netlist Paused…](../README.md#pausing-and-watching-a-run-s3) | Yes | — | The same, but the run waits at the first point of its transient |
+| [Pause](../README.md#pausing-and-watching-a-run-s3), Resume and Step SPICE Simulation, Run SPICE Simulation Until…, Set Pace of SPICE Simulation… | Yes, during a run that can be paused | Waveform panel of the run | Nothing. They send a request to the running kirimaspice |
 | [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a waveform, a trace or a diagnostic rerun in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 
@@ -147,7 +149,7 @@ preset 4   … --code-coverage=line,branch,expression,fsm ./<source>…
 preset 5   … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
-SPICE run  --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        (started in runs/<id>/)
+SPICE run  --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        (started in runs/<id>/)
 regression run ./<plan> --root ./<root> [--test <test> …] [--tag <tag>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
 rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
@@ -275,6 +277,9 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | A file that the netlist uses changed during the run… | Another program or an edit wrote it meanwhile | Run it again |
 | … is not the file that the run wrote… | Its SHA-256 differs from the record | Run the netlist again |
 | This is a raw file of LTspice… | Its format is another one | Export the data there in another format. The panel reads what kirimaspice and ngspice write |
+| This kirimaspice cannot pause… | It is version 0.0.4 or older, so nothing was started | [Build a newer one](../README.md#pausing-and-watching-a-run-s3), or choose **Run SPICE Netlist…** |
+| There is no simulation that can be paused… | The run has ended, or its kirimaspice is version 0.0.4 or older | Start it with **Run SPICE Netlist Paused…** |
+| The run ended without a complete record… | The service or the program ended early | The points in the panel are complete. Run it again for the rest |
 | the header promises … the rest is missing | The program ended while it wrote the file | Use the complete points, or run it again |
 
 ### When a SPICE netlist is not edited

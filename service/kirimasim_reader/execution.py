@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from . import check, design, formal, regress_plan, regression, rerun, scan, spice_run, strictjson, unr
+from . import check, design, formal, regress_plan, regression, rerun, scan, spice_control, spice_run, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNAVAILABLE, ReaderError
 from .paths import FileBytes, Root, same_version
 from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, TERMINAL, WAVE_DIGEST, formal_arguments,
@@ -27,6 +27,7 @@ from .records import (LOG_LIMIT, REGRESS_KINDS, REGRESSION_OPTIONS, SCHEMATIC, T
 Record = dict[str, Any]
 STOP_GRACE = 0.5
 END_WAIT = 3.0
+FINISH_GRACE = 3.0  # For kirimaspice to finish its step and its files
 CANCELLED_BEFORE_LAUNCH = {"state": "cancelled", "stopReason": "requested", "exitCode": None,
                            "cancelledBeforeLaunch": True}
 
@@ -300,10 +301,33 @@ class JobTool:
 
     seconds: Callable[[], float]
     signalled: bool = False
+    orphans = True  # Killing the process would leave its jobs behind.
 
     def terminate(self, process: subprocess.Popen) -> None:
         os.kill(process.pid, signal.SIGTERM)
         self.signalled = True
+
+    def paused(self) -> float:
+        """Seconds that do not count towards the time limit."""
+        return 0.0
+
+
+class ControlledTool(JobTool):
+    """kirimaspice finishes its step and its files after a request, and ends. After the grace period it is killed, and
+    the points that its file counts are complete all the same."""
+
+    orphans = False
+
+    def __init__(self, control: spice_control.Control) -> None:
+        super().__init__(lambda: FINISH_GRACE)
+        self.control = control
+
+    def terminate(self, process: subprocess.Popen) -> None:
+        self.control.finish()
+        self.signalled = True
+
+    def paused(self) -> float:
+        return self.control.paused_seconds()
 
 
 def _end_jobs(process: subprocess.Popen, jobs: JobTool) -> None:
@@ -318,11 +342,12 @@ def _end_jobs(process: subprocess.Popen, jobs: JobTool) -> None:
 
 
 def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
-             inspect: bool, file_limit: int, capture: _Capture, jobs: JobTool | None = None) -> Record:
+             inspect: bool, file_limit: int, capture: _Capture, jobs: JobTool | None = None,
+             control: spice_control.Control | None = None) -> Record:
     assert process.stdout is not None and process.stderr is not None
     with process.stdout, process.stderr:
         try:
-            return _record_run(process, folder, stop_reason, timeout, inspect, file_limit, capture, jobs)
+            return _record_run(process, folder, stop_reason, timeout, inspect, file_limit, capture, jobs, control)
         except (OSError, ValueError):
             if jobs:
                 _end_jobs(process, jobs)
@@ -330,13 +355,19 @@ def _monitor(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool
 
 
 def _record_run(process: subprocess.Popen, folder: int, stop_reason: Callable[[bool], str | None], timeout: int,
-                inspect: bool, file_limit: int, capture: _Capture, jobs: JobTool | None) -> Record:
+                inspect: bool, file_limit: int, capture: _Capture, jobs: JobTool | None,
+                control: spice_control.Control | None) -> Record:
     stdout = "design.json" if inspect else "stdout.log"
     with _new_file(folder, stdout) as out, _new_file(folder, "stderr.log") as err:
         # Neither stream belongs to this run until both destinations opened exclusively.
         capture.hashes = {name: hashlib.sha256() for name in (stdout, "stderr.log")}
 
         def record(diagnostic: bool, data: bytes) -> None:
+            if control and not diagnostic:
+                data = control.receive(data)
+            write(diagnostic, data)
+
+        def write(diagnostic: bool, data: bytes) -> None:
             target, name, limit = ((err, "stderr.log", LOG_LIMIT) if diagnostic else
                                    (out, stdout, file_limit if inspect else LOG_LIMIT))
             left = limit - target.tell()
@@ -350,7 +381,10 @@ def _record_run(process: subprocess.Popen, folder: int, stop_reason: Callable[[b
                 if written != len(captured):
                     raise OSError("partial run output write")
 
-        return monitor_process(process, stop_reason, timeout, record, jobs=jobs)
+        end = monitor_process(process, stop_reason, timeout, record, jobs=jobs)
+        if control:
+            write(False, control.drain())
+        return end
 
 
 def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str | None], timeout: int,
@@ -358,8 +392,8 @@ def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str
                     jobs: JobTool | None = None) -> Record:
     """Drain both pipes. The sole owner of poll/wait/signal never signals a reaped leader.
 
-    With ``jobs`` the grace period is long, and its end is noticed at once. Killing the process would leave
-    its jobs behind, so the end stays unconfirmed after that.
+    With ``jobs`` the grace period is long, and its end is noticed at once. Where killing the process leaves
+    its jobs behind, the end stays unconfirmed after that.
     """
     deadline = time.monotonic() + timeout
     kill_at = end_by = None
@@ -396,11 +430,11 @@ def monitor_process(process: subprocess.Popen, stop_reason: Callable[[bool], str
                     end_by = now + END_WAIT
             elif process.poll() is not None:
                 if not io.get_map() and _group_gone(process.pid):
-                    state = "endUnconfirmed" if killed and jobs else "cancelled" if reason else "finished"
+                    state = "endUnconfirmed" if killed and jobs and jobs.orphans else "cancelled" if reason else "finished"
                     break
                 if end_by is None:
                     end_by = now + END_WAIT
-            elif reason is None and (pending := stop_reason(now >= deadline)):
+            elif reason is None and (pending := stop_reason(now >= deadline + (jobs.paused() if jobs else 0.0))):
                 try:
                     if jobs:
                         jobs.terminate(process)
@@ -436,6 +470,9 @@ class Execution:
         self.settings: Record = {}
         self.snapshot: Record = {}
         self.stop = threading.Event()
+        self.closing = threading.Event()
+        self.paused = False
+        self.control: spice_control.Control | None = None
         self.lock = threading.Lock()
         self.worker: threading.Thread | None = None
         self.progress: regress_plan.Progress | None = None
@@ -456,12 +493,17 @@ class Execution:
         return self.plan
 
     def start(self, params: Record) -> Record:
+        paused = check.boolean(params, "paused") if "paused" in params else False
+        params = {k: v for k, v in params.items() if k != "paused"}
         plan = self._check(params)
+        if paused and plan["kind"] != "spice":
+            raise ReaderError(INVALID_INPUT, "only a run of kirimaspice can start paused", field="paused")
         if self.worker or self.stop.is_set() or self.snapshot["state"] != "waiting":
             raise ReaderError(REFUSED, "this run cannot be started again")
         inputs = LaunchInputs(self.root)
         if _plan(inputs, self.configured, plan["runId"], self.settings) != plan:
             raise ReaderError(STALE_REFERENCE, "inputs changed after preview, confirm a new preview")
+        self.paused = paused
         folder = _reserve(self.root, plan["runId"])
         self.worker = threading.Thread(target=self._run, args=(plan, folder, inputs), name="kirimasim-run")
         self.worker.start()
@@ -475,6 +517,24 @@ class Execution:
                 if counts and counts != self.snapshot.get("progress"):
                     self._update(progress=counts)
             return dict(self.snapshot)
+
+    def request(self, params: Record) -> Record:
+        """A pause, a step or the like, for a program that takes requests."""
+        if params.keys() - {"params"} != {"runId", "method"}:
+            raise ReaderError(INVALID_INPUT, "expected a run and a method")
+        run = {"runId": params["runId"]}
+        self._check(run)
+        method, given = spice_control.request(params)
+        control = self.control
+        if not control or self.stop.is_set():
+            raise ReaderError(REFUSED, "this run takes no requests", field="control")
+        control.ask(method, given)
+        return self.status(run)
+
+    def _follow(self) -> None:
+        with self.lock:
+            if self.control and self.snapshot["state"] not in TERMINAL and self.snapshot.get("control") != self.control.view:
+                self._update(control=self.control.view)
 
     def cancel(self, params: Record) -> Record:
         self._check(params)
@@ -503,6 +563,7 @@ class Execution:
         self.snapshot.update(seq=self.snapshot["seq"] + 1, **fields)
 
     def close(self) -> None:
+        self.closing.set()
         with self.lock:
             if self.worker and self.snapshot["state"] not in TERMINAL:
                 self._stop_locked("requested")
@@ -521,6 +582,8 @@ class Execution:
         request = strictjson.dumps({**kept, "started": start}).encode()
         written = None
         collected = None
+        control = None
+        spice = plan["kind"] == "spice"
         try:
             try:
                 with _new_file(folder, "request.json") as record:
@@ -530,8 +593,9 @@ class Execution:
             except FileExistsError:
                 result["outputConflict"] = True
                 return
-            spice = plan["kind"] == "spice"
             known = spice_run.inputs(self.root, plan, self.stop.is_set, monitor_process) if spice else {}
+            controlled = spice and spice_run.controllable(plan, self.stop.is_set, monitor_process)
+            args = plan["args"] if controlled else spice_run.uncontrolled(plan["args"])
             # A long input list must not delay accepting a stop or disconnect.
             current = not self.stop.is_set() and inputs.files_current() and inputs.tools_current()
             # Serialize launch with cancel and EOF. After launch only the monitor
@@ -543,23 +607,30 @@ class Execution:
                 if not current:
                     result["inputsChanged"] = True
                     return
+                if spice and self.paused and not controlled:
+                    result["controlRefused"] = True  # Without a pause the run would not be the one that was asked for.
+                    return
                 if not _outputs_available(folder, plan) or not _owns_output(self.root, folder, plan["output"], written):
                     result["outputConflict"] = True
                     return
-                process = subprocess.Popen([plan["executable"], *plan["args"]], cwd=plan["cwd"], shell=False,
+                process = subprocess.Popen([plan["executable"], *args], cwd=plan["cwd"], shell=False,
                                            env={**os.environ, **plan.get("environment", {})},
-                                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                           start_new_session=True)
+                                           stdin=subprocess.PIPE if controlled else subprocess.DEVNULL,
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
                 if plan["kind"] in REGRESS_KINDS:
                     self.progress = regress_plan.Progress(
                         os.path.join(self.root.real, os.path.dirname(plan["result"]), regression.LINES))
-                self._update(state="running")
+                if controlled:
+                    self.control = control = spice_control.Control(process.stdin, self.paused, self._follow)
+                self._update(state="running", **({"control": control.view} if control else {"controlRefused": True} if spice else {}))
             inspection = plan["kind"] == "inspect"
-            jobs = (JobTool(lambda: rerun.current_stop_wait(self.root, plan)) if plan["kind"] in REGRESS_KINDS else None)
+            jobs = (JobTool(lambda: rerun.current_stop_wait(self.root, plan)) if plan["kind"] in REGRESS_KINDS
+                    else ControlledTool(control) if control else None)
             result = _monitor(process, folder, self._stop_reason, plan["timeoutSeconds"],
-                              inspection, self.root.max_file_bytes, capture, jobs)
-            # A stopped kirimasim-regress still records the attempts that ended.
-            ended = result["state"] == "finished" or (plan["kind"] in REGRESS_KINDS and result["state"] == "cancelled")
+                              inspection, self.root.max_file_bytes, capture, jobs, control)
+            # A stopped kirimasim-regress still records the attempts that ended, and kirimaspice the points.
+            partial = plan["kind"] in REGRESS_KINDS or control is not None
+            ended = result["state"] == "finished" or (partial and result["state"] == "cancelled")
             if ended and "design.json" not in capture.truncated:
                 if not _owns_output(self.root, folder, plan["output"], written):
                     result["recordError"] = True
@@ -571,7 +642,7 @@ class Execution:
                     candidate.update(known, waves=spice_run.waves(self.root, plan))
                     if "inputFiles" in known:
                         # The program names and hashes its files again. A library can lie where the service opens nothing.
-                        again = spice_run.inputs(self.root, plan, self.stop.is_set, monitor_process)
+                        again = spice_run.inputs(self.root, plan, self.closing.is_set, monitor_process)
                         candidate["sourcesVerified"] = again == known
                 else:
                     self._artifact(plan, candidate, design_sha256)
@@ -595,6 +666,8 @@ class Execution:
                     except (OSError, subprocess.TimeoutExpired):
                         pass
         finally:
+            if control:
+                control.close()
             with self.lock:
                 if not _owns_output(self.root, folder, plan["output"], written):
                     result["recordError"] = True

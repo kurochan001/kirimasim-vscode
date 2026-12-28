@@ -634,6 +634,7 @@ def main(argv: list[str]) -> int:
             "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "runs.preview": execution.preview, "runs.start": execution.start,
             "runs.cancel": execution.cancel, "runs.status": execution.status,
+            "runs.control": execution.request,
         }
     elif args.uvm is not None:
         from .uvm import Uvm
@@ -667,7 +668,7 @@ def main(argv: list[str]) -> int:
         service.methods = {
             "hello": lambda _: {"capabilities": [name for name in service.methods if name != "hello"]},
             "waves.open": execution.open, "waves.plot": execution.plot, "waves.read": execution.read, "waves.at": execution.at,
-            "waves.point": execution.point,
+            "waves.point": execution.point, "waves.grow": execution.grow,
         }
     try:
         return service.serve(stdin, stdout)

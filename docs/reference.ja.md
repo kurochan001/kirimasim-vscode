@@ -24,6 +24,8 @@
 | [失敗した試行を再実行…](../README.ja.md#失敗した試行を再実行する) | — | **回帰テスト**の失敗した試行 | `kirimasim-regress run --rerun` |
 | [SPICE 回路図を開く](../README.ja.md#spice-のネットリストを図で表示するs2) | あり | ネットリストのタイトルバー、エクスプローラーの `.sp`・`.cir`・`.ckt`・`.spice` | `kirimaspice inspect`。シミュレーションはしない。確認は、プログラムとフォルダーごとに一度だけ |
 | [SPICE ネットリストを実行…](../README.ja.md#spice-のネットリストを実行するs1) | あり | ネットリストのタイトルバー、エクスプローラーの `.sp`・`.cir`・`.ckt`・`.spice` | `kirimaspice` を1回と、その前後に `kirimaspice inspect` |
+| [SPICE ネットリストを停止状態で開始…](../README.ja.md#実行を一時停止し途中の波形を見るs3) | あり | — | 上と同じ。過渡解析の最初の点で止まって待つ |
+| SPICE シミュレーションを[一時停止](../README.ja.md#実行を一時停止し途中の波形を見るs3)、再開、1 点進める、指定時刻まで実行…、進む速さを設定… | 一時停止できる実行の間だけ | 実行の波形パネル | なし。実行中の kirimaspice に要求を送る |
 | [波形を Surfer で開く…](../README.ja.md#surfer-で波形を開くv2) | あり | **Runs** の波形付きシミュレーション、**Formal** と **Coverage / UNR** の VCD がある項目、**回帰テスト**の波形、トレース、診断再実行のいずれかがある試行、エクスプローラーの `.vcd`・`.fst`・`.ghw` | Surfer |
 | [UVM プロジェクトを新規作成](uvm.ja.md#作成と開き方) | あり | **プロジェクト**のタイトル | 選んだテンプレートの `dv.py create` |
 
@@ -147,7 +149,7 @@ SPICE の実行では、`request.json`、`completion.json`、2つのログ、`wa
 設定 5     … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 フォーマル <top> <depth> ./<dut> runs/<id>/native        （または runs/<id>/informal）
 UNR scan   scan ./<plan> --out runs/<id>/scan
-SPICE      --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        （runs/<id>/ で起動）
+SPICE      --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>        （runs/<id>/ で起動）
 回帰テスト run ./<計画> --root ./<ルート> [--test <テスト> …] [--tag <タグ>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
 再実行     run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
@@ -275,6 +277,9 @@ SPICE      --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<ne
 | ネットリストが使うファイルが実行中に変わったため… | 別のプログラムか編集が、途中でファイルを書いた | もう一度実行する |
 | … は、この実行が書いたファイルではありません… | SHA-256 が記録と違う | ネットリストをもう一度実行する |
 | LTspice の raw ファイルです… | 形式が違う | LTspice で別の形式に書き出す。パネルが読むのは kirimaspice と ngspice の形式 |
+| この kirimaspice は一時停止できません… | 0.0.4 以前の版。何も起動していない | [新しい版をビルドする](../README.ja.md#実行を一時停止し途中の波形を見るs3)か、**SPICE ネットリストを実行…** を選ぶ |
+| 一時停止できるシミュレーションはありません… | 実行が終わったか、kirimaspice が 0.0.4 以前 | **SPICE ネットリストを停止状態で開始…** で始める |
+| 実行の記録が完成しないまま終わりました… | サービスかプログラムが途中で終わった | パネルの点はそろっている。残りが必要なら、もう一度実行する |
 | ヘッダーでは … 点のはずですが、残りがありません | 書いている途中でプログラムが終わった | そろっている点を使うか、もう一度実行する |
 
 ### SPICE のネットリストを編集できないとき

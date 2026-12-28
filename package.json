@@ -245,6 +245,42 @@
         "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
       },
       {
+        "command": "kirimasim.startSpicePaused",
+        "title": "%command.startSpicePaused%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "command": "kirimasim.pauseSpice",
+        "title": "%command.pauseSpice%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+      },
+      {
+        "command": "kirimasim.resumeSpice",
+        "title": "%command.resumeSpice%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+      },
+      {
+        "command": "kirimasim.stepSpice",
+        "title": "%command.stepSpice%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+      },
+      {
+        "command": "kirimasim.runSpiceUntil",
+        "title": "%command.runSpiceUntil%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+      },
+      {
+        "command": "kirimasim.paceSpice",
+        "title": "%command.paceSpice%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && kirimasim.spiceControl"
+      },
+      {
         "command": "kirimasim.openSpiceSchematic",
         "title": "%command.openSpiceSchematic%",
         "category": "Kirimasim",

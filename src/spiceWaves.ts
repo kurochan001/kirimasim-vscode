@@ -1,5 +1,6 @@
 // The waveform panel of a SPICE result (SPICE-04). The service keeps the files open and thins the signals,
 // the page draws them. This module passes on what the page asks for, after it has checked its form.
+// A run that can be paused is shown while it goes on (SPICE-06), with the buttons for it.
 
 import { randomBytes } from 'node:crypto';
 import * as path from 'node:path';
@@ -8,6 +9,7 @@ import type { ServiceClient } from './client';
 import { watchFile } from './layoutFile';
 import { isObject, Json, ServiceError } from './protocol';
 import { folderPath, rootKey, Services } from './services';
+import { Action, ACTIONS, Control, standing } from './spiceControl';
 import { noLinks } from './text';
 
 const t = vscode.l10n.t;
@@ -16,6 +18,8 @@ const warn = (message: string) => void vscode.window.showWarningMessage(noLinks(
 /** Reading a large file or a signal of it for the first time takes longer than other requests. */
 export const READ_MS = 120_000;
 const MOST_ITEMS = 32;
+/** A shorter run is shown when it has ended. */
+const SOON_MS = 500;
 
 interface PlotInfo {
   file: number;
@@ -31,7 +35,8 @@ interface PlotInfo {
 }
 
 export interface Opened {
-  files: Array<{ path: string; size: number; sha256: string }>;
+  /** The file of a run that goes on has no digest. */
+  files: Array<{ path: string; size: number; sha256?: string }>;
   notes: Array<{ kind: string; path?: string; bytes?: number; limit?: number; message?: string }>;
   plots: PlotInfo[];
 }
@@ -64,6 +69,8 @@ export interface Result {
   netlist?: string;
   written?: { [path: string]: string };
   read?: { [path: string]: string };
+  /** Of a run that goes on: where it stands, and what takes the requests of the user. */
+  live?: { control: Control; act: (action: Action) => void };
 }
 
 /** Where the values on a schematic come from: a computed point of a plot. */
@@ -78,9 +85,10 @@ export interface PointOf {
 class OtherFile extends Error {}
 
 /** Let a new connection open the files of a result. Those of a run have to be the files that it wrote. */
-export async function openResult(client: ServiceClient, { paths, written }: Result): Promise<Opened> {
+export async function openResult(client: ServiceClient, { paths, written, live }: Result): Promise<Opened> {
   await client.start();
-  const opened = await client.request<Opened>('waves.open', { paths }, READ_MS);
+  const growing = live && { plot: live.control.plot ?? 0, points: live.control.points ?? 0 };
+  const opened = await client.request<Opened>('waves.open', { paths, ...(growing ? { growing } : {}) }, READ_MS);
   const other = written && opened.files.find((file) => written[file.path] !== file.sha256);
   if (other) {
     client.dispose();
@@ -108,8 +116,11 @@ export class WavePanel implements vscode.Disposable {
   /** The point at cursor A. */
   private cursor?: number;
   private readonly watchers: vscode.Disposable[];
+  /** Whether the new points of the run are being read, and how far the file was read. */
+  private growing = false;
+  private read_ = '';
 
-  constructor(readonly result: Result, readonly panel: vscode.WebviewPanel, private readonly services: Services,
+  constructor(public result: Result, readonly panel: vscode.WebviewPanel, private readonly services: Services,
     private readonly goto: (panel: WavePanel, name: string) => void, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void,
     private readonly moved: () => void) {
     panel.webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
@@ -144,12 +155,79 @@ export class WavePanel implements vscode.Disposable {
     }
   }
 
-  async load(): Promise<void> {
+  /** The run has computed more. Its points are in the file already. */
+  follow(control: Control): void {
+    const { live } = this.result;
+    if (live) {
+      live.control = control;
+      this.showRun();
+      void this.grow();
+    }
+  }
+
+  private async grow(): Promise<void> {
+    const { client, opened, request } = this;
+    const { live } = this.result;
+    if (!client || !opened || !live || this.growing) {
+      return;
+    }
+    this.growing = true;
+    try {
+      for (;;) {
+        const { plot, points } = live.control;
+        const place = `${plot} ${points}`;
+        if (!points || plot === undefined || place === this.read_) {
+          return;
+        }
+        const { plots } = await client.request<{ plots: Array<PlotInfo & { plot: number }> } & { [key: string]: never }>('waves.grow', { plot, points }, READ_MS);
+        if (request !== this.request) {
+          return;
+        }
+        this.read_ = place;
+        for (const { plot: number, ...info } of plots) {
+          opened.plots[number] = info;
+        }
+        this.send({ type: 'grow', plots });
+      }
+    } catch (error) {
+      if (request === this.request && !client.closed) {
+        this.stale = reasonOf(error);
+        this.send({ type: 'stale', text: this.stale });
+      }
+    } finally {
+      this.growing = false;
+    }
+  }
+
+  private showRun(): void {
+    const { live } = this.result;
+    const { state, plot, stop } = live?.control ?? {};
+    this.send({ type: 'run', ...(live ? { state, plot, stop, text: standing(live.control, t) } : {}) });
+  }
+
+  /** The run has ended. What it wrote is read again and checked, and the view stays as it is. */
+  async finish(result: Result): Promise<void> {
+    this.result = result;
+    this.panel.title = titleOf(result);
+    await this.load(true);
+  }
+
+  /** The run has ended without a file that belongs to it. */
+  abandon(): void {
+    this.result = { ...this.result, live: undefined };
+    this.stale = t('The run ended without a complete record. The panel shows the points that it had written.');
+    this.showRun();
+    this.send({ type: 'stale', text: this.stale });
+  }
+
+  async load(keep = false): Promise<void> {
     const request = this.leave();
     this.opened = this.error = this.stale = undefined;
     this.shown = false;
     this.cursor = undefined;
     const client = this.client = this.services.waves(this.result.folder);
+    const { live } = this.result;
+    this.read_ = live ? `${live.control.plot} ${live.control.points}` : '';
     try {
       const opened = await openResult(client, this.result);
       if (request !== this.request) {
@@ -171,8 +249,9 @@ export class WavePanel implements vscode.Disposable {
       }
       this.error = reasonOf(error);
     }
-    this.show();
+    this.show(keep);
     this.moved();
+    await this.grow(); // What came in the meantime
   }
 
   private notes({ notes, plots }: Opened): string[] {
@@ -181,17 +260,19 @@ export class WavePanel implements vscode.Disposable {
       : t('{0} has {1} bytes behind its last plot, which are not shown.', note.path ?? '', note.bytes ?? 0));
   }
 
-  private show(): void {
+  private show(keep = false): void {
     if (!this.ready || !(this.opened || this.error)) {
       return;
     }
     if (!this.opened) {
       this.send({ type: 'show', plots: [], notes: [], texts: this.texts(), fresh: true, error: this.error });
+      this.showRun();
       return;
     }
     const files = this.opened.files.length > 1;
-    this.send({ type: 'show', plot: this.plot, notes: this.notes(this.opened), texts: this.texts(), fresh: !this.shownOnce, linked: this.result.netlist !== undefined,
+    this.send({ type: 'show', plot: this.plot, notes: this.notes(this.opened), texts: this.texts(), fresh: !this.shownOnce, keep, linked: this.result.netlist !== undefined && !this.result.live,
       plots: this.opened.plots.map((plot) => ({ ...plot, name: files ? `${plot.name} (${path.posix.basename(this.opened!.files[plot.file].path)})` : plot.name })) });
+    this.showRun();
     this.send({ type: 'stale', text: this.stale });
     this.shownOnce = true;
   }
@@ -245,7 +326,12 @@ export class WavePanel implements vscode.Disposable {
       return;
     }
     if (message.type === 'reload') {
-      return this.load();
+      return this.load(true);
+    }
+    if (message.type === 'control') {
+      const action = ACTIONS.find((name) => name === message.action);
+      if (action) { this.result.live?.act(action); }
+      return;
     }
     if (!client || !opened || !isIndex(message.plot) || message.plot >= opened.plots.length) {
       return;
@@ -356,6 +442,8 @@ export function reasonOf(error: unknown): string {
     : code === 'STALE_REFERENCE' ? t('The file has changed since it was opened. Reload it.') : `${code}: ${message}`;
 }
 
+const titleOf = (result: Result) => noLinks(t('SPICE Waveform · {0}', result.title));
+
 export class WaveView implements vscode.Disposable {
   private readonly panels = new Map<string, WavePanel>();
   private readonly drawn = new vscode.EventEmitter<WavesDrawn>();
@@ -365,6 +453,8 @@ export class WaveView implements vscode.Disposable {
   readonly onDidMove = this.moved.event;
   /** Leads from a signal to the schematic. */
   goto: (panel: WavePanel, name: string) => void = () => undefined;
+  /** The runs that go on: since when, and whether the user has closed their panel. */
+  private readonly runs = new Map<string, { since: number; closed: boolean }>();
 
   constructor(private readonly extension: vscode.Uri, private readonly services: Services) {}
 
@@ -394,24 +484,63 @@ export class WaveView implements vscode.Disposable {
     return this.show({ folder, paths: [path.relative(root, file.fsPath).split(path.sep).join('/')], title: path.basename(file.fsPath) });
   }
 
+  private keyOf({ folder, run, netlist, paths }: Result): string {
+    return [rootKey(folder), ...(run === undefined ? ['', ...paths] : [netlist, run])].join('\n');
+  }
+
+  /** The run of the panel that the user works with, if it goes on. */
+  get active(): string | undefined {
+    return this.open.find(({ panel, result }) => panel.active && result.live)?.result.run;
+  }
+
+  /** A run goes on. Its panel opens at a pause, or if the run takes longer. */
+  follow(result: Result, control: Control, act: (action: Action) => void): void {
+    const key = this.keyOf(result);
+    const run = this.runs.get(key) ?? { since: Date.now(), closed: false };
+    this.runs.set(key, run);
+    const panel = this.panels.get(key);
+    if (panel) {
+      panel.follow(control);
+    } else if (!run.closed && control.points && control.analysis === 'tran' && (control.state === 'paused' || Date.now() - run.since >= SOON_MS)) {
+      void this.show({ ...result, live: { control, act } }, true);
+    }
+  }
+
+  /** A run has ended. If `show` has not got what it wrote, its panel keeps what it has. */
+  leave(result: Result): void {
+    const key = this.keyOf(result);
+    this.runs.delete(key);
+    const panel = this.panels.get(key);
+    if (panel?.result.live) { panel.abandon(); }
+  }
+
   /** One panel for the files, and another one if a run links them to its netlist. */
   async show(result: Result, keepFocus = false): Promise<WavePanel> {
-    const key = [rootKey(result.folder), result.netlist ?? '', ...result.paths].join('\n');
+    const key = this.keyOf(result);
     const known = this.panels.get(key);
     if (known) {
-      known.panel.reveal(undefined, keepFocus);
+      if (known.result.live) {
+        await known.finish(result);
+      } else {
+        known.panel.reveal(undefined, keepFocus);
+      }
       return known;
     }
-    const panel: WavePanel = new WavePanel(result, this.create(result.title), this.services, (from, name) => this.goto(from, name),
-      (what) => this.drawn.fire(what), () => { if (this.panels.get(key) === panel) { this.panels.delete(key); } }, () => this.moved.fire());
+    const closed = () => {
+      if (this.panels.get(key) === panel) { this.panels.delete(key); }
+      const run = this.runs.get(key);
+      if (run) { run.closed = true; }
+    };
+    const panel: WavePanel = new WavePanel(result, this.create(result, keepFocus), this.services, (from, name) => this.goto(from, name),
+      (what) => this.drawn.fire(what), closed, () => this.moved.fire());
     this.panels.set(key, panel);
     await panel.load();
     return panel;
   }
 
-  private create(title: string): vscode.WebviewPanel {
+  private create(result: Result, preserveFocus: boolean): vscode.WebviewPanel {
     const at = (...parts: string[]) => vscode.Uri.joinPath(this.extension, ...parts);
-    const panel = vscode.window.createWebviewPanel('kirimasim.waves', noLinks(t('SPICE Waveform · {0}', title)), vscode.ViewColumn.Beside, {
+    const panel = vscode.window.createWebviewPanel('kirimasim.waves', titleOf(result), { viewColumn: vscode.ViewColumn.Beside, preserveFocus }, {
       enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [at('media', 'schematic'), at('media', 'waves')],
     });
     const { webview } = panel;
@@ -432,6 +561,9 @@ export class WaveView implements vscode.Disposable {
   button('logx', t('Logarithmic Axis Below'), t('Log X'), off)}${button('logy', t('Logarithmic Axis of the Values'), t('Log Y'), off)}${
   button('split', t('One Pane for Each Signal'), t('Split'), off)}</div>
 <div class="tools">${button('out', t('Zoom Out'), '−')}${button('in', t('Zoom In'), '+')}${button('fit', t('Show Everything'), t('Fit'))}</div></header>
+<div id="run" class="tools" role="toolbar" aria-label="${text(t('Simulation'))}" hidden>${
+  button('resume', t('Resume (Space)'), t('Resume'))}${button('pause', t('Pause (Space)'), t('Pause'))}${button('step', t('Compute One Point (S)'), t('Step'))}${
+  button('until', t('Run Until…'))}${button('pace', t('Pace…'))}${button('stop', t('Stop and Keep the Points'), t('Stop'))}<span id="state"></span></div>
 <div id="stale" role="alert" hidden><span id="why"></span>${button('reload', t('Reload'))}</div><div id="notes" role="status" hidden></div>
 <main id="main"><div id="signals"><input id="find" type="search" spellcheck="false" placeholder="${text(t('Find a signal'))}" aria-label="${text(t('Find a signal'))}">
 <div id="list" role="group" aria-label="${text(t('Signals'))}"></div><span id="found" role="status"></span></div>

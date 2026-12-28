@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" role="img" aria-labelledby="title desc" width="960" height="636" viewBox="0 0 960 636">
   <!-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception -->
   <title id="title">Structure of the SPICE support</title>
-  <desc id="desc">The structure, of which the parts of S1 and S2 are implemented. In the VS Code window, the netlist editor and the schematic panel came in S2, and the waveform panel came in S1. The three share one selection: an element, a net or a terminal. The run controls for pausing, stepping and changing settings come in S3 and S4. The TypeScript extension holds the views and commands and does not interpret netlists. It talks to a Python service, one process per inspection, run or waveform view, with JSON lines over standard input and output and without a listening port. The service relays run, pause, step, set and finish to kirimaspice, which reads the netlist, solves it and decides where to pause. kirimaspice appends each accepted point to waves.raw below runs/&lt;id&gt;/, and the service reads that file in ranges and thins it for the screen. The same folder holds changes.jsonl and result.json. The answer of inspect is not stored. kirimaspice needs the additions K1 to K7, of which K1 and K7 are done.</desc>
+  <desc id="desc">The structure, of which the parts of S1, S2 and S3 are implemented. In the VS Code window, the netlist editor and the schematic panel came in S2, the waveform panel in S1 and the run controls for pausing and stepping in S3. Editor and panels share one selection: an element, a net or a terminal. Changing settings during a run comes in S4. The TypeScript extension holds the views and commands and does not interpret netlists. It talks to a Python service, one process per inspection, run or waveform view, with JSON lines over standard input and output and without a listening port. The service relays run, pause, step, set and finish to kirimaspice, which reads the netlist, solves it and decides where to pause. kirimaspice appends each accepted point to waves.raw below runs/&lt;id&gt;/, and the service reads that file in ranges and thins it for the screen. The same folder will hold changes.jsonl and result.json. The answer of inspect is not stored. kirimaspice needs the additions K1 to K7, of which K1, K2, K3 and K7 are done.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#476274"/>
@@ -52,7 +52,7 @@
   </defs>
   <rect x="1" y="1" width="958" height="634" rx="16" fill="#ffffff" stroke="#e0e8ec"/>
   <text x="32" y="46" class="heading">Structure of the SPICE support</text>
-  <text x="32" y="74" class="note">Badges give the stage. S1, S2, K1 and K7 are implemented. Dashed parts are proposed.</text>
+  <text x="32" y="74" class="note">Badges give the stage. Still to come: changing settings (S4, K4), and the files changes.jsonl and result.json.</text>
   <rect x="32" y="98" width="896" height="196" rx="12" class="group"/>
   <text x="48" y="122" class="small">VS Code window</text>
   <rect x="48" y="138" width="192" height="84" rx="10" class="self"/>
@@ -72,13 +72,13 @@
   <text x="658.8" y="142.5" class="num">S1</text>
   <text x="510" y="166" class="step">Waveform panel</text>
   <text x="510" y="188.0" class="detail">Transient, DC, AC</text>
-  <text x="510" y="207.6" class="detail">Live from S3</text>
-  <rect x="720" y="138" width="192" height="84" rx="10" class="later"/>
-  <rect x="824.6" y="128" width="75.4" height="20" rx="10" class="badge-later"/>
-  <text x="862.3" y="142.5" class="num">S3 · S4</text>
+  <text x="510" y="207.6" class="detail">Live during a run</text>
+  <rect x="720" y="138" width="192" height="84" rx="10" class="self"/>
+  <rect x="865.6" y="128" width="34.4" height="20" rx="10" class="badge"/>
+  <text x="882.8" y="142.5" class="num">S3</text>
   <text x="734" y="166" class="step">Run controls</text>
   <text x="734" y="188.0" class="detail">Pause, step, stop</text>
-  <text x="734" y="207.6" class="detail">Method and step size</text>
+  <text x="734" y="207.6" class="detail">Settings follow in S4</text>
   <rect x="48" y="246" width="640" height="34" rx="8" class="hl"/>
   <text x="368" y="268" class="step middle">One selection: an element, a net or a terminal</text>
   <path d="M144 224 V244" class="arrow both"/>

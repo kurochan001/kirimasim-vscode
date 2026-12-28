@@ -2295,7 +2295,7 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         return answer ? items.at(-1) : undefined;
       },
     });
-    jobs.showSpice = api.showSpice;
+    Object.assign(jobs, api.spiceRuns);
     const drawn = (what: string, work: () => unknown, ...others: unknown[]) => new Promise<WavesDrawn>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`not drawn: ${what}`)), 60_000);
       const done = waves.onDidDraw((drawing) => {
@@ -2431,6 +2431,94 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.workspace.fs.delete(netlist);
     }
     await until('the panels are closed', () => !waves.open.length && !spice.current);
+  });
+
+  await step('SPICE-06, SPICE-07 and T47 pause a run, go on step by step, and keep its points after a stop', async () => {
+    const { waves } = api;
+    const netlist = uri('spice/paused.sp');
+    await vscode.workspace.fs.writeFile(netlist, Buffer.from('RC\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n.op\n.tran 1m 4m\n.end\n'));
+    const before = new Set(api.registry.all());
+    const runs = () => api.registry.all().filter((entry) => !before.has(entry) && entry.opened?.operation === 'spice');
+    const details: string[] = [];
+    const inputs: vscode.InputBoxOptions[] = [];
+    let typed: string | undefined;
+    const jobs = new Jobs(api.services, async () => undefined, {
+      showOpenDialog: async () => undefined, showQuickPick: async () => assert.fail('one run needs no choice'),
+      showInputBox: async (options) => { inputs.push(options); return typed; },
+      showWarningMessage: async (_message, options, ...items) => { details.push(options.detail ?? ''); return items.at(-1); },
+    });
+    Object.assign(jobs, api.spiceRuns);
+    /** Waits for a drawing that fits. */
+    const drawn = (what: string, work: () => unknown, fits: (drawing: WavesDrawn) => unknown = () => true) => new Promise<WavesDrawn>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`not drawn: ${what}`)), 60_000);
+      const done = waves.onDidDraw((drawing) => {
+        if (!fits(drawing)) { return; }
+        clearTimeout(timer);
+        done.dispose();
+        resolve(drawing);
+      });
+      void work();
+    });
+    const points = ({ panel }: WavesDrawn) => panel.source?.opened.plots[1]?.points;
+    /** What a click on the button of the page does. */
+    const click = (panel: WavesDrawn['panel'], action: string) => panel.receive({ request: (panel as unknown as { request: number }).request, type: 'control', action });
+    try {
+      await vscode.window.showTextDocument(netlist);
+      let run!: Promise<void>;
+      const first = await drawn('the first point', () => { run = jobs.runSpice(netlist, true); });
+      const { panel } = first;
+      assert.match(details[0], /pauses at the first point[^]*keeps the points/);
+      assert.deepEqual([first.plot, first.begin, first.end, points(first)], [1, 0, 4e-3, 1], 'the panel has room for the whole transient');
+      assert.deepEqual([panel.result.live?.control.state, panel.result.live?.control.reason, panel.panel.active, vscode.window.activeTextEditor?.document.uri.toString()],
+        ['paused', 'start', false, netlist.toString()], 'and leaves the focus in the netlist');
+      await drawn('one step', () => click(panel, 'step'), (drawing) => points(drawing) === 2);
+      typed = '3m';
+      await drawn('up to 3 ms', () => click(panel, 'until'), (drawing) => points(drawing) === 4);
+      await until('the pause at 3 ms', () => panel.result.live?.control.reason === 'until');
+      const { validateInput, prompt } = inputs[0];
+      assert.match(prompt!, /1 ms/, 'where the run stood');
+      assert.deepEqual([await validateInput!('2m'), !!await validateInput!('1m'), !!await validateInput!('soon')], [undefined, true, true]);
+      typed = '1m';
+      await click(panel, 'pace');
+      await until('the limit of the pace', () => panel.result.live?.control.pace === 1e-3);
+      typed = '';
+      await click(panel, 'pace');
+      await until('no limit', () => panel.result.live?.control.pace === undefined);
+      typed = undefined;
+      await click(panel, 'until'); // The user leaves the question.
+      assert.equal(panel.result.live?.control.points, 4);
+      const last = await drawn('the end', () => click(panel, 'run'), ({ panel: { result } }) => !result.live);
+      await run;
+      assert.deepEqual([last.panel === panel, points(last), waves.open.length], [true, 5, 1], 'the panel stays the same');
+      assert.deepEqual([Object.keys(panel.result.read ?? {}), Object.keys(panel.result.written ?? {}).length], [['spice/paused.sp'], 1], 'and has the links of the record now');
+
+      const second = await drawn('the second run', () => { run = jobs.runSpice(netlist, true); }, (drawing) => drawing.panel !== panel);
+      await drawn('its step', () => click(second.panel, 'step'), (drawing) => points(drawing) === 2);
+      await click(panel, 'run');
+      await jobs.control('run', panel.result.run);
+      assert.deepEqual([second.panel.result.live?.control.state, second.panel.result.live?.control.points], ['paused', 2], 'the panel of an ended run leaves this one alone');
+      const stopped = await drawn('what the stop leaves', () => click(second.panel, 'stop'), ({ panel: { result } }) => result === second.panel.result && !result.live);
+      await run;
+      assert.deepEqual([points(stopped), stopped.end], [2, 1e-3]);
+      assert.deepEqual([runs().at(-1)?.opened?.state, second.panel.result.paths], ['cancelled', [`${runs().at(-1)!.path}/waves.raw`]]);
+
+      // Without the extension the program ends, and its points stay.
+      const third = await drawn('the third run', () => { run = jobs.runSpice(netlist, true); }, (drawing) => ![panel, second.panel].includes(drawing.panel));
+      await drawn('its step', () => click(third.panel, 'step'), (drawing) => points(drawing) === 2);
+      const { client } = third.panel.source!;
+      jobs.dispose();
+      await run;
+      assert.deepEqual([third.panel.result.live, third.panel.source?.client === client], [undefined, true]);
+      const record = uri(`${third.panel.result.run}/completion.json`);
+      await until('the record', async () => vscode.workspace.fs.stat(record).then(() => true, () => false));
+      const again = await drawn('the file', () => third.panel.receive({ request: (third.panel as unknown as { request: number }).request, type: 'reload' }), (drawing) => drawing.panel === third.panel);
+      assert.equal(points(again), 2);
+    } finally {
+      jobs.dispose();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(netlist);
+    }
+    await until('the panels are closed', () => !waves.open.length);
   });
 
   await step('SPICE-12 and T52 keep the places of the symbols in a file beside the netlist, and undo each move', async () => {
@@ -5145,6 +5233,8 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
     assert.equal(api.spice.current, undefined);
     await vscode.commands.executeCommand('kirimasim.openSpiceWaveform', vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));
     await vscode.commands.executeCommand('kirimasim.runSpice', vscode.Uri.joinPath(folder.uri, 'spice/top.sp'));
+    await vscode.commands.executeCommand('kirimasim.startSpicePaused', vscode.Uri.joinPath(folder.uri, 'spice/top.sp'));
+    await vscode.commands.executeCommand('kirimasim.resumeSpice');
     assert.equal(api.waves.open.length, 0);
     await vscode.commands.executeCommand('kirimasim.goToSource', { type: 'firstError' });
     const entry = await api.open(vscode.Uri.joinPath(folder.uri, 'docs/example/report.json'));

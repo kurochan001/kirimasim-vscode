@@ -1,5 +1,6 @@
-"""RUN-01 to RUN-03 and SPICE-05: batch runs of kirimaspice through a stand-in, in isolated run folders."""
+"""RUN-01 to RUN-03 and SPICE-05 to SPICE-07: runs of kirimaspice through a stand-in, in isolated run folders."""
 
+import io
 import json
 import os
 import shutil
@@ -7,11 +8,12 @@ import time
 import unittest
 
 from support import ROOT, ReaderCase, sha
-from kirimasim_reader import execution
+from kirimasim_reader import execution, spice_control
 from kirimasim_reader.errors import ReaderError
 from kirimasim_reader.execution import Execution, TERMINAL
 from kirimasim_reader.paths import Root
 from kirimasim_reader.server import Service
+from kirimasim_reader.waves import Waves
 
 NETLIST = """RC filter
 .include ../lib/parts.inc
@@ -21,6 +23,7 @@ X1 in out rc
 .ac dec 5 1 1k
 .end
 """
+CONTROL = "--control=stdio"
 PARTS = ".subckt rc a b\nR1 a b 1k\nC1 b 0 1u\n.ends\n"
 
 
@@ -63,16 +66,22 @@ class SpiceRunTests(ReaderCase):
         job.start({"runId": plan["runId"]})
         return plan, self.end(job, plan), self.project / plan["output"]
 
+    def old_program(self):
+        """One without ``--control``, as releases up to 0.0.4"""
+        self.binary.write_text(self.binary.read_text().replace("  --control stdio             Take requests", ""))
+
     def record(self, plan):
         return self.reader.open({"path": plan["output"]})
 
     def test_a_run_starts_in_its_own_folder_and_names_what_it_read_and_wrote(self):
         plan, end, folder = self.run_it(NETLIST.replace(".end", "* write\n.end"))
         self.assertEqual(plan["cwd"], str(folder.resolve()))
-        self.assertEqual(plan["args"], ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "../../deck/top one.sp"])
+        self.assertEqual(plan["args"], [CONTROL, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "../../deck/top one.sp"])
         self.assertEqual((end["state"], end["exitCode"], end["version"], end["sourcesVerified"]), ("finished", 0, "0.0.0", True))
         self.assertEqual(end["waves"], {name: sha(folder / name) for name in ("waves.raw", "waves_ac.csv")})
         self.assertEqual(end["inputFiles"], {"deck/top one.sp": sha(self.netlist), "lib/parts.inc": sha(self.project / "lib/parts.inc")})
+        self.assertEqual({k: end["control"][k] for k in ("state", "reason", "points", "stop")}, {"state": "ended", "reason": "end", "points": 5, "stop": 4e-3})
+        self.assertEqual((folder / "stdout.log").read_text(), "results on standard output\n")
         self.assertNotIn("result", end)
         self.assertEqual(sorted(p.name for p in self.project.iterdir()), ["deck", "lib", "runs"], "nothing beside the folder of the run")
         self.assertEqual(sorted(p.name for p in folder.iterdir()),
@@ -106,7 +115,23 @@ class SpiceRunTests(ReaderCase):
                 self.assertTrue((folder / log).stat().st_size)
                 self.assertEqual(self.record(plan)["recordedExitCode"], code)
 
-    def test_a_stop_leaves_no_waveform_and_a_stop_before_the_start_no_process(self):
+    def test_an_older_program_runs_without_requests(self):
+        self.old_program()
+        plan, end, folder = self.run_it()
+        self.assertEqual((end["exitCode"], end["controlRefused"], "control" in end, sorted(end["waves"])), (0, True, False, ["waves.raw", "waves_ac.csv"]))
+        opened = self.record(plan)
+        self.assertEqual((opened["controlRefused"], "inputMismatch" in opened, len(opened["waves"])), (True, False, 2))
+        job, plan = self.job()
+        job.start({"runId": plan["runId"], "paused": True})
+        end = self.end(job, plan)
+        self.assertEqual((end["state"], end["controlRefused"], end.get("exitCode"), "waves" in end), ("failedToStart", True, None, False))
+        self.assertEqual(sorted(p.name for p in (self.project / plan["output"]).iterdir()), ["completion.json", "request.json"])
+        self.assertTrue(self.record(plan)["controlRefused"])
+        with self.assertRaises(ReaderError):
+            job.request({"runId": plan["runId"], "method": "pause"})
+
+    def test_a_stop_of_an_older_program_leaves_no_waveform_and_a_stop_before_the_start_no_process(self):
+        self.old_program()
         self.netlist.write_text(NETLIST.replace(".end", "* hold\n.end"))
         job, plan = self.job()
         job.start({"runId": plan["runId"]})
@@ -129,6 +154,148 @@ class SpiceRunTests(ReaderCase):
         self.assertEqual((end["state"], end.get("cancelledBeforeLaunch"), end["exitCode"]), ("cancelled", True, None))
         self.assertEqual(sorted(p.name for p in (self.project / plan["output"]).iterdir()), ["completion.json", "request.json"])
         self.assertTrue(self.record(plan)["cancelledBeforeLaunch"])
+
+    # Requests to a run (SPICE-06, SPICE-07; T46, T47, T51)
+
+    def started(self, text=NETLIST, paused=True, **changes):
+        self.netlist.write_text(text)
+        job, plan = self.job(**changes)
+        job.start({"runId": plan["runId"], "paused": paused})
+        return job, plan
+
+    def wait(self, job, plan, fits, seconds=20):
+        end = time.monotonic() + seconds
+        while not fits((snapshot := job.status({"runId": plan["runId"]})).get("control", {})):
+            self.assertLess(time.monotonic(), end, snapshot)
+            time.sleep(0.01)
+        return snapshot["control"]
+
+    def ask(self, job, plan, method, state="paused", **params):
+        """A request, and the state after it"""
+        answer = job.request({"runId": plan["runId"], "method": method, **({"params": params} if params else {})})
+        self.assertGreater(answer["seq"], 0)
+        return self.wait(job, plan, lambda c: c.get("state") == state)
+
+    def points(self, plan, view):
+        """The values that a reader finds in the file while the run stands still"""
+        waves = Waves(Root(str(self.project)))
+        self.addCleanup(waves.close)
+        opened = waves.open({"paths": [plan["output"] + "/waves.raw"], "growing": {"plot": view["plot"], "points": view["points"]}})
+        return [p["points"] for p in opened["plots"]]
+
+    def test_a_run_pauses_and_goes_on(self):
+        whole = self.run_it()
+        job, plan = self.started()
+        view = self.wait(job, plan, lambda c: c.get("state") == "paused")
+        self.assertEqual({k: view.get(k) for k in ("reason", "analysis", "plot", "plots", "points", "time", "start", "stop")},
+                         {"reason": "start", "analysis": "tran", "plot": 0, "plots": 1, "points": 1, "time": 0.0, "start": 0.0, "stop": 4e-3})
+        self.assertEqual(self.points(plan, view), [1])
+        # Twice in a row changes nothing.
+        for _ in range(2):
+            self.assertEqual(self.ask(job, plan, "pause")["points"], 1)
+        view = self.ask(job, plan, "step", count=2)
+        self.assertEqual((view["reason"], view["points"], view["time"]), ("step", 3, 2e-3))
+        self.assertEqual(self.points(plan, view), [3])
+        with self.assertRaisesRegex(ReaderError, "after the present time"):
+            self.ask(job, plan, "run", until=1e-3)
+        self.assertEqual(self.ask(job, plan, "pace", rate=2.5)["pace"], 2.5)
+        self.assertNotIn("pace", self.ask(job, plan, "pace", rate=None))
+        view = self.ask(job, plan, "run", until=3e-3)
+        self.assertEqual((view["reason"], view["points"]), ("until", 4))
+        self.ask(job, plan, "run", "ended")
+        end = self.end(job, plan)
+        self.assertEqual((end["state"], end["exitCode"], end["control"]["points"]), ("finished", 0, 5))
+        self.assertEqual(end["waves"], whole[1]["waves"], "the same files as without a pause")
+        with self.assertRaisesRegex(ReaderError, "ended"):
+            self.ask(job, plan, "pause")
+        self.assertEqual(self.record(plan)["control"], end["control"])
+
+    def test_a_stop_keeps_the_points(self):
+        job, plan = self.started()
+        self.wait(job, plan, lambda c: c.get("state") == "paused")
+        self.ask(job, plan, "step")
+        job.cancel({"runId": plan["runId"]})
+        with self.assertRaises(ReaderError):
+            job.request({"runId": plan["runId"], "method": "run"})
+        end = self.end(job, plan)
+        self.assertEqual((end["state"], end["stopReason"], end["exitCode"], sorted(end["waves"]), end["sourcesVerified"]),
+                         ("cancelled", "requested", 0, ["waves.raw"], True))
+        self.assertEqual({k: end["control"][k] for k in ("state", "reason", "points")}, {"state": "ended", "reason": "request", "points": 2})
+        opened = self.record(plan)
+        self.assertEqual((opened["state"], opened["control"], [w["path"] for w in opened["waves"]]), ("cancelled", end["control"], [plan["result"]]))
+        waves = Waves(Root(str(self.project)))
+        self.addCleanup(waves.close)
+        self.assertEqual([(p["points"], "promised" in p) for p in waves.open({"paths": [plan["result"]]})["plots"]], [(2, False)])
+
+    def test_a_long_step_delays_a_pause_and_does_not_prevent_a_stop(self):
+        self.addCleanup(setattr, spice_control, "ANSWER_SECONDS", spice_control.ANSWER_SECONDS)
+        self.addCleanup(setattr, execution, "FINISH_GRACE", execution.FINISH_GRACE)
+        spice_control.ANSWER_SECONDS = execution.FINISH_GRACE = 0.2
+        for mark, code in (("* hold", 0), ("* hold deaf", -9)):
+            with self.subTest(mark):
+                job, plan = self.started(NETLIST.replace(".end", mark.replace("hold ", "hold\n* ") + "\n.end"), paused=False)
+                self.wait(job, plan, lambda c: c.get("points") == 2)
+                begin = time.monotonic()
+                job.request({"runId": plan["runId"], "method": "pause"})
+                self.assertLess(time.monotonic() - begin, 5)
+                if not code:
+                    self.assertEqual(self.wait(job, plan, lambda c: c["state"] == "pausing")["points"], 2)
+                job.cancel({"runId": plan["runId"]})
+                end = self.end(job, plan)
+                self.assertEqual((end["state"], end["exitCode"], end["control"]["points"], sorted(end["waves"])), ("cancelled", code, 2, ["waves.raw"]))
+                self.assertEqual(self.points(plan, end["control"]), [2])
+                self.assertEqual(self.record(plan)["control"], end["control"])
+
+    def test_the_run_ends_with_its_connection(self):
+        job, plan = self.started()
+        self.wait(job, plan, lambda c: c.get("state") == "paused")
+        self.ask(job, plan, "step")
+        job.close()
+        opened = self.record(plan)
+        self.assertEqual((opened["state"], opened["control"]["points"], opened["recordedExitCode"], len(opened["waves"])), ("cancelled", 2, 0, 1))
+
+    def test_a_pause_does_not_count_towards_the_time_limit(self):
+        job, plan = self.started(timeoutSeconds=1)
+        self.wait(job, plan, lambda c: c.get("state") == "paused")
+        time.sleep(1.3)
+        self.ask(job, plan, "run", "ended")
+        self.assertEqual(self.end(job, plan)["state"], "finished")
+        job, plan = self.started(NETLIST.replace(".end", "* hold\n.end"), paused=False, timeoutSeconds=1)
+        end = self.end(job, plan)
+        self.assertEqual((end["state"], end["stopReason"], end["control"]["points"], len(end["waves"])), ("cancelled", "timeout", 2, 1))
+
+    def test_requests_of_the_wrong_form_do_not_reach_the_program(self):
+        job, plan = self.started()
+        self.wait(job, plan, lambda c: c.get("state") == "paused")
+        run = {"runId": plan["runId"]}
+        for wrong in ({}, {"method": "finish"}, {"method": "set", "params": {"RELTOL": 1}}, {"method": "run", "params": {"count": 1}}, {"method": "run", "params": {"until": "1m"}},
+                      {"method": "run", "params": {"until": -1}}, {"method": "run", "params": {"until": True}}, {"method": "step", "params": {"count": 0}},
+                      {"method": "step", "params": {"count": 1.5}}, {"method": "pace"}, {"method": "pace", "params": {"rate": 0}}, {"method": "pause", "params": []},
+                      {"method": "pause", "more": 1}):
+            with self.subTest(wrong=wrong), self.assertRaises(ReaderError) as caught:
+                job.request({**run, **wrong})
+            self.assertEqual(caught.exception.code, "INVALID_INPUT")
+        with self.assertRaises(ReaderError):
+            job.request({"runId": "0" * 32, "method": "pause"})
+        self.assertEqual(job.status(run)["control"]["points"], 1)
+
+    def test_messages_of_the_wrong_form_are_only_logged(self):
+        changes = []
+        control = spice_control.Control(io.BytesIO(), True, lambda: changes.append(control.view))
+        good = b'{"event":"started","analysis":"tran","plot":0,"start":0,"stop":1}\n{"event":"progress","time":0.5,"points":3,"step":0.1}\n'
+        # The pieces of a stream end anywhere.
+        out = b"".join(control.receive(bytes([byte])) for byte in good)
+        self.assertEqual((out, control.view), (b"", {"state": "pausing", "analysis": "tran", "plot": 0, "plots": 1, "start": 0, "stop": 1, "time": 0.5, "points": 3, "step": 0.1}))
+        before, number = control.view, len(changes)
+        wrong = [b"text", b"[1]", b'{"event":"progress","time":"soon"}', b'{"event":"progress","points":-1}', b'{"event":"progress","time":1e999}', b'{"event":"paused","reason":"tea"}',
+                 b'{"event":"paused"}', b'{"event":"finished","reason":"until"}', b'{"event":1}', b'{"event":"output"}', b'{"event":"started","analysis":"tea"}', b"\xff", b'{"id":"x"}', b"{" * 300]
+        for line in wrong:
+            with self.subTest(line=line):
+                self.assertEqual(control.receive(line + b"\n"), line + b"\n")
+        self.assertEqual((control.view, len(changes)), (before, number))
+        self.assertEqual(control.receive(b'{"event":"tea"}\n{"id":99,"result":{}}\n{"event":"output","text":"a\\nb"}\nrest'), b"a\nb")
+        self.assertEqual((control.view, control.drain(), control.drain()), (before, b"rest", b""))
+        self.assertEqual(len(control.receive(b"x" * (spice_control.MAX_LINE + 1))), spice_control.MAX_LINE + 2)
 
     def test_a_program_without_inspect_still_runs(self):
         self.binary.write_text(self.binary.read_text().replace('if sys.argv[1:-1] not in', 'if "inspect" in sys.argv or sys.argv[1:-1] not in'))
@@ -153,7 +320,7 @@ class SpiceRunTests(ReaderCase):
         def change(where, **fields):
             for file, text in zip((request, completion), good, strict=True):
                 file.write_text(text)
-            where.write_text(json.dumps({**json.loads(where.read_text()), **fields}))
+            where.write_text(json.dumps({k: v for k, v in {**json.loads(where.read_text()), **fields}.items() if v is not ...}))
             if where is request:
                 completion.write_text(json.dumps({**json.loads(good[1]), "requestSha256": sha(request)}))
         change(request, args=["--raw-binary-out=../x"])
@@ -161,7 +328,9 @@ class SpiceRunTests(ReaderCase):
         self.assertEqual((opened["inputMismatch"], "waves" in opened), (True, False))
         for where, fields in ((completion, {"waves": {"../waves.raw": "0" * 64}}), (completion, {"waves": {"waves.raw": "x"}}), (completion, {"waves": {"request.json": "0" * 64}}),
                               (completion, {"inputFiles": {"../x": "0" * 64}}), (completion, {"inputFiles": ["x"]}), (request, {"netlist": "../top.sp"}), (request, {"sources": {}}),
-                              (request, {"result": plan["output"] + "/other.raw"}), (completion, {"state": "cancelled", "stopReason": "requested"})):
+                              (request, {"result": plan["output"] + "/other.raw"}), (completion, {"control": {}}), (completion, {"control": {"state": "ended"}}), (completion, {"control": {"state": "ended", "reason": "end", "points": "5"}}),
+                              (completion, {"controlRefused": True}), (completion, {"controlRefused": False}),
+                              (completion, {"state": "cancelled", "stopReason": "requested", "control": ...})):
             with self.subTest(fields=fields):
                 change(where, **fields)
                 with self.assertRaises(ReaderError):

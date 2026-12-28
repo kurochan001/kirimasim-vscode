@@ -411,17 +411,19 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | `waves.open` · `waves.plot` | Only on a connection started with `--waves`. `waves.open` takes 1 to 100 relative `paths` and returns the `files` with their SHA-256, the `plots` with points, signals and axis, and `notes`. `waves.plot` takes the number of a `plot` and an optional `offset`, and returns the names of up to 2,000 signals and the range of the axis |
 | `waves.read` · `waves.at` | `waves.read` takes one `signal`, the `part` of its value, a range `begin` to `end`, the number of `columns` and `log`. It returns every point or, for more points, [four values for each column](#spice-netlists). `waves.at` takes up to 64 `signals` and a place `x`, and returns the values at the nearest computed point |
 | `waves.point` | Takes a `plot`, the `index` of a point and up to 2,000 `names` in upper or lower case. Returns the axis `x`, `found`, the places of the known names in the question, and their `values`, two doubles for each complex one. Only this point is read from a binary file |
+| `waves.grow` | Takes the `plot` and the `points` that a run has completed, after `waves.open` with one path and `growing` of the same form. Returns the `plots` that are new or longer |
 | `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `antecedents=true` adds `--antecedents` after the four arguments, only with `backend=native`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. `regression` takes a root-relative `plan` and optionally the directory `root`, the lists `tests` and `tags` and the flags `waveRerun`, `coverage` and `randomSeeds`. `spice` takes only the root-relative `netlist` ([SPICE-05](#spice-netlists)). Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
-| `runs.start` | Takes only the latest preview's `runId`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
+| `runs.start` | Takes the latest preview's `runId`, and for `spice` optionally `paused`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
+| `runs.control` | Takes that connection's `runId`, a `method` and its `params`: `run` with an optional `until`, `step` with an optional `count`, `pause`, and `pace` with `rate`, which is `null` for no limit. Only for a [run of kirimaspice](#spice-netlists) that takes requests. Returns a snapshot |
 
-One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active.
+One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active, and at 100 ms while kirimaspice reports its progress.
 
 When an active run receives a stop request or reaches `timeoutSeconds`, it advances `seq` and publishes `stopping` before sending TERM. The first trigger sets `stopReason` to `requested` or `timeout`. Another stop or a disconnect leaves that reason and sequence number unchanged. If the runner observes a natural exit before it can signal the group, `finished` retains the exit code and clears the provisional reason.
 
 A manual stop interrupts the 250 ms polling interval. The client sends `runs.cancel` at most once. Once it sees `stopping`, it only polls `runs.status`, including after a timeout. The client rejects a change of state or stop reason at the same `seq`. A job cannot return from `running` to `waiting`, or from `stopping` to either. A new stop reason cannot replace the first one. If the client cancelled the preview without sending `runs.start`, only a cancellation before launch can confirm its outcome.
 
-`finished` and cancellation after launch require a signed 32-bit integer exit code. An active job cannot claim an exit code. `endUnconfirmed` may include the group leader’s code. Only `finished`, or `cancelled` for a rerun or a regression, can supply a result, with the previewed path and a 64-digit lowercase SHA-256 digest together and no input mismatch. An unknown state or inconsistent response ends polling with `endUnconfirmed`. The client discards the unconfirmed result and exit code. A consistent natural finish can still supersede a stop request.
+`finished` and cancellation after launch require a signed 32-bit integer exit code. An active job cannot claim an exit code. `endUnconfirmed` may include the group leader’s code. Only `finished`, or `cancelled` for a rerun, a regression or a run of kirimaspice with `control`, can supply a result, with the previewed path and a 64-digit lowercase SHA-256 digest together and no input mismatch. An unknown state or inconsistent response ends polling with `endUnconfirmed`. The client discards the unconfirmed result and exit code. A consistent natural finish can still supersede a stop request.
 
 Cancelling a preview before `runs.start` invalidates its ID for starting and creates no directory. A new preview is still possible. If the runner has already reserved the directory, it writes the request and checks for a stop or disconnect before launching the tool. A cancellation before launch returns `state=cancelled`, `cancelledBeforeLaunch=true`, `stopReason=requested` and `exitCode=null`. When saved, `started` dates the request. The reader offers no logs or result for that record. Cancellation after launch requires a process exit code.
 
@@ -727,19 +729,28 @@ Each entry of `files` gets `rel` if it is inside the root, or `library` if it is
 **SPICE-05**　A run of the kind `spice` starts `kirimaspice` in the new directory `runs/<id>/`:
 
 ```text
-kirimaspice --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf ../../<netlist>
 ```
 
 The netlist must be a regular file inside the root and no link. [The runner](../service/kirimasim_reader/spice_run.py) adds to the rules of [the other runs](#4-proposed-internal-protocol-between-the-extension-and-the-python-service):
 
 | When | What |
 |---|---|
+| After the confirmation | `kirimaspice --help` is asked for `--control stdio`. Without it, that argument is left out, the run takes no requests, and the snapshot and the record get `controlRefused=true`. With `paused`, nothing is started then |
 | Before the launch | `kirimaspice inspect` names the files that the netlist reads. `request.json` gets them as `inputFiles`, relative path to SHA-256. A file outside the root keeps its absolute path |
 | After a natural exit | `waves.raw` and the tables `waves_ac…csv` and `waves_disto…csv` are hashed, up to 4 GiB each. `completion.json` gets them as `waves` |
 | After that | `inspect` runs once more. `sourcesVerified=true` means that it named the same files with the same hashes |
-| After a stop | No waveform is recorded |
+| After a stop | A run that takes requests gets `finish` and has three seconds to complete its file. After that it is ended like any other. In both cases `waves` and `inputFiles` are recorded. Without requests no waveform is recorded |
 
 A program without `inspect`, or a netlist with an error, leaves `inputFiles` out. The run still starts, so that the message of the simulation is seen. When a saved record is opened, the reader builds the argument list anew from the netlist and compares it. With a difference it sets `inputMismatch=true` and offers no waveform. The summary carries `waves` and `inputFiles` as lists of `path` and `sha256`.
+
+**SPICE-06 and SPICE-07**　[The runner](../service/kirimasim_reader/spice_control.py) speaks [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md) with the program over its standard input and output. No port is opened.
+
+- **State.** The snapshot and the record carry `control`: the `state` (`running`, `pausing`, `paused` or `ended`), the `reason` of the pause or the end, and, as far as known, `analysis`, `plot`, `points`, `plots`, `start`, `stop`, `time`, `step` and `pace`. Times are in seconds.
+- **Requests** are checked before they are passed on. The service waits up to one second for the answer. A later one is still read, and the state tells what the request led to.
+- **Messages** of the program are checked field by field. One of the wrong form changes nothing and is kept in `stdout.log`, like all printed text.
+- **Time limit.** The time spent in pauses is added to `timeoutSeconds`.
+- **Without the service** the standard input of the program ends. It then completes its file and exits.
 
 **SPICE-04**　[The waveform service](../service/kirimasim_reader/waves.py) reads two formats: SPICE3 raw files, ASCII or binary, real or complex, with several plots, and the tables of kirimaspice for AC and distortion. It keeps the files open, reads only the signals that are shown and sends doubles in base64, never decimal text.
 
@@ -747,6 +758,7 @@ A program without `inspect`, or a netlist with an error, leaves `inputFiles` out
 - **Curves.** Where the axis jumps back, a new curve of a nested sweep begins. Up to 200 curves are sent for one signal.
 - **Limits.** 100 files of up to 4 GiB, tables of up to 512 MiB, 1,000 plots, 20 million points in a plot.
 - **Incomplete files.** Only complete points count. `promised` gives the number in the header if it is larger.
+- **Growing files.** With `growing`, the service reads a binary raw file up to the number of points that kirimaspice reported, and not further. It has no hash then. When the run has ended, the panel opens the file again and compares it with the record.
 - **Changed files.** A file whose identity, size or time has changed gives `STALE_REFERENCE`, and the panel offers **Reload**.
 
 **SPICE-03, waveforms.**　[The extension](../src/netlist.ts) translates between the names of `inspect` and those of the results: a net `x1.n1` is `v(x1.n1)`, an element `x1.M3` is `i(x1.m3)`, and its drain `i(x1.m3:d)`. Upper and lower case do not differ. A link needs `sourcesVerified=true`, waveform files with the hashes of the record, and a drawing whose files have the paths and hashes of `inputFiles`.

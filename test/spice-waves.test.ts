@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
@@ -101,7 +102,7 @@ test('SPICE-04 a line stops where there is no number, and curves of a sweep stay
 });
 
 /** The real page with as much of a document as it needs, and the real service behind it. */
-function openPage(paths: string[]) {
+function openPage(paths: string[], root = resolve('test/fixtures/waves')) {
   let messages: Message[] = [];
   const all = new Map<string, Element>();
   class Element {
@@ -129,6 +130,8 @@ function openPage(paths: string[]) {
     getAttribute(name: string) { return this.attributes.get(name) ?? null; }
     removeAttribute(name: string) { this.attributes.delete(name); }
     append(...children: Element[]) { this.children.push(...children); }
+    appendChild(child: Element) { this.children.push(child); return child; }
+    focus() {}
     replaceChildren() { this.children = []; }
     getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 400 }; }
     getContext() { return pencil().canvas.getContext(); }
@@ -144,11 +147,13 @@ function openPage(paths: string[]) {
     getComputedStyle: () => ({ getPropertyValue: () => '' }), ResizeObserver: class { observe() {} }, MutationObserver: class { observe() {} } });
   runInContext('var window = globalThis;', context);
   for (const name of ['scale.js', 'plot.js', 'page.js']) { runInContext(readFileSync(join(media, name), 'utf8'), context); }
+  /** What the run has computed so far, while it goes on. */
+  let growing: { plot: number; points: number } | undefined;
   /** The service answers in the order of the requests. One process for each round is enough for a test. */
   const ask = (requests: Array<[string, object]>) => {
-    const lines = [['hello', {}], ['waves.open', { paths }], ...requests]
+    const lines = [['hello', {}], ['waves.open', { paths, ...(growing ? { growing } : {}) }], ...requests]
       .map(([method, params], id) => JSON.stringify({ v: 1, id: String(id), method, params }));
-    const { stdout, stderr } = spawnSync('python3', ['-I', '-B', join(resolve('.'), 'service', 'main.py'), '--root', resolve('test/fixtures/waves'), '--waves'],
+    const { stdout, stderr } = spawnSync('python3', ['-I', '-B', join(resolve('.'), 'service', 'main.py'), '--root', root, '--waves'],
       { input: lines.join('\n') + '\n', encoding: 'utf8' });
     const answers = stdout.trim().split('\n').map((text) => JSON.parse(text));
     assert.equal(answers.length, lines.length, stderr);
@@ -186,6 +191,32 @@ function openPage(paths: string[]) {
     show(more: object = {}) {
       const [opened] = ask([]);
       hear({ request: 1, type: 'show', notes: [], texts: TEXTS, fresh: true, plots: opened.plots, ...more });
+      page.stand();
+      return page.serve();
+    },
+    /** The file has so many points now. */
+    grow(plot: number, points: number, state = 'running') {
+      const before = growing ?? { plot: 0, points: 0 };
+      growing = { plot, points };
+      const [{ plots }] = ask([]) as Array<{ plots: Array<{ points: number }> }>;
+      page.stand(state);
+      hear({ request: 1, type: 'grow', plots: plots.flatMap((info, i) => i > before.plot || i === before.plot && info.points > before.points ? [{ plot: i, ...info }] : []) });
+      return page.serve();
+    },
+    stand: (state?: string) => hear({ request: 1, type: 'run', ...(state ? { state, plot: growing!.plot, stop: 4e-3, text: state } : {}) }),
+    /** The run begins, or ends: then its file is read again. */
+    follow(plot: number, points: number, state = 'running') {
+      growing = { plot, points };
+      const [opened] = ask([]);
+      hear({ request: 1, type: 'show', notes: [], texts: TEXTS, fresh: true, plots: opened.plots });
+      page.stand(state);
+      return page.serve();
+    },
+    end(points?: number) {
+      growing = points === undefined ? undefined : { plot: 0, points };
+      const [opened] = ask([]);
+      hear({ request: 1, type: 'show', notes: [], texts: TEXTS, fresh: false, keep: true, plot: Number(part('plots').value), plots: opened.plots });
+      page.stand();
       return page.serve();
     },
     key: (key: string, more: object = {}) => { part('plot').send('keydown', { key, ...more }); return page.serve(); },
@@ -335,4 +366,83 @@ test('SPICE-04 the extension hears when cursor A is taken away, since the schema
   assert.deepEqual([page.rows()[0], page.part('cursorA').getAttribute('aria-pressed')], [['time'], 'false']);
   page.key('End');
   assert.equal(page.rows()[0][1], 'A: 4 ms');
+});
+
+/** The file of a run with two transient analyses, of six points and of three. */
+function going(context: { after(act: () => void): void }) {
+  const root = mkdtempSync(join(tmpdir(), 'kirimasim-vscode-'));
+  context.after(() => rmSync(root, { recursive: true }));
+  const names = ['time', 'v(in)', 'v(out)', 'i(v1)'];
+  writeFileSync(join(root, 'waves.raw'), Buffer.concat([[0, 1e-9, 1e-3, 2e-3, 3e-3, 4e-3], [0, 1e-3, 4e-3]].flatMap((times, i) => [
+    Buffer.from(`Title: t\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: 4\nNo. Points: ${String(times.length).padEnd(20)}\nVariables:\n${
+      names.map((name, k) => `\t${k}\t${name}\t${['time', 'voltage', 'voltage', 'current'][k]}\n`).join('')}Binary:\n`),
+    Buffer.from(new Float64Array(times.flatMap((x) => [x, 1, x * 250 + i, -x])).buffer)])));
+  return openPage(['waves.raw'], root);
+}
+
+const range_ = (seen: Message[]) => { const { begin, end } = seen.filter((m) => m.type === 'drawn').at(-1)!; return [begin, end]; };
+
+test('SPICE-06 the lines of a run that goes on grow into the place that they will have', (context) => {
+  const page = going(context);
+  const reads = (seen: Message[]) => seen.filter((m) => m.type === 'read').length;
+  assert.deepEqual(range_(page.follow(0, 1, 'paused')), [0, 4e-3], 'one point, and room for the others');
+  assert.equal(page.part('counts').textContent, '1 points, 3 signals');
+  assert.deepEqual([page.part('run').hidden, page.part('resume').hidden, page.part('pause').hidden, page.part('state').textContent], [false, false, true, 'paused']);
+  const seen = page.grow(0, 3);
+  assert.deepEqual([range_(seen), reads(seen), page.part('counts').textContent, page.part('plots').children[0].textContent], [[0, 4e-3], 1, '3 points, 3 signals', '1 · Transient Analysis · 3 points']);
+  assert.deepEqual([page.part('resume').hidden, page.part('pause').hidden, page.part('pause').disabled], [true, false, false]);
+  page.key('End');
+  const [, at] = page.rows()[0];
+  // The view and the cursor stay where the user has put them, also when the run has ended.
+  const zoomed = range_(page.key('+'));
+  assert.deepEqual(range_(page.grow(0, 5, 'pausing')), zoomed);
+  assert.ok(page.part('pause').disabled);
+  assert.equal(page.rows()[0][1], at);
+  const last = page.end();
+  assert.deepEqual([range_(last), page.rows()[0][1], page.part('run').hidden, page.part('counts').textContent], [zoomed, at, true, '6 points, 3 signals']);
+  assert.ok(last.some((m) => m.type === 'at' && m.cursor === 'A'), 'the extension hears where cursor A stands');
+});
+
+test('SPICE-07 a run that was stopped shows what it has computed', (context) => {
+  const page = going(context);
+  page.follow(0, 3, 'paused');
+  page.key('+');
+  assert.deepEqual(range_(page.press('fit')), [0, 4e-3]);
+  assert.deepEqual(range_(page.end(3)), [0, 1e-3], 'without the room for more');
+  // A range that the run did not reach gives way to the whole.
+  const other = going(context);
+  other.follow(0, 3, 'paused');
+  for (let i = 0; i < 5; i++) { other.key('+'); }
+  other.key('PageDown');
+  assert.ok((range_(other.key('PageDown'))[0] as number) > 1e-3);
+  assert.deepEqual(range_(other.end(3)), [0, 1e-3]);
+});
+
+test('SPICE-06 the panel goes on to the next analysis unless something is looked at in this one', (context) => {
+  for (const [act, shown] of [[() => undefined, '1'], [(page: ReturnType<typeof going>) => page.key('Home'), '0'], [(page: ReturnType<typeof going>) => page.key('+'), '0']] as const) {
+    const page = going(context);
+    page.follow(0, 2);
+    act(page);
+    page.grow(1, 1);
+    assert.deepEqual(page.part('plots').children.map((option) => option.textContent), ['1 · Transient Analysis · 6 points', '2 · Transient Analysis · 1 points']);
+    assert.equal(page.part('plots').value, shown);
+    page.grow(1, 3);
+    assert.equal(page.part('counts').textContent, `${shown === '1' ? 3 : 6} points, 3 signals`);
+    page.end();
+    assert.equal(page.part('plots').value, shown);
+  }
+});
+
+test('SPICE-06 the buttons and keys of a run reach the extension, and only while it goes on', (context) => {
+  const page = going(context);
+  const orders = (seen: Message[]) => seen.filter((m) => m.type === 'control').map((m) => m.action);
+  page.show();
+  assert.deepEqual([page.part('run').hidden, orders(page.key(' ')), orders(page.key('s'))], [true, [], []]);
+  page.follow(0, 2, 'paused');
+  assert.deepEqual(orders([...page.key(' '), ...page.key('s')]), ['run', 'step']);
+  page.stand('running');
+  assert.deepEqual(orders(page.key(' ')), ['pause']);
+  assert.deepEqual(['resume', 'pause', 'step', 'until', 'pace', 'stop'].flatMap((id) => orders(page.press(id))), ['run', 'pause', 'step', 'until', 'pace', 'stop']);
+  page.stand('ended');
+  assert.ok(['step', 'until', 'pace', 'stop'].every((id) => page.part(id).disabled));
 });

@@ -1967,3 +1967,24 @@ A rerun of a rerun has no master seed, because kirimasim-regress records none fo
 With these corrections all four desktop runs passed at the first attempt, with 102 steps each, and so did the 522 and 236 tests.
 
 Two of the formal checks of the template failed. One found that kirimasim-formal-native now takes a block that the template expects it to refuse, and one reached its time limit. **Not run:** WSL2, Remote SSH and the [steps by hand](acceptance.md#regression-attempts-t15-and-t36).
+
+### Pausing and watching runs of SPICE netlists (S3)
+
+[S3](spice.md#running) followed on 2026-12-28, after K2 and K3 in kirimaspice. [The waveform panel](../README.md#pausing-and-watching-a-run-s3) shows a transient while it is computed and controls it. The maintainer had approved the recommended choices in advance. [The plan](spice.md#running) lists the rules that were added.
+
+**The points come from the file, not from messages.** kirimaspice reports how many are complete, and the [service](../service/kirimasim_reader/waves.py) reads the raw file up to there. A long run therefore sends no more over the connection than a short one.
+
+| Check on macOS 27.3, Apple M5 Max, with kirimaspice `bc2f94c` | Result |
+|---|---|
+| 130 pauses at random points through the service, in each of four runs: a ring oscillator with fixed steps and a rectifier with adaptive steps, each with the trapezoidal rule and with Gear | Each finished file was that of a run without a pause, byte for byte except for its date. What was read while it grew was the same as well |
+| The 20 example netlists of kirimaspice through the service, with this program and with the older `78fa4c7`, which takes no requests | All finished with both, and 18 gave waveforms. The files of the program are the same with and without `--control`, except for the date |
+| A stop at a random point in each of the four | The record named the waveform, and its points were the first ones of the whole run |
+| Pauses at the start, twice in a row, in long steps of a mesh with 8,100 nodes, at the last point and after the end | One defined state each time. The longest pause took 0.10 s |
+| The service killed during a run and in a pause | The program ended within a second, and its points could be read |
+| `npm test` with Node.js 26.13.1, after merging with **Run Regression…** | 246 tests passed |
+| Python tests with Python 3.14.7 | 533 passed |
+| Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All 101 steps and Restricted Mode passed, among them the new one for pauses |
+
+**Three faults came up on the way.** An answer to a request could overwrite a newer state of the run, so that a finished pause was shown as requested. In Japanese the time was shown with the word for a number of items. And with two runs at a time, a button in the panel of the one that had just ended could reach the other.
+
+**Not run:** the [steps by hand](acceptance.md#pausing-and-watching-a-spice-run-s3), VS Code 1.90, Linux, WSL2 and Remote SSH.

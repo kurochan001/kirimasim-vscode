@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from . import check, formal, strictjson, unr
+from . import check, formal, spice_control, strictjson, unr
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened, Source
 from .paths import FileBytes, LinkCheck, Root, is_child_path
@@ -31,6 +31,7 @@ SCHEMATIC = "--schematic"
 ANTECEDENTS = "--antecedents"
 WAVE_DIGEST = "--wave-digest=sha256"
 TEST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")  # As kirimasim-regress reads the name of a test.
+SPICE_CONTROL = "--control=stdio"
 SPICE_WAVES = re.compile(r"waves(?:\.raw|_(?:ac|disto)[^/\\\x00-\x1f\x7f]{0,200}\.csv)")
 RERUN_INPUTS = ("regression", "results", "plan")
 RERUN_FILES = ("regression.json", "results.jsonl", "plan.json")
@@ -200,7 +201,8 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
         _require(state == "failedToStart" and not summary.get("outputConflict"), "inputsChanged")
         summary["inputsChanged"] = True
     metadata = {"result", "resultSha256", "waveformSha256", "version", "sourcesVerified", "inputMismatch", "exitMismatch",
-                "jobsMayRemain", "waves", "inputFiles"}
+                "jobsMayRemain", "waves", "inputFiles",
+                "control"}
     if _before_launch(doc):
         _require(not doc.get("truncated") and not doc.get("logSha256") and metadata.isdisjoint(doc), "state")
     truncated = check.strings(doc, "truncated", optional=True) or []
@@ -237,8 +239,20 @@ def _completion(doc: Record, summary: Record, request: FileBytes, expected: str)
 
 def _spice_files(doc: Record, summary: Record) -> None:
     """The waveforms of a run of kirimaspice, and the files that the program read for it."""
+    if "control" in doc or "controlRefused" in doc:
+        _require(summary["operation"] == "spice", "control")
+    if "control" in doc:
+        try:
+            summary["control"] = spice_control.view_of(doc["control"])
+        except ReaderError as exc:
+            raise check.inconsistent("control", exc.message) from None
+    if "controlRefused" in doc:
+        _require("control" not in doc and check.boolean(doc, "controlRefused"), "controlRefused")
+        summary["controlRefused"] = True
     if "waves" in doc or "inputFiles" in doc:
-        _require(summary["operation"] == "spice" and summary["state"] == "finished", "waves")
+        # Of a program that takes requests, the points up to a stop are kept.
+        stopped = summary["state"] == "cancelled" and "control" in summary
+        _require(summary["operation"] == "spice" and (summary["state"] == "finished" or stopped), "waves")
     if "waves" in doc:
         found = check.obj(doc["waves"], "waves")
         _require(all(SPICE_WAVES.fullmatch(name) for name in found), "waves")
@@ -299,7 +313,8 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
         completion = _record(file)
         _completion(completion, summary, request, doc["result"])
         sources.append(Source.from_file(file, execution_record=True))
-        if summary["operation"] == "spice" and doc.get("args") != spice_arguments(summary["netlist"]):
+        if summary["operation"] == "spice" and doc.get("args") not in (
+                spice_arguments(summary["netlist"]), spice_arguments(summary["netlist"], control=False)):
             summary["inputMismatch"] = True
             summary.pop("waves", None)
         if "artifact" in summary:
@@ -377,9 +392,9 @@ def regression_arguments(plan: str, place: str, tests: list[str], tags: list[str
             *[option for name, option in REGRESSION_OPTIONS.items() if options.get(name)], "--out", output + "/regression"]
 
 
-def spice_arguments(netlist: str) -> list[str]:
+def spice_arguments(netlist: str, *, control: bool = True) -> list[str]:
     """For a start in ``runs/<id>``. With this base name, the tables of .AC and .DISTO stay there too."""
-    return ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "../../" + netlist]
+    return [*[SPICE_CONTROL] * control, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf", "../../" + netlist]
 
 
 def scan_arguments(plan: str, output: str) -> list[str]:

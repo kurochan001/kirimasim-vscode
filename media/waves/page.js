@@ -34,6 +34,8 @@
   const gone = {}; // Whether a cursor was taken away while its place was asked for
   const asking = {};
   let painting = false;
+  let run; // The state of the run that is still writing the file: { state, plot, stop, text }
+  let stay; // What stays when the file is read again: { plot, view, active, cursors }
 
   const fill = (text, ...values) => text.replace(/\{(\d)\}/g, (_, i) => values[i]);
   const parts = () => plot?.complex ? PARTS[form] : ['value'];
@@ -174,6 +176,7 @@
   function everything() {
     const log = $('logx').getAttribute('aria-pressed') === 'true';
     let [begin, end] = [plot.low, plot.high];
+    if (run?.plot === plot.plot && run.stop > begin) { end = Math.max(end, run.stop); } // The lines grow into their place.
     if (log) { begin = begin > 0 ? begin : plot.positive; }
     if (!(begin < end)) { // One place on the axis
       const room = Math.abs(begin) / 2 || 1;
@@ -413,6 +416,60 @@
     }
   }
 
+  /** The buttons for a run that goes on, and where it stands. */
+  function control({ state, plot: number, stop, text }) {
+    const before = run?.state;
+    run = state && { state, plot: number, stop, text };
+    $('run').hidden = !run;
+    if (!run) { return; }
+    const still = state === 'paused';
+    const focus = document.activeElement;
+    $('resume').hidden = !still;
+    $('pause').hidden = still;
+    if (focus === $(still ? 'pause' : 'resume')) { $(still ? 'resume' : 'pause').focus(); } // One takes the place of the other.
+    $('resume').disabled = false;
+    $('pause').disabled = state !== 'running';
+    for (const id of ['step', 'until', 'pace', 'stop']) { $(id).disabled = state === 'ended'; }
+    $('state').textContent = text;
+    if (state !== before) { $('said').textContent = text; }
+  }
+
+  const order = (action) => post({ type: 'control', action });
+
+  /** The run has computed more points, or has begun another analysis. */
+  function grow(plots) {
+    const last = plot && plot.plot === file.plots.length - 1;
+    for (const { plot: number, ...info } of plots) { file.plots[number] = info; }
+    options();
+    const mine = plots.find((p) => p.plot === plot?.plot);
+    if (mine) {
+      plot.points = mine.points;
+      counts();
+      read();
+    }
+    // The panel goes along with the run unless something is being looked at in this plot.
+    const next = plots.at(-1);
+    if (last && next.plot > plot.plot && next.axis && !cursors.A && !cursors.B && view?.begin === whole?.begin && view?.end === whole?.end) {
+      post({ type: 'plot', plot: next.plot });
+    }
+  }
+
+  function counts() {
+    const rest = plot.promised === undefined ? '' : ` · ${plot.promised ? fill(file.texts.cut, plot.promised) : file.texts.unfinished}`;
+    $('counts').textContent = (plot.lone ? fill(file.texts.signals, plot.total) : fill(file.texts.counts, plot.points, plot.total)) + rest;
+  }
+
+  /** The choice of plots */
+  function options() {
+    const box = $('plots');
+    file.plots.forEach(({ name, points, axis }, i) => {
+      const option = box.children[i] ?? box.appendChild(element('option'));
+      option.value = String(i);
+      option.textContent = `${i + 1} · ${name}${axis ? ` · ${fill(file.texts.points, points)}` : ''}`;
+    });
+    box.disabled = file.plots.length < 2;
+  }
+
   function open(answer) {
     plot = { ...file.plots[answer.plot], ...answer, axis: file.plots[answer.plot].axis ?? { name: '', kind: '' }, lone: !file.plots[answer.plot].axis };
     for (const key of ['low', 'high', 'positive']) { plot[key] = answer[key] === undefined ? undefined : numbers(answer[key])[0]; }
@@ -422,12 +479,11 @@
     round = undefined;
     active = 'A';
     $('plots').value = String(plot.plot);
-    const rest = plot.promised === undefined ? '' : ` · ${plot.promised ? fill(file.texts.cut, plot.promised) : file.texts.unfinished}`;
-    $('counts').textContent = (plot.lone ? fill(file.texts.signals, plot.total) : fill(file.texts.counts, plot.points, plot.total)) + rest;
+    counts();
     $('logx').setAttribute('aria-pressed', String(!!plot.log));
     $('form').hidden = !plot.complex;
     for (const id of ['cursorA', 'cursorB', 'in', 'out', 'fit', 'split', 'logy']) { $(id).disabled = plot.lone || !plot.points; }
-    $('logx').disabled = plot.lone || !plot.points || !(plot.low > 0 || plot.positive > 0);
+    $('logx').disabled = !!run || plot.lone || !plot.points || !(plot.low > 0 || plot.positive > 0);
     const kept = chosen.filter(({ name }) => indexOf(name) !== undefined);
     chosen = kept;
     if (plot.lone) {
@@ -443,9 +499,20 @@
     $('main').hidden = plot.lone && plot.points;
     if (plot.lone && plot.points) { $('bottom').classList.add('alone'); } else { $('bottom').classList.remove('alone'); }
     $('signals').hidden = plot.lone;
+    const before = stay?.plot === plot.plot && !plot.lone && plot.points ? stay : undefined;
+    stay = undefined;
+    if (before?.view) {
+      const [begin, end] = [Math.max(whole.begin, before.view.begin), Math.min(whole.end, before.view.end)];
+      if (begin < end) { view = { ...view, begin, end }; } // Otherwise the run ended before this range.
+    }
     list();
     pressed();
     refresh();
+    if (before) {
+      active = before.active;
+      before.cursors.forEach(({ name, x, branch }) => place(name, x, { branch }));
+      pressed();
+    }
     if (plot.lone) { values(); }
   }
 
@@ -471,18 +538,14 @@
   }
 
   function start(message) {
+    stay = message.keep && plot && view ? { plot: plot.plot, active, view: view.begin === whole.begin && view.end === whole.end ? undefined : view,
+      cursors: ['A', 'B'].filter((name) => cursors[name]).map((name) => ({ name, x: cursors[name].x, branch: cursors[name].branch })) } : undefined;
     file = message;
     request = message.request;
     plot = undefined;
     if (message.fresh) { chosen = []; }
-    const box = $('plots');
-    box.replaceChildren();
-    file.plots.forEach(({ name, points, axis }, i) => {
-      const option = element('option', `${i + 1} · ${name}${axis ? ` · ${fill(file.texts.points, points)}` : ''}`);
-      option.value = String(i);
-      box.append(option);
-    });
-    box.disabled = file.plots.length < 2;
+    $('plots').replaceChildren();
+    options();
     $('notes').hidden = !file.notes.length;
     $('notes').textContent = file.notes.join(' ');
     canvas.hidden = true;
@@ -504,6 +567,8 @@
       return;
     }
     if (data.request !== request) { return; }
+    if (data.type === 'run') { control(data); return; }
+    if (data.type === 'grow') { grow(data.plots); return; }
     if (data.type === 'plot') { open(data); }
     if (data.type === 'failed') {
       $('stale').hidden = false;
@@ -584,6 +649,7 @@
       PageUp: () => pan(-width / 2), PageDown: () => pan(width / 2),
       '+': () => zoom(1.5), '=': () => zoom(1.5), '-': () => zoom(1 / 1.5), 0: () => show(whole.begin, whole.end),
       a: () => toggle('A'), b: () => toggle('B'),
+      ...(run ? { ' ': () => order(run.state === 'paused' ? 'run' : 'pause'), s: () => order('step') } : {}),
       Escape: () => { leave('A'); leave('B'); active = 'A'; table(); pressed(); repaint(); },
     }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (act) {
@@ -602,6 +668,9 @@
     $(id).setAttribute('aria-pressed', String(on));
     return on;
   };
+  for (const [id, action] of [['resume', 'run'], ['pause', 'pause'], ['step', 'step'], ['until', 'until'], ['pace', 'pace'], ['stop', 'stop']]) {
+    $(id).onclick = () => order(action);
+  }
   $('plots').onchange = () => post({ type: 'plot', plot: Number($('plots').value) });
   $('find').addEventListener('input', () => { if (plot) { list(); } });
   $('cursorA').onclick = () => { if (plot) { toggle('A'); } };

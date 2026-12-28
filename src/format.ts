@@ -8,6 +8,7 @@ import { attemptEvidence, simulatorError } from './evidence';
 import { isObject } from './protocol';
 import { shellWords, Translate } from './text';
 import { logText, processState } from './records';
+import { isControl, seconds } from './spiceControl';
 import { str, table } from './tables';
 
 /** Exit codes the specification gives for each overall formal verdict (IO-03). */
@@ -789,9 +790,11 @@ export function filesChangedWarning(t: Translate): string {
 function spiceFields(o: Fields, t: Translate): RunField[] {
   const names = (files: unknown) => Array.isArray(files) ? files.filter(isObject).map((f) => logText(str(f.path))) : [];
   const read = names(o.inputFiles);
+  const { time, stop } = isControl(o.control) ? o.control : {};
   return [[t('Netlist'), logText(str(o.netlist))],
     [t('Files read'), read.length ? read.join(', ') : t('not obtained')],
-    ...(Array.isArray(o.waves) ? [[t('Waveforms'), names(o.waves).map((path) => path.slice(path.lastIndexOf('/') + 1)).join(', ') || t('none')] as RunField] : [])];
+    ...(Array.isArray(o.waves) ? [[t('Waveforms'), names(o.waves).map((path) => path.slice(path.lastIndexOf('/') + 1)).join(', ') || t('none')] as RunField] : []),
+    ...(time !== undefined && stop !== undefined ? [[t('Simulated time'), t('{0} of the requested {1}', seconds(time), seconds(stop))] as RunField] : [])];
 }
 
 /** Field rows of a run. Keep actions independent of the translated label. */

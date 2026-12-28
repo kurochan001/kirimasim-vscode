@@ -10,6 +10,7 @@ import { processState } from './records';
 import type { RunEntry } from './runs';
 import { coverageAssociation, designChangedWarning, exitWarning, filesChangedWarning, inputsChangedWarning, jobsRemainWarning, outputConflictWarning, seedList, shortList, variables } from './format';
 import { folderPath, matchEditor, rootKey, Services } from './services';
+import { Action, Control, seconds, spiceTime, standing } from './spiceControl';
 import { noLinks, quote } from './text';
 
 const t = vscode.l10n.t;
@@ -56,7 +57,7 @@ function planDetail(plan: Preview): string[] {
   ];
 }
 
-async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promise<Choice> {
+async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused: boolean): Promise<Choice> {
   const run = dirty.length ? t('Run from Disk') : t('Run');
   const save = t('Save and Review Again');
   const detail = [
@@ -86,7 +87,8 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[]): Promi
   if (plan.kind === 'spice') {
     detail.push(t('Before and after the run, the program names the files that it reads (inspect). Their hashes go into the run record.'),
       t('Files that commands of the netlist write, such as write, go into the output directory too.'),
-      t('Stopping the run discards its waveform.'));
+      ...(paused ? [t('The simulation pauses at the first point of its transient analysis. This needs a kirimaspice newer than 0.0.4.')] : []),
+      t('Stopping the run keeps the points computed so far. With kirimaspice up to 0.0.4 it discards the waveform.'));
   }
   if (plan.kind === 'scan' && plan.inputs) {
     detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
@@ -144,12 +146,17 @@ async function ordered(dialogs: RunDialogs, names: string[]): Promise<string[] |
 interface Session {
   folder: vscode.WorkspaceFolder;
   job?: Job;
+  /** Of a run of kirimaspice that takes requests. */
+  control?: Control;
 }
 
 export class Jobs implements vscode.Disposable {
   private readonly sessions = new Map<ServiceClient, Session>();
   /** Shows the record of a run of kirimaspice, and its waveforms if there are any. */
   showSpice: (folder: vscode.WorkspaceFolder, plan: Preview, result: Snapshot) => Promise<void> = async () => undefined;
+  /** Shows the waveforms of a run that goes on, and that it has ended. */
+  followSpice: (folder: vscode.WorkspaceFolder, plan: Preview, control: Control, act: (action: Action) => void) => void = () => undefined;
+  leaveSpice: (folder: vscode.WorkspaceFolder, plan: Preview) => void = () => undefined;
 
   constructor(private readonly services: Services,
     private readonly showResult: (uri: vscode.Uri, digest: string, code: number | null, owner: vscode.WorkspaceFolder,
@@ -157,7 +164,7 @@ export class Jobs implements vscode.Disposable {
     private readonly dialogs: RunDialogs = vscode.window) {}
 
   /** Run the netlist of the active editor, or the one that was chosen. */
-  async runSpice(uri = vscode.window.activeTextEditor?.document.uri): Promise<void> {
+  async runSpice(uri = vscode.window.activeTextEditor?.document.uri, paused = false): Promise<void> {
     const folder = uri && vscode.workspace.getWorkspaceFolder(uri);
     const root = folder && folderPath(folder);
     if (!uri || !folder || !root) {
@@ -165,7 +172,7 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     const netlist = path.relative(root, uri.fsPath).split(path.sep).join('/');
-    await this.execute(folder, { kind: 'spice', netlist }, [netlist]);
+    await this.execute(folder, { kind: 'spice', netlist }, [netlist], undefined, paused);
   }
 
   /** Repeat the failed attempts of one test. Returns the new regression when it was opened. */
@@ -346,7 +353,7 @@ export class Jobs implements vscode.Disposable {
 
   /** `choose` completes the request once the first preview has named what there is to choose from. */
   private async execute(folder: vscode.WorkspaceFolder, request: RunRequest, paths: string[],
-    choose?: (plan: Preview) => Promise<Partial<RunRequest> | undefined>): Promise<RunEntry | undefined> {
+    choose?: (plan: Preview) => Promise<Partial<RunRequest> | undefined>, paused = false): Promise<RunEntry | undefined> {
     const rerun = request.kind === 'rerun';
     const regression = request.kind === 'regression';
     const spice = request.kind === 'spice';
@@ -403,6 +410,7 @@ export class Jobs implements vscode.Disposable {
     const client = this.services.runner(folder, request);
     const session: Session = { folder };
     this.sessions.set(client, session);
+    let left: (() => void) | undefined;
     try {
       await client.start();
       if (choose) {
@@ -419,7 +427,7 @@ export class Jobs implements vscode.Disposable {
           warn(t('All inputs must belong to the same trusted workspace folder.'));
         }
         return plan;
-      }, edits, (plan, dirty) => confirm(this.dialogs, plan, dirty), () => !client.closed && current());
+      }, edits, (plan, dirty) => confirm(this.dialogs, plan, dirty, paused), () => !client.closed && current());
       if (!checked) {
         return undefined;
       }
@@ -432,25 +440,33 @@ export class Jobs implements vscode.Disposable {
           return undefined;
         }
         const job = session.job = new Job(plan, client);
+        left = () => this.leaveSpice(folder, plan);
         const subscription = token.onCancellationRequested(() => job.cancel());
         try {
           const runs = plan.runs ?? plan.seeds?.length;
-          return await job.run((state, reason, counts) => progress.report({
-            message: state === 'stopping' && reason === 'timeout'
-              ? t('Time limit reached. Waiting for the process group to stop.')
-              : counts && state === 'running'
-                ? runs === undefined ? t('{0} runs ended, {1} did not pass', counts.ended, counts.failed)
-                  : t('{0} of {1} runs ended, {2} did not pass', counts.ended, runs, counts.failed)
-                : processState(state, t),
-          }));
+          return await job.run((state, reason, counts, control) => {
+            progress.report({
+              message: state === 'stopping' && reason === 'timeout'
+                ? t('Time limit reached. Waiting for the process group to stop.')
+                : counts && state === 'running'
+                  ? runs === undefined ? t('{0} runs ended, {1} did not pass', counts.ended, counts.failed)
+                    : t('{0} of {1} runs ended, {2} did not pass', counts.ended, runs, counts.failed)
+                  : state === 'running' && control ? standing(control, t) : processState(state, t),
+            });
+            if (control) {
+              this.controlled(session, control);
+              this.followSpice(folder, plan, control, (action) => void this.control(action, plan.output));
+            }
+          }, paused);
         } finally {
           subscription.dispose();
           session.job = undefined;
+          this.controlled(session, undefined);
         }
       });
       if (result) {
         this.notify(folder, plan, result);
-        if (spice && result.state === 'finished' && !result.recordError && current() && !client.closed) {
+        if (spice && (result.state === 'finished' || Object.keys(result.waves ?? {}).length) && !result.recordError && current() && !client.closed) {
           await this.showSpice(folder, plan, result);
           return undefined;
         }
@@ -467,6 +483,65 @@ export class Jobs implements vscode.Disposable {
     } finally {
       this.sessions.delete(client);
       client.dispose();
+      left?.();
+    }
+  }
+
+  /** The commands for a run that takes requests are offered as long as there is one. */
+  private controlled(session: Session, control: Control | undefined): void {
+    const some = () => [...this.sessions.values()].some((s) => s.control);
+    const before = some();
+    session.control = control;
+    if (some() !== before) {
+      void vscode.commands.executeCommand('setContext', 'kirimasim.spiceControl', !before);
+    }
+  }
+
+  /** Pause a run of kirimaspice, let it go on, or the like. `output` names the run of a panel. */
+  async control(action: Action, output?: string): Promise<void> {
+    const running = [...this.sessions.values()].flatMap(({ job, folder, control }) => job && control ? [{
+      label: subject(job.plan), description: folder.name, detail: `${job.plan.output} · ${standing(control, t)}`, job, control }] : []);
+    // A button of a run that has just ended must not reach another one.
+    const chosen = output !== undefined ? running.find(({ job }) => job.plan.output === output) : running.length < 2 ? running[0]
+      : await this.dialogs.showQuickPick(running, { title: t('Select the simulation'), matchOnDescription: true, matchOnDetail: true });
+    if (!chosen) {
+      if (!running.length) {
+        void vscode.window.showInformationMessage(t('There is no simulation that can be paused. Start one with kirimaspice newer than 0.0.4.'));
+      }
+      return;
+    }
+    const { job, control } = chosen;
+    if (action === 'stop') {
+      job.cancel();
+      return;
+    }
+    let method: string = action;
+    let params = {};
+    if (action === 'until' || action === 'pace') {
+      const until = action === 'until';
+      const now = control.time ?? 0;
+      const answer = await this.dialogs.showInputBox({
+        title: until ? t('Run Until') : t('Pace'),
+        prompt: until ? t('The simulation pauses at the first computed point at or after this time, such as 1.5m or 20us. It is at {0} now.', seconds(now))
+          : t('The simulated time that passes in one second at most, such as 1m. Leave it empty for no limit.'),
+        value: until || control.pace === undefined ? '' : String(control.pace),
+        validateInput: (text) => {
+          const value = spiceTime(text);
+          return !until && !text.trim() ? undefined : value === undefined ? t('Enter a time greater than 0, such as 1.5m, 20us or 1e-3.')
+            : until && value <= now ? t('Enter a time after {0}.', seconds(now)) : undefined;
+        },
+      });
+      if (answer === undefined) {
+        return;
+      }
+      const value = spiceTime(answer);
+      method = until ? 'run' : 'pace';
+      params = until ? { until: value } : { rate: value ?? null };
+    }
+    try {
+      await job.control(method, params);
+    } catch (error) {
+      warn(error instanceof ServiceError ? t('The simulation did not take the request: {0}', error.body.message) : String(error));
     }
   }
 
@@ -560,6 +635,8 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('kirimasim-regress refused the request. Check stderr.log.'));
     } else if (result.schematicRefused) {
       parts.push(t('This kirimasim has no schematics. Use 0.7.4 or later, or inspect the hierarchy only.'));
+    } else if (result.controlRefused && result.state === 'failedToStart') {
+      parts.push(t('This kirimaspice cannot pause. Use a version newer than 0.0.4, or run the netlist without a pause.'));
     } else if (result.waveDigestRefused) {
       parts.push(t('This kirimasim cannot record the SHA-256 of a waveform. Use 0.7.2 or later, or turn off the setting kirimasim.waveformDigest.'));
     } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {
@@ -570,6 +647,8 @@ export class Jobs implements vscode.Disposable {
       if (result.state === 'finished' && !result.recordError) {
         parts.push(...(result.exitCode ? [t('kirimaspice reported a failure. Check stderr.log.')]
           : waves ? [] : [t('The run wrote no waveform. What it printed is in stdout.log.')]));
+      } else if (result.state === 'cancelled' && waves) {
+        parts.push(t('The waveform holds the points computed before the stop.'));
       }
     } else if (result.state === 'finished' && !result.result && !result.recordError && !result.truncated?.includes('design.json')) {
       parts.push(t('No readable result. Check stderr.log.'));
@@ -585,10 +664,10 @@ export class Jobs implements vscode.Disposable {
       && result.sourcesVerified !== false && !result.exitMismatch && !result.jobsMayRemain && !result.truncated?.length;
     const setting = t('Open Setting');
     const response = ok ? vscode.window.showInformationMessage(message, review)
-      : vscode.window.showWarningMessage(message, ...(result.waveDigestRefused ? [setting] : []), review);
+      : vscode.window.showWarningMessage(message, ...(result.waveDigestRefused || result.controlRefused && result.state === 'failedToStart' ? [setting] : []), review);
     void response.then((choice) => {
       if (choice === setting) {
-        void vscode.commands.executeCommand('workbench.action.openSettings', 'kirimasim.waveformDigest');
+        void vscode.commands.executeCommand('workbench.action.openSettings', plan.kind === 'spice' ? 'kirimasim.spicePath' : 'kirimasim.waveformDigest');
       } else if (choice === review && vscode.workspace.isTrusted &&
           vscode.workspace.workspaceFolders?.some((item) => rootKey(item) === rootKey(folder))) {
         void vscode.commands.executeCommand('kirimasim.openResults', vscode.Uri.joinPath(folder.uri, plan.output));
