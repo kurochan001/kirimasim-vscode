@@ -113,7 +113,7 @@ def _plan(inputs: LaunchInputs, configured: str, run_id: str, params: Record) ->
         "rerun": {"regression", "resultsSha256", "root", "test"},
         "regression": {"plan", "root", "tests", "tags", *REGRESSION_OPTIONS},
         "uvmRegression": {"tags", *UVM_OPTIONS},
-        "spice": {"netlist", "set"},
+        "spice": {"netlist", "set", "probe"},
     }
     if kind not in allowed:
         raise ReaderError(INVALID_INPUT, "expected one of " + ", ".join(allowed), field="kind")
@@ -657,8 +657,8 @@ class Execution:
                 if not current:
                     result["inputsChanged"] = True
                     return
-                if spice and (self.paused or "set" in plan) and not controlled:
-                    result["controlRefused"] = True  # Without a pause or the values the run would not be the one that was asked for.
+                if spice and (self.paused or "set" in plan or "probe" in plan) and not controlled:
+                    result["controlRefused"] = True  # Without a pause, the values or the signals the run would not be the one that was asked for.
                     return
                 if not _outputs_available(folder, plan) or not _owns_output(self.root, folder, plan["output"], written):
                     result["outputConflict"] = True

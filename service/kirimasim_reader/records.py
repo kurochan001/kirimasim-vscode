@@ -118,9 +118,9 @@ def _request(doc: Record, directory: str) -> Record:
         _hash(sources[netlist], "sources")
         _require(doc.get("result") == directory + "/waves.raw", "result")
         try:
-            given = {"set": spice_control.settings_of(doc["set"], "set")} if "set" in doc else {}
+            given = spice_control.wishes(doc)
         except ReaderError as exc:
-            raise check.inconsistent("set", exc.message) from None
+            raise check.inconsistent(exc.field or "set", exc.message) from None
         return {"executionId": job, "directory": directory, "operation": kind, "netlist": netlist, **given,
                 "started": _timestamp(doc, "started"), "sourcePaths": [netlist],
                 "executableSha256": _hash(doc.get("executableSha256"), "executableSha256")}
@@ -404,7 +404,7 @@ def _metadata(root: Root, directory: str, *, read: Callable[..., FileBytes] | No
         if summary["operation"] == "spice":
             netlist, given = summary["netlist"], summary.get("set")
             # Records of earlier versions of this service have no report, and older ones no requests.
-            if doc.get("args") not in (spice_arguments(netlist, given=given), spice_arguments(netlist, report=False, given=given),
+            if doc.get("args") not in (spice_arguments(netlist, given=given, probe=summary.get("probe")), spice_arguments(netlist, report=False, given=given),
                                        spice_arguments(netlist, control=False, report=False)):
                 summary["inputMismatch"] = True
                 summary.pop("waves", None)
@@ -494,11 +494,12 @@ def regression_arguments(plan: str, place: str, tests: list[str], tags: list[str
             *[option for name, option in REGRESSION_OPTIONS.items() if options.get(name)], "--out", output + "/regression"]
 
 
-def spice_arguments(netlist: str, *, control: bool = True, report: bool = True, given: Record | None = None) -> list[str]:
+def spice_arguments(netlist: str, *, control: bool = True, report: bool = True, given: Record | None = None,
+                    probe: Iterable[str] | None = None) -> list[str]:
     """For a start in ``runs/<id>``. With this base name, the tables of .AC and .DISTO stay there too.
-    ``given``: settings and values of elements in place of those of the netlist."""
+    ``given``: settings and values of elements in place of those of the netlist. ``probe``: signals to record in addition."""
     values = {**(given or {}).get("settings", {}), **(given or {}).get("elements", {})}
-    words = [f"--set={name}={int(value) if isinstance(value, bool) else value}" for name, value in values.items()]
+    words = [f"--set={name}={int(value) if isinstance(value, bool) else value}" for name, value in values.items()] + ["--probe=" + name for name in probe or ()]
     return [*[SPICE_CONTROL] * control, "--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf",
             *["--result=" + SPICE_REPORT] * report, *words, "../../" + netlist]
 

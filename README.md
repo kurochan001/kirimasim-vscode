@@ -640,7 +640,7 @@ Select an element or a terminal first. If you chose the element, a menu asks for
 
 - **Every value is one that kirimaspice computed.** A cursor never stands between two points. A peak of a single point stays visible at every zoom level.
 - **Voltages and currents never share an axis**, and lines differ by the shape of their marks as well as by color. Values that a logarithmic axis cannot show are drawn by their magnitude.
-- **Currents of elements** are recorded if the netlist has `.options savecurrents`. Without it, only the currents of voltage sources are there.
+- **Currents of elements** are recorded if the netlist has `.options savecurrents`. Without it, only the currents of voltage sources are there. If you ask for another one with **W**, **Run Again and Record It…** beside the message starts a new run that records this current too, also inside a subcircuit. The netlist stays as it is. This needs the same kirimaspice as the measures below.
 - **Nothing is written beside the netlist.** kirimaspice starts in the directory of the run, so files of a `write` command go there too.
 - **Stopping a run keeps the points** computed so far, if kirimaspice is newer than 0.0.4. Up to 0.0.4 it writes the file at the end, so a stop discards the waveform.
 - **A saved file** opens with **Open SPICE Waveform** from Explorer: a SPICE3 raw file in ASCII or binary form (`.raw`), or a table of kirimaspice (`…_ac.csv`, `…_disto.csv`). It has no link to a schematic. Raw files of LTspice have another format and are refused.

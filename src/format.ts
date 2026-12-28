@@ -823,6 +823,7 @@ function spiceFields(o: Fields, t: Translate): RunField[] {
     ...(measures ? [[t('Measures'), measures.refused !== undefined ? t('not obtained') : !measures.list.length ? t('none')
       : [String(measures.total ?? measures.list.length), ...(failed && measures.total === undefined ? [t('{0} failed', failed)] : [])].join(', ')] as RunField] : []),
     ...(isGiven(o.set) ? [[t('In place of the values of the netlist'), logText(givenText(o.set, t))] as RunField] : []),
+    ...(Array.isArray(o.probe) ? [[t('Also recorded'), o.probe.map((name) => logText(str(name))).join(', ')] as RunField] : []),
     ...changes.map((change) => [t('Changed during the run'), `${seconds(change.time)}: ${logText(changeText(change, t))}`] as RunField),
     ...(time !== undefined && stop !== undefined ? [[t('Simulated time'), t('{0} of the requested {1}', seconds(time), seconds(stop))] as RunField] : [])];
 }

@@ -743,7 +743,7 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 **SPICE-05**　種類 `spice` の実行は、新しいディレクトリ `runs/<id>/` で `kirimaspice` を起動します。
 
 ```text
-kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<名前>=<値> …] ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<名前>=<値> …] [--probe=<信号> …] ../../<netlist>
 ```
 
 ネットリストは、ルートの中にある通常のファイルに限ります。リンクは使えません。[実行サービス](../service/kirimasim_reader/spice_run.py)は、[ほかの実行](#4-拡張機能と-python-サービスの内部通信案)の規則に次の処理を加えます。
@@ -758,6 +758,8 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 | 停止した後 | 要求を受け付ける実行には `finish` を送り、ファイルを完成させる時間を3秒与える。その後は、ほかの実行と同じように終わらせる。どちらの場合も `waves` と `inputFiles` を記録する。要求を受け付けない実行では、波形は記録しない |
 
 プログラムに `inspect` がないか、ネットリストに誤りがあると、`inputFiles` は入りません。シミュレーションのメッセージを見られるように、実行はそのまま始めます。保存した記録を開くときは、ネットリストから引数を組み立て直して比べます。違っていれば `inputMismatch=true` とし、波形は開きません。概要には、`waves` と `inputFiles` が、`path` と `sha256` のリストとして入ります。
+
+**S5 の追加の信号**　種類が `spice` のプレビューには、`probe` も渡せます。`i(x1.m3)` のような互いに異なる名前のリストで、64 件までです。1件ごとに、引数に `--probe=<名前>` を加えます。`set` と同じように、リストは `request.json` と概要に残り、リーダーはそこから引数を組み立て直します。`--help` に `--probe SIGNAL` がなければ、何も起動せず `controlRefused=true` を入れます。回路にない名前は、kirimaspice が記録から省き、`stderr.log` に書きます。
 
 **S5 の測定結果**　報告のハッシュが記録と同じで、スキーマが `kirimaspice.result/1` なら、概要に `measures` の最初の 1,000 件が入ります。512 KiB を超えるときは、もっと少なくなります。入りきらなければ、全体の数が `measuresTotal` に入ります。各項目には `name`、`analysis`、`value` があり、プログラムが出力していれば `error`、`outer`、`step`、`temperature` も入ります。数値 `at`、`with`、`trig`、`targ`、`from`、`to` は、`more` にまとめます。報告が変わっているか読めないときは、`reportRefused` に理由が入ります。その場合も、記録のほかの部分は開きます。この引数ができる前の記録も有効です。
 

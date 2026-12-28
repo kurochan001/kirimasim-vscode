@@ -435,6 +435,32 @@ class SpiceRunTests(ReaderCase):
         file.unlink()
         self.assertIn("reportRefused", self.record(plan))
 
+    def test_a_run_can_record_further_signals(self):
+        job, plan = self.job(probe=["i(v1)", "i(x9.r1)"], set={"elements": {"V1": 2}})
+        self.assertEqual(plan["args"][-4:], ["--set=V1=2", "--probe=i(v1)", "--probe=i(x9.r1)", "../../deck/top one.sp"])
+        job.start({"runId": plan["runId"]})
+        self.assertEqual(self.end(job, plan)["exitCode"], 0)
+        opened = self.record(plan)
+        self.assertEqual((opened["probe"], opened["set"], "inputMismatch" in opened, len(opened["waves"])), (["i(v1)", "i(x9.r1)"], {"elements": {"V1": 2}}, False, 2))
+        self.assertIn(b"\ti(v1)\tcurrent", (self.project / plan["output"] / "waves.raw").read_bytes())
+        for wrong in ([], ["i(v1)", "i(v1)"], ["r1"], ["i(a b)"], ["i(a)\n"], ["i()"], "i(v1)", [1], [f"i(r{i})" for i in range(65)]):
+            with self.subTest(wrong=wrong), self.assertRaises(ReaderError):
+                self.job(probe=wrong)
+        # The record tells what the run was asked for.
+        request = self.project / plan["output"] / "request.json"
+        completion = request.with_name("completion.json")
+        doc, ended = json.loads(request.read_text()), json.loads(completion.read_text())
+        for change in ({"probe": ["i(v1)"]}, {"probe": ...}):
+            request.write_text(json.dumps({k: v for k, v in {**doc, **change}.items() if v is not ...}))
+            completion.write_text(json.dumps({**ended, "requestSha256": sha(request)}))
+            self.assertTrue(self.record(plan)["inputMismatch"])
+        # An older program would leave the signals out.
+        self.binary.write_text(self.binary.read_text().replace("--probe SIGNAL", "--other SIGNAL"))
+        job, plan = self.job(probe=["i(v1)"])
+        job.start({"runId": plan["runId"]})
+        end = self.end(job, plan)
+        self.assertEqual((end["state"], end["controlRefused"]), ("failedToStart", True))
+
     def test_a_program_without_a_report_still_runs(self):
         self.binary.write_text(self.binary.read_text().replace("--result <file>", "--other <file>"))
         plan, end, folder = self.run_it(NETLIST.replace(".end", ".measure tran half 1\n.end"))

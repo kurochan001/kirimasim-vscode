@@ -612,7 +612,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   };
   /** A run that goes on has no record yet that could link it to the schematic. */
-  const goingOn = (folder: vscode.WorkspaceFolder, plan: Preview): Result => ({ folder, paths: [plan.result], run: plan.output, netlist: plan.netlist, set: plan.set,
+  const goingOn = (folder: vscode.WorkspaceFolder, plan: Preview): Result => ({ folder, paths: [plan.result], run: plan.output, netlist: plan.netlist, set: plan.set, probe: plan.probe,
     title: `${path.posix.basename(plan.netlist ?? '')} · ${new Date().toLocaleString(vscode.env.language)}` });
   jobs.followSpice = (folder, plan, control, act) => waves.follow(goingOn(folder, plan), control, act);
   jobs.leaveSpice = (folder, plan) => waves.leave(goingOn(folder, plan));
@@ -627,7 +627,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     const files = (list: unknown) => Object.fromEntries((Array.isArray(list) ? list : []).filter(isObject).map((file) => [str(file.path), str(file.sha256)]));
     const written = files(o.waves);
     return { folder, paths: Object.keys(written), title: `${path.posix.basename(o.netlist)} · ${new Date(str(o.started)).toLocaleString(vscode.env.language)}`, run: str(o.directory),
-      netlist: o.netlist, written, ...recordedOrigin(o), measures: recordedMeasures(o), read: o.sourcesVerified === true && Array.isArray(o.inputFiles) ? files(o.inputFiles) : undefined };
+      netlist: o.netlist, written, ...recordedOrigin(o), probe: Array.isArray(o.probe) ? o.probe.map(str) : undefined, measures: recordedMeasures(o), read: o.sourcesVerified === true && Array.isArray(o.inputFiles) ? files(o.inputFiles) : undefined };
   }
 
   waves.goto = (panel, signal) => {
@@ -636,8 +636,14 @@ export function activate(context: vscode.ExtensionContext): Api {
       void spice.locate(folder, netlist, signal, read);
     }
   };
-  waves.again = ({ folder, netlist = '' }, given) => {
-    if (trusted()) { void jobs.runSpice(vscode.Uri.joinPath(folder.uri, netlist), false, given); }
+  waves.again = ({ folder, netlist = '', probe }, given) => {
+    if (trusted()) { void jobs.runSpice(vscode.Uri.joinPath(folder.uri, netlist), false, given, probe); }
+  };
+  waves.record = async ({ folder, netlist = '', set, probe = [] }, signal, groups) => {
+    if (!trusted()) { return; }
+    const before = new Set(waves.open);
+    await jobs.runSpice(vscode.Uri.joinPath(folder.uri, netlist), false, set, [...probe, signal]);
+    waves.open.find((panel) => !before.has(panel) && panel.result.netlist === netlist && panel.result.probe?.includes(signal))?.add(...groups);
   };
   /** The last run of the netlist that read the files of the drawing: an open panel, or a record that is open. If
       there is none, whether another one is known. */

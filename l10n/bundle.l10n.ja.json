@@ -1185,5 +1185,10 @@
   "Name": "名前",
   "Analysis": "解析",
   "Condition": "条件",
-  "Details": "詳細"
+  "Details": "詳細",
+  "Also recorded": "追加で記録した信号",
+  "Also recorded  {0}": "追加で記録する信号  {0}",
+  "This kirimaspice records no other signals than those of the netlist. Use a version newer than 0.0.4.": "この kirimaspice は、ネットリストで指定した信号以外を記録できません。0.0.4 より新しい版を使ってください。",
+  "Run Again and Record This Current": "もう一度実行して、この電流を記録",
+  "Run Again and Record It…": "記録して再実行…"
 }

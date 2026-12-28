@@ -1906,19 +1906,22 @@ The first part of [S5](spice.md#waveforms) followed on 2026-12-28. The schematic
 
 **Not run:** the new [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
 
-### Measures of a SPICE run (S5)
+### Measures and missing currents of a SPICE run (S5)
 
 On 2026-12-28 the [table of measures](../README.md#running-a-spice-netlist-s1) of [S5](spice.md#stages) followed. kirimaspice has had [`--result`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.md) (K5) since `b8125f5` on the same day. The service has the program write this report into the directory of the run and records its hash. Nothing is read from the text on standard output.
+
+A current that a run has not recorded can be [recorded by another run](../README.md#running-a-spice-netlist-s1), with [`--probe`](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.md#further-signals-in-the-output-files) (K6, since `b6ebc63`).
 
 | Check on macOS 27.3, Apple M5 Max | Result |
 |---|---|
 | The 7 examples of kirimaspice with `.measure`, run through the service with a real kirimaspice `b8125f5` | All 25 measures in the records have the values that the program printed |
 | The table with measures from this kirimaspice, one of them failed, drawn in a browser in English and Japanese | Looked at. The reason of a failure then moved from the value to the details, and small numbers got an exponent |
-| `npm test` with Node.js 26.13.1 | 265 tests passed |
-| Python tests with Python 3.14.7 | 562 passed |
+| Six currents of a transistor, a resistor and a capacitor, two of these elements in a subcircuit, recorded by `--probe` through the service at the operating point and in a transient | Equal, bit for bit, to those of the same netlist with `.options savecurrents`. The other signals differ from the run without them by up to 0.04 µV, as they do with `savecurrents`. That is within the tolerances of the simulation |
+| `npm test` with Node.js 26.13.1 | 267 tests passed |
+| Python tests with Python 3.14.7 | 563 passed |
 | Desktop suite with VS Code 1.151.1 and a stand-in for kirimaspice | All steps and Restricted Mode passed |
 
-**Not run:** step 12 of the [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
+**Not run:** steps 12 and 13 of the [steps by hand](acceptance.md#runs-and-waveforms-of-spice-netlists-s1), VS Code 1.90, Linux, WSL2 and Remote SSH.
 
 ### Waveforms of SPICE netlists inside VS Code on macOS and Ubuntu (S1)
 

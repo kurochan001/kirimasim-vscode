@@ -253,6 +253,12 @@ export function follow(netlist: Netlist, trail: Step[]): Level {
   return level;
 }
 
+/** The signal with which kirimaspice records the current of an element that one of these names belongs to: `i(x1.m3)` for its drain too. */
+export function probeOf(groups: string[][]): string | undefined {
+  const [, name] = /^i\(([^()\s]+?)(?::[^:()\s]+)?\)$/i.exec(groups[0]?.[0] ?? '') ?? [];
+  return name && `i(${name.toLowerCase()})`;
+}
+
 /** Where the circuit has a signal of its results, such as `v(x1.mid)`, `i(v1)` or `i(x1.m3:d)`. */
 export function find(netlist: Netlist, file: string, signal: string): { trail: Step[]; selection: Selection } | undefined {
   const [, kind, name] = /^([vi])\((.+)\)$/.exec(signal.toLowerCase()) ?? [];

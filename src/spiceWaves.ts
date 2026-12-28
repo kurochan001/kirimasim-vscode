@@ -10,6 +10,7 @@ import { watchFile } from './layoutFile';
 import { isObject, Json, ServiceError } from './protocol';
 import { folderPath, rootKey, Services } from './services';
 import { Action, ACTIONS, Change, changeText, Control, Given, lastValues, optionLines, originOf, seconds, standing } from './spiceControl';
+import { probeOf } from './netlist';
 import { measureRows, Measures } from './spiceMeasures';
 import { noLinks } from './text';
 
@@ -73,6 +74,8 @@ export interface Result {
   /** The values that the run had in place of those of the netlist, and what was changed during it. */
   set?: Given;
   changes?: Change[];
+  /** The signals that it recorded beside those of the netlist. */
+  probe?: string[];
   /** What `.measure` gave, once the run has ended. */
   measures?: Measures;
   /** Of a run that goes on: where it stands, and what takes the requests of the user. */
@@ -116,6 +119,8 @@ export class WavePanel implements vscode.Disposable {
   private plot = 0;
   /** What the schematic asked for before the page could show it. Of each request the page takes the first group that it knows. */
   private asked: string[][][] = [];
+  /** The last of them. If the run has no such current, another one can record it. */
+  private latest: string[][] = [];
   private shownOnce = false;
   /** The page has the signals of `plot`. */
   private shown = false;
@@ -129,7 +134,7 @@ export class WavePanel implements vscode.Disposable {
   private told = 0;
 
   constructor(public result: Result, readonly panel: vscode.WebviewPanel, private readonly services: Services,
-    private readonly owner: Pick<WaveView, 'goto' | 'again' | 'copy'>, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void, private readonly moved: () => void) {
+    private readonly owner: Pick<WaveView, 'goto' | 'again' | 'copy' | 'record'>, private readonly drawn: (what: WavesDrawn) => void, private readonly closed: () => void, private readonly moved: () => void) {
     panel.webview.onDidReceiveMessage((message: unknown) => void this.receive(message));
     panel.onDidDispose(() => this.dispose());
     this.watchers = result.run === undefined ? result.paths.map((file) => watchFile(vscode.Uri.joinPath(result.folder.uri, file), () => {
@@ -332,6 +337,7 @@ export class WavePanel implements vscode.Disposable {
   /** Show signals by their names in the netlist: the first group of which the plot has one. */
   add(...groups: string[][]): void {
     this.asked.push(groups);
+    this.latest = groups;
     this.panel.reveal(undefined, true);
     if (this.shown) {
       this.giveAsked();
@@ -340,7 +346,9 @@ export class WavePanel implements vscode.Disposable {
 
   private giveAsked(): void {
     for (const groups of this.asked.splice(0)) {
-      this.send({ type: 'add', plot: this.plot, groups });
+      const probe = probeOf(groups);
+      const { netlist, live } = this.result;
+      this.send({ type: 'add', plot: this.plot, groups, record: !!probe && netlist !== undefined && !live && !this.result.probe?.includes(probe) });
     }
   }
 
@@ -373,6 +381,13 @@ export class WavePanel implements vscode.Disposable {
         void vscode.window.showInformationMessage(t('Copied. Paste the lines into the netlist. What belongs to .tran or to an element is in comments.'));
       } else if (given && !this.result.live && this.result.netlist !== undefined) {
         this.owner.again(this.result, given);
+      }
+      return;
+    }
+    if (message.type === 'record') {
+      const probe = probeOf(this.latest);
+      if (probe && !this.result.live && this.result.netlist !== undefined) {
+        await this.owner.record(this.result, probe, this.latest);
       }
       return;
     }
@@ -498,6 +513,8 @@ export class WaveView implements vscode.Disposable {
   goto: (panel: WavePanel, name: string) => void = () => undefined;
   /** Runs the netlist of a result once more, from the start and with other values than its own. */
   again: (result: Result, given: Given) => void = () => undefined;
+  /** Runs it once more with a signal that it did not record, and shows that. */
+  record: (result: Result, signal: string, groups: string[][]) => Promise<void> = async () => undefined;
   copy: (text: string) => Thenable<void> = (text) => vscode.env.clipboard.writeText(text);
   /** The runs that go on: since when, and whether the user has closed their panel. */
   private readonly runs = new Map<string, { since: number; closed: boolean }>();
@@ -615,7 +632,7 @@ export class WaveView implements vscode.Disposable {
 <div id="list" role="group" aria-label="${text(t('Signals'))}"></div><span id="found" role="status"></span></div>
 <div id="view"><canvas id="plot" tabindex="0" role="application" aria-label="${
   text(t('Waveforms. Left and Right move the cursor, + and − zoom, Page Up and Page Down go along the axis, A and B choose the cursor.'))}" hidden></canvas><div id="band" hidden></div><div id="notice" role="status"></div></div></main>
-<div id="bottom"><span id="note"></span> <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table>
+<div id="bottom"><span id="note"></span> ${button('record', t('Run Again and Record This Current'), t('Run Again and Record It…'), ' hidden')} <span id="more"></span><table id="values" aria-label="${text(t('Values at the cursors'))}"></table>
 <section id="measures" aria-labelledby="measured" hidden><span id="measured">${text(t('Measures'))}</span> <span id="cut"></span><table id="results" aria-labelledby="measured"><thead><tr>${
   [t('Name'), t('Value'), t('Analysis'), t('Condition'), t('Details')].map((label) => `<th scope="col">${text(label)}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></section>
 <section id="changes" aria-label="${text(t('Changed during the run'))}" hidden><div class="tools"><span id="changed">${text(t('Changed during the run'))}</span>${

@@ -20,8 +20,8 @@ export type RunRequest =
   | { kind: 'regression'; plan: string; root?: string; tests?: string[]; tags?: string[]; waveRerun?: boolean; coverage?: boolean; randomSeeds?: boolean }
   /** Without `tags` the reader takes smoke, as dv.py does. */
   | { kind: 'uvmRegression'; tags?: string[]; waveRerun?: boolean; evidence?: boolean; formal?: boolean }
-  /** `set`: values in place of those of the netlist. */
-  | { kind: 'spice'; netlist: string; set?: Given };
+  /** `set`: values in place of those of the netlist. `probe`: signals to record beside its own. */
+  | { kind: 'spice'; netlist: string; set?: Given; probe?: string[] };
 export type State = 'waiting' | 'running' | 'stopping' | 'finished' | 'cancelled' | 'failedToStart' | 'endUnconfirmed';
 
 export interface Snapshot {
@@ -85,6 +85,7 @@ export interface Preview extends Snapshot {
   test?: string;
   netlist?: string;
   set?: Given;
+  probe?: string[];
   /** Every failed seed of the test, null for an unseeded attempt. */
   seeds?: Array<string | null>;
   regression?: string;

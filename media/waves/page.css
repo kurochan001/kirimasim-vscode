@@ -31,6 +31,7 @@ main { display: flex; }
 #bottom { max-height: 40%; overflow: auto; padding: 4px 12px; border-top: 1px solid var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)); }
 #bottom.alone { flex: 1; max-height: none; border-top: 0; } /* An operating point has values and no lines. */
 #more, #note { color: var(--vscode-descriptionForeground); }
+#record { font: inherit; border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); cursor: pointer; }
 #values, #results { border-collapse: collapse; font-family: var(--vscode-editor-font-family, monospace); }
 #values th, #values td, #results th, #results td { padding: 2px 20px 2px 0; text-align: right; font-weight: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #values th:first-child, #results th:first-child, #results :is(th, td):nth-child(n+3) { text-align: left; }

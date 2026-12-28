@@ -64,6 +64,19 @@ def settings_of(value: Any, field: str) -> Record:
     return out
 
 
+def signals_of(value: Any, field: str) -> list[str]:
+    """Voltages and currents that a run records in addition to those of its netlist. The program knows which there are."""
+    names = check.strings({field: value}, field)
+    if not 1 <= len(names) <= 64 or len(set(names)) != len(names) or not all(re.fullmatch(r"[iv]\([^()\x00-\x20\x7f]{1,200}\)", name) for name in names):
+        raise ReaderError(INVALID_INPUT, f"{field} must have up to 64 different signals such as i(r1)", field=field)
+    return names
+
+
+def wishes(doc: Record) -> Record:
+    """What a run has beside its netlist: other values, and further signals."""
+    return {**({"set": settings_of(doc["set"], "set")} if "set" in doc else {}), **({"probe": signals_of(doc["probe"], "probe")} if "probe" in doc else {})}
+
+
 def request(params: Record) -> tuple[str, Record]:
     """A request of the extension, checked before it goes to the program."""
     method = check.text(params, "method")

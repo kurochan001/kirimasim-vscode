@@ -33,8 +33,8 @@ def prepare(root: Root, params: Record, output: str, *, read: Callable[..., File
         raise ReaderError(REFUSED, "select the netlist itself, not a link to it", field="netlist")
     if not root.is_file(real):
         raise ReaderError(INVALID_INPUT, f"{path} is not a file", path=path, field="netlist")
-    given = {"set": spice_control.settings_of(params["set"], "set")} if "set" in params else {}
-    return {"netlist": path, "sources": {path: read(real, field="netlist").sha256}, **given, "args": spice_arguments(path, given=given.get("set")),
+    given = spice_control.wishes(params)
+    return {"netlist": path, "sources": {path: read(real, field="netlist").sha256}, **given, "args": spice_arguments(path, given=given.get("set"), probe=given.get("probe")),
             "result": output + "/waves.raw", "cwd": os.path.join(root.real, output)}
 
 
@@ -60,14 +60,14 @@ def _ask(plan: Record, args: list[str], limit: int, seconds: int, stopped: Calla
 
 
 def arguments(plan: Record, stopped: Callable[[], bool], watch: Callable[..., Record]) -> tuple[list[str], bool]:
-    """Those of the plan that the program knows, and whether it takes requests while it runs and the values that this run gives.
-    Releases up to 0.0.4 know neither ``--control`` nor ``--set`` nor ``--result``."""
+    """Those of the plan that the program knows, and whether it takes requests while it runs, and the values and signals that this run gives.
+    Releases up to 0.0.4 know none of these options."""
     usage = _ask(plan, ["--help"], 1 << 20, HELP_SECONDS, stopped, watch) or b""
 
     def knows(option: bytes) -> bool:
         return re.search(rb"^\s*" + option + rb"\s", usage, re.MULTILINE) is not None
 
-    controlled = knows(rb"--control stdio") and ("set" not in plan or knows(rb"--set NAME=VALUE"))
+    controlled = knows(rb"--control stdio") and ("set" not in plan or knows(rb"--set NAME=VALUE")) and ("probe" not in plan or knows(rb"--probe SIGNAL"))
     unknown = {*[SPICE_CONTROL] * (not controlled), *["--result=" + SPICE_REPORT] * (not knows(rb"--result <file>"))}
     return [arg for arg in plan["args"] if arg not in unknown], controlled
 

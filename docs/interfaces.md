@@ -743,7 +743,7 @@ Each entry of `files` gets `rel` if it is inside the root, or `library` if it is
 **SPICE-05**　A run of the kind `spice` starts `kirimaspice` in the new directory `runs/<id>/`:
 
 ```text
-kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<name>=<value> …] ../../<netlist>
+kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<name>=<value> …] [--probe=<signal> …] ../../<netlist>
 ```
 
 The netlist must be a regular file inside the root and no link. [The runner](../service/kirimasim_reader/spice_run.py) adds to the rules of [the other runs](#4-proposed-internal-protocol-between-the-extension-and-the-python-service):
@@ -758,6 +758,8 @@ The netlist must be a regular file inside the root and no link. [The runner](../
 | After a stop | A run that takes requests gets `finish` and has three seconds to complete its file. After that it is ended like any other. In both cases `waves` and `inputFiles` are recorded. Without requests no waveform is recorded |
 
 A program without `inspect`, or a netlist with an error, leaves `inputFiles` out. The run still starts, so that the message of the simulation is seen. When a saved record is opened, the reader builds the argument list anew from the netlist and compares it. With a difference it sets `inputMismatch=true` and offers no waveform. The summary carries `waves` and `inputFiles` as lists of `path` and `sha256`.
+
+**S5, further signals.** A preview of the kind `spice` takes `probe`, a list of up to 64 different names such as `i(x1.m3)`, and adds `--probe=<name>` to the arguments for each. As with `set`, `request.json` and the summary keep the list, the reader builds the arguments anew from it, and without `--probe SIGNAL` in the output of `--help` nothing is started and `controlRefused=true` is set. kirimaspice leaves out a name that the circuit does not have and says so in `stderr.log`.
 
 **S5, measures.** If the report still has the recorded hash and the schema `kirimaspice.result/1`, the summary gets the first 1,000 entries of its `measures`, or fewer if they take more than 512 KiB, with `measuresTotal` if there are more. Each has `name`, `analysis` and `value`, and where the program gives them `error`, `outer`, `step` and `temperature`. The numbers `at`, `with`, `trig`, `targ`, `from` and `to` stand together in `more`. If the report has changed or cannot be read, the summary has `reportRefused` with the reason, and the rest of the record still opens. Records made before this argument existed remain valid.
 

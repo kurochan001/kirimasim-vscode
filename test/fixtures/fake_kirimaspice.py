@@ -242,7 +242,7 @@ class Control:
         return going
 
 
-def run(netlist, controlled=False, result=None, given=()):
+def run(netlist, controlled=False, result=None, given=(), probes=()):
     """The arguments are those of the extension, which starts the program in the folder of the run."""
     source = netlist.read_text()
     control = Control(source, given) if controlled else None
@@ -254,14 +254,14 @@ def run(netlist, controlled=False, result=None, given=()):
                                                 "exitCode": code, "files": [], "measures": measures, "messages": []}) + "\n")
 
     report(None)
-    code = solve(netlist, source, control, measures)
+    code = solve(netlist, source, control, measures, probes)
     report(code)
     if control and not control.ended:
         control.tell(event="finished", reason="error" if code else "end", exit=code)
     return code
 
 
-def solve(netlist, source, control, measures):
+def solve(netlist, source, control, measures, probes=()):
     reader = Reader.__new__(Reader)
     try:
         reader.__init__(netlist)
@@ -279,13 +279,15 @@ def solve(netlist, source, control, measures):
         netlist.write_text(source + "* changed\n")
     if "* write" in source:
         Path("extra.raw").write_text("a file of a .control block")
-    ramps = [struct.pack(f"={len(nets) + 1}d", t * 1e-3, *(t * (i + 1) for i in range(len(nets)))) for t in range(5)]
+    top = [f"i({e['name']})".lower() for e in reader.circuits[0]["elements"]]
+    signals = [*((f"v({n})", "voltage") for n in nets), *((name, "current") for name in probes if name in top)]
+    ramps = [struct.pack(f"={len(signals) + 1}d", t * 1e-3, *(t * (i + 1) for i in range(len(signals)))) for t in range(5)]
     plots = [("Operating Point", ramps[4][8:], 1, []), ("Transient Analysis", b"".join(ramps), 5, [("time", "time")])]
     raw = b""
     pieces = []
     for kind, (title, data, points, axis) in zip(("op", "tran"), plots):
         if kind in reader.analyses:
-            names = [*axis, *((f"v({n})", "voltage") for n in nets)]
+            names = [*axis, *signals]
             head = "".join([f"Title: ramps\nDate: x\nPlotname: {title}\nFlags: real\nNo. Variables: {len(names)}\nNo. Points: {points}\nVariables:\n",
                             *(f"\t{i}\t{name}\t{unit}\n" for i, (name, unit) in enumerate(names)), "Binary:\n"])
             raw += head.encode() + data
@@ -313,7 +315,7 @@ def solve(netlist, source, control, measures):
 
 def main():
     if sys.argv[1:] == ["--help"]:
-        print("Usage: kirimaspice [options] <netlist.cir>\n  --control stdio             Take requests\n  --set NAME=VALUE            Another value\n  --result <file>             A summary of the run")
+        print("Usage: kirimaspice [options] <netlist.cir>\n  --control stdio             Take requests\n  --set NAME=VALUE            Another value\n  --probe SIGNAL              Another signal\n  --result <file>             A summary of the run")
         return 0
     arguments = ["--log-level=warning", "--raw-binary-out=waves.raw", "-o", "waves.ssf"]
     words = sys.argv[1:-1]
@@ -322,8 +324,9 @@ def main():
         more = words[controlled + len(arguments):]
         given = [word.removeprefix("--set=").split("=") for word in more if word.startswith("--set=")]
         result = next((word.removeprefix("--result=") for word in more if word.startswith("--result=")), None)
-        if len(more) == len(given) + (result is not None) and (controlled or not given):
-            return run(Path(sys.argv[-1]), controlled, result, given)
+        probes = [word.removeprefix("--probe=") for word in more if word.startswith("--probe=")]
+        if len(more) == len(given) + len(probes) + (result is not None) and (controlled or not given):
+            return run(Path(sys.argv[-1]), controlled, result, given, probes)
     if sys.argv[1:-1] not in (["inspect", "--format=json"], ["inspect", "--format=json", "--stdin"]):
         print("Invalid command-line option", file=sys.stderr)
         return 2

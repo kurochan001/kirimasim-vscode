@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { probeOf } from '../src/netlist';
 import { choose, find, follow, Level, library, Netlist, Place, Selection, Sheet, Step, top } from '../src/netlist';
 
 interface Pin { index: number; at: [number, number]; net: string; flag?: boolean; text?: string }
@@ -249,4 +250,9 @@ test('SPICE-03 a place in the netlist selects a terminal, or the element of its 
   assert.deepEqual(at(line + 1, 5), { element: m1 }, 'its continuation line');
   assert.equal(at(1, 1), undefined);
   assert.equal(at(line, 1, 1), undefined, 'the same line of another file');
+});
+
+test('S5 kirimaspice records a current by the name of its element', () => {
+  assert.deepEqual([[['i(R1)']], [['i(x1.M3)'], ['i(x1.M3:d)']], [['i(x1.M3:d)', 'i(x1.M3)']], [['v(a)']], [[]], [], [['i(a b)']], [['i(a(b)']]].map(probeOf),
+    ['i(r1)', 'i(x1.m3)', 'i(x1.m3)', undefined, undefined, undefined, undefined, undefined]);
 });

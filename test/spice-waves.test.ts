@@ -328,6 +328,17 @@ test('SPICE-04 at most eight signals share the panel, and each keeps its colour'
   assert.equal(page.part('note').textContent, 'Not recorded: i(R1)');
 });
 
+test('S5 a current that the run lacks can be recorded by another run', () => {
+  const page = openPage(['step.raw']);
+  page.show({ linked: true });
+  const add = (groups: string[][], record?: boolean) => { page.hear({ request: 1, type: 'add', plot: 0, groups, record }); page.serve(); return [page.part('note').textContent, !page.part('record').hidden]; };
+  assert.deepEqual(add([['i(R1)']], true), ['Not recorded: i(R1)', true]);
+  assert.deepEqual(page.press('record').map(({ type, request }) => [type, request]), [['record', 1]]);
+  assert.deepEqual(add([['i(R1)']]), ['Not recorded: i(R1)', false], 'a single file belongs to no netlist');
+  add([['i(R1)']], true);
+  assert.deepEqual(add([[page.names()[0][0] as string]], true), ['', false], 'the offer goes with the next request');
+});
+
 test('SPICE-03 a signal of a run leads to the schematic, and one of a single file leads nowhere', () => {
   const page = openPage(['step.raw']);
   page.show();

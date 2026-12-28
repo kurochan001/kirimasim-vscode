@@ -1906,19 +1906,22 @@ WSL2 と Remote SSH は未確認です。
 
 **実施していないもの**　新しい[手作業の手順](acceptance.ja.md#spice-のネットリストの実行と波形s1)、VS Code 1.90、Linux、WSL2、Remote SSH。
 
-### SPICE の実行の測定結果（S5）
+### SPICE の実行の測定結果と、記録していない電流（S5）
 
 2026年12月28日に、[S5](spice.ja.md#段階) の[測定結果の表](../README.ja.md#spice-のネットリストを実行するs1)を実装しました。kirimaspice の [`--result`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.ja.md)（K5）は、同じ日の `b8125f5` から使えます。実行サービスは、この報告を実行のディレクトリに書かせ、ハッシュを記録します。標準出力の文章からは何も読み取りません。
+
+実行の記録にない電流は、[もう一度実行して記録](../README.ja.md#spice-のネットリストを実行するs1)できます。kirimaspice の [`--probe`](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.ja.md#出力ファイルに加える信号)（K6、`b6ebc63` から）を使います。
 
 | macOS 27.3、Apple M5 Max での確認 | 結果 |
 |---|---|
 | `.measure` のある kirimaspice の例題7本を、実物の kirimaspice `b8125f5` で、サービスを通して実行 | 記録に入った測定結果25件の値が、すべてプログラムの表示と一致 |
 | この kirimaspice の測定結果の表（失敗1件を含む）を、英語と日本語でブラウザーに表示 | 目で確認。その後、失敗の理由を値の列から詳細の列へ移し、小さな数を指数で書くようにした |
-| `npm test`（Node.js 26.13.1） | 265件に合格 |
-| Python の試験（Python 3.14.7） | 562件に合格 |
+| トランジスター、抵抗、コンデンサーの6つの電流（うち2素子はサブサーキットの中）を、サービスを通した `--probe` で、動作点と過渡解析について記録 | `.options savecurrents` を加えた同じネットリストの値と、ビット単位で一致。ほかの信号は、記録しない実行と最大 0.04 µV 違う。`savecurrents` でも同じで、シミュレーションの許容誤差の範囲 |
+| `npm test`（Node.js 26.13.1） | 267件に合格 |
+| Python の試験（Python 3.14.7） | 563件に合格 |
 | VS Code 1.151.1 でのデスクトップの試験。kirimaspice は代役 | 全手順と制限モードの手順に合格 |
 
-**実施していないもの**　[手作業の手順](acceptance.ja.md#spice-のネットリストの実行と波形s1)の12番、VS Code 1.90、Linux、WSL2、Remote SSH。
+**実施していないもの**　[手作業の手順](acceptance.ja.md#spice-のネットリストの実行と波形s1)の12番と13番、VS Code 1.90、Linux、WSL2、Remote SSH。
 
 ### macOS と Ubuntu の VS Code で確認した SPICE の波形（S1）
 

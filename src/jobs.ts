@@ -83,7 +83,8 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused
     t('Host  {0} ({1})', quote(hostname()), vscode.env.remoteName || t('local')),
     t('Executable  {0}', quote(plan.executable)),
     ...(plan.kind === 'rerun' ? rerunDetail(plan) : plan.kind === 'regression' ? planDetail(plan) : plan.kind === 'uvmRegression' ? projectDetail(plan) : plan.kind === 'spice' ? [t('Netlist  {0}', quote(plan.netlist ?? '')),
-      ...(plan.set ? [t('In place of the values of the netlist  {0}', givenText(plan.set, t))] : [])] : [
+      ...(plan.set ? [t('In place of the values of the netlist  {0}', givenText(plan.set, t))] : []),
+      ...(plan.probe ? [t('Also recorded  {0}', plan.probe.join(', '))] : [])] : [
       t('Top  {0}', subject(plan)),
       t('Sources in order  {0}', Object.keys(plan.sources ?? {}).map(quote).join(', ')),
     ]),
@@ -188,7 +189,7 @@ export class Jobs implements vscode.Disposable {
     private readonly dialogs: RunDialogs = vscode.window) {}
 
   /** Run the netlist of the active editor, or the one that was chosen, with `set` in place of its own values. */
-  async runSpice(uri = vscode.window.activeTextEditor?.document.uri, paused = false, set?: Given): Promise<void> {
+  async runSpice(uri = vscode.window.activeTextEditor?.document.uri, paused = false, set?: Given, probe?: string[]): Promise<void> {
     const folder = uri && vscode.workspace.getWorkspaceFolder(uri);
     const root = folder && folderPath(folder);
     if (!uri || !folder || !root) {
@@ -196,7 +197,7 @@ export class Jobs implements vscode.Disposable {
       return;
     }
     const netlist = path.relative(root, uri.fsPath).split(path.sep).join('/');
-    await this.execute(folder, { kind: 'spice', netlist, ...(set ? { set } : {}) }, [netlist], undefined, paused);
+    await this.execute(folder, { kind: 'spice', netlist, ...(set ? { set } : {}), ...(probe?.length ? { probe } : {}) }, [netlist], undefined, paused);
   }
 
   /** Repeat the failed attempts of one test. Returns the new regression when it was opened. */
@@ -740,6 +741,7 @@ export class Jobs implements vscode.Disposable {
       parts.push(t('This kirimasim has no schematics. Use 0.7.4 or later, or inspect the hierarchy only.'));
     } else if (result.controlRefused && result.state === 'failedToStart') {
       parts.push(plan.set ? t('This kirimaspice takes no other values than those of the netlist. Use a version newer than 0.0.4.')
+        : plan.probe ? t('This kirimaspice records no other signals than those of the netlist. Use a version newer than 0.0.4.')
         : t('This kirimaspice cannot pause. Use a version newer than 0.0.4, or run the netlist without a pause.'));
     } else if (result.waveDigestRefused) {
       parts.push(t('This kirimasim cannot record the SHA-256 of a waveform. Use 0.7.2 or later, or turn off the setting kirimasim.waveformDigest.'));

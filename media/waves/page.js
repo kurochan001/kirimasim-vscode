@@ -429,7 +429,7 @@
     if (on) {
       const slot = SHAPES.findIndex((_, i) => !chosen.some((c) => c.slot === i));
       if (slot < 0) {
-        $('said').textContent = $('note').textContent = fill(file.texts.most, MOST);
+        note(fill(file.texts.most, MOST));
         return false;
       }
       chosen.push({ name, slot });
@@ -440,12 +440,20 @@
     return true;
   }
 
+  /** A remark on the last request. With `record` another run can fulfil it. */
+  function note(text, record = false) {
+    $('note').textContent = text;
+    $('record').hidden = !record;
+    if (text) { $('said').textContent = text; }
+  }
+
   function refresh() {
     const nothing = !plot.points ? file.texts.noPoints : !chosen.length && !plot.lone ? file.texts.none : '';
     $('notice').hidden = !nothing;
     $('notice').textContent = nothing;
     canvas.hidden = !!nothing || plot.lone;
-    $('more').textContent = $('note').textContent = '';
+    $('more').textContent = '';
+    note('');
     table();
     again_();
     read();
@@ -454,14 +462,15 @@
   // Plots
 
   /** Signals by the names that the netlist gives them: the first group of which the plot has one. */
-  function add(groups) {
+  function add({ groups, record }) {
+    note('');
     const known = groups.map((names) => names.filter((name) => indexOf(name) !== undefined)).find((names) => names.length) ?? [];
     if (!plot.lone) { known.forEach((name) => choose(plot.signals[indexOf(name)].name, true)); } // An operating point shows all of them.
     list();
     if (known.length && view && !round) { report(); } // All of them were shown already.
     if (!known.length && groups.length) {
       const [name] = groups[0];
-      $('said').textContent = $('note').textContent = fill(name.startsWith('i(') ? file.texts.unrecorded : file.texts.missing, name);
+      note(fill(name.startsWith('i(') ? file.texts.unrecorded : file.texts.missing, name), record && !plot.complex);
     }
   }
 
@@ -648,7 +657,7 @@
     if (data.type === 'data') { take(data); }
     if (data.type === 'done') { done(); }
     if (data.type === 'at') { if (data.cursor === 'point') { point(data); } else { placed(data); pressed(); } }
-    if (data.type === 'add') { add(data.groups); }
+    if (data.type === 'add') { add(data); }
   });
 
   let drag;
@@ -754,6 +763,7 @@
   };
   $('form').onchange = () => { form = $('form').value; traces.clear(); refresh(); };
   $('again').onclick = () => post({ type: 'again' });
+  $('record').onclick = () => post({ type: 'record' });
   $('copy').onclick = () => post({ type: 'copy' });
   $('reload').onclick = () => post({ type: 'reload' });
   let size;

@@ -2796,6 +2796,20 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.match(details[1], /METHOD = gear2, RELTOL = 0\.0001, V1 = 2\.5 V/, 'the confirmation names them');
       assert.deepEqual([second.panel.result.set, changes(second.panel)], [{ settings: { METHOD: 'gear2', RELTOL: 1e-4 }, elements: { V1: 2.5 } }, undefined]);
       assert.match(second.panel.panel.title, /other values than in the netlist/);
+
+      // A current that this run lacks is recorded by another one, which keeps the values.
+      const recorded = waves.record;
+      waves.record = async (result, signal) => { run = jobs.runSpice(uri(result.netlist!), false, result.set, [signal]); };
+      try {
+        second.panel.add(['i(R1)']);
+        const third = await drawn('the run with the current', () => send(second.panel, { type: 'record' }), (drawing) => ![panel, second.panel].includes(drawing.panel) && !drawing.panel.result.live);
+        await run;
+        assert.match(details[2], /Also recorded {2}i\(r1\)/, 'S5');
+        assert.deepEqual([third.panel.result.probe, third.panel.result.set], [['i(r1)'], second.panel.result.set]);
+        await drawn('the current', () => third.panel.add(['i(R1)']), ({ panel: shown, signals }) => shown === third.panel && signals.includes('i(r1)'));
+      } finally {
+        waves.record = recorded;
+      }
       const latest = runs().find((entry) => entry !== record)!;
       assert.deepEqual(latest.opened!.set, second.panel.result.set);
 
