@@ -8,6 +8,7 @@ because a mapping file can give its columns any meaning.
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from typing import Any
 
@@ -42,8 +43,13 @@ def _runs(test: Record, defaults: Record) -> int | None:
 
 
 def _tags(test: Record, defaults: Record) -> list[str]:
-    tags = test.get("tags", defaults.get("tags"))
-    return [tag for tag in tags if isinstance(tag, str) and TEST_NAME.fullmatch(tag)] if isinstance(tags, list) else []
+    """The tags as kirimasim-regress reads them: a list, or the text of a cell, whose parts a semicolon or a line ends."""
+    tags = test.get("tags", defaults.get("tags", []))
+    if isinstance(tags, str):
+        tags = [part.strip() for part in re.split(r"(?<!\\);|\n", tags)]
+    texts = [str(tag) for tag in (tags if isinstance(tags, list) else [tags])
+             if isinstance(tag, (str, int)) and not isinstance(tag, bool)]
+    return [tag for tag in dict.fromkeys(texts) if TEST_NAME.fullmatch(tag)]
 
 
 def tests(doc: Record) -> list[Record]:

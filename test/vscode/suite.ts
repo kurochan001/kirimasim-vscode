@@ -1427,6 +1427,13 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.deepEqual((await states(whole)).sort(), ['ORDER-1 / level · seed 1 · attempt 1 | pass', 'ORDER-1 / order · seed 1 · attempt 1 | pass',
         'ORDER-1 / order · seed 7 · attempt 1 | fail', 'ORDER-1 / order · seed 7 · attempt 2 | fail · diagnostic rerun']);
 
+      const row = async (entry?: RunEntry) => {
+        const node = (await children(api.regression)).find((n) => n.type === 'run' && n.entry === entry);
+        assert.ok(node);
+        return String(api.regression.getTreeItem(node).description);
+      };
+      assert.equal(await row(whole), 'Regression · Finished · plan.toml');
+
       // One test, without options.
       picks = { 'Which Tests of the Plan?': ['Choose Tests…'], 'Choose Tests': ['level'], 'Options of the Regression': [] };
       const part = await jobs.regress();
@@ -1439,6 +1446,8 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       assert.match(reviews[3], /Tests {2}1 of 2, with the tag "quick"\n/);
       assert.match(reviews[3], /"--root", "\.\/rerun", "--tag", "quick", "--wave-rerun", /);
       assert.deepEqual(await states(quick), await states(part));
+      assert.deepEqual([await row(part), await row(quick)],
+        ['Regression · Finished · plan.toml · level', 'Regression · Finished · plan.toml · quick']);
 
       // Nothing here reads a workbook, so its tests have no names, and its root has to be chosen.
       file = 'rerun/plan.xlsx';

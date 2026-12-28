@@ -55,6 +55,8 @@ def summarize(doc: Record) -> tuple[Record, set[ReplayKey]]:
         summary["tool"] = c.text(doc, "tool")
     if isinstance(doc.get("start"), str):
         summary["start"] = doc["start"]
+    if isinstance(plan.get("file"), str):
+        summary["planFile"] = plan["file"]
     if "master_seed" in doc and doc["master_seed"] is not None:
         summary["masterSeed"] = c.counter(doc, "master_seed")
     selected: set[ReplayKey] = set()

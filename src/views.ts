@@ -51,9 +51,11 @@ function base(p: string): string {
   return path.posix.basename(p) || p;
 }
 
-/** A regression made by a rerun is always named regression, so the directory of its run follows. */
+const REGRESSION_RUN = /^runs\/([0-9a-f]{32})\/regression$/;
+
+/** A regression from a run of the extension is always named regression, so the directory of its run follows. */
 function regressionName(directory: string): string {
-  const run = /^runs\/([0-9a-f]{32})\/regression$/.exec(directory);
+  const run = REGRESSION_RUN.exec(directory);
   return run ? `regression · ${run[1].slice(0, 12)}` : base(directory);
 }
 
@@ -689,6 +691,11 @@ function runDescription(entry: RunEntry, alerts: string[]): string {
     parts.push(t('Regression'), regressionState(o, t));
     if (isObject(o.replay) && typeof o.replay.source === 'string') {
       parts.push(t('repeats {0}', logText(base(o.replay.source))));
+    } else if (typeof o.planFile === 'string' && REGRESSION_RUN.test(str(o.directory))) {
+      // The names of these regressions differ only in the number of the run.
+      const s = isObject(o.selection) ? o.selection : {};
+      const [tests, tags] = [s.tests, s.tags].map((names) => Array.isArray(names) ? names.map((name) => logText(str(name))) : []);
+      parts.push(logText(base(o.planFile)), ...(tests.length > 3 ? [t('{0} tests', tests.length)] : tests), ...tags);
     }
   } else if (ANALYSES.includes(o.kind)) {
     // The counts of a triage already say what they count.

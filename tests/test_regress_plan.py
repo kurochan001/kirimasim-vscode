@@ -139,6 +139,11 @@ class RegressPlanTests(ReaderCase):
         end, _ = self.finish(job, ref)
         self.assertEqual((end["exitCode"], end["result"]), (0, plan["result"]))
         self.assertEqual(self.ok("results.open", path=plan["output"])["tags"], ["smoke"])
+        # kirimasim-regress reads the text of a cell and a number too.
+        for written, read in (('"smoke; fast\\n quick;"', ["smoke", "fast", "quick"]), ("2026", ["2026"]),
+                              ('["smoke", 7, "smoke"]', ["smoke", "7"]), ("true", []), ('"a b"', [])):
+            self.plan.write_text(PLAN.replace("[defaults]", f"[defaults]\ntags = {written}"), encoding="utf-8")
+            self.assertEqual([test.get("tags", []) for test in self.prepare()[1]["planTests"]], [read, read], written)
 
     def test_the_root_is_the_nearest_folder_that_has_every_script(self):
         nested = self.project / "vplan" / "items"
@@ -207,6 +212,7 @@ class RegressPlanTests(ReaderCase):
         self.assertEqual((end["state"], end["exitCode"], end["version"], "progress" in end), ("finished", 1, "fake", False))
         opened = self.ok("results.open", path=plan["result"], expectedSha256=end["resultSha256"])
         self.assertEqual((opened["kind"], opened["finished"], opened["root"]), ("regression", True, "検証 project"))
+        self.assertEqual(opened["planFile"], self.path)
         self.assertEqual(opened["resultsSha256"], end["attemptsSha256"])
         self.assertEqual([(row["test"], row["seed"], row["attempt"], row["status"])
                           for row in self.all_items(opened["runId"], "regression")],

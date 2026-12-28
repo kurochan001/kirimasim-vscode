@@ -1962,4 +1962,8 @@ A rerun of a rerun has no master seed, because kirimasim-regress records none fo
 
 **The first run on Ubuntu with 1.151.1 stopped after 37 steps.** A step that this change does not touch, the choice of a formal trace, waited 15 seconds in vain for its list. The computer had a load average above 200 at that time. The same code passed in the second run. The cause was not examined further.
 
+**Two corrections followed after `7b97851`.** kirimasim-regress reads the tags of a test also from text such as `"smoke; fast"` and from a number. The reader ignored these, so the dialog could name fewer tests than the tag selects. And the rows of several regressions from `runs/` could not be told apart. They now name the plan and the selection. The lists were compared again, this time with the tags, and are equal. The pickers, the notification, **Cancel** and the question for the root were also used in a window on macOS, driven by a script with mouse and key events.
+
+With these corrections all four desktop runs passed at the first attempt, with 102 steps each, and so did the 522 and 236 tests.
+
 Two of the formal checks of the template failed. One found that kirimasim-formal-native now takes a block that the template expects it to refuse, and one reached its time limit. **Not run:** WSL2, Remote SSH and the [steps by hand](acceptance.md#regression-attempts-t15-and-t36).

@@ -840,7 +840,7 @@ The folder, the host and the executable in this picture are examples.
 3. Choose the options. **Repeat each failure once with waveforms** is already selected.
 4. Check the dialog. It names the plan, the tests, the number of runs, the scripts and simulators, the root of the plan and the full command. Then choose **Run**.
 
-The notification counts the runs that have ended and those that did not pass. The regression opens from `runs/<id>/regression/` at the end, and also after **Cancel**, with the attempts that ended before. From a failure, continue [to its cause](#viewing-a-saved-regression-v1) or [run it again](#running-a-failed-attempt-again).
+The notification counts the runs that have ended and those that did not pass. The regression opens from `runs/<id>/regression/` at the end, and also after **Cancel**, with the attempts that ended before. Its row in **Regression** names the plan and the selected tests or tag. From a failure, continue [to its cause](#viewing-a-saved-regression-v1) or [run it again](#running-a-failed-attempt-again).
 
 | Option | Argument of kirimasim-regress |
 |---|---|

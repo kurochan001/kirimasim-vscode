@@ -259,6 +259,8 @@ U0 が未達と報告しただけで除外候補を作ることはありませ�
 
 詳細の `waveforms` には、記録された `waveform` と、フォーマル検査の `trace` を並べます。`trace` は、試行のディレクトリの `out/` を基準とする名前です。対象は、そのディレクトリより下にある VCD、FST、GHW だけで、ディレクトリがその試行だけのものである場合に限ります。`results.list` は件数を返します。回帰テストの記録にはハッシュがないため、`results.waveform` の `sha256` は null です。ほかの波形は[要求されたとき](#試行のファイル)に探します。
 
+`regression.json` に `plan.file` があれば、概要に `planFile` として返します。書かれたとおりに表示するだけで、ファイルは開きません。`runs/<id>/regression` にある回帰テストの行には、その最後の部分と、選んだテストとタグを表示します。
+
 再実行では `replay.plan_digest` と `plan.digest` の一致を確認します。`replay.attempts` の各要素は `(item, test, seed)` の組を1つ選択します。seed の null と0は区別します。選択が重複していれば `INTEGRITY_ERROR` を返します。対象外のテスト行は行番号付きの `REPLAY_MISMATCH` として除外し、ビルドと有効な再試行は残します。`results.open` の概要では、選択数を `replay.attempts`、受理したテスト行が1行以上ある対象数を `replay.matched` に返します。対象の結果が不足しているという警告は `finished=true` の場合だけ表示します。`partial` は除外した行がある場合だけ真になります。
 
 [同梱例](example/regression)、[測定値とフォーマル検査を含む例](example/regression-evidence)、[診断再実行の波形を含む例](example/attempt/nightly)は `kind=regression`、`view=regression` で開きます。`filter.kind` で `build` または `test` を指定できます。各行に1から始まる JSONL の行番号を保持します。識別子が重複する試行はすべて除外します。除外した行を全件数え、警告を最大50件返します。`partial` は読取状況を表し、実行の完了状態や選択範囲と区別します。完了記録そのものがない場合は組が不完全です。記録はあっても完了フラグが欠けていれば完了状態は不明です。`finished=true` で結果ファイルが存在しないか空なら `INCOMPLETE` です。最初の結果を待つ間も両ファイルのパスを監視します。

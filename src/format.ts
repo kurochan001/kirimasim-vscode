@@ -489,6 +489,7 @@ function regressionFields(o: Fields, t: Translate): Array<[string, string]> {
     [t('Kind'), t('Regression')],
     [t('Completion'), regressionState(o, t)],
     [t('Attempts loaded'), str(o.total)],
+    ...(o.planFile === undefined ? [] : [[t('Plan'), logText(str(o.planFile))] as [string, string]]),
     [t('Plan digest'), str(o.planDigest)],
   ];
   if (o.waitingForResults) {
