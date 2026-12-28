@@ -10,7 +10,7 @@
 |---|---|
 | [Reader and extension](docs/acceptance.md#integration-results) | 334 Python tests and 106 TypeScript tests on each host with both Python 3.12 and 3.14 |
 | [Desktop and T21](docs/acceptance.md#t21-on-the-workspace-host) | 79 trusted checks on macOS and 74 on WSL2, plus the generated UVM project and Restricted Mode on each. WSL2 recorded the five viewer steps as `skip`. T21 passed separately on WSL2 |
-| Real tools | Both hosts passed V1 and U0 with kirimasim 0.7.1. Only macOS has Surfer and the formal checkers. The formal checkers passed at the earlier merge `4f28c43`, and [again on 2026-12-28](docs/history.md#reports-of-the-current-native-checker-io-03-t27) with kirimasim-formal-native `87a0a30`. [`9a999e5` passed too](docs/history.md#designs-without-a-clock-in-native-reports-io-03) |
+| Real tools | Both hosts passed V1 and U0 with kirimasim 0.7.1. Only macOS has Surfer and the formal checkers. The formal checkers passed at the earlier merge `4f28c43`, and [again on 2026-12-28](docs/history.md#reports-of-the-current-native-checker-io-03-t27) with kirimasim-formal-native `87a0a30`. [`9a999e5`](docs/history.md#designs-without-a-clock-in-native-reports-io-03) and [`e0c0b80`](docs/history.md#a-review-of-the-readers-io-03-io-06-ui-09) passed too |
 
 ## Next work
 

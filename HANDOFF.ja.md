@@ -10,7 +10,7 @@
 |---|---|
 | [読取サービスと拡張機能](docs/acceptance.ja.md#統合試験の結果) | 両環境で Python 3.12 と 3.14 を使い、各版で Python 334 件、TypeScript 106 件が合格 |
 | [デスクトップと T21](docs/acceptance.ja.md#ワークスペースホストでの-t21) | 信頼済みの試験は macOS 79 件、WSL2 74 件。両環境で生成した UVM 案件の表示と制限モードも合格。WSL2 ではビューアの5手順を `skip` と記録し、別途 T21 に合格 |
-| 実ツール | 両環境で kirimasim 0.7.1 による V1・U0 に合格。Surfer とフォーマル検証器があるのは macOS だけ。フォーマル検証器は、以前の統合版 `4f28c43` と、[2026年12月28日](docs/history.ja.md#現在の独自版検証器のレポートio-03t27)に kirimasim-formal-native `87a0a30` を使って合格。[`9a999e5` でも合格](docs/history.ja.md#独自版のレポートにあるクロックのない設計io-03) |
+| 実ツール | 両環境で kirimasim 0.7.1 による V1・U0 に合格。Surfer とフォーマル検証器があるのは macOS だけ。フォーマル検証器は、以前の統合版 `4f28c43` と、[2026年12月28日](docs/history.ja.md#現在の独自版検証器のレポートio-03t27)に kirimasim-formal-native `87a0a30` を使って合格。[`9a999e5`](docs/history.ja.md#独自版のレポートにあるクロックのない設計io-03) と [`e0c0b80`](docs/history.ja.md#読み取りの見直しio-03io-06ui-09) でも合格 |
 
 ## 次の作業
 

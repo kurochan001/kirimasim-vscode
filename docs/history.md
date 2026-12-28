@@ -2121,4 +2121,6 @@ After such a loss the window reports no change until it is reloaded. The extensi
 
 With this change the suite ran again on both hosts and versions. Three combinations passed at once. On Ubuntu 1.151.1 stopped after 103 steps without a failed one, because the runner allowed a window 300 seconds and the computer was busy with other work. A repeat with the time of each step passed all 106. Its trusted part took 264 seconds, and no step took longer than 27. The runner now allows 600 seconds, and the limits within the steps are unchanged.
 
+**Native checker `e0c0b80`.** On the same day the checker gained faster proofs about large designs and paths through 20,000 assignments. The form of its reports did not change. Ten of its test scripts wrote 1,339 reports with 2,990 witnesses. All open without a warning, and all witnesses are shown. The largest has values of 65,536 bits. A trace too large for one answer is left out with `TRACE_OMITTED`, as before. [`check-formal.py`](../scripts/check-formal.py) passed with this version and kirimasim-formal.
+
 **Not run:** WSL2 and Remote SSH.
