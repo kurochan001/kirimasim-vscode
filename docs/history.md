@@ -2035,4 +2035,6 @@ kirimasim-formal-native changed again on 2026-12-28, from `87a0a30` to `9a999e5`
 
 The desktop suite ran on macOS with VS Code 1.151.1 only. All 104 steps and Restricted Mode passed.
 
-34 of the new reports have `before_start` among their choices, which no report had before. **Not run:** kirimasim-unr with this checker.
+34 of the new reports have `before_start` among their choices, which no report had before.
+
+The [18 plans of kirimasim-unr](#unr-analyses-with-the-current-tools-io-04-t16) ran again with this checker and gave the same numbers: 36 outputs with 160 points, 61 replays, and nine native reports without a warning.
