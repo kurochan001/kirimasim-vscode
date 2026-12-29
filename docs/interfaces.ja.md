@@ -2,7 +2,7 @@
 
 [English](interfaces.md) · [README](../README.ja.md) · [要求・動作仕様書](spec.ja.md) · [受け入れ試験](acceptance.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月25日更新
+仕様案 0.2 · 2026年12月29日更新
 
 ## 1. 参照した版
 
@@ -412,10 +412,10 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `waves.read` ・ `waves.at` | `waves.read` は、1つの `signal`、値の `part`、範囲 `begin`〜`end`、列の数 `columns`、`log` を受ける。すべての点か、点が多ければ[列ごとに4つの値](#spice-のネットリスト)を返す。`waves.at` は最大64個の `signals` と位置 `x` を受け、いちばん近い計算点の値を返す |
 | `waves.point` | `plot`、点の番号 `index`、最大 2,000 個の名前 `names`（大文字と小文字は区別しない）を受ける。横軸の値 `x`、見つかった名前の質問の中での番号 `found`、その値 `values` を返す。複素数は1つにつき2個の倍精度。バイナリのファイルでは、この点だけを読む |
 | `waves.grow` | 実行が書き終えた `plot` と `points` を受ける。先に、パス1つと、同じ形の `growing` を付けて `waves.open` を呼ぶ。新しいか、長くなった `plots` を返す |
-| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`regression` は、ルート相対の `plan` と、任意でディレクトリ `root`、一覧 `tests` と `tags`、フラグ `waveRerun`・`coverage`・`randomSeeds` を受ける。`uvmRegression` は、`tags` とフラグ `waveRerun`・`evidence`・`formal` だけを受け、すべて任意。`spice` はルート相対の `netlist` だけを受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
-| `runs.start` | 直近のプレビューの `runId` を受ける。`spice` では任意で `paused` も受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
+| `runs.preview` | `kind` と任意の `timeoutSeconds` が共通。`inspect` と `simulation` は `top` と順序付きの `sources`、シミュレーションでは任意の `instrument` を受ける。`instrument=true` では `waveFormat`（既定の `vcd` または `fst`）か、波形なしの `extendedCoverage=true`（`--code-coverage=line,branch,expression,fsm`）を使う。`extendedCoverage=true` に `toggleCoverage=true` を添えると、`line,branch,toggle,expression,fsm` になる。`waveDigest=true` は波形の後に [`--wave-digest=sha256`](#波形のハッシュ) を加える。`extendedCoverage`、`toggleCoverage`、`waveDigest` はシミュレーション限定。再表示時も引数の順序まで照合。`formal` は `top`、1件の `sources`、`depth`、`backend` を受ける。`antecedents=true` は4つの引数の後に `--antecedents` を加える。`backend=native` 限定。`scan` は共通項目に加えてルート相対の `plan` だけを受ける。`rerun` は、ワークスペースフォルダーからの相対ディレクトリ `regression` と `root`、テスト名 `test`、表示中の `resultsSha256` を受ける。`regression` は、ルート相対の `plan` と、任意でディレクトリ `root`、一覧 `tests` と `tags`、フラグ `waveRerun`・`coverage`・`randomSeeds` を受ける。`uvmRegression` は、`tags` とフラグ `waveRerun`・`evidence`・`formal` だけを受け、すべて任意。`spice` はルート相対の `netlist` と、任意の `set` と `probe` を受ける（[SPICE-05](#spice-のネットリスト)）。実行ファイル、引数、作業ディレクトリ、ハッシュ、出力先を返す。ファイル作成もツール起動もしない |
+| `runs.start` | 直近のプレビューの `runId` を受ける。`spice` では任意で `paused`、サービスが `spice.retryStep/1` を示した場合は `retryStep` も受ける。設定と入力・実行ファイルのハッシュを再検査し、新規ディレクトリを確保してワーカーを1つ起動 |
 | `runs.status` ・ `runs.cancel` | その接続の `runId` だけを受け、現在の状態を返す。停止の重複に副作用はない。PID は受け付けない |
-| `runs.control` | その接続の `runId` と、`method`、`params` を受ける。`run`（任意の `until`）、`step`（任意の `count`）、`pause`、`pace`（`rate`。`null` なら上限なし）、[`set`](#spice-のネットリスト)（`settings` と `elements`）の5つ。要求を受け付ける[kirimaspice の実行](#spice-のネットリスト)だけで使える。現在の状態を返す |
+| `runs.control` | [制御可能な SPICE の実行](#spice-のネットリスト)で `runId`、`method`、`params` を受ける。`run`（`until` は任意）、`step`（`count` は任意）、`pause`、`pace`（`rate` の値か `null`）、`set`（`settings` と `elements`）を使える。未収束で停止中は `set` に `failureId` と `settings` を渡し、続いて `retry` に `failureId` だけを渡す。現在の状態を返す |
 | `runs.settings` | その接続の `runId` と、任意で `elements` を受ける。いま変えられる[設定](#spice-のネットリスト)と、その素子の値を返す |
 
 実行用の接続（`--runner=<絶対パス>`、PATH 検索は `--runner=`）ごとに起動できる実行は最大1件です。過去の結果を引数として使うコマンドはありません。プレビューごとに128ビットのランダムな ID を割り当て、前のプレビューは無効にします。拡張機能はホストとプレビューを表示し、利用者の確認後に `runs.start` を送ります。実行中は250ミリ秒間隔で状態を問い合わせます。kirimaspice が進み具合を報告している間は、100ミリ秒間隔です。
@@ -726,6 +726,8 @@ tick は `$timescale` で時刻に直します。1 ns の25 tick も、1 ps の2
 
 ### SPICE のネットリスト
 
+拡張機能のリポジトリで `python3 -I -B service/main.py --help` を実行すると、読取サービスの引数を確認できます。拡張機能は接続ごとにモードを選びます。`--spice` は回路の読み取り、`--runner` はシミュレーションの起動と制御、`--waves` は raw と CSV の読み取りを行います。シミュレーター本体の引数は `kirimaspice --help` で確認できます。
+
 **SPICE-01**　サービスには、[1つのネットリストを扱うモード](../service/kirimasim_reader/spice.py)があります。`--spice=<絶対パス>`（`PATH` から探すときは `--spice=`）と、設定のフォルダーごとの `--spice-library=<フォルダー>` で起動します。ネットリストのあるディレクトリで、シェルを通さずに `kirimaspice inspect --format=json <ネットリスト>` を実行し、60秒で打ち切ります。`text` があれば `--stdin` を付け、保存済みのファイルの代わりに、その内容を kirimaspice に読ませます。ネットリストの意味は、サービスでは読みません。
 
 | 観測したこと | 結果 |
@@ -768,6 +770,13 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 **S5 の未収束ノード**　読み取りサービスは、終了した実行で、記録と報告の終了コードがともに 1、報告のハッシュとスキーマが正しく、入力のパスとハッシュも確認済みの入力と一致するときに限り `nonconvergence` を読み取ります。報告の変更も監視します。この任意の項目には、重複のない 1〜3 件の `nodes`、`analysis`（`op` か `tran`）、`phase`（`bias` または過渡解析の `step`）が入ります。ステップの失敗時だけ、最後の確定時刻 `time` と試した刻み幅 `dt` が秒単位で入ります。この項目が不正でも測定結果とログは読めます。
 
 **SPICE-06・SPICE-07**　[実行サービス](../service/kirimasim_reader/spice_control.py)は、プログラムの標準入出力を通して [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md) でやり取りします。ポートは開きません。
+
+**SPICE-10・T50**　[v0.0.5 の制御プロトコル](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/docs/RUN_CONTROL.ja.md)は通常の一時停止、設定変更、再開に対応します。公開後に追加された [`retryStep/1`](https://github.com/kurochan001/kirimaspice/blob/60f1a7ae68b1ca6879e889c8c4edcfb6e6bd3490/docs/RUN_CONTROL.ja.md) には、最初の `run` の前に 2 段階の確認が必要です。
+
+1. 実行サービスが `hello` の `features` に `spice.retryStep/1` を示したときだけ、拡張機能は SPICE の `runs.start` で `retryStep: true` を指定します。
+2. サービスは kirimaspice に引数なしの `hello` を送り、対応していれば `retryStep/1` の有効化を要求して応答を確認します。旧版では従来の動作を保ちます。版番号や `--help` だけで再試行の可否は判定できません。
+
+`paused` の理由が `nonconvergence` なら、最後の確定時刻と点数を維持します。現在の `failureId` に対する `set` で変更が確認され、`canRetry` が真になったら、同じ識別子で `retry` を送れます。成功すると 1 ステップを確定し、再び失敗すると識別子が変わります。応答が遅れた場合は `status` で確認し、再送はしません。[実行中の印](spice.ja.md#実行)は入力が一致するときだけ表示します。保存した報告から再開はできません。
 
 - **状態**　現在の状態と記録に `control` が入ります。`state`（`running`、`pausing`、`paused`、`ended`）、止まった理由か終わった理由の `reason` と、分かる範囲で `analysis`、`plot`、`points`、`plots`、`start`、`stop`、`time`、`step`、`pace` です。時刻の単位は秒です。
 - **要求**　内容を検査してから渡します。応答を待つのは最長1秒です。それより遅い応答も受け取り、要求の結果は状態に現れます。
@@ -836,7 +845,7 @@ kirimaspice --control=stdio --log-level=warning --raw-binary-out=waves.raw -o wa
 3. 答えの回路を、予定した回路と比べます。素子は名前で対応させ、種類、ネット、モデル、値、中身を比べます。サブサーキットのポートと、モデルカードも比べます。順番の違いは数えません。ほかに違いがあれば、何も変えません。
 4. 文書を1回の編集で変えます。新しい回路は手順2のものなので、保存しなくても図が変わります。
 
-「元に戻す」も、逆の編集で同じ手順をたどります。素子、サブサーキット、モデルカードの項目 `end` と、回路ごとの一覧 `models` が必要です。どちらも、kirimaspice が 0.0.4 より後の版で出力します。`models` がなければ、ページは編集を受け付けません。
+「元に戻す」も、逆の編集で同じ手順をたどります。素子、サブサーキット、モデルカードの項目 `end` と、回路ごとの一覧 `models` が必要です。どちらも、kirimaspice が v0.0.5 以降で出力します。`models` がなければ、ページは編集を受け付けません。
 
 ## 6. VS Code 側の参照資料
 

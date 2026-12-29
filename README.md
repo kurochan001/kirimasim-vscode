@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-[Install](#installing) · [Quick start](#quick-start) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md)
+[Install](#installing) · [Quick start](#quick-start) · [SPICE](#spice-versions) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V2 accepted](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#development-status)
@@ -19,6 +19,8 @@ The extension checks that simulation, formal verification and UNR results come f
 ## Installing
 
 The extension needs desktop VS Code 1.90 or later and Python 3.12 or later, on Linux, macOS or Windows with WSL2.
+
+**For SPICE, use the extension from `main`.** The published v0.1.0 VSIX predates SPICE support. In a checkout of this extension's `main`, run `npm ci` and `npm run package` with [the build requirements](#building-and-testing). Install the resulting VSIX using steps 2 and 3 below. A development package can have the same filename as the release. See [which kirimaspice to use](#spice-versions).
 
 1. Download `kirimasim-vscode-0.1.0.vsix` from the [releases](https://github.com/kurochan001/kirimasim-vscode/releases).
 2. For files in WSL2 or on an SSH host, first open a folder there, so that the extension is installed on that side.
@@ -37,6 +39,7 @@ For the bundled example, get the repository or the source archive of the [releas
 | [Create a UVM project](#new-uvm-project) | **Project → New UVM Project** | Git, a trusted template clone and a parent folder |
 | [See a schematic](#drawing-a-schematic-v3) | **Design → Open Schematic** | The bundled [`schematic.json`](docs/example/schematic.json), opened with **Runs → Open Results**. No simulator required |
 | [Run a simulation](#run-the-sample-simulation) | **Runs → ▶ Run Simulation…** | kirimasim, [`timing.sv`](test/fixtures/timing.sv) and top `top` |
+| [Draw a SPICE circuit](#drawing-a-spice-netlist-s2) and [run it](#running-a-spice-netlist-s1) | **Open SPICE Schematic** and **Run SPICE Netlist…** in the editor | The [development extension and kirimaspice](#spice-versions), plus a copy of [opamp_two_stage.sp](test/fixtures/spice/opamp_two_stage.sp) |
 | [See the waveform](#opening-a-waveform-in-surfer-v2) | **Runs → result.json → Open Waveform in Surfer…** | A VCD or FST run and local Surfer |
 | [Run formal verification](#running-formal-verification-v1) | **Command Palette → Kirimasim: Run Formal Verification…** | One standalone DUT and a supported checker |
 | [Run a regression](#running-a-regression) | **Regression → ▶ Run Regression…** | kirimasim-regress and a verification plan |
@@ -72,7 +75,19 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](docs/diagrams/roadmap.svg)
 
-See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and the [tested environments](docs/faq.md#where-can-i-use-it). The [UVM integration plan](docs/uvm.md#uvm-integration-plan) runs separately from V0–V4. Support for SPICE netlists with kirimaspice has [stages of its own, S0–S7](docs/spice.md). [Showing the schematic of a netlist](#drawing-a-spice-netlist-s2) (S2) and [moving its symbols](#moving-the-symbols-s7a) (S7a) and [editing the netlist in it](#editing-the-netlist-s7b) (S7b) are implemented after 0.1.0, and so are [simulating it with its waveforms](#running-a-spice-netlist-s1) (S1), [pausing the simulation](#pausing-and-watching-a-run-s3) (S3) and [the values of a run on the schematic](#values-on-the-schematic-s5), the first part of S5.
+See the [completion criteria](docs/spec.md#7-implementation-order-and-completion-criteria) and [tested environments](docs/faq.md#where-can-i-use-it). The [UVM plan](docs/uvm.md#uvm-integration-plan) and [SPICE plan](docs/spice.md) have their own stages. The extension's `main` now implements S1–S5 and S7. S6 remains open.
+
+### SPICE versions
+
+[**kirimaspice v0.0.5**](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) was released on 2026-12-28 as source only. [Build it on Linux or macOS](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/README.md#building) on the workspace host. Set `kirimasim.spicePath` to the executable, then open a trusted folder with a netlist.
+
+| What you want to do | kirimaspice needed |
+|---|---|
+| [Open a saved waveform](#running-a-spice-netlist-s1) from a raw or CSV file | None |
+| [Draw a circuit](#drawing-a-spice-netlist-s2), [move symbols](#moving-the-symbols-s7a) or [run a netlist](#running-a-spice-netlist-s1) and follow the signals | v0.0.4 or later |
+| [Edit the netlist in the schematic](#editing-the-netlist-s7b), [pause a transient](#pausing-and-watching-a-run-s3) or [change settings](#changing-settings-during-a-run-s4) | v0.0.5 or later |
+| Read measures, [record missing currents and operating values](#values-on-the-schematic-s5) or locate unsettled nodes after a failed run | v0.0.5 or later |
+| [Pause on a failed transient step and retry it](#retrying-a-failed-step-t50) | A build with `retryStep/1`, added to [kirimaspice main](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae) after v0.0.5 |
 
 ## New UVM Project
 
@@ -150,6 +165,8 @@ npm run test:vscode    # the tests that need VS Code, trusted and in Restricted 
 | `npm run package` | Compiles the extension and writes `kirimasim-vscode-<version>.vsix` with [package.py](scripts/package.py). `check.sh` builds the same package in memory and checks it. To run the suite against a package, set `KIRIMASIM_TEST_VSIX` to its absolute path | `npm ci`, Python 3.12 or later |
 | [`./scripts/check-macos.sh`](scripts/check-macos.sh) | Checks the latest commit (`HEAD`) before a push. Give a revision as the argument to check another commit | macOS, Node.js 24, npm, Python 3.12 and 3.14 |
 | [CI](.github/workflows/ci.yml) | Pushes and pull requests from forks run on Ubuntu 24.04. **Run workflow** runs on macOS 26 before a release. Both use Node.js 24 and run `./check.sh` with Python 3.12 and 3.14 | — |
+
+The VSIX links to the guides and images on `main` while the [changelog](CHANGELOG.md) has unreleased changes. Release packages link to the matching version tag.
 
 **Before pushing from a Mac**　In a trusted clone with the default Git hooks directory and no existing `pre-push` hook, run `cp -n scripts/pre-push .git/hooks/pre-push` once from the main worktree. The [hook](scripts/pre-push) checks each distinct commit at the tip of a branch or tag being pushed. It skips deletions and linked worktrees. Each check runs `npm ci` and both passes of `./check.sh` in a temporary copy of the commit. Local edits and installed packages stay in place. A failed check stops the push. Run the VS Code suite separately.
 
@@ -534,7 +551,7 @@ Drag to move the drawing. Hold **Ctrl** or **Cmd** and scroll to zoom. With the 
 
 **The schematic of a netlist**, drawn from the circuit that [kirimaspice](https://github.com/kurochan001/kirimaspice) read, beside the text. The extension places the symbols and wires. It does not interpret the netlist itself.
 
-1. Set `kirimasim.spicePath` in the user settings to the absolute path of a trusted kirimaspice, or leave it empty to search `PATH`. It needs the command `inspect`, which [version 0.0.4](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.4) and later have. kirimaspice is [built from its source](https://github.com/kurochan001/kirimaspice#building).
+1. Set `kirimasim.spicePath` to the absolute path of a trusted kirimaspice or leave it empty to search `PATH`. The schematic needs `inspect` (v0.0.4 or later). See [SPICE versions](#spice-versions).
 2. Open a netlist with `.sp`, `.cir`, `.ckt` or `.spice` in a trusted workspace, for example a copy of [opamp_two_stage.sp](test/fixtures/spice/opamp_two_stage.sp). Choose **Open SPICE Schematic** at the top right of the editor.
 3. Confirm the program once. From then on the drawing follows each save, as long as the program stays the same.
 
@@ -591,7 +608,7 @@ The keyboard works as in the [RTL schematic](#drawing-a-schematic-v3): **Tab**, 
 
 **Change the circuit in its drawing.** The extension writes each change into the open netlist and touches only the lines concerned. Comments, the order of the lines and their layout stay. You save the file yourself.
 
-This needs a kirimaspice with `inspect --stdin`. Version 0.0.4 does not have it yet, so [build](https://github.com/kurochan001/kirimaspice#building) its branch `main`, from commit [`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) on. With an older one the buttons are disabled and say why.
+Editing needs `inspect --stdin`, available in [kirimaspice v0.0.5](#spice-versions) and later. With v0.0.4 you can still draw the circuit and move symbols.
 
 ![The amplifier with a new resistor R1 of 10k below its output, connected to nothing but the new nets n1 and n2. A straight line is being pulled from its upper terminal to the upper terminal of the capacitor CL, which is marked with a circle.](docs/images/spice-edit.png)
 
@@ -645,14 +662,14 @@ Select an element or a terminal first. If you chose the element, a menu asks for
 
 - **Every value is one that kirimaspice computed.** A cursor never stands between two points. A peak of a single point stays visible at every zoom level.
 - **Voltages and currents never share an axis**, and lines differ by the shape of their marks as well as by color. Values that a logarithmic axis cannot show are drawn by their magnitude.
-- **Currents of elements** are recorded if the netlist has `.options savecurrents`. Without it, only the currents of voltage sources are there. If you ask for another one with **W**, **Run Again and Record It…** beside the message starts a new run that records this current too, also inside a subcircuit. The netlist stays as it is. This needs the same kirimaspice as the measures below.
+- **Element currents** can be recorded with `.options savecurrents`. To request just one missing current, press **W** on the element, choose **Run Again and Record It…** and confirm. This uses `--probe` in kirimaspice v0.0.5 or later and keeps the netlist unchanged, including for elements in subcircuits.
 - **Nothing is written beside the netlist.** kirimaspice starts in the directory of the run, so files of a `write` command go there too.
-- **Stopping a run keeps the points** computed so far, if kirimaspice is newer than 0.0.4. Up to 0.0.4 it writes the file at the end, so a stop discards the waveform.
+- **Stopping a run keeps the points already computed** with kirimaspice v0.0.5 or later. Earlier versions write the file only at the end, so stopping discards the waveform.
 - **A saved file** opens with **Open SPICE Waveform** from Explorer: a SPICE3 raw file in ASCII or binary form (`.raw`), or a table of kirimaspice (`…_ac.csv`, `…_disto.csv`). It has no link to a schematic. Raw files of LTspice have another format and are refused.
 
-**Measures.** What `.measure` lines of the netlist give stands in a table below the waveforms: the value, the analysis, the condition in a sweep, and details such as the time at which it was found or why it failed. Hover over a value to see all its digits. The table appears when the run has ended. It needs a kirimaspice newer than 0.0.4, built from its branch `main` from commit [`b8125f5`](https://github.com/kurochan001/kirimaspice/commit/b8125f5) on. With an older one, read `stdout.log`.
+**Measures.** With kirimaspice v0.0.5 or later, `--result` supplies the `.measure` table below the waveforms when the run ends. It shows the analysis, sweep conditions, value and time, or the reason a measure failed. Hover over a value for all digits. With an older version, read `stdout.log`.
 
-What transfer function, pole-zero and sensitivity analyses print is in `stdout.log`, and so are the results of noise up to kirimaspice 0.0.4. Later versions write them into the raw file.
+Transfer function, pole-zero and sensitivity results are in `stdout.log`. Noise results are in the raw file from kirimaspice v0.0.5 onward and in `stdout.log` on earlier versions.
 
 ### Pausing and watching a run (S3)
 
@@ -669,6 +686,7 @@ What transfer function, pole-zero and sensitivity analyses print is in `stdout.l
 | **Run Until…** | Goes on to the first computed point at or after a time such as `1.5m` or `20us` |
 | **Pace…** | Limits the simulated time that passes in one second |
 | **Settings…** | [Changes the rest of the transient](#changing-settings-during-a-run-s4) |
+| **Retry the Same Step** | During a [pause for nonconvergence](#retrying-a-failed-step-t50), retries after a settings change has been confirmed |
 | **Stop** | Ends the run and keeps its points |
 
 A small circuit is done before you can press **Pause**. For such a one choose **Run SPICE Netlist Paused…** from the Command Palette. The run then waits at the first point of its transient. All these actions are commands too, so you can give them keys of your own.
@@ -676,7 +694,7 @@ A small circuit is done before you can press **Pause**. For such a one choose **
 - **A pause changes no result.** No point is added for it, and the file is the same as without a pause. A pause does not count towards `kirimasim.runTimeoutSeconds` either.
 - **Cursors and zoom work during the run.** The panel stays with what you look at. Without a cursor or a zoom it goes on to the next transient of the netlist.
 - **The links to the schematic** come at the end of the run, when it is known which files were read.
-- **This needs a kirimaspice newer than 0.0.4.** Until its next release, [build](https://github.com/kurochan001/kirimaspice#building) its branch `main`, from commit [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) on. Older programs run as before and show their waveforms at the end.
+- **Pausing and live waveforms need kirimaspice v0.0.5 or later** with `--control stdio`. Older versions show the waveforms when the run finishes.
 
 ### Changing settings during a run (S4)
 
@@ -696,13 +714,13 @@ A numbered line marks each change in the waveforms. The list below them gives th
 - **To keep the values,** choose **Copy as .OPTIONS** and paste the lines into the netlist. Values of elements and of `.tran` are in comments, for you to enter in their places.
 - **To see the whole transient with them,** choose **Run Again from the Start…** when the run has ended. The confirmation shows the values. The netlist stays as it is, and the new run is marked **other values than in the netlist**.
 - **Everything else needs a new run:** the temperature, capacitors, inductors, model parameters and connections. Edit the netlist for these.
-- **This needs a kirimaspice newer than 0.0.4,** built from its branch `main` from commit [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa) on.
+- **Changing settings needs kirimaspice v0.0.5 or later.** A new run with the chosen values uses `--set`.
 
 ### Retrying a failed step (T50)
 
 Use a kirimaspice build with `retryStep/1` after v0.0.5. When a transient reaches the Newton limit even after automatic recovery, the run pauses at its last accepted point. The notification shows the time there and the failed width. The schematic marks the unsettled nodes when the inputs match.
 
-1. Choose **Change Settings…** and apply a change, for example to the iteration limit `ITL4`. The simulator supplies the settings available at this pause.
+1. Choose **Change Settings…** in the notification or **Settings…** in the waveform panel. Apply a change, for example to the iteration limit `ITL4`. The simulator supplies the settings available at this pause.
 2. Choose **Retry the Same Step**. The first trial uses the failed width. The run pauses again after one accepted step. Check the waveform before resuming.
 3. If it fails again, change settings or choose **Stop**. The notification works even before the first point is recorded.
 
@@ -724,7 +742,7 @@ There is no accepted point to return to at initial bias. With v0.0.5 the marks a
 
 **Select a transistor symbol** with **Values** on. **Operating values** at the bottom shows quantities such as transconductance (`gm` in S), threshold voltage (`vth` in V) and capacitance (`cgs` in F). They follow the same point as the voltages in an operating point, DC sweep or transient analysis. Select a value to see it in the waveform panel. For a terminal current, select the terminal and press **W**.
 
-**A dash (—) means the plot has no value for that parameter.** Select the dash and choose **Run Again and Record It…** in the waveform panel. Check the additional signal, such as `@m1[gm]`, and confirm the run. It keeps earlier requests and leaves the netlist alone. This needs a build of kirimaspice from `main` after 0.0.4 with `--probe`. The parameters available depend on the model.
+**A dash (—) means the plot has no value for that parameter.** Select the dash and choose **Run Again and Record It…** in the waveform panel. Check the additional signal, such as `@m1[gm]`, and confirm the run. It keeps earlier requests and leaves the netlist alone. This uses `--probe` in kirimaspice v0.0.5 or later. The parameters available depend on the model.
 
 ## Viewing coverage (V1)
 

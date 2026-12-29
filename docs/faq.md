@@ -2,7 +2,7 @@
 
 [日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Troubleshooting](troubleshooting.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-25
+Draft specification 0.2 · Updated 2026-12-29
 
 Answers to common questions. The grounds are in the specification; where this FAQ disagrees with it, the specification holds. The [glossary](glossary.md) explains the terms.
 
@@ -19,6 +19,14 @@ Yes. [Download the VSIX and install it](../README.md#installing). The extension 
 V0, V1 and V2 are accepted. Compare a simulation miss with a formal witness in the [bundled example](../README.md#what-the-bundled-example-shows), or [run a simulation](../README.md#running-kirimasim-v1) and open [verified RTL from coverage](../README.md#opening-rtl-from-coverage). You can also inspect a design, run formal verification, scan a UNR plan, review saved regressions and [create a UVM project](uvm.md).
 
 [V2](../README.md#opening-a-waveform-in-surfer-v2) opens local VCD and FST files in Surfer. The [schematic screenshot](../README.md#fsm-waveforms-and-schematic) uses an externally generated SVG. [Schematics of your own design](#can-i-see-a-schematic-of-my-design) are the first part of [V3](spec.md#7-implementation-order-and-completion-criteria), which is in progress.
+
+### Why are the SPICE commands missing?
+
+The published extension v0.1.0 predates SPICE support. [Build the extension from `main`](../README.md#building-and-testing), install that VSIX on the workspace host and open a trusted folder with a `.sp`, `.cir`, `.ckt` or `.spice` file. Set `kirimasim.spicePath` to the executable built from [kirimaspice v0.0.5 source](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5). No simulator is needed to open saved waveform files.
+
+### Why does a failed step end the run instead of pausing?
+
+[These two features have different requirements](../README.md#spice-versions). kirimaspice v0.0.5 reports unsettled nodes after a failure. To change settings and retry a failed transient step in the same run, use a later build with `retryStep/1`. A failure at initial bias cannot be retried this way.
 
 ### Can I see a schematic of my design?
 
@@ -218,13 +226,13 @@ No. Raw results, coverage and review records are read-only. A comparison creates
 
 Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integration results](acceptance.md#integration-results) cover `e305ac5` on macOS and WSL2. The formal checkers last ran at `4f28c43`, on macOS. The other rows name their own records.
 
-| Environment | Verified by 2026-12-27 |
+| Environment | Verified by 2026-12-29 |
 |---|---|
 | macOS 27.3 arm64 | [VS Code 1.151.1](history.md#acceptance-of-v2), including UVM creation and waveforms in Surfer. [Both formal checkers](history.md#macos-integration-checks) passed earlier |
 | Local Linux | [Ubuntu 24.04.5 arm64](history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) with VS Code 1.151.1 and 1.90.0 under Xvfb, including preset 4, UVM creation, schematics and [waveforms in Surfer](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) |
 | Windows 11 with WSL2 | [VS Code 1.151.1 with Remote-WSL](history.md#wsl2-checks-of-the-v2-features) on Ubuntu 24.04.4 x64, including multi-root, UVM, V1, U0 and [schematics, reruns and coverage views](history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14). The formal checkers were not run |
 | Remote SSH | [VS Code 1.151.1 from macOS to Ubuntu](history.md#remote-ssh-with-kirimasim-071-and-the-uvm-template), including multi-root, coverage navigation, UVM creation and Restricted Mode. [From Windows 11 to Ubuntu 24.04.4 x64](history.md#the-word-specification-and-remote-ssh-from-windows-11-v2-v3-and-u3) also with schematics and reruns |
-| VS Code 1.90, the declared lower bound | Tested on Ubuntu with 1.90.0 |
+| VS Code 1.90, the declared lower bound | The desktop suite ran with 1.90.0 on macOS and Ubuntu. For SPICE, see [features by host](reference.md#features-by-host) |
 | Native Windows, without WSL2 | Not supported. The reader depends on POSIX directory handling, so the extension asks you to open the folder in WSL2 |
 | Browser only, virtual workspaces | Out of scope. A virtual folder is never read |
 

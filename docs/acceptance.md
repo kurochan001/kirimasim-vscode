@@ -2,7 +2,7 @@
 
 [日本語](acceptance.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-27
+Draft specification 0.2 · Updated 2026-12-29
 
 For each run record the host, tool versions, commit, input hashes, expected and observed results, and reasons for skipping any steps. The test IDs in section 2 identify requirements. One requirement can have several automated checks.
 
@@ -128,7 +128,7 @@ Then choose **Inspect Design…** on a copy of [schematic.sv](../test/fixtures/s
 
 ### Schematics of SPICE netlists (S2)
 
-This needs a kirimaspice with the command `inspect`. Copy [the netlists of the fixtures](../test/fixtures/spice) with their folder `lib` into a trusted workspace, and open `opamp_two_stage.sp`. Choose **Open SPICE Schematic** and confirm the program. Expect 15 elements and 10 nets, `M3` and `M4` above `M1` and `M2`, and `M5` below them.
+Use the [extension built from main](../README.md#building-and-testing) and kirimaspice v0.0.4 or later with `inspect`. Copy [the netlists of the fixtures](../test/fixtures/spice) with their folder `lib` into a trusted workspace, and open `opamp_two_stage.sp`. Choose **Open SPICE Schematic** and confirm the program. Expect 15 elements and 10 nets, `M3` and `M4` above `M1` and `M2`, and `M5` below them.
 
 1. Select `M3`. Its name must be marked in the netlist, and the line at the bottom must read `d=x1 g=x1 s=vdd b=vdd`. Select the wire `x1`. Four places must be marked.
 2. Put the cursor on `out` in the line of `M7`. The drawing must select that terminal.
@@ -145,7 +145,7 @@ For moving symbols (S7a), go on with `opamp_two_stage.sp`:
 5. Add `R9 out x1 1k` to the netlist and save. `R9` must appear near `out` or `x1`, and nothing else may move.
 6. Write a letter in front of the first brace of the layout file and save. A bar must name the file and the error, and the drawing must be the automatic one. Remove the letter and save. The places must be back.
 
-For editing (S7b), with a kirimaspice that has `inspect --stdin`, go on with a fresh copy of the same netlist:
+For editing (S7b), use kirimaspice v0.0.5 or later with `inspect --stdin` and a fresh copy of the same netlist.
 
 1. Press **A** and choose **Resistor** and `10k`. The line `R1 n1 n2 10k` must stand after the last element, and `R1` must be selected. Drag from its upper terminal to the wire `out`. The line must read `R1 out n2 10k`. No other line may change.
 2. Drag from the lower terminal of `R1` to a ground symbol. The line must read `R1 out 0 10k`.
@@ -185,7 +185,7 @@ This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../te
 9. Undo the change of step 7, add the line `.options savecurrents` before `.end`, save and run the netlist again. Press **O** in the schematic. The voltage at `out` and the current of `M6` must be those of the operating point in the panel.
 10. Choose the AC analysis in the panel and click in the waveform. The values in the schematic must change to magnitudes and phases, and the line above the drawing must name the frequency of cursor A. Press **Left**. Both must follow.
 11. Change a value in the netlist and save it. The values must disappear, and the line must say why.
-12. With a kirimaspice built from its branch `main` at [`b8125f5`](https://github.com/kurochan001/kirimaspice/commit/b8125f5) or later, run a copy of its example [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) with the added line `.measure tran late WHEN v(out)=7`. Below the waveforms, **Measures** must list `vpeak` with the value in `stdout.log`, and `late` as failed with the reason.
+12. For steps 12–14, use kirimaspice v0.0.5 or later with `--result` and `--probe`. First, run a copy of its example [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) with the added line `.measure tran late WHEN v(out)=7`. Below the waveforms, **Measures** must list `vpeak` with the value in `stdout.log`, and `late` as failed with the reason.
 13. Select `L1` in the schematic of the same netlist and press **W**. The panel must say that the plot has no `i(L1)`, with **Run Again and Record It…** beside it. Choose that. The dialog must name `i(l1)` as also recorded. After the run its panel must show this current, and the netlist must be unchanged.
 14. Run `opamp_two_stage.sp`. With **Values** on, select the symbol of `M6` and choose `gm —`. The waveform panel must offer **Run Again and Record It…** at the operating point. Cancel once and check that no run starts. Then confirm a run with `@m6[gm]`. Compare `gm` in S with the new operating point and check that the netlist is unchanged.
 
@@ -202,7 +202,7 @@ This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../te
 
 ### Pausing and watching a SPICE run (S3)
 
-This needs a kirimaspice newer than 0.0.4, with `--control` in the output of `kirimaspice --help`. Copy [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) into a trusted workspace and open it.
+This needs kirimaspice v0.0.5 or later, with `--control` in the output of `kirimaspice --help`. Copy [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) into a trusted workspace and open it.
 
 1. Choose **Run SPICE Netlist Paused…** from the Command Palette. The dialog must say that the run pauses at the first point and that a stop keeps the points. Choose **Run**.
 2. A panel must open beside the netlist, with the state **Paused** at 0 s of 1 ms and an axis up to 1 ms. The cursor must still be in the netlist.
@@ -221,7 +221,7 @@ This needs a kirimaspice newer than 0.0.4, with `--control` in the output of `ki
 
 ### Settings during a SPICE run (S4)
 
-This needs a kirimaspice with `--set` in the output of `kirimaspice --help`. Begin with a copy of [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) as above.
+This needs kirimaspice v0.0.5 or later with `--set` in the output of `kirimaspice --help`. Begin with a copy of [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) as above.
 
 1. Choose **Run SPICE Netlist Paused…**, then **Run Until…** with `300u`.
 2. Choose **Settings…**. The list must show the settings with their present values, such as `METHOD` with `auto`. Select **METHOD** and `gear2`, then **Source or Resistor…**, enter `R1` and `200`. The list must show both. Select **Apply 2 Changes**.
@@ -240,7 +240,7 @@ This needs a kirimaspice with `--set` in the output of `kirimaspice --help`. Beg
 
 ### Retrying the same step (T50)
 
-Save this input in a temporary folder. Open the schematic and run it. Repeat with `adaptive_step=1` for adaptive steps.
+For steps 1–4, use [kirimaspice with `retryStep/1`](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae), built from `main` after v0.0.5. For step 5, switch to the [v0.0.5 release](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5). Save this input in a temporary folder. Open the schematic and run it. Repeat with `adaptive_step=1` for adaptive steps.
 
 ```spice
 T50

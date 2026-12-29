@@ -2,20 +2,21 @@
 
 [English](spice.md) · [README](../README.ja.md) · [要求仕様](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [UVM 計画](uvm.ja.md#uvm-連携計画) · [用語集](glossary.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-2026年12月25日の提案、2026年12月27日に段階の順番を決定 · **S1〜S4 と S7 を実装しました。[ネットリストの回路を図で表示](../README.ja.md#spice-のネットリストを図で表示するs2)し、図の中で[記号を動かし](../README.ja.md#記号を動かすs7a)、[ネットリストを編集](../README.ja.md#ネットリストを編集するs7b)できます。[実行して波形を見る](../README.ja.md#spice-のネットリストを実行するs1)ことも、[計算の途中で一時停止して波形を見る](../README.ja.md#実行を一時停止し途中の波形を見るs3)ことも、[途中で設定を変える](../README.ja.md#実行中に設定を変えるs4)こともできます。** 試作の S0 と、kirimaspice への追加 K1〜K4 と K7 も終わっています。[S0 の結果](spice-s0.ja.md)は判断3・5・6を裏付け、4つの変更を提案しました。どれも、この文書に入れてあります。[ほかの段階](#段階)は、まだ実装していません。決まった項目は[承認事項](#承認事項)にあります。このリポジトリの `a87ab79` と [kirimaspice の `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01) をもとにしています。
+**2026年12月29日現在**　[S0 の試作](spice-s0.ja.md)を終え、拡張機能の `main` に S1〜S5 と S7 を実装しました。S6 は未着手です。正式版で使える機能と再試行に必要な版は[対応バージョン](../README.ja.md#kirimaspice-の対応バージョン)を参照してください。[段階](#段階)と[承認事項](#承認事項)も記載しています。
 
-この拡張機能を、シリーズの SPICE シミュレーター [kirimaspice](https://github.com/kurochan001/kirimaspice) でも使えるようにする計画です。ネットリストから回路図を描き、ネットリスト・回路図・波形を結び付けます。回路図を描いてネットリストを作ることと、過渡解析の開始、一時停止、停止、実行中の設定変更もできるようにします。段階 S0〜S7 は独立した系列です。V0〜V4、U0〜U9、UNR の段階は変わりません。
+[kirimaspice](https://github.com/kurochan001/kirimaspice) が回路を読み、解析を実行します。拡張機能はネットリスト、回路図、波形を相互に結び、ネットリストの編集と過渡解析の制御を行います。S0〜S7 は V0〜V4、U0〜U9、UNR の各段階と分けて進めます。
 
 | やりたいこと | 提案 | 段階 | kirimaspice に必要な追加 |
 | --- | --- | --- | --- |
 | アナログ波形の表示 | SPICE の結果用の波形パネルを VS Code 内に作る。デジタル波形はこれまでどおり Surfer で見る | S1 | なし |
 | アナログ回路図の表示 | kirimaspice が読み取った回路を、SPICE の記号で描く | S2 | [K1](#kirimaspice-に必要な追加) |
 | クロスプロービング | ネットリスト・回路図・波形で1つの選択を共有する | S2。波形は S1 | K1 |
-| 作図 | 回路図の画面で記号を置き、配線する。正本はネットリストのままで、位置は隣のファイルに保存する | S7 | K1 |
+| 作図 | 記号を置いて配線する。回路はネットリストに、位置は隣のファイルに保存する | S7 | K1、編集には K7 も必要 |
 | 開始と停止 | 現在のプログラムをバッチで実行する | S1 | なし |
 | 一時停止、再開、実行中の波形表示 | プログラムに制御モードを加える | S3 | K2、K3 |
 | 積分法などの実行中の変更 | 次に確定した時刻点から適用し、記録する | S4 | K4 |
 | この計画で加えたもの | 回路図への値の表示、任意の端子の電流、収束しなかったノードの表示、測定結果の表 | S5 | K5、K6 |
+| 未収束ステップの再試行 | 過渡解析の最後の確定点で一時停止し、設定を変更して同じステップを試し直す | S5・T50 | v0.0.5 公開後の `retryStep/1` |
 
 [操作の例](#操作の例) · [確認したこと](#先に確認したこと) · [設計判断](#設計判断) · [要求](#要求) · [kirimaspice に必要な追加](#kirimaspice-に必要な追加) · [段階](#段階) · [試験](#試験) · [承認事項](#承認事項)
 
@@ -277,7 +278,7 @@ S2 では、`.sp`、`.cir`、`.ckt`、`.spice` に言語 `spice` を登録し、
 
 ## kirimaspice に必要な追加
 
-[kirimaspice のリポジトリ](https://github.com/kurochan001/kirimaspice)への要望です。それぞれ、kirimaspice 側での提案と承認が必要です。この計画では kirimaspice を変更しません。
+[kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) には K1〜K7 が含まれます。K1 は v0.0.4 から使えます。T50 には、v0.0.5 公開後に追加された制御プロトコルの拡張 [`retryStep/1`](https://github.com/kurochan001/kirimaspice/blob/60f1a7ae68b1ca6879e889c8c4edcfb6e6bd3490/docs/RUN_CONTROL.ja.md) も必要です。
 
 | | 追加する機能 | 使う段階 |
 | --- | --- | --- |
@@ -304,7 +305,7 @@ K1 は [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) �
  "instances": [], "supplies": [{"net": "vdd", "source": "VDD", "volts": 1.8}], "globals": []}
 ```
 
-K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) で入りました。リリースにはまだ含まれていません。メッセージは[説明のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)で定めています。要求には `id` を付け、イベントには付けません。`points` は、raw ファイルの何点目までが読めるかを示します。実行の流れを短くすると、次のとおりです。`get` と `set` は K4 の [`49cb2dd`](https://github.com/kurochan001/kirimaspice/commit/49cb2dd) で、オプション `--set` は [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa) で加わりました。
+K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) で入りました。v0.0.5 で使えます。メッセージは[説明のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)で定めています。要求には `id` を付け、イベントには付けません。`points` は、raw ファイルの何点目までが読めるかを示します。実行の流れを短くすると、次のとおりです。`get` と `set` は K4 の [`49cb2dd`](https://github.com/kurochan001/kirimaspice/commit/49cb2dd) で、オプション `--set` は [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa) で加わりました。
 
 ```text
 → {"id":1,"method":"hello"}
@@ -351,7 +352,7 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 2. **S2**（実装済み）で、ネットリストの回路を [S0](spice-s0.ja.md#回路図) で試した配置で表示します。波形との結び付けは S1 で加えました。
 3. **S7** で、S2 の画面に作図を加えます。**S7a** では記号を動かせます。**S7b** では、kirimaspice の **K7** を使ってネットリストを編集できます。3つとも実装済みです。
 
-続いて、2026年12月28日に **S1** を実装しました。kirimaspice に必要なのは K1 だけです。S5 の最初の部分である **回路図への値の表示** も K1 だけで足りるため、同じ日に実装しました。続いて、同じ日に **S3** を K2・K3 とともに、**S4** を K4 とともに、S5 の **測定結果の表** と **記録していない電流** を K5・K6 とともに実装しました。選んだトランジスターの動作点の値にも K6 を使います。ほかの段階の順番は決まっていません。S7 と P14 の M2 は、別の画面を変えます。SPICE の回路図は専用の画面です。
+続いて、2026年12月28日に **S1** を実装しました。kirimaspice に必要なのは K1 だけです。S5 の最初の部分である **回路図への値の表示** も K1 だけで足りるため、同じ日に実装しました。続いて、同じ日に **S3** を K2・K3 とともに、**S4** を K4 とともに、S5 の **測定結果の表** と **記録していない電流** を K5・K6 とともに実装しました。選んだトランジスターの動作点の値にも K6 を使います。2026年12月29日には、未収束で停止した過渡解析のステップの再試行にも対応しました。S6 は別に判断します。S7 と P14 の M2 は、別の画面を変えます。SPICE の回路図は専用の画面です。
 
 ## 試験
 
@@ -390,6 +391,8 @@ K3 は [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) �
 9. [SPICE-13](#波形) の仕様で、S5 の最初の部分として回路図に値を表示すること。**2026年12月28日に決定**。保守者が、推奨案を事前に承認していました。kirimaspice に新しい機能は要りません。
 10. 選んだトランジスターの動作点の値を回路図の下に表示し、未記録の信号は確認のうえ再実行して記録します。元のネットリストは変更しません。S5 のこの部分は **2026年12月28日に承認済み** です。
 11. SPICE-10 に記載した、実行の失敗後にノードに印を付ける部分を **2026年12月28日に承認**。一時停止と同じステップの再試行は含みません。
+
+その後の [T50 の実装と試験](history.ja.md#収束しなかった過渡ステップの再試行t502026年12月29日)では、`retryStep/1` を使い、未収束の過渡ステップでの一時停止と再試行に対応しました。
 
 ## 参考資料
 

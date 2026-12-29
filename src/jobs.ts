@@ -111,8 +111,8 @@ async function confirm(dialogs: RunDialogs, plan: Preview, dirty: Edit[], paused
   if (plan.kind === 'spice') {
     detail.push(t('Before and after the run, the program names the files that it reads (inspect). Their hashes go into the run record.'),
       t('Files that commands of the netlist write, such as write, go into the output directory too.'),
-      ...(paused ? [t('The simulation pauses at the first point of its transient analysis. This needs a kirimaspice newer than 0.0.4.')] : []),
-      t('Stopping the run keeps the points computed so far. With kirimaspice up to 0.0.4 it discards the waveform.'));
+      ...(paused ? [t('The simulation pauses at the first point of its transient analysis. This needs kirimaspice 0.0.5 or later.')] : []),
+      t('With kirimaspice 0.0.5 or later, stopping the run keeps the points computed so far. Earlier versions discard the waveform.'));
   }
   if (plan.kind === 'scan' && plan.inputs) {
     detail.push(t('UNR plan  {0}', quote(plan.inputs.plan.path)),
@@ -600,7 +600,7 @@ export class Jobs implements vscode.Disposable {
       : await this.dialogs.showQuickPick(running, { title: t('Select the simulation'), matchOnDescription: true, matchOnDetail: true });
     if (!chosen) {
       if (!running.length) {
-        void vscode.window.showInformationMessage(t('There is no simulation that can be paused. Start one with kirimaspice newer than 0.0.4.'));
+        void vscode.window.showInformationMessage(t('There is no simulation that can be paused. Start one with kirimaspice 0.0.5 or later.'));
       }
       return;
     }
@@ -620,7 +620,7 @@ export class Jobs implements vscode.Disposable {
           (error) => this.refuse(error.body.message), !!failure);
       } catch (error) {
         if (error instanceof ServiceError && error.body.code === 'UNAVAILABLE') {
-          warn(t('This kirimaspice cannot change settings during a run. Use a version newer than 0.0.4.'));
+          warn(t('This kirimaspice cannot change settings during a run. Use version 0.0.5 or later.'));
         } else {
           this.refuse(error instanceof ServiceError ? error.body.message : String(error));
         }
@@ -767,9 +767,9 @@ export class Jobs implements vscode.Disposable {
     } else if (result.schematicRefused) {
       parts.push(t('This kirimasim has no schematics. Use 0.7.4 or later, or inspect the hierarchy only.'));
     } else if (result.controlRefused && result.state === 'failedToStart') {
-      parts.push(plan.set ? t('This kirimaspice takes no other values than those of the netlist. Use a version newer than 0.0.4.')
-        : plan.probe ? t('This kirimaspice records no other signals than those of the netlist. Use a version newer than 0.0.4.')
-        : t('This kirimaspice cannot pause. Use a version newer than 0.0.4, or run the netlist without a pause.'));
+      parts.push(plan.set ? t('This kirimaspice does not support --set. Use version 0.0.5 or later.')
+        : plan.probe ? t('This kirimaspice does not support --probe. Use version 0.0.5 or later.')
+        : t('This kirimaspice cannot pause. Use version 0.0.5 or later, or run the netlist without a pause.'));
     } else if (result.waveDigestRefused) {
       parts.push(t('This kirimasim cannot record the SHA-256 of a waveform. Use 0.7.2 or later, or turn off the setting kirimasim.waveformDigest.'));
     } else if (plan.schematic && result.state === 'finished' && result.exitCode === 2) {

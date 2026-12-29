@@ -661,7 +661,7 @@ ${['symbols.js', 'sheet.js', 'layout.js', 'check.js', 'arrange.js', 'route.js', 
   /** Whether the circuit that is shown can be edited, or why not. */
   private edits({ netlist, circuit, trail }: Level): true | string {
     const { text, files } = this.shown!;
-    return !editable(netlist) ? t('Editing needs a kirimaspice after version 0.0.4, with inspect --stdin.')
+    return !editable(netlist) ? t('Editing needs kirimaspice 0.0.5 or later with inspect --stdin.')
       : text === undefined ? t('Only a netlist in UTF-8 can be edited here.')
       : trail[trail.length - 1].circuit && circuit.location?.file !== 0
         ? t('This subcircuit is defined in {0}. Open that file to edit it.', circuit.location ? files[circuit.location.file].path : '?')

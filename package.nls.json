@@ -1,6 +1,6 @@
 {
   "displayName": "kirimasim",
-  "description": "View and compare saved kirimasim results, inspect designs and run simulations with confirmation.",
+  "description": "Run SystemVerilog and SPICE simulations, explore schematics and compare saved verification results.",
   "untrusted.description": "In Restricted Mode only the description and plain text viewing are available. The Python reader service, external tools and the configured Python path are not used.",
   "virtual.description": "Results are read only from folders of real files on the same host as the extension.",
   "container.title": "Kirimasim",
@@ -69,6 +69,6 @@
   "command.changeSpiceSettings": "Change Settings of SPICE Simulation…",
   "command.openSpiceSchematic": "Open SPICE Schematic",
   "command.openSpiceWaveform": "Open SPICE Waveform",
-  "config.spicePath": "Absolute path to a trusted kirimaspice on this host. Empty searches absolute directories on `PATH`. The program needs the command `inspect`, in version 0.0.4 and later.",
+  "config.spicePath": "Absolute path to a trusted kirimaspice executable on this host. Leave empty to search absolute directories on `PATH`. Schematics need 0.0.4 or later. Use 0.0.5 or later for editing, run control and extra signals. Retrying a failed step needs a build with `retryStep/1`, added after 0.0.5.",
   "config.spiceLibraryFolders": "Absolute paths of folders outside the workspace whose files **Show in Netlist** may open, such as model libraries. Files elsewhere are only named."
 }

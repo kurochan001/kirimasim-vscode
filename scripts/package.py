@@ -33,7 +33,13 @@ def load(name):
     return json.loads((ROOT / name).read_text("utf-8"))
 
 
-def page(name, repository, version):
+def documentation_ref(version, changelog):
+    """Development VSIX files can still have the previous release's version."""
+    pending = re.search(r"^## Unreleased[ \t]*\n(.*?)(?=^## |\Z)", changelog, re.M | re.S)
+    return "main" if pending and pending[1].strip() else f"v{version}"
+
+
+def page(name, repository, ref):
     """A document for the extension view of VS Code, which cannot follow links relative to the repository."""
     base = posixpath.dirname(name)
 
@@ -44,7 +50,7 @@ def page(name, repository, version):
             path, _, fragment = target.partition("#")
             path = posixpath.normpath(posixpath.join(base, path))
             require((ROOT / path).exists(), f"{name}: no file {path}")
-            target = f"{repository}/{'raw' if mark else 'blob'}/v{version}/{path}" + (f"#{fragment}" if fragment else "")
+            target = f"{repository}/{'raw' if mark else 'blob'}/{ref}/{path}" + (f"#{fragment}" if fragment else "")
         # VS Code and the Marketplace show no SVG from such a page.
         require(not (mark and target.partition("#")[0].endswith(".svg")), f"{name}: SVG image {target}")
         return f"{mark}[{text}]({target})"
@@ -67,8 +73,9 @@ def collect(package):
     for name, source in files.items():
         require((ROOT / source).is_file(), f"{source} is missing. Run npm ci and npm run compile first")
         contents[name] = (ROOT / source).read_bytes()
-    contents["readme.md"] = page(PAGE, repository, version)
-    contents["changelog.md"] = page("CHANGELOG.md", repository, version)
+    ref = documentation_ref(version, (ROOT / "CHANGELOG.md").read_text("utf-8"))
+    contents["readme.md"] = page(PAGE, repository, ref)
+    contents["changelog.md"] = page("CHANGELOG.md", repository, ref)
     return contents
 
 

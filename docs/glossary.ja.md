@@ -2,7 +2,7 @@
 
 [English](glossary.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [FAQ](faq.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月25日更新
+仕様案 0.2 · 2026年12月29日更新
 
 この拡張機能の資料に出てくる言葉を短く説明します。厳密な定義は[要求・動作仕様書](spec.ja.md)と[入出力仕様](interfaces.ja.md)にあり、この用語集と食い違うときは仕様が正です。例は同梱の[フォーマル例](example/report.json)、[シミュレーション結果](example/runs/example/idle-result.json)、[UNR の scan](example/scan/report.json) から取っています。
 
@@ -22,7 +22,7 @@
 | P8・P9・P12 | 本体の計画です。P8 は設計の照会、P9 は一時停止した実行の制御、P12 はコード計測です。V1 は P8 の静的照会と P12 の行・分岐・式・FSM の計測結果を利用します |
 | UVM | Universal Verification Methodology の略です。[New UVM Project](uvm.ja.md) ではローカルのテンプレートから検証プロジェクトを作ります |
 | UVM U0〜U9 | [プロジェクト連携の段階](uvm.ja.md#uvm-連携計画)です。U0 は CLI と JSON の契約、U1 は雛形の生成、U2 は VS Code のコマンド、U3 は両者の結合試験を指します |
-| SPICE S0〜S7 | kirimaspice を使う [SPICE 対応の段階](spice.ja.md#段階)です。試作の S0、実行と波形の S1、回路図の S2、一時停止の S3、作図の S7 と、S5 のうち回路図への値の表示は終わりました。K1〜K7 は、各段階のために kirimaspice に必要な追加です |
+| SPICE S0〜S7 | [SPICE 対応の段階](spice.ja.md#段階)。S0 は試作。S1〜S5 は実行、回路図、実行の制御、設定変更、測定結果と診断、S7 は記号の配置と編集です。S6 は今後の作業です。K1〜K7 はシミュレーター側の機能です |
 | ネットリスト | SPICE シミュレーターに回路を伝えるテキストです。素子ごとに1行を使い、端子につながるネットの名前を書きます |
 | UNR U0〜U2 | kirimasim-unr の段階です。U0 は `scan`、U1a と U1b は到達例の探索と独自版との比較、U2 は証明の検査です。拡張機能は U0 を実行でき、U1 は保存済みの結果を開けます。U2 の証明はまだ表示しません |
 
@@ -94,6 +94,9 @@
 | `kirimasim.coverage/1` | kirimasim が `--coverage` で書く計測値です。V0 は `directives` を読み、V1 で bin とコード計測（`code`）に広げます |
 | `directives` | `kirimasim.coverage/1` のうちカバー文の記録です。それぞれ種類、完全名、ソース位置を持ち、`cover-property` なら `attempts`、`successes`、`vacuous`、`cover-sequence` なら `attempts` と `matches` を持ちます |
 | `kirimaspice.inspect/1` | `kirimaspice inspect` が標準出力に書く、ネットリストの回路です。形式は[専用のページ](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.ja.md)で定めています。S2 で扱います |
+| `kirimaspice.result/1` | `--result` が書き出す JSON の報告です。測定結果や、Newton 反復が最終的に失敗したときの `nonconvergence.nodes` を含むことがあります |
+| `kirimaspice.control/1` | 標準入出力を使って実行中のシミュレーションを制御するプロトコルです。kirimaspice v0.0.5 で使えます |
+| `retryStep/1` | v0.0.5 公開後に加わった制御プロトコルの任意の拡張です。過渡解析のステップが収束しないときに一時停止し、設定を変えて再試行できます（T50） |
 | `kirimasim.introspect/1` | `kirimasim inspect` が標準出力に書く設計の静的情報です。階層、ポート、パラメーターを持ちます。V1 で扱います。`--schematic` を付けると、V3 で使うグラフも加わります |
 | `stage` と `end.reason` | 実行がどの段階まで進んだかと、シミュレーションの終わり方です。`finish`、`quiescent`、`stop`、`time_limit` などを区別します |
 | 計測設定 | **シミュレーションを実行…** で選ぶ、4種類の決まった計測の組です。波形とコードカバレッジを記録するかが決まります。[選び方](faq.ja.md#計測設定はどれを選べばよいですか)を参照してください |

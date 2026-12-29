@@ -2,7 +2,7 @@
 
 [English](acceptance.md) · [README](../README.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月27日更新
+仕様案 0.2 · 2026年12月29日更新
 
 試験ごとにホスト、ツールの版、コミット、入力のハッシュ、期待値、実測値、省略した手順と理由を記録します。第 2 節の試験番号は要件を識別するためのものです。1 つの要件を複数の自動試験で確認する場合があります。
 
@@ -128,7 +128,7 @@ T13・T24 では [hierarchy.sv](../test/fixtures/hierarchy.sv) をトップ `top
 
 ### SPICE のネットリストの回路図（S2）
 
-コマンド `inspect` のある kirimaspice が必要です。[試験用のネットリスト](../test/fixtures/spice)を、フォルダー `lib` とともに信頼済みのワークスペースにコピーし、`opamp_two_stage.sp` を開きます。**SPICE 回路図を開く** を押し、プログラムを確認します。素子は 15 個、ネットは 10 個です。`M1` と `M2` の上に `M3` と `M4`、下に `M5` が並びます。
+[拡張機能の main をビルド](../README.ja.md#ビルドと試験)し、`inspect` に対応する kirimaspice v0.0.4 以降を使います。[試験用のネットリスト](../test/fixtures/spice)を、フォルダー `lib` とともに信頼済みのワークスペースにコピーし、`opamp_two_stage.sp` を開きます。**SPICE 回路図を開く** を押し、プログラムを確認します。素子は 15 個、ネットは 10 個です。`M1` と `M2` の上に `M3` と `M4`、下に `M5` が並びます。
 
 1. `M3` を選びます。ネットリストのその名前に印が付き、下端に `d=x1 g=x1 s=vdd b=vdd` と表示されます。配線 `x1` を選ぶと、4か所に印が付きます。
 2. `M7` の行の `out` にカーソルを置きます。図では、その端子が選ばれます。
@@ -145,7 +145,7 @@ T13・T24 では [hierarchy.sv](../test/fixtures/hierarchy.sv) をトップ `top
 5. ネットリストに `R9 out x1 1k` を加えて保存します。`R9` が `out` か `x1` の近くに現れ、ほかの記号は動きません。
 6. 位置のファイルの最初の波括弧の前に文字を1つ書いて保存します。帯にファイル名と誤りが出て、自動の配置に変わります。文字を消して保存すると、動かした位置に戻ります。
 
-編集（S7b）は、`inspect --stdin` のある kirimaspice と、同じネットリストの新しい写しで確かめます。
+編集（S7b）は、`inspect --stdin` のある kirimaspice v0.0.5 以降と、同じネットリストの新しい写しで確かめます。
 
 1. **A** を押し、**抵抗** と `10k` を選びます。最後の素子の後に `R1 n1 n2 10k` の行ができ、`R1` が選ばれます。上の端子から配線 `out` へドラッグすると、行は `R1 out n2 10k` になります。ほかの行は変わりません。
 2. `R1` の下の端子からグラウンドの記号へドラッグします。行は `R1 out 0 10k` になります。
@@ -185,7 +185,7 @@ kirimaspice 0.0.4 以降が必要です。[試験用のネットリスト](../te
 9. 手順7の変更を元に戻し、`.end` の前に `.options savecurrents` の行を加え、保存して、もう一度実行します。回路図で **O** を押します。`out` の電圧と `M6` の電流が、パネルの動作点の値と同じです。
 10. パネルで AC 解析を選び、波形をクリックします。回路図の値が大きさと位相に変わり、図の上の行にカーソル A の周波数が出ます。**←** を押すと、どちらも変わります。
 11. ネットリストの値を変えて保存します。値が消え、その理由が図の上の行に出ます。
-12. `main` ブランチの [`b8125f5`](https://github.com/kurochan001/kirimaspice/commit/b8125f5) 以降からビルドした kirimaspice で、その例題 [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) の写しに `.measure tran late WHEN v(out)=7` の行を加えて実行します。波形の下の **測定結果** に、`stdout.log` と同じ値の `vpeak` と、失敗とその理由の付いた `late` が出ます。
+12. 手順 12〜14 には `--result` と `--probe` のある kirimaspice v0.0.5 以降を使います。まず例題 [rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) の写しに `.measure tran late WHEN v(out)=7` の行を加えて実行します。波形の下の **測定結果** に、`stdout.log` と同じ値の `vpeak` と、失敗とその理由の付いた `late` が出ます。
 13. 同じネットリストの回路図で `L1` を選び、**W** を押します。パネルに `i(L1)` がないというメッセージと、**記録して再実行…** が出ます。これを押すと、確認画面に、追加で記録する信号として `i(l1)` が出ます。実行が終わると、新しいパネルにこの電流が出ます。ネットリストは変わりません。
 14. `opamp_two_stage.sp` を実行します。**値の表示** を有効にし、`M6` の記号を選んで `gm —` を押します。波形パネルの動作点に **記録して再実行…** が出ます。一度キャンセルして、実行が始まらないことを確かめます。次に `@m6[gm]` を確認して実行します。`gm`（単位 S）を新しい動作点の値と比べ、ネットリストが変わっていないことを確かめます。
 
@@ -202,7 +202,7 @@ kirimaspice 0.0.4 以降が必要です。[試験用のネットリスト](../te
 
 ### SPICE の実行の一時停止と途中の波形（S3）
 
-0.0.4 より新しい kirimaspice が必要です。`kirimaspice --help` の出力に `--control` があれば使えます。[rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) を信頼済みのワークスペースにコピーして開きます。
+kirimaspice v0.0.5 以降 が必要です。`kirimaspice --help` の出力に `--control` があれば使えます。[rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) を信頼済みのワークスペースにコピーして開きます。
 
 1. コマンドパレットで **SPICE ネットリストを停止状態で開始…** を選びます。最初の点で一時停止することと、停止しても点が残ることが確認画面に出ます。**実行** を押します。
 2. ネットリストの横にパネルが開きます。状態は **一時停止中** で、1 ms のうち 0 s、横軸は 1 ms までです。文字カーソルは、ネットリストに残っています。
@@ -221,7 +221,7 @@ kirimaspice 0.0.4 以降が必要です。[試験用のネットリスト](../te
 
 ### SPICE の実行中の設定変更（S4）
 
-`kirimaspice --help` の出力に `--set` がある kirimaspice が必要です。上と同じく、[rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) のコピーを使います。
+`kirimaspice --help` の出力に `--set` がある kirimaspice v0.0.5 以降が必要です。上と同じく、[rlc_step.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/rlc_step.sp) のコピーを使います。
 
 1. **SPICE ネットリストを停止状態で開始…** で始め、**指定時刻まで実行…** で `300u` を入力します。
 2. **設定…** を選びます。`METHOD` の `auto` のように、設定と現在の値が一覧に出ます。**METHOD** で `gear2` を選びます。**電源または抵抗…** で `R1` と `200` を入力します。一覧に2つとも出たら、**2 件の変更を適用** を選びます。
@@ -240,7 +240,7 @@ kirimaspice 0.0.4 以降が必要です。[試験用のネットリスト](../te
 
 ### 同じステップの再試行（T50）
 
-次の入力を一時フォルダーに保存し、回路図を開いて実行します。最初は固定刻みで、その後 `adaptive_step=1` に変え、可変刻みでも確かめます。
+手順 1〜4 には v0.0.5 公開後の `main` からビルドした [`retryStep/1` 対応版](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae)を使います。手順 5 では[正式版 v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) に切り替えます。次の入力を一時フォルダーに保存し、回路図を開いて実行します。最初は固定刻みで、その後 `adaptive_step=1` に変え、可変刻みでも確かめます。
 
 ```spice
 T50

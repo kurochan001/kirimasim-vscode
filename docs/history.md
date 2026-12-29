@@ -2214,3 +2214,12 @@ Local development builds based on kirimaspice `b77303b9` and this extension at `
 - `./check.sh` passed 572 Python tests on 3.14.7, 277 TypeScript tests on Node.js 24, the translations and the package check. The VS Code 1.151.1 suite passed 108 checks.
 - In separate VS Code runs, the [T50 circuit](acceptance.md#retrying-the-same-step-t50) paused with node `a` marked. Changing `ITL4` from 1 to 2 failed again. Raising it to 50 accepted one step and cleared the mark. Resume ran to completion. This worked with 13 stored points for fixed steps and zero before recording for adaptive steps.
 - With a build from the published v0.0.5 archive, the new service kept the original exit 1 in all four combinations of step mode and recording start. Linux, WSL2, Remote SSH, VS Code 1.90 and a manual keyboard-only pass remain unchecked for this change.
+
+## SPICE versions and help in VS Code (2026-12-29)
+
+We compared the four SPICE options for control, settings, probes and results with kirimaspice v0.0.5 and `60f1a7ae`. Only the latter advertises `retryStep/1`. In both languages, the specification and reference matched the IDs and titles of all 11 SPICE commands and the reference covered both settings.
+
+- On macOS 27.3 arm64, `./check.sh` passed with Python 3.12.14 and 3.14.7. Each run passed 574 Python tests and 277 TypeScript tests on Node.js 24.24.0, checked 1,201 translated messages and 72 package keys, and built the VSIX.
+- New tests ran `service/main.py --help` and checked the links for development and release packages. All 33 repository links in the packaged extension description and changelog pointed to `main` for this development build. The local document check found no broken links.
+- With kirimasim 0.7.5, the UVM template and a stand-in for kirimaspice, the desktop suite passed all 108 steps including Restricted Mode on VS Code 1.90.0 and 1.151.1 from source and on 1.151.1 with the VSIX installed.
+- We checked the text and links without a manual review of the VS Code panels. We did not rerun simulations with kirimaspice or test this change on Linux, WSL2 or Remote SSH.

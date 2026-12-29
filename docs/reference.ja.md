@@ -2,7 +2,7 @@
 
 [English](reference.md) · [README](../README.ja.md) · [FAQ](faq.ja.md) · [用語集](glossary.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-2026年12月28日更新
+2026年12月29日更新
 
 コマンド、設定、ファイル、表示されるコードを調べるための資料です。操作の手順は [README](../README.ja.md) にあります。[要求・動作仕様書](spec.ja.md)と食い違うときは、仕様書が正です。
 
@@ -10,11 +10,11 @@
 
 ## コマンド
 
-コマンドパレットで `Kirimasim` と入力すると、表で「あり」のコマンドが並びます。それ以外は項目に対する操作なので、ビューにだけ表示されます。
+コマンドパレットで `Kirimasim` と入力します。「パレット」欄には、そこで使えるコマンドと有効になる条件を示します。「—」の操作はビューの項目に対して使います。
 
-**ツールを起動できるコマンド。** どれも、起動の前に確認画面を表示します。
+**ツールの起動と制御**　起動時の確認は下表のとおりです。SPICE の一時停止、再開、ステップの再試行は、実行中のプロセスに要求を送ります。
 
-| コマンド | パレット | ビューでの場所 | 起動するもの |
+| コマンド | パレット | ビューでの場所 | 起動するプログラムまたは動作 |
 | --- | --- | --- | --- |
 | [シミュレーションを実行…](../README.ja.md#サンプルでシミュレーションを実行する) | あり | **Runs** のタイトルの **▶** | kirimasim |
 | [設計を解析…](../README.ja.md#保存した設計階層を表示するv1) | あり | — | `kirimasim inspect` |
@@ -26,9 +26,13 @@
 | [SPICE 回路図を開く](../README.ja.md#spice-のネットリストを図で表示するs2) | あり | ネットリストのタイトルバー、エクスプローラーの `.sp`・`.cir`・`.ckt`・`.spice` | `kirimaspice inspect`。シミュレーションはしない。確認は、プログラムとフォルダーごとに一度だけ |
 | [SPICE ネットリストを実行…](../README.ja.md#spice-のネットリストを実行するs1) | あり | ネットリストのタイトルバー、エクスプローラーの `.sp`・`.cir`・`.ckt`・`.spice` | `kirimaspice` を1回と、その前後に `kirimaspice inspect` |
 | [SPICE ネットリストを停止状態で開始…](../README.ja.md#実行を一時停止し途中の波形を見るs3) | あり | — | 上と同じ。過渡解析の最初の点で止まって待つ |
-| SPICE シミュレーションを[一時停止](../README.ja.md#実行を一時停止し途中の波形を見るs3)、再開、1 点進める、指定時刻まで実行…、進む速さを設定… | 一時停止できる実行の間だけ | 実行の波形パネル | なし。実行中の kirimaspice に要求を送る |
-| [SPICE シミュレーションの設定を変更…](../README.ja.md#実行中に設定を変えるs4) | 一時停止できる実行の間だけ | 実行の波形パネル | なし。実行中の kirimaspice に要求を送る。パネルの **最初から実行し直す…** は、**SPICE ネットリストを実行…** と同じように `kirimaspice` を起動する |
-| 同じ SPICE ステップを再試行 | 未収束で停止し、設定を変えたときだけ | 波形パネル、通知、コマンドパレット | なし。実行中の kirimaspice に要求を送る |
+| [SPICE シミュレーションを一時停止](../README.ja.md#実行を一時停止し途中の波形を見るs3) | 制御可能な実行中 | 波形パネルの **一時停止** | 計算中の点が終わったら止まる |
+| SPICE シミュレーションを再開 | 制御可能な実行中 | **再開** | 通常の一時停止から計算を続ける |
+| SPICE シミュレーションを 1 点進める | 制御可能な実行中 | **1 点進める** | 次の点だけ計算する |
+| SPICE シミュレーションを指定時刻まで実行… | 制御可能な実行中 | **指定時刻まで実行…** | 指定した時刻以降の最初の点まで進む |
+| SPICE シミュレーションの進む速さを設定… | 制御可能な実行中 | **進む速さ…** | 1 秒当たりに進むシミュレーション時刻に上限を付ける |
+| [SPICE シミュレーションの設定を変更…](../README.ja.md#実行中に設定を変えるs4) | 制御可能な実行中 | 波形パネルの **設定…**、通知の **設定を変更…** | 実行中のプロセスの設定を変更する。**最初から実行し直す…** は確認後に新しく起動する |
+| [同じ SPICE ステップを再試行](../README.ja.md#収束しなかったステップを試し直すt50) | 現在の未収束ステップで設定の変更が確認されたときだけ | 波形パネルまたは通知の **同じステップを再試行** | 実行中のプロセスに `retry` を送る。kirimaspice v0.0.5 公開後に加わった `retryStep/1` が必要 |
 | [波形を Surfer で開く…](../README.ja.md#surfer-で波形を開くv2) | あり | **Runs** の波形付きシミュレーション、**Formal** と **Coverage / UNR** の VCD がある項目、**回帰テスト**の波形、トレース、診断再実行のいずれかがある試行、エクスプローラーの `.vcd`・`.fst`・`.ghw` | Surfer |
 | [UVM プロジェクトを新規作成](uvm.ja.md#作成と開き方) | あり | **プロジェクト**のタイトル | 選んだテンプレートの `dv.py create` |
 
@@ -75,7 +79,7 @@
 | `kirimasim.unrPath` | 空：`PATH` の `kirimasim-unr` | 絶対パス | ユーザー | 次の確認画面から |
 | `kirimasim.regressPath` | 空：`PATH` の `kirimasim-regress` | 絶対パス | ユーザー | 次の確認画面から |
 | `kirimasim.surferPath` | 空：`PATH` の `surfer` | 絶対パス | ユーザー | 次の確認画面から |
-| `kirimasim.spicePath` | 空：`PATH` の `kirimaspice` | 絶対パス。コマンド `inspect` のある 0.0.4 以降が必要。[編集](../README.ja.md#ネットリストを編集するs7b)には、0.0.4 より後に加わったオプション `--stdin` も必要 | ユーザー | 次の描画から。別のプログラムになると、もう一度確認する |
+| `kirimasim.spicePath` | 空欄なら `PATH` で `kirimaspice` を探す | ワークスペースのホストにある実行ファイルの絶対パス。[必要な版](../README.ja.md#kirimaspice-の対応バージョン)は表示が v0.0.4 以降、編集、制御、追加記録が v0.0.5 以降、再試行はその後の対応版 | ユーザー | 次の描画または実行から。実行ファイルが変わると再確認する |
 | `kirimasim.spiceLibraryFolders` | なし | フォルダーの絶対パス | ユーザー | 次の描画から |
 | `kirimasim.uvmTemplate.path` | 空：フォルダーを選ぶ | Git クローンの絶対パス | ユーザー | 次のプロジェクトから |
 | `kirimasim.runTimeoutSeconds` | 600 | 1〜86400 秒 | ユーザー、ワークスペース、フォルダー | 次の実行から |
@@ -139,7 +143,7 @@
 | `native/report.json` または `informal/report.json` | — | — | — | — | — | — | あり | — |
 | `scan/manifest.json` とほか3ファイル | — | — | — | — | — | — | — | あり |
 
-SPICE の実行では、`request.json`、`completion.json`、2つのログ、`waves.raw`、`waves.ssf`、測定結果の入った `kirimaspice.json` ができます。AC 解析と歪み解析では `waves_ac.csv` と `waves_disto.csv` も、[設定を変えた](../README.ja.md#実行中に設定を変えるs4)ときは `changes.jsonl` もできます。ネットリストのコマンドが書くファイルもここに入ります。
+SPICE の実行では `request.json`、`completion.json` とログを残します。解析とプログラムに応じて `waves.raw`、`waves.ssf`、`waves_ac.csv`、`waves_disto.csv`、ネットリストで指定したファイルも出力します。kirimaspice v0.0.5 以降は `kirimaspice.json` に測定結果を書き、Newton 反復が最終的に失敗して該当ノードが分かるときは `nonconvergence` も記録します。適用を確認した[設定変更](../README.ja.md#実行中に設定を変えるs4)は `changes.jsonl` に残ります。
 
 失敗した試行の再実行では、`request.json`、`completion.json`、2つのログのほかに `regression/` ができます。その中の `regression.json`、`results.jsonl`、`plan.json`、試行ごとのディレクトリは `kirimasim-regress` が書きます。
 
@@ -157,11 +161,13 @@ UVM プロジェクトの回帰テストでは、`regression/` に、部分 `sim
 設定 5     … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 フォーマル <top> <depth> ./<dut> runs/<id>/native        （または runs/<id>/informal）
 UNR scan   scan ./<plan> --out runs/<id>/scan
-SPICE      --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf [--set=<名前>=<値> …] ../../<netlist>        （runs/<id>/ で起動）
+SPICE      --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<名前>=<値> …] [--probe=<信号> …] ../../<netlist>   （runs/<id>/ で実行）
 回帰テスト run ./<計画> --root ./<ルート> [--test <テスト> …] [--tag <タグ>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
 UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--formal] --out runs/<id>/regression        （Python で起動）
 再実行     run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
+
+SPICE の例は v0.0.5 です。確認後にサービスが `kirimaspice --help` を調べ、未対応の `--control` と `--result` は省きます。一時停止して開始する場合、設定を上書きする場合、追加の信号を記録する場合は、対応するオプションが必要です。[再試行への対応](interfaces.ja.md#spice-のネットリスト)は別途 `hello` で確認します。
 
 | 質問 | 答え |
 | --- | --- |
@@ -290,10 +296,11 @@ UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--f
 | ネットリストが使うファイルが実行中に変わったため… | 別のプログラムか編集が、途中でファイルを書いた | もう一度実行する |
 | … は、この実行が書いたファイルではありません… | SHA-256 が記録と違う | ネットリストをもう一度実行する |
 | LTspice の raw ファイルです… | 形式が違う | LTspice で別の形式に書き出す。パネルが読むのは kirimaspice と ngspice の形式 |
-| この kirimaspice は一時停止できません… | 0.0.4 以前の版。何も起動していない | [新しい版をビルドする](../README.ja.md#実行を一時停止し途中の波形を見るs3)か、**SPICE ネットリストを実行…** を選ぶ |
+| この kirimaspice は一時停止できません… | `--control stdio` が使えない | kirimaspice v0.0.5 以降を使うか、一時停止なしで実行する |
 | 一時停止できるシミュレーションはありません… | 実行が終わったか、kirimaspice が 0.0.4 以前 | **SPICE ネットリストを停止状態で開始…** で始める |
-| この kirimaspice は、実行中に設定を変更できません… | 要求は受け付けるが、`set` が入る前の版 | [新しい版をビルドする](../README.ja.md#実行中に設定を変えるs4) |
-| この kirimaspice は、ネットリストと異なる値を受け取れません… | オプション `--set` が入る前の版。何も起動していない | [新しい版をビルドする](../README.ja.md#実行中に設定を変えるs4)か、**.OPTIONS としてコピー** を使ってネットリストを実行する |
+| この kirimaspice は、実行中に設定を変更できません… | 実行中の `set` が使えない | kirimaspice v0.0.5 以降を使う |
+| この kirimaspice は --set に対応していません… | 指定した設定で実行し直せない | kirimaspice v0.0.5 以降を使うか、**.OPTIONS としてコピー** してネットリストを編集する |
+| この kirimaspice は --probe に対応していません… | 追加の信号を指定して記録できない | kirimaspice v0.0.5 以降を使い、再実行時に追加の信号を確認する |
 | 実行の記録が完成しないまま終わりました… | サービスかプログラムが途中で終わった | パネルの点はそろっている。残りが必要なら、もう一度実行する |
 | ヘッダーでは … 点のはずですが、残りがありません | 書いている途中でプログラムが終わった | そろっている点を使うか、もう一度実行する |
 
@@ -303,7 +310,7 @@ UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--f
 
 | メッセージ | 原因 | 次にすること |
 | --- | --- | --- |
-| 編集には、inspect --stdin を持つ kirimaspice… | プログラムに `inspect --stdin` がない | kirimaspice の `main` ブランチをビルドする |
+| 編集には inspect --stdin に対応する kirimaspice… | `inspect --stdin` が使えない | [kirimaspice v0.0.5 以降をビルド](../README.ja.md#kirimaspice-の対応バージョン)し、`kirimasim.spicePath` を確認する |
 | この編集の後のネットリストを kirimaspice が読めないため… | 値が書きかけ。または、`K` の行に名前が残るインダクターを消した | 値を直す。または、先にもう一方の素子を消す |
 | 編集の結果が … で意図と異なる回路になるため… | 値にコメントの記号が含まれるなど、意図したもの以外も変わる | ネットリストの行を直接編集する |
 | これは … に書かれています、このサブサーキットは … で定義されています | 取り込んだファイルの中にある | そのファイル自体を開く |
@@ -391,6 +398,9 @@ UVM        scripts/dv.py regress --tag <タグ> [--wave-rerun] [--evidence] [--f
 | SPICE の回路図の表示と記号の移動 | 確認済み | 確認済み | 未確認 | 未確認 | 不可 |
 | 回路図からの SPICE ネットリストの編集 | 確認済み | 確認済み | 未確認 | 未確認 | 不可 |
 | SPICE ネットリストの実行と波形の表示 | 確認済み | 確認済み | 未確認 | 未確認 | 不可 |
+| SPICE の過渡解析の一時停止、設定変更、途中の波形の表示 | 確認済み | 未確認 | 未確認 | 未確認 | 不可 |
+| SPICE の測定結果と動作点の値の表示、信号の追加記録、未収束ノードの表示 | 確認済み | 未確認 | 未確認 | 未確認 | 不可 |
+| `retryStep/1` で[過渡解析の未収束ステップを再試行](../README.ja.md#収束しなかったステップを試し直すt50) | 確認済み | 未確認 | 未確認 | 未確認 | 不可 |
 | フォーマル検証の実行 | 確認済み | 以前に確認 | 未確認 | 以前に確認 | 不可 |
 | UNR 計画のスキャン | 確認済み | 以前に確認 | 確認済み | 以前に確認 | 不可 |
 | 回帰テストの実行 | 確認済み | 確認済み | 未確認 | 未確認 | 不可 |

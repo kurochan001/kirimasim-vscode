@@ -602,18 +602,25 @@ class Service:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="kirimasim-reader", description=__doc__)
-    parser.add_argument("--root", required=True, help="the workspace folder; every path is relative to it")
+    parser = argparse.ArgumentParser(
+        prog="kirimasim-reader",
+        description="Read saved kirimasim results or serve one VS Code connection. "
+                    "Requests and responses are UTF-8 JSON, one per line. Diagnostics go to stderr.",
+        epilog="For SPICE, --runner runs kirimaspice and controls transients. Use 0.0.5 or later "
+               "for run control. Retrying a failed step requires retryStep/1, added after 0.0.5.",
+    )
+    parser.add_argument("--root", required=True, help="workspace folder for relative paths")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--runner", help="use an execution-only connection with this absolute CLI path or empty for PATH")
+    modes.add_argument("--runner", metavar="CLI", help="run jobs with this absolute executable path or an empty string for PATH")
     modes.add_argument("--viewer", help="use a viewer-only connection with this Surfer path or empty for PATH")
     modes.add_argument("--uvm", help="dedicated project connection, with a template directory for creation only")
-    modes.add_argument("--spice", help="inspect one netlist with this absolute kirimaspice path or empty for PATH")
-    modes.add_argument("--waves", action="store_true", help="read the waveforms of one SPICE result file")
-    parser.add_argument("--spice-library", action="append", default=[], help="a folder whose files may be opened")
-    parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES)
-    parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES)
-    parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH)
+    modes.add_argument("--spice", metavar="KIRIMASPICE", help="inspect a netlist for the schematic with this absolute executable path or an empty string for PATH")
+    modes.add_argument("--waves", action="store_true", help="read SPICE raw and CSV waveforms, including a growing raw file")
+    parser.add_argument("--spice-library", action="append", default=[], metavar="DIR",
+                         help="allow opening source files in this directory with --spice (repeatable)")
+    parser.add_argument("--max-frame-bytes", type=int, default=DEFAULT_MAX_FRAME_BYTES, help="JSON message size limit (default %(default)s bytes)")
+    parser.add_argument("--max-file-bytes", type=int, default=DEFAULT_MAX_FILE_BYTES, help="file size limit for the reader (default %(default)s bytes)")
+    parser.add_argument("--max-json-depth", type=int, default=strictjson.DEFAULT_MAX_DEPTH, help="JSON nesting limit (default %(default)s)")
     args = parser.parse_args(argv)
     if args.max_frame_bytes < 128:
         parser.error("--max-frame-bytes must be at least 128 to send a limit error")

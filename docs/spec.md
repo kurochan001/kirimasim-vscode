@@ -2,7 +2,7 @@
 
 [日本語](spec.ja.md) · [README](../README.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md) · [Development handoff](../HANDOFF.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-27
+Draft specification 0.2 · Updated 2026-12-29
 
 ## 1. Purpose and design decisions
 
@@ -92,7 +92,7 @@ V0 also provides `kirimasim.openFormalWithPlan`, `kirimasim.clearComparison`, `k
 
 ### SPICE netlists
 
-Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice) follows the [SPICE support plan](spice.md), with the stages S0–S7. S1 is implemented: it runs a netlist and shows its waveforms, as [SPICE-04, SPICE-05 and SPICE-07](spice.md#waveforms) require. S2 is implemented and shows the circuit of a netlist, as [SPICE-01 to SPICE-03](spice.md#schematic-and-cross-probing) require. S7a and S7b are implemented too. They move its symbols and edit the netlist from the schematic, as [SPICE-12](spice.md#drawing-a-circuit) requires. S3 and S4 are implemented as well: a run can be paused and watched, and its settings can be changed, as [SPICE-05 to SPICE-09](spice.md#running) require. S5 shows measures and the values of a run on the schematic, including operating values of a selected transistor. A confirmed new run can record missing currents and operating values. Every stage needs its own approval. The exception in [section 1](#1-purpose-and-design-decisions) is approved too.
+[The SPICE support plan](spice.md) defines S0–S7. The extension's `main` implements S1–S5 and S7. The published v0.1.0 VSIX predates these commands. See [SPICE versions](../README.md#spice-versions) for the simulator needed by each operation. S5 includes measures, operating values and marking nodes after a failed solve with kirimaspice v0.0.5. [SPICE-10](spice.md#running) also supports retry on builds with `retryStep/1`. Each stage needs its own approval. The exception in [section 1](#1-purpose-and-design-decisions) was approved.
 
 | Command ID | Stage | Input and result |
 |---|---|---|
@@ -101,7 +101,8 @@ Support for netlists of [kirimaspice](https://github.com/kurochan001/kirimaspice
 | `kirimasim.startSpicePaused` | S3 | Like `kirimasim.runSpice`, but the program waits at the first point of its transient. Starts nothing if the program cannot wait |
 | `kirimasim.pauseSpice` · `kirimasim.resumeSpice` · `kirimasim.stepSpice` · `kirimasim.runSpiceUntil` · `kirimasim.paceSpice` | S3 | Send one request to a run of this window that takes requests: that of the active waveform panel, or else the only one, or else the one that the user selects. Start no program. `kirimasim.cancelRun` ends such a run and keeps its points |
 | `kirimasim.changeSpiceSettings` | S4 | Asks for new values of settings, sources and resistors and sends them as one request to a run chosen as above. Starts no program. Afterwards the panel offers a new run from the start with these values, after its own confirmation, and a copy as lines for the netlist, which is never changed |
-| `kirimasim.openSpiceWaveform` | S1 | Opens a SPICE3 raw file or an AC table of kirimaspice in the [waveform panel](../README.md#running-a-spice-netlist-s1). Starts no program |
+| `kirimasim.retrySpice` | S5 · T50 | Retries the failed transient step from the last accepted point, once a setting change has been confirmed for this failure. A successful retry pauses after one accepted step. Requires `retryStep/1` in the running process |
+| `kirimasim.openSpiceWaveform` | S1 | Opens a SPICE3 raw file or a kirimaspice AC or distortion CSV file in the [waveform panel](../README.md#running-a-spice-netlist-s1). Starts no simulator |
 
 This one confirmation is an exception to RUN-01, which asks before every run. It covers `inspect` only, which solves nothing and writes no file. No run record is made, and the answer stays in memory.
 

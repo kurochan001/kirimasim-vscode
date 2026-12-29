@@ -4,6 +4,8 @@
 
 VS Code から [kirimasim](https://github.com/kurochan001/kirimasim) で SystemVerilog のシミュレーションを実行し、そのまま結果を調べられます。シミュレーションで未達だった点をフォーマル検証の結果と比べる、数値のもとになった RTL を開く、モジュールを回路図で見る、といったことができます。
 
+アナログ回路には [kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) を使います。ワークスペースのホストで[ソースからビルド](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/README.ja.md#ビルド)し、実行ファイルを `kirimasim.spicePath` に指定します。信頼済みのフォルダーで `.sp` ファイルを開き、**SPICE 回路図を開く** または **SPICE ネットリストを実行…** を選びます。[拡張機能の初版 v0.1.0](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0) には、これらのコマンドがありません。[拡張機能の main をビルド](../README.ja.md#ビルドと試験)すると使えます。
+
 結果を比べるのは、同じ設計のものだと確かめられたときだけです。未決着の結果を証明済みとは表示しません。保存済みの結果は読み取り専用で、実行するたびに新しいディレクトリへ出力します。
 
 ![設計ビューの横に開いた回路図。設計ビューには、モジュール accumulator と、その子 link、front、half[0].add、half[1].add が並ぶ。回路図では、左からポート take、raw、clk、clear が入り、右へ busy、held、high、low が出る。](images/v3-schematic.ja.png)
@@ -17,7 +19,9 @@ VS Code から [kirimasim](https://github.com/kurochan001/kirimasim) で SystemV
 | [設計を解析](../README.ja.md#保存した設計階層を表示するv1)し、[回路図を描く](../README.ja.md#回路図を表示するv3) | kirimasim 0.7.4 以降 |
 | ネットリストの横に [SPICE の回路図を表示する](../README.ja.md#spice-のネットリストを図で表示するs2) | 0.0.4 以降の [kirimaspice](https://github.com/kurochan001/kirimaspice) |
 | [SPICE のネットリストを実行](../README.ja.md#spice-のネットリストを実行するs1)し、波形を見る | kirimaspice 0.0.4 以降 |
-| [SPICE の実行を一時停止](../README.ja.md#実行を一時停止し途中の波形を見るs3)し、伸びていく波形を見る | 0.0.4 より新しい kirimaspice |
+| [ネットリストを編集](../README.ja.md#ネットリストを編集するs7b)し、過渡解析を[一時停止](../README.ja.md#実行を一時停止し途中の波形を見るs3)して[設定を変更](../README.ja.md#実行中に設定を変えるs4)する | kirimaspice 0.0.5 以降 |
+| 測定結果と[動作点の値](../README.ja.md#回路図に値を表示するs5)を見て、信号を追加記録する。失敗後に未収束ノードを確認する | kirimaspice 0.0.5 以降 |
+| Newton 反復の設定を変えて[同じステップを再試行](../README.ja.md#収束しなかったステップを試し直すt50)する | v0.0.5 公開後の `retryStep/1` 対応版 kirimaspice |
 | 信号と時刻を指定して[波形を開く](../README.ja.md#surfer-で波形を開くv2) | Surfer 0.7.0 とローカルのフォルダー |
 | [UVM プロジェクトを作る](../README.ja.md#new-uvm-project) | Git と [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) のクローン |
 | [フォーマル検証を実行する](../README.ja.md#フォーマル検証を実行するv1) | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) または [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) |

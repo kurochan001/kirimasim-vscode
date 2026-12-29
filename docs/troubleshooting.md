@@ -2,7 +2,7 @@
 
 [日本語](troubleshooting.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Glossary](glossary.md)
 
-Draft specification 0.2 · Updated 2026-12-28
+Draft specification 0.2 · Updated 2026-12-29
 
 Find the text you see on the screen, then follow the last column. Nothing here requires you to edit a result file. Editing one removes the evidence that the extension checks.
 
@@ -113,20 +113,22 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 
 | What you see | Cause | What to do |
 |---|---|---|
+| No SPICE commands in the Command Palette | The v0.1.0 extension was installed, or the development VSIX was installed on another host | [Build the extension from main](../README.md#building-and-testing) and install that VSIX in the workspace window. Check Workspace Trust |
+| A transient ends with exit code 1 instead of pausing on failure | kirimaspice v0.0.5 can report nodes after a failure but has no `retryStep/1` | To retry, point `kirimasim.spicePath` at [a build with retry support](../README.md#spice-versions) and start a new run. A saved run cannot be resumed |
 | No button **Open SPICE Schematic** in the editor | The workspace is not trusted, or the file has another ending than `.sp`, `.cir`, `.ckt` and `.spice` | Trust the workspace, or set the language of the file to **SPICE netlist** |
 | **This kirimaspice cannot report the circuit…** | Version 0.0.3 and older have no command `inspect` | Build kirimaspice 0.0.4 or later |
 | The drawing shows an old state | The netlist has unsaved edits, or kirimaspice cannot read it | Save it, or correct the line named in **Problems** |
 | A net has no wire, only its name at several places | It has more than eight pins, or no wire fits between the symbols that you moved | Select the name to mark all of them, or move the symbols apart |
 | A symbol cannot be dragged, and the view moves instead | The file with the places has an error, which the bar at the top names | Correct or delete `<netlist>.layout.json` |
-| **Add…**, **Connect…** and the other buttons for edits are disabled | Nothing is selected, or kirimaspice is too old, the text is not UTF-8, or the subcircuit stands in an included file | Select an element or a terminal. Otherwise hold the pointer over the button, which says why |
+| **Add…**, **Connect…** and the other buttons for edits are disabled | Nothing is selected, or kirimaspice lacks `inspect --stdin` (v0.0.5 or later), the text is not UTF-8, or the subcircuit stands in an included file | Select an element or a terminal. Otherwise hold the pointer over the button, which says why |
 | The symbols jump after an edit | The circuit is placed automatically | Move one symbol. From then on all of them stay |
 | **Undo** does not take back an edit of the netlist | You typed in the netlist and saved it after that edit | Use the undo of the editor |
 | **Undo** is disabled although you moved a symbol | Another program wrote the file, or the panel was closed since then | Move the symbol back, or choose **Auto** |
 | The bulk of a MOSFET is missing | It is tied to the source or to the rail that you expect | Select the transistor. The line at the bottom names all its nets |
 | No **Operating values** | The selection is a terminal, the subcircuit has no instance, or the analysis has no operating values | Turn on **Values**, open an instance and select the transistor symbol. Use an operating point, DC sweep or transient analysis |
-| No **Did not converge** marks | The run recovered, the failure was of another kind, the program omitted the names, or the inputs or report no longer match | Check the log and the exit code. Save the inputs and run again with a build that writes `nonconvergence` in `--result`. An old report can still be opened |
+| No **Did not converge** marks | The run recovered, the failure was of another kind, the program omitted the names, or the inputs or report no longer match | Check the log and the exit code. Save the inputs and run again with kirimaspice v0.0.5 or later (`--result`). An old report can still be opened |
 | **Retry the Same Step** is unavailable | An older simulator, unchanged settings or a failure outside a transient step, such as initial bias | Use a build with `retryStep/1` after v0.0.5. At a failed step choose **Change Settings…** and change a value such as `ITL4`. The notification works even without a waveform. |
-| `gm` or another value shows **—** | The plot has no such signal | Select it and use **Run Again and Record It…** with a kirimaspice that has `--probe`. If already requested, check `stderr.log` for a parameter the model cannot supply |
+| `gm` or another value shows **—** | The plot has no such signal | Select it and use **Run Again and Record It…** with kirimaspice v0.0.5 or later (`--probe`). If already requested, check `stderr.log` for unsupported parameters |
 | A net has another name in the results than in the drawing | It belongs to a subcircuit. The drawing uses the names of the body | Read **Name in the results** in **Connections** |
 | **Show in Netlist** refuses a library | The file is outside the workspace folder | Add its folder to `kirimasim.spiceLibraryFolders` |
 

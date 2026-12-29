@@ -99,7 +99,7 @@ export function inverse(text: string, edits: Edit[]): Edit[] {
   });
 }
 
-/** Whether this kirimaspice says enough about a netlist to edit it: from the release after 0.0.4 on. */
+/** Whether this kirimaspice says enough about a netlist to edit it: from version 0.0.5 on. */
 export function editable(netlist: Netlist): boolean {
   return netlist.circuits.every((c) => c.models !== undefined);
 }

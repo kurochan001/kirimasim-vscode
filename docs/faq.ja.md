@@ -2,7 +2,7 @@
 
 [English](faq.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [困ったときは](troubleshooting.ja.md) · [用語集](glossary.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月25日更新
+仕様案 0.2 · 2026年12月29日更新
 
 よく出る疑問への答えです。根拠は仕様書にあり、この FAQ と食い違うときは仕様が正です。言葉の意味は[用語集](glossary.ja.md)にあります。
 
@@ -19,6 +19,14 @@
 V0・V1・V2 は受け入れ済みです。[同梱の例](../README.ja.md#同梱の例で確認できること)でシミュレーションの未達点とフォーマル検証の到達例を比較できます。[シミュレーションを実行](../README.ja.md#kirimasim-を実行するv1)すると、[カバレッジから照合済みの RTL を開けます](../README.ja.md#カバレッジから-rtl-を開く)。設計解析、フォーマル検証、UNR スキャン、保存した回帰結果の閲覧、[UVM プロジェクトの作成](uvm.ja.md)もできます。
 
 [V2](../README.ja.md#surfer-で波形を開くv2) ではローカルの VCD・FST を Surfer で開けます。[回路図の画面例](../README.ja.md#fsm-の波形と回路図)は外部ツールで生成した SVG を使っています。[自分の設計の回路図](#設計の回路図は見られますか)は、開発中の [V3](spec.ja.md#7-実装順と完了条件) の最初の部分です。
+
+### SPICE のコマンドが見つからないのはなぜですか？
+
+拡張機能の公開版 v0.1.0 には SPICE 機能がありません。[拡張機能の `main` をビルド](../README.ja.md#ビルドと試験)して、その VSIX をワークスペースのホストにインストールします。信頼済みのフォルダーで `.sp`、`.cir`、`.ckt`、`.spice` のいずれかを開いてください。[kirimaspice v0.0.5 のソース](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5)からビルドした実行ファイルを `kirimasim.spicePath` に指定します。保存済みの波形を開くだけならシミュレーターは不要です。
+
+### 収束しないとき、一時停止せずに終了するのはなぜですか？
+
+[機能によって必要な版が違います](../README.ja.md#kirimaspice-の対応バージョン)。kirimaspice v0.0.5 は失敗後に未収束ノードを報告します。過渡解析を止めて設定を変え、同じ実行の中で再試行するには、公開後の `retryStep/1` 対応版が必要です。初期動作点での失敗はこの方法では再試行できません。
 
 ### 設計の回路図は見られますか？
 
@@ -218,13 +226,13 @@ V0 は開いた時点の内容を保ちます。証拠や RTL を開く直前に
 
 デスクトップ版 VS Code 1.90 以降を使い、ワークスペース側に Python 3.12 以降を用意してください。[`e305ac5` の試験](acceptance.ja.md#統合試験の結果)は macOS と WSL2 で実施しました。フォーマル検証器の最後の試験は、macOS での `4f28c43` です。ほかの環境の記録は、次の表の各行にあります。
 
-| 環境 | 2026年12月27日までの確認内容 |
+| 環境 | 2026年12月29日までの確認内容 |
 |---|---|
 | macOS 27.3 arm64 | [VS Code 1.151.1](history.ja.md#v2-の受け入れ) で UVM 作成と Surfer での波形表示を確認。[フォーマル検証 2 方式](history.ja.md#macos-での統合試験)はそれ以前に確認 |
 | Linux ローカル | [Ubuntu 24.04.5 arm64](history.ja.md#wsl2-の代わりに-ubuntu-で確認した回路図再実行カバレッジの表示v3run-01run-03t14) で Xvfb 上の VS Code 1.151.1 と 1.90.0 を使用。設定 4、UVM 作成、回路図、[Surfer での波形表示](history.ja.md#隠れた-surfer-のウィンドウと-linux-での-surfert17map-04)を確認 |
 | Windows 11＋WSL2 | Ubuntu 24.04.4 x64 に [VS Code 1.151.1 と Remote-WSL](history.ja.md#v2-の機能の-wsl2-での試験) で接続。複数ルート、UVM、V1、U0 と、[回路図、再実行、カバレッジの表示](history.ja.md#wsl2-で確認した回路図再実行カバレッジの表示v3run-01run-03t14)を確認。フォーマル検証器は動かしていない |
 | Remote SSH | [macOS の VS Code 1.151.1 から Ubuntu に接続](history.ja.md#remote-ssh-での-kirimasim-071-と-uvm-テンプレート)。複数ルート、カバレッジからのソース移動、UVM 作成、制限モードを確認。[Windows 11 から Ubuntu 24.04.4 x64 への接続](history.ja.md#word-の仕様書と-windows-11-からの-remote-sshv2v3u3)では、回路図と再実行も確認 |
-| 下限とした VS Code 1.90 | Ubuntu で 1.90.0 を確認済み |
+| 下限とした VS Code 1.90 | macOS と Ubuntu で 1.90.0 のデスクトップ試験を実施。SPICE の確認範囲は[環境ごとの対応](reference.ja.md#環境ごとの対応)を参照 |
 | WSL2 を使わない Windows 上の直接の実行 | 対象外。読取サービスが POSIX のディレクトリ操作に依存するため、フォルダーを WSL2 で開くよう案内する |
 | ブラウザーだけ、仮想ワークスペース | 対象外。仮想フォルダーは読まない |
 

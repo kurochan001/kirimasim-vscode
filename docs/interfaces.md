@@ -2,7 +2,7 @@
 
 [日本語](interfaces.ja.md) · [README](../README.md) · [Specification](spec.md) · [Acceptance tests](acceptance.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-25
+Draft specification 0.2 · Updated 2026-12-29
 
 ## 1. Versions referred to
 
@@ -412,10 +412,10 @@ Optional arguments are `--copyright=<line>` and `--git-init`. Only the confirmed
 | `waves.read` · `waves.at` | `waves.read` takes one `signal`, the `part` of its value, a range `begin` to `end`, the number of `columns` and `log`. It returns every point or, for more points, [four values for each column](#spice-netlists). `waves.at` takes up to 64 `signals` and a place `x`, and returns the values at the nearest computed point |
 | `waves.point` | Takes a `plot`, the `index` of a point and up to 2,000 `names` in upper or lower case. Returns the axis `x`, `found`, the places of the known names in the question, and their `values`, two doubles for each complex one. Only this point is read from a binary file |
 | `waves.grow` | Takes the `plot` and the `points` that a run has completed, after `waves.open` with one path and `growing` of the same form. Returns the `plots` that are new or longer |
-| `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `antecedents=true` adds `--antecedents` after the four arguments, only with `backend=native`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. `regression` takes a root-relative `plan` and optionally the directory `root`, the lists `tests` and `tags` and the flags `waveRerun`, `coverage` and `randomSeeds`. `uvmRegression` takes only `tags` and the flags `waveRerun`, `evidence` and `formal`, all of them optional. `spice` takes only the root-relative `netlist` ([SPICE-05](#spice-netlists)). Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
-| `runs.start` | Takes the latest preview's `runId`, and for `spice` optionally `paused`. Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
+| `runs.preview` | Takes `kind` and optional `timeoutSeconds`. `inspect` and `simulation` take `top` and ordered `sources`, with optional `instrument` for simulation. With `instrument=true`, use either `waveFormat` (`vcd` by default or `fst`) or `extendedCoverage=true` for `--code-coverage=line,branch,expression,fsm` without a waveform. `toggleCoverage=true` beside `extendedCoverage=true` selects `line,branch,toggle,expression,fsm`. `waveDigest=true` adds [`--wave-digest=sha256`](#waveform-hashes) after the waveform. Only simulations accept `extendedCoverage`, `toggleCoverage` and `waveDigest`. Reopening checks the exact argument order. `formal` takes `top`, one entry in `sources`, `depth` and `backend`. `antecedents=true` adds `--antecedents` after the four arguments, only with `backend=native`. `scan` takes only a root-relative `plan` in addition to the common fields. `rerun` takes `regression` and `root`, both directories relative to the workspace folder, the name `test` and the `resultsSha256` that the view shows. `regression` takes a root-relative `plan` and optionally the directory `root`, the lists `tests` and `tags` and the flags `waveRerun`, `coverage` and `randomSeeds`. `uvmRegression` takes only `tags` and the flags `waveRerun`, `evidence` and `formal`, all of them optional. `spice` takes the root-relative `netlist` and optional `set` and `probe` ([SPICE-05](#spice-netlists)). Returns the executable, arguments, working directory, hashes and output paths. Creates no files and launches no tool |
+| `runs.start` | Takes the latest preview's `runId`, and for `spice` optionally `paused` and `retryStep` (only with `spice.retryStep/1` in the runner's features). Rechecks the settings and input and executable hashes, reserves the new directory and starts one worker |
 | `runs.status` · `runs.cancel` | Take only that connection's `runId`. Return a snapshot. Repeated stops are harmless. Neither accepts a PID |
-| `runs.control` | Takes that connection's `runId`, a `method` and its `params`: `run` with an optional `until`, `step` with an optional `count`, `pause`, `pace` with `rate`, which is `null` for no limit, and [`set`](#spice-netlists) with `settings` and `elements`. Only for a [run of kirimaspice](#spice-netlists) that takes requests. Returns a snapshot |
+| `runs.control` | For a [controlled SPICE run](#spice-netlists), takes `runId`, `method` and `params`. Methods are `run` (optional `until`), `step` (optional `count`), `pause`, `pace` (`rate` or `null`), and `set` (`settings` and `elements`). At a failed step use `set` with `failureId` and `settings`, then `retry` with `failureId` only. Returns a snapshot |
 | `runs.settings` | Takes that connection's `runId` and optional `elements`. Returns the [settings](#spice-netlists) that can change now and the values of these elements |
 
 One execution connection (`--runner=<absolute path>` or `--runner=` for PATH) can start at most one run. No command reads arguments from a previous result. A preview uses a random 128-bit ID. A new preview invalidates the previous one. The extension displays the host and the preview and requires confirmation before sending `runs.start`. It polls at 250 ms intervals while the job is active, and at 100 ms while kirimaspice reports its progress.
@@ -726,6 +726,8 @@ The reader refuses a graph whose edges leave its nodes or whose fields have the 
 
 ### SPICE netlists
 
+Run `python3 -I -B service/main.py --help` from the extension repository to see the reader's options. The extension chooses a separate mode per connection. `--spice` inspects the circuit, `--runner` launches and controls the simulation, and `--waves` reads raw and CSV data. `kirimaspice --help` describes the simulator's command-line options.
+
 **SPICE-01**　The service has a [mode for one netlist](../service/kirimasim_reader/spice.py), started with `--spice=<absolute path>`, or `--spice=` for `PATH`, and one `--spice-library=<folder>` for each folder of the setting. It runs `kirimaspice inspect --format=json <netlist>` without a shell, in the directory of the netlist, and ends it after 60 seconds. With a `text`, it adds `--stdin` and lets kirimaspice read that text in place of the saved file. It never reads the netlist for its meaning.
 
 | Observed | Result |
@@ -768,6 +770,13 @@ For transistor parameters the schematic builds a name from the selected instance
 **S5, nodes that did not settle.** The reader accepts `nonconvergence` only for a finished run when the recorded and reported exit codes are both 1, the report matches its recorded hash and schema, and its input paths and hashes agree with the verified inputs. It watches the report for changes. The optional object names one to three distinct nets in `nodes`, an `analysis` of `op` or `tran` and a `phase` of `bias` or, only for a transient, `step`. Only a failed step carries the last accepted `time` and the attempted `dt` in seconds. A bad diagnostic leaves the measures and logs available.
 
 **SPICE-06 and SPICE-07**　[The runner](../service/kirimasim_reader/spice_control.py) speaks [`kirimaspice.control/1`](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md) with the program over its standard input and output. No port is opened.
+
+**SPICE-10 and T50.** The [v0.0.5 protocol](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/docs/RUN_CONTROL.md) supports ordinary pauses, settings changes and resuming. The [later `retryStep/1` extension](https://github.com/kurochan001/kirimaspice/blob/60f1a7ae68b1ca6879e889c8c4edcfb6e6bd3490/docs/RUN_CONTROL.md) requires two checks before the first `run`.
+
+1. If the runner advertises `spice.retryStep/1` in `hello.features`, the extension requests `retryStep: true` in `runs.start` for SPICE.
+2. The runner asks kirimaspice for `hello` without parameters. It enables `retryStep/1` only if offered and verifies the reply. An older program keeps the original behavior. Neither the version string nor `--help` establishes retry support.
+
+On `paused` with reason `nonconvergence`, the last accepted time and point count stay fixed. A `set` for the current `failureId` must confirm a change and set `canRetry` before `retry` can use that same identifier. Success advances one accepted step. Another failure gets a new identifier. The service checks `status` after a delayed reply and never resends a retry. [Live marks](spice.md#running) require matching inputs. A saved report cannot resume a run.
 
 - **State.** The snapshot and the record carry `control`: the `state` (`running`, `pausing`, `paused` or `ended`), the `reason` of the pause or the end, and, as far as known, `analysis`, `plot`, `points`, `plots`, `start`, `stop`, `time`, `step` and `pace`. Times are in seconds.
 - **Requests** are checked before they are passed on. The service waits up to one second for the answer. A later one is still read, and the state tells what the request led to.
@@ -836,7 +845,7 @@ For transistor parameters the schematic builds a name from the selected instance
 3. The circuit in the answer is compared with the expected one: the elements by their names with kind, nets, model, value and body, the subcircuits with their ports, and the model cards. The order does not count. If anything differs, nothing is changed.
 4. One edit of the document makes the change. The new circuit is the one of step 2, so the drawing needs no save.
 
-Undo takes the same way with the opposite edits. This needs the fields `end` of the elements, subcircuits and model cards and the list `models` of each circuit, which kirimaspice writes after version 0.0.4. Without `models` the page offers no edits.
+Undo takes the same way with the opposite edits. This needs the fields `end` of the elements, subcircuits and model cards and the list `models` of each circuit, which kirimaspice writes from v0.0.5 on. Without `models` the page offers no edits.
 
 ## 6. VS Code references
 

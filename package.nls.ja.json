@@ -1,6 +1,6 @@
 {
   "displayName": "kirimasim",
-  "description": "kirimasim の保存済み結果の表示と比較、確認後の設計解析とシミュレーション実行ができます。",
+  "description": "SystemVerilog と SPICE のシミュレーションを実行し、回路図を表示して、保存した検証結果を比較できます。",
   "untrusted.description": "制限モードでは説明と通常のテキスト表示だけを使えます。Python の読取サービス、外部ツール、設定した Python のパスは使いません。",
   "virtual.description": "結果は、拡張機能と同じホストの実ファイルのフォルダーからだけ読みます。",
   "container.title": "Kirimasim",
@@ -69,6 +69,6 @@
   "command.changeSpiceSettings": "SPICE シミュレーションの設定を変更…",
   "command.openSpiceSchematic": "SPICE 回路図を開く",
   "command.openSpiceWaveform": "SPICE 波形を開く",
-  "config.spicePath": "このホストにある、信頼済みの kirimaspice の絶対パス。空欄の場合は、`PATH` にある絶対パスのディレクトリーから探します。コマンド `inspect` が必要です（バージョン 0.0.4 以降）。",
+  "config.spicePath": "このホストにある、信頼できる kirimaspice 実行ファイルの絶対パス。空欄の場合は `PATH` の絶対パスのディレクトリから探します。回路図の表示には 0.0.4 以降、編集、実行の制御、信号の追加記録には 0.0.5 以降が必要です。未収束ステップの再試行には、0.0.5 公開後に加わった `retryStep/1` に対応するビルドが必要です。",
   "config.spiceLibraryFolders": "ワークスペースの外にあり、**ネットリストで表示** で開いてよいフォルダーの絶対パス。モデルのライブラリなどを指定します。ほかの場所のファイルは、名前だけを表示します。"
 }

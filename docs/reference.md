@@ -2,7 +2,7 @@
 
 [日本語](reference.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md)
 
-Updated 2026-12-28
+Updated 2026-12-29
 
 Look up commands, settings, files and messages here. The [README](../README.md) shows each workflow step by step. Where this page disagrees with the [specification](spec.md), the specification holds.
 
@@ -10,11 +10,11 @@ Look up commands, settings, files and messages here. The [README](../README.md) 
 
 ## Commands
 
-Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The others act on an item, so they appear only in the views.
+Type `Kirimasim` in the Command Palette. The **Palette** column shows which commands are available there and when they can be used. Commands marked **—** act on an item in a view.
 
-**Commands that can start a tool.** Each one asks for confirmation first.
+**Starting and controlling tools.** Launches require confirmation as described below. Pausing, resuming and retrying a SPICE step send requests to the existing process.
 
-| Command | Palette | In the views | What it starts |
+| Command | Palette | In the views | Program or action |
 | --- | --- | --- | --- |
 | [Run Simulation…](../README.md#run-the-sample-simulation) | Yes | **▶** in the title of **Runs** | kirimasim |
 | [Inspect Design…](../README.md#viewing-a-saved-design-v1) | Yes | — | `kirimasim inspect` |
@@ -26,9 +26,13 @@ Type `Kirimasim` in the Command Palette to list the commands marked **Yes**. The
 | [Open SPICE Schematic](../README.md#drawing-a-spice-netlist-s2) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice inspect`, which simulates nothing. Asks once for each program and folder |
 | [Run SPICE Netlist…](../README.md#running-a-spice-netlist-s1) | Yes | Title bar of a netlist, a `.sp`, `.cir`, `.ckt` or `.spice` file in Explorer | `kirimaspice` once, and `kirimaspice inspect` before and after it |
 | [Run SPICE Netlist Paused…](../README.md#pausing-and-watching-a-run-s3) | Yes | — | The same, but the run waits at the first point of its transient |
-| [Pause](../README.md#pausing-and-watching-a-run-s3), Resume and Step SPICE Simulation, Run SPICE Simulation Until…, Set Pace of SPICE Simulation… | Yes, during a run that can be paused | Waveform panel of the run | Nothing. They send a request to the running kirimaspice |
-| [Change Settings of SPICE Simulation…](../README.md#changing-settings-during-a-run-s4) | Yes, during a run that can be paused | Waveform panel of the run | Nothing. It sends a request to the running kirimaspice. **Run Again from the Start…** in the panel starts `kirimaspice` like **Run SPICE Netlist…** |
-| Retry the Same SPICE Step | Yes, after changing a setting at a failed step | Waveform panel, notification or Command Palette | No. Send a request to the same kirimaspice process |
+| [Pause SPICE Simulation](../README.md#pausing-and-watching-a-run-s3) | During a controlled run | **Pause** in the waveform panel | Pause after the current point |
+| Resume SPICE Simulation | During a controlled run | **Resume** | Continue from an ordinary pause |
+| Step SPICE Simulation | During a controlled run | **Step** | Compute one more point |
+| Run SPICE Simulation Until… | During a controlled run | **Run Until…** | Continue to the first point at or after the specified time |
+| Set Pace of SPICE Simulation… | During a controlled run | **Pace…** | Limit how much simulated time passes per second |
+| [Change Settings of SPICE Simulation…](../README.md#changing-settings-during-a-run-s4) | During a controlled run | **Settings…** in the waveform panel or **Change Settings…** in the notification | Changes settings in the current process. **Run Again from the Start…** starts a new run after confirmation |
+| [Retry the Same SPICE Step](../README.md#retrying-a-failed-step-t50) | Only after a setting change is confirmed at the current failed step | **Retry the Same Step** in the waveform panel or notification | Sends `retry` to the running process. Requires `retryStep/1`, added after kirimaspice v0.0.5 |
 | [Open Waveform in Surfer…](../README.md#opening-a-waveform-in-surfer-v2) | Yes | A simulation with a waveform in **Runs**, an item with a VCD in **Formal** or **Coverage / UNR**, an attempt with a waveform, a trace or a diagnostic rerun in **Regression**, a `.vcd`, `.fst` or `.ghw` file in Explorer | Surfer |
 | [New UVM Project](uvm.md#create-and-open) | Yes | Title of **Project** | `dv.py create` of the chosen template |
 
@@ -75,7 +79,7 @@ The extension runs on the host of the workspace. For WSL2 and Remote SSH, **User
 | `kirimasim.unrPath` | empty: `kirimasim-unr` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.regressPath` | empty: `kirimasim-regress` on `PATH` | Absolute path | User | From the next confirmation dialog |
 | `kirimasim.surferPath` | empty: `surfer` on `PATH` | Absolute path | User | From the next confirmation dialog |
-| `kirimasim.spicePath` | empty: `kirimaspice` on `PATH` | Absolute path. Needs the command `inspect`, in 0.0.4 and later, and for [editing](../README.md#editing-the-netlist-s7b) its option `--stdin`, which came after 0.0.4 | User | From the next drawing. Another program is confirmed again |
+| `kirimasim.spicePath` | empty, search `PATH` for `kirimaspice` | Absolute path to the executable on the workspace host. [Version requirements](../README.md#spice-versions) include v0.0.4 for drawing, v0.0.5 for editing, control and extra signals, and a later build for retry | User | Next drawing or run. A different executable needs confirmation |
 | `kirimasim.spiceLibraryFolders` | none | Absolute paths of folders | User | From the next drawing |
 | `kirimasim.uvmTemplate.path` | empty: choose a folder | Absolute path of a Git clone | User | From the next project |
 | `kirimasim.runTimeoutSeconds` | 600 | 1–86400 seconds | User, workspace or folder | From the next run |
@@ -139,7 +143,7 @@ Each run gets a new directory `runs/<id>/` in the workspace folder. `<id>` has 3
 | `native/report.json` or `informal/report.json` | — | — | — | — | — | — | Yes | — |
 | `scan/manifest.json` and three more files | — | — | — | — | — | — | — | Yes |
 
-A SPICE run writes `request.json`, `completion.json`, both logs, `waves.raw`, `waves.ssf`, `kirimaspice.json` with the measures, for AC and distortion `waves_ac.csv` and `waves_disto.csv`, after a [change of its settings](../README.md#changing-settings-during-a-run-s4) `changes.jsonl`, and what commands of the netlist write.
+A SPICE run keeps `request.json`, `completion.json` and the logs. Depending on the analysis and program it can also produce `waves.raw`, `waves.ssf`, `waves_ac.csv`, `waves_disto.csv` and files requested by the netlist. kirimaspice v0.0.5 and later write `kirimaspice.json` with measures and, for a final Newton failure with known nodes, `nonconvergence`. Confirmed [settings changes](../README.md#changing-settings-during-a-run-s4) go to `changes.jsonl`.
 
 A rerun writes `request.json`, `completion.json` and both logs, and `kirimasim-regress` fills `regression/` with `regression.json`, `results.jsonl`, `plan.json` and the directories of the attempts.
 
@@ -157,11 +161,13 @@ preset 4   … --code-coverage=line,branch,expression,fsm ./<source>…
 preset 5   … --code-coverage=line,branch,toggle,expression,fsm ./<source>…
 formal     <top> <depth> ./<dut> runs/<id>/native        (or runs/<id>/informal)
 UNR scan   scan ./<plan> --out runs/<id>/scan
-SPICE run  --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf [--set=<name>=<value> …] ../../<netlist>        (started in runs/<id>/)
+SPICE run  --control=stdio --log-level=warning --raw-binary-out=waves.raw -o waves.ssf --result=kirimaspice.json [--set=<name>=<value> …] [--probe=<signal> …] ../../<netlist>   (in runs/<id>/)
 regression run ./<plan> --root ./<root> [--test <test> …] [--tag <tag>] [--random-seeds] [--coverage] [--wave-rerun] --out runs/<id>/regression
 UVM        scripts/dv.py regress --tag <tag> [--wave-rerun] [--evidence] [--formal] --out runs/<id>/regression        (started with Python)
 rerun      run --rerun ./<regression> --root ./<root> --test <test> --wave-rerun --out runs/<id>/regression
 ```
+
+The SPICE example shows v0.0.5. After confirmation the service checks `kirimaspice --help` and omits unsupported `--control` and `--result` options. A request to pause on startup, override settings or record extra signals requires the corresponding option. [Retry support](interfaces.md#spice-netlists) is checked separately with `hello`.
 
 | Question | Answer |
 | --- | --- |
@@ -290,10 +296,11 @@ The [figure in the README](../README.md#opening-rtl-from-coverage) shows the ord
 | A file that the netlist uses changed during the run… | Another program or an edit wrote it meanwhile | Run it again |
 | … is not the file that the run wrote… | Its SHA-256 differs from the record | Run the netlist again |
 | This is a raw file of LTspice… | Its format is another one | Export the data there in another format. The panel reads what kirimaspice and ngspice write |
-| This kirimaspice cannot pause… | It is version 0.0.4 or older, so nothing was started | [Build a newer one](../README.md#pausing-and-watching-a-run-s3), or choose **Run SPICE Netlist…** |
+| This kirimaspice cannot pause… | The program lacks `--control stdio` | Use kirimaspice v0.0.5 or later, or run without pausing |
 | There is no simulation that can be paused… | The run has ended, or its kirimaspice is version 0.0.4 or older | Start it with **Run SPICE Netlist Paused…** |
-| This kirimaspice cannot change settings during a run… | It takes requests, but was built before `set` came | [Build a newer one](../README.md#changing-settings-during-a-run-s4) |
-| This kirimaspice takes no other values than those of the netlist… | It was built before the option `--set` came, so nothing was started | [Build a newer one](../README.md#changing-settings-during-a-run-s4), or use **Copy as .OPTIONS** and run the netlist |
+| This kirimaspice cannot change settings during a run… | The program does not offer `set` | Use kirimaspice v0.0.5 or later |
+| This kirimaspice does not support --set… | The program cannot start a new run with the chosen values | Use kirimaspice v0.0.5 or later, or use **Copy as .OPTIONS** and edit the netlist |
+| This kirimaspice does not support --probe… | The program cannot record additional signals on request | Use kirimaspice v0.0.5 or later and confirm the extra signals in the new run |
 | The run ended without a complete record… | The service or the program ended early | The points in the panel are complete. Run it again for the rest |
 | the header promises … the rest is missing | The program ended while it wrote the file | Use the complete points, or run it again |
 
@@ -303,7 +310,7 @@ Nothing has changed after any of these messages, except the last one.
 
 | Message | Cause | Next step |
 | --- | --- | --- |
-| Editing needs a kirimaspice after version 0.0.4… | The program has no `inspect --stdin` | Build the branch `main` of kirimaspice |
+| Editing needs kirimaspice 0.0.5 or later… | The program lacks `inspect --stdin` | [Build kirimaspice v0.0.5 or later](../README.md#spice-versions) and check `kirimasim.spicePath` |
 | Nothing was changed, because kirimaspice could not read the netlist after this edit… | The value is not complete, or an inductor was deleted that a `K` line still names | Correct the value, or delete the other element first |
 | Nothing was changed, because the circuit would differ from what you asked for… | The edit would change more than intended, for example a value that contains a comment sign | Edit the line in the netlist |
 | This is written in …, or This subcircuit is defined in … | It stands in an included file | Open that file by itself |
@@ -391,6 +398,9 @@ They appear under the result in **Runs**. The result stays readable.
 | Draw a SPICE netlist and move its symbols | Tested | Tested | Not tested | Not tested | No |
 | Edit a SPICE netlist in its schematic | Tested | Tested | Not tested | Not tested | No |
 | Run a SPICE netlist and show its waveforms | Tested | Tested | Not tested | Not tested | No |
+| Pause a SPICE transient, change settings and read live waveforms | Tested | Not tested | Not tested | Not tested | No |
+| Read SPICE measures and operating values, request extra signals and mark unsettled nodes | Tested | Not tested | Not tested | Not tested | No |
+| [Retry a failed transient step](../README.md#retrying-a-failed-step-t50) with `retryStep/1` | Tested | Not tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a regression | Tested | Tested | Not tested | Not tested | No |

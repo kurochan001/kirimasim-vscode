@@ -4,6 +4,8 @@
 
 Run SystemVerilog simulations with [kirimasim](https://github.com/kurochan001/kirimasim) and look into the results without leaving VS Code. Compare what simulation missed with what formal verification reached, open the RTL behind a count, and draw a module as a schematic.
 
+For analog circuits, use [kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5). [Build it from source](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/README.md#building) on the workspace host and set `kirimasim.spicePath` to its executable. Open a trusted `.sp` file, then choose **Open SPICE Schematic** or **Run SPICE Netlist…**. The first [extension release, v0.1.0](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0), predates these commands. [Build the extension from main](../README.md#building-and-testing) to try them.
+
 The extension compares results only after it has checked that they come from the same design. It never shows an undecided result as proven. Saved results are read-only, and each run writes to a new directory.
 
 ![A schematic beside the Design view, which lists the module accumulator with its children link, front, half[0].add and half[1].add. The ports take, raw, clk and clear enter on the left, and busy, held, high and low leave on the right.](images/v3-schematic.png)
@@ -17,7 +19,9 @@ The extension compares results only after it has checked that they come from the
 | [Inspect a design](../README.md#viewing-a-saved-design-v1) and [draw schematics](../README.md#drawing-a-schematic-v3) | kirimasim 0.7.4 or later |
 | [Draw the circuit of a SPICE netlist](../README.md#drawing-a-spice-netlist-s2) beside the text | [kirimaspice](https://github.com/kurochan001/kirimaspice) 0.0.4 or later |
 | [Run a SPICE netlist](../README.md#running-a-spice-netlist-s1) and look at its waveforms | kirimaspice 0.0.4 or later |
-| [Pause a SPICE run](../README.md#pausing-and-watching-a-run-s3) and watch its waveforms grow | A kirimaspice newer than 0.0.4 |
+| [Edit the netlist](../README.md#editing-the-netlist-s7b), [pause](../README.md#pausing-and-watching-a-run-s3) or [change settings](../README.md#changing-settings-during-a-run-s4) during a transient | kirimaspice 0.0.5 or later |
+| View measures and [transistor operating values](../README.md#values-on-the-schematic-s5), record missing signals or locate unsettled nodes after a failure | kirimaspice 0.0.5 or later |
+| [Retry the same step](../README.md#retrying-a-failed-step-t50) after changing a Newton setting | A build of kirimaspice with `retryStep/1`, added after v0.0.5 |
 | [Open a waveform](../README.md#opening-a-waveform-in-surfer-v2) at a signal and a time | Surfer 0.7.0 and a local folder |
 | [Create a UVM project](../README.md#new-uvm-project) | Git and a clone of [kirimasim-uvm-template](https://github.com/kurochan001/kirimasim-uvm-template) |
 | [Run formal verification](../README.md#running-formal-verification-v1) | [kirimasim-formal-native](https://github.com/kurochan001/kirimasim-formal-native) or [kirimasim-formal](https://github.com/kurochan001/kirimasim-formal) |

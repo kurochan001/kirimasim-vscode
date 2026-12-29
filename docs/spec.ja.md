@@ -2,7 +2,7 @@
 
 [English](spec.md) · [README](../README.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · [開発引き継ぎ](../HANDOFF.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月27日更新
+仕様案 0.2 · 2026年12月29日更新
 
 ## 1. 目的と設計判断
 
@@ -92,7 +92,7 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 
 ### SPICE ネットリスト
 
-[kirimaspice](https://github.com/kurochan001/kirimaspice) のネットリストへの対応は、[SPICE 対応計画](spice.ja.md)の段階 S0〜S7 に沿って進めます。S1 を実装し、[SPICE-04、SPICE-05、SPICE-07](spice.ja.md#波形) に従って、ネットリストを実行し、波形を表示します。S2 を実装し、[SPICE-01〜SPICE-03](spice.ja.md#回路図とクロスプロービング) に従ってネットリストの回路を表示します。S7a と S7b も実装し、[SPICE-12](spice.ja.md#作図) に従って、記号を動かし、回路図からネットリストを編集できます。S3 と S4 も実装し、[SPICE-05〜SPICE-09](spice.ja.md#実行) に従って、実行を一時停止し、途中の波形を見て、設定を変えられます。S5 では、測定結果の表と、選んだトランジスターの動作点の値を含む回路図への値の表示を実装しました。未記録の電流や動作点の値は、確認して再実行すると記録できます。どの段階も、着手には承認が必要です。[第1節](#1-目的と設計判断)の例外も承認されています。
+[SPICE 対応計画](spice.ja.md)は S0〜S7 を定めています。拡張機能の `main` は S1〜S5 と S7 を実装済みです。公開版 VSIX v0.1.0 にはこれらのコマンドはありません。必要なシミュレーターは[対応バージョン](../README.ja.md#kirimaspice-の対応バージョン)を参照してください。S5 の測定結果、動作点の値、実行失敗後の未収束ノードの表示には kirimaspice v0.0.5 が使えます。[SPICE-10](spice.ja.md#実行) の再試行には `retryStep/1` 対応版を使います。どの段階も着手には承認が必要です。[第1節](#1-目的と設計判断)の例外は承認済みです。
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
@@ -101,7 +101,8 @@ V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirima
 | `kirimasim.startSpicePaused` | S3 | `kirimasim.runSpice` と同じ。ただし、過渡解析の最初の点で止まって待つ。待てないプログラムなら、何も起動しない |
 | `kirimasim.pauseSpice` ・ `kirimasim.resumeSpice` ・ `kirimasim.stepSpice` ・ `kirimasim.runSpiceUntil` ・ `kirimasim.paceSpice` | S3 | このウィンドウの、要求を受け付ける実行に要求を1つ送る。相手は、使用中の波形パネルの実行、なければただ1つの実行、複数あれば利用者が選んだ実行。プログラムは起動しない。`kirimasim.cancelRun` は実行を終わらせ、計算済みの点を残す |
 | `kirimasim.changeSpiceSettings` | S4 | 設定、電源、抵抗の新しい値を尋ね、上と同じように選んだ実行に、1つの要求として送る。プログラムは起動しない。その後、パネルから、これらの値で最初から実行し直す（確認あり）ことと、ネットリスト用の行としてコピーすることができる。ネットリストは変えない |
-| `kirimasim.openSpiceWaveform` | S1 | SPICE3 の raw ファイルか、kirimaspice の AC の表を、[波形のパネル](../README.ja.md#spice-のネットリストを実行するs1)で開く。プログラムは起動しない |
+| `kirimasim.retrySpice` | S5・T50 | 未収束で停止中の過渡解析で、その失敗に対する設定の変更が確認されたら、最後の確定点から同じステップを試し直す。成功すると 1 ステップだけ確定して一時停止する。実行中のプロセスが `retryStep/1` に対応しているときに使える |
+| `kirimasim.openSpiceWaveform` | S1 | SPICE3 の raw ファイル、または kirimaspice の AC 解析や歪み解析の CSV ファイルを[波形パネル](../README.ja.md#spice-のネットリストを実行するs1)で開く。シミュレーターは起動しない |
 
 確認が一度だけなのは、実行のたびに確認する RUN-01 の例外です。求解をせず、ファイルも書かない `inspect` だけに認めます。実行記録は作らず、答えはメモリーにだけ置きます。
 

@@ -2,7 +2,7 @@
 
 [日本語](glossary.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-25
+Draft specification 0.2 · Updated 2026-12-29
 
 Short explanations of the terms used in the documents of this extension. The exact definitions are in the [specification](spec.md) and the [interfaces](interfaces.md); where this glossary disagrees with them, the specification holds. Examples are taken from the bundled [formal example](example/report.json), [simulation result](example/runs/example/idle-result.json) and [UNR scan](example/scan/report.json).
 
@@ -22,7 +22,7 @@ Short explanations of the terms used in the documents of this extension. The exa
 | P8, P9, P12 | Plans of the main project. P8 covers design inspection, P9 controls paused execution and P12 covers code measurements. V1 uses P8 static queries and P12 line, branch, expression and FSM data |
 | UVM | Universal Verification Methodology. [New UVM Project](uvm.md) prepares a verification project from a local template |
 | UVM U0–U9 | [Project integration stages](uvm.md#uvm-integration-plan). U0 defines the CLI and JSON contract, U1 provides the generator, U2 adds the VS Code commands and U3 tests the two together |
-| SPICE S0–S7 | The [stages of the SPICE support](spice.md#stages) with kirimaspice. The prototype S0, S1 with runs and waveforms, S2 with schematics, S3 with pauses, S7 with drawing and the values of S5 are done. K1–K7 are the additions that the stages need in kirimaspice |
+| SPICE S0–S7 | [Stages of SPICE support](spice.md#stages). S0 is the prototype. S1–S5 cover runs, schematics, live control, settings, measurements and diagnostics. S7 adds layout and editing. S6 is future work. K1–K7 identify simulator features |
 | Netlist | The text that describes a circuit for a SPICE simulator, with one line for each element and the names of the nets at its terminals |
 | UNR U0–U2 | Stages of kirimasim-unr. U0 is `scan`; U1a and U1b search for witnesses and compare with the native checker; U2 checks proofs. The extension runs U0 and opens saved U1 results. Proofs from U2 are not displayed yet |
 
@@ -94,6 +94,9 @@ Short explanations of the terms used in the documents of this extension. The exa
 | `kirimasim.coverage/1` | The measurements that kirimasim writes with `--coverage`. V0 reads `directives`; V1 extends to bins and code instrumentation (`code`) |
 | `directives` | The records of `kirimasim.coverage/1` for cover statements: the kind, full name and source of each, with `attempts`, `successes` and `vacuous` for a `cover-property`, and `attempts` and `matches` for a `cover-sequence` |
 | `kirimaspice.inspect/1` | The circuit of a netlist that `kirimaspice inspect` writes to standard output. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines it. Handled in S2 |
+| `kirimaspice.result/1` | The JSON report written by `--result`. It can contain measures and `nonconvergence.nodes` when a Newton solve finally fails |
+| `kirimaspice.control/1` | The protocol for controlling a running simulation over standard input and output. Available in kirimaspice v0.0.5 |
+| `retryStep/1` | Optional extension of the control protocol after v0.0.5. A transient can pause on a failed step and retry it after a settings change (T50) |
 | `kirimasim.introspect/1` | Static information about the design that `kirimasim inspect` writes to standard output: hierarchy, ports and parameters. Handled in V1. With `--schematic` it also holds the graphs of V3 |
 | `stage` and `end.reason` | How far the run progressed, and how the simulation ended. `finish`, `quiescent`, `stop`, `time_limit` and others are distinguished |
 | Preset | One of the four fixed sets of measurements for **Run Simulation…**. It decides whether a waveform and code coverage are recorded. [How to choose](faq.md#which-measurement-preset-should-i-choose) |

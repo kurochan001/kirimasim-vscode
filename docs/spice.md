@@ -2,20 +2,21 @@
 
 [日本語](spice.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [UVM plan](uvm.md#uvm-integration-plan) · [Glossary](glossary.md)
 
-Proposal of 2026-12-25, with the order of the stages decided on 2026-12-27 · **S1–S4 and S7 are implemented: the extension [draws the circuit of a netlist](../README.md#drawing-a-spice-netlist-s2), lets you [move its symbols](../README.md#moving-the-symbols-s7a) and [edit it](../README.md#editing-the-netlist-s7b) there, and [runs it and shows its waveforms](../README.md#running-a-spice-netlist-s1), also [while it is computed, with pauses](../README.md#pausing-and-watching-a-run-s3) and [changes of its settings](../README.md#changing-settings-during-a-run-s4).** The prototype S0 and the additions K1–K4 and K7 are done as well. The [result of S0](spice-s0.md) supports decisions 3, 5 and 6 and proposes four changes, which this text contains. The [other stages](#stages) are not implemented. [Approvals](#approvals) lists what is decided. Based on this repository at `a87ab79` and [kirimaspice at `9c83e8f`](https://github.com/kurochan001/kirimaspice/tree/9c83e8f771616a05eee833efcd3d651ab6d5ff01).
+**Status on 2026-12-29.** The [S0 prototype](spice-s0.md) is complete. The extension's `main` implements S1–S5 and S7. S6 remains open. [Version requirements](../README.md#spice-versions) distinguish the released simulator from the optional retry protocol. See [stages](#stages) and [approvals](#approvals).
 
-The extension should also serve [kirimaspice](https://github.com/kurochan001/kirimaspice), the SPICE simulator of the series: draw the circuit of a netlist, link netlist, schematic and waveform, let the user draw a circuit, and start, pause, stop and reconfigure a running transient. The stages S0–S7 below are a track of their own. V0–V4, U0–U9 and the UNR stages do not change.
+[kirimaspice](https://github.com/kurochan001/kirimaspice) reads and runs the circuit. The extension links the netlist, schematic and waveforms, edits the netlist and controls a running transient. S0–S7 are separate from V0–V4, U0–U9 and the UNR stages.
 
 | Wanted | Proposal | Stage | Needs from kirimaspice |
 | --- | --- | --- | --- |
 | Analog waveforms | A waveform panel in VS Code for SPICE results. Surfer stays the viewer for digital waveforms | S1 | Nothing |
 | Schematic | Drawn from the circuit that kirimaspice read, with SPICE symbols | S2 | [K1](#what-kirimaspice-has-to-add) |
 | Cross-probing | One selection, shown in the netlist, the schematic and the waveform | S2, and with the waveform S1 | K1 |
-| Draw a circuit | Place and wire symbols in the schematic. The netlist stays the source, and a file beside it holds the positions | S7 | K1 |
+| Draw a circuit | Place and wire symbols. The netlist holds the circuit and a file beside it holds the positions | S7 | K1, plus K7 for editing |
 | Start, stop | Batch runs with today's program | S1 | Nothing |
 | Pause, resume, live waveforms | A control mode of the program | S3 | K2, K3 |
 | Change the method and other settings during a run | Applied at the next accepted time point and recorded | S4 | K4 |
 | Added by this plan | Values on the schematic, currents of any terminal, the nodes that did not converge, a table of measures | S5 | K5, K6 |
+| Retry a failed transient step | Pause at the last accepted point, change a setting and try the step again | S5 · T50 | `retryStep/1` after v0.0.5 |
 
 [Example](#an-example-session) · [Findings](#what-was-checked-first) · [Decisions](#decisions) · [Requirements](#requirements) · [Additions to kirimaspice](#what-kirimaspice-has-to-add) · [Stages](#stages) · [Tests](#tests) · [Approvals](#approvals)
 
@@ -281,7 +282,7 @@ S2 also registers the language `spice` for `.sp`, `.cir`, `.ckt` and `.spice`, w
 
 ## What kirimaspice has to add
 
-These are requests to the [kirimaspice repository](https://github.com/kurochan001/kirimaspice). Each needs a proposal and an approval there. This plan does not change that repository.
+[kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) includes K1–K7. K1 was already available in v0.0.4. T50 also needs the optional [`retryStep/1` protocol](https://github.com/kurochan001/kirimaspice/blob/60f1a7ae68b1ca6879e889c8c4edcfb6e6bd3490/docs/RUN_CONTROL.md) added after v0.0.5.
 
 | | Addition | Used by |
 | --- | --- | --- |
@@ -291,7 +292,7 @@ These are requests to the [kirimaspice repository](https://github.com/kurochan00
 | K4, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md#settings-during-a-run) | One function of the transient solver that changes settings at an accepted point, used by `get` and `set` and later by the C interface. For a run from the start, [`--set`](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.md#other-values-than-in-the-netlist) gives the same settings in place of those of the netlist | S4 |
 | K5, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_RESULT.md) | `--result=<file>` with the version, arguments, exit code, hashes of the files read, measures and the reason of a failure | S5 |
 | K6, [done](https://github.com/kurochan001/kirimaspice/blob/main/docs/REFERENCE_MANUAL.md#further-signals-in-the-output-files) | `--probe=<signal>` to record further voltages, currents and operating values without editing the netlist | S5 |
-| K7 | `inspect --stdin`, which reads the text of a netlist that is not saved yet, a list of the model cards with their places, and the end of every element. [Done](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) with [`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) | S7b |
+| K7, [done](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/docs/INSPECT.md) | `inspect --stdin`, which reads the text of a netlist that is not saved yet, a list of the model cards with their places, and the end of every element, added in [`1e692a9`](https://github.com/kurochan001/kirimaspice/commit/1e692a9) | S7b |
 
 K1 came with [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e20) and is in version 0.0.4 of kirimaspice. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/INSPECT.md) defines the format. Shortened, with one element of [cmos_inverter.sp](https://github.com/kurochan001/kirimaspice/blob/main/examples/cmos_inverter.sp), it looks as follows. Every element of the circuit appears, and `files` lists what was read. Lines and columns count from 1, and columns count bytes, as in kirimasim.
 
@@ -308,7 +309,7 @@ K1 came with [`b0b1e20`](https://github.com/kurochan001/kirimaspice/commit/b0b1e
  "instances": [], "supplies": [{"net": "vdd", "source": "VDD", "volts": 1.8}], "globals": []}
 ```
 
-K3 came with [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) and is not in a release yet. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md) defines the messages. Requests carry an `id`, and events do not. `points` tells the reader how much of the raw file is complete. Shortened, a run looks as follows. `get` and `set` came with K4 in [`49cb2dd`](https://github.com/kurochan001/kirimaspice/commit/49cb2dd), and the option `--set` in [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa).
+K3 came with [`bc2f94c`](https://github.com/kurochan001/kirimaspice/commit/bc2f94c) and is available in v0.0.5. [Its page](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md) defines the messages. Requests carry an `id`, and events do not. `points` tells the reader how much of the raw file is complete. Shortened, a run looks as follows. `get` and `set` came with K4 in [`49cb2dd`](https://github.com/kurochan001/kirimaspice/commit/49cb2dd), and the option `--set` in [`8bd87fa`](https://github.com/kurochan001/kirimaspice/commit/8bd87fa).
 
 ```text
 → {"id":1,"method":"hello"}
@@ -355,7 +356,7 @@ Between the extension and the service, S2 has added [`spice.preview`, `spice.ins
 2. **S2**, implemented, shows the circuit of a netlist, placed as [S0](spice-s0.md#schematics) tried it. S1 then links it to the waveforms.
 3. **S7** adds drawing to the page of S2. **S7a** moves the symbols, and **S7b** edits the netlist with the help of **K7** in kirimaspice. All three are implemented.
 
-**S1** followed on 2026-12-28. It needs nothing from kirimaspice beyond K1. The same holds for the **values on the schematic**, the first part of S5, which followed on the same day. **S3**, with K2 and K3, came next, then **S4** with K4, and then the **table of measures** and the **missing currents** of S5 with K5 and K6, all also on 2026-12-28. K6 also supplies the operating values of the selected transistor. The order of the other stages is not decided. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
+**S1** followed on 2026-12-28. It needs nothing from kirimaspice beyond K1. The same holds for the **values on the schematic**, the first part of S5, which followed on the same day. **S3**, with K2 and K3, came next, then **S4** with K4, and then the **table of measures** and the **missing currents** of S5 with K5 and K6, all also on 2026-12-28. K6 also supplies the operating values of the selected transistor. On 2026-12-29 the extension also supported retry after a failed transient step. S6 awaits a separate decision. S7 and P14 M2 do not touch the same page: the SPICE schematic has one of its own.
 
 ## Tests
 
@@ -394,6 +395,8 @@ The maintainer decided the first two on 2026-12-25, numbers 4, 5 and 7 on 2026-1
 9. The values on the schematic as [SPICE-13](#waveforms) states them, as a first part of S5. **Decided on 2026-12-28**, under the maintainer's advance approval of recommended choices. They need nothing new from kirimaspice.
 10. Show the operating values of the selected transistor below the schematic. Offer a new run with the missing signal and ask before starting it. Keep the netlist intact. **Approved on 2026-12-28** for this part of S5.
 11. Mark nodes after a failed run as described under SPICE-10. **Approved on 2026-12-28.** Pausing and retrying that step are outside this approval.
+
+The later [T50 implementation and tests](history.md#retrying-a-failed-transient-step-t50-2026-12-29) cover pausing and retrying at a failed transient step with `retryStep/1`.
 
 ## Sources
 
