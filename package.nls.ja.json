@@ -6,6 +6,7 @@
   "container.title": "Kirimasim",
   "command.openLintReport": "lint 報告を開く…",
   "command.showLintFindings": "lint の指摘を表示…",
+  "command.showRelatedLintLocations": "lint の関連位置を表示…",
   "command.toggleLintSummaries": "lint の行末表示を切り替え",
   "command.clearLintReports": "lint 報告をすべて閉じる",
   "command.openWaveform": "波形を Surfer で開く…",

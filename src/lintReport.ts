@@ -1,4 +1,4 @@
-// P1 saved reports. Only the verified range returned by the workspace reader can open an editor.
+// Saved lint reports and related locations. Only the verified range returned by the workspace reader can open an editor.
 import { createHash } from 'node:crypto';
 import { isObject, Json, ListItem } from './protocol';
 import { logText } from './records';
@@ -6,16 +6,20 @@ import type { Translate } from './text';
 
 export type Span = [number, number, number, number];
 type Severity = 'error' | 'warning' | 'advice';
-export interface Finding {
-  rule: string;
-  severity: Severity;
-  summary: string;
+export interface LintLocation {
   message: string;
-  details: string;
   position: string;
   file?: string;
   span?: Span;
   reason?: string;
+}
+
+export interface Finding extends LintLocation {
+  rule: string;
+  severity: Severity;
+  summary: string;
+  details: string;
+  related: LintLocation[];
   originals: { origin: string; id: string; message: string; span: Span }[];
 }
 
@@ -44,6 +48,14 @@ function oneLine(text: string): string {
   return logText(text).replace(/[\x00-\x1f\u2028-\u202e\u2066-\u2069]/g, ' ');
 }
 
+function place(row: Record<string, unknown>, message: string, t: Translate): LintLocation {
+  const loc = isObject(row.location) ? row.location : undefined;
+  const position = loc ? oneLine([loc.path, loc.line, loc.column].join(':')) : '';
+  const file = typeof row.file === 'string' ? row.file : undefined;
+  const span = file && !row.reason ? range(row.range) : undefined;
+  return { message, position, file, span, reason: span ? undefined : reason(row.reason, t) };
+}
+
 export function finding(row: ListItem, t: Translate): Finding {
   const severity = row.severity;
   if (typeof row.ruleId !== 'string' || typeof row.message !== 'string'
@@ -52,9 +64,11 @@ export function finding(row: ListItem, t: Translate): Finding {
   }
   const rule = oneLine(row.ruleId);
   const summary = oneLine(typeof row.summary === 'string' ? row.summary : row.message);
-  const message = logText(row.message);
-  const loc = isObject(row.location) ? row.location : undefined;
-  const position = loc ? oneLine([loc.path, loc.line, loc.column].join(':')) : '';
+  const source = place(row, logText(row.message), t);
+  const related = source.span && Array.isArray(row.related) ? row.related.filter(isObject).map((link) =>
+    place(link, typeof link.message === 'string' && link.message ? oneLine(link.message) : t('Related location'), t)) : [];
+  const references = related.length ? [t('Related locations'), ...related.map((r) =>
+    [r.message, r.position, r.reason].filter(Boolean).join(' · '))] : [];
   const evidence = isObject(row.evidence) && Object.keys(row.evidence).length
     ? [t('Evidence (example values are illustrative)'), logText(JSON.stringify(row.evidence, null, 2))] : [];
   const originals: Finding['originals'] = [];
@@ -64,11 +78,9 @@ export function finding(row: ListItem, t: Translate): Finding {
       originals.push({ origin: diag.origin, id: diag.id, message: diag.message, span });
     }
   }
-  const file = typeof row.file === 'string' ? row.file : undefined;
-  const span = file && !row.reason ? range(row.range) : undefined;
-  const header = [rule, severity, row.status, row.confidence, position].filter(Boolean).join(' · ');
-  return { rule, severity, summary, message, position, file, span, originals,
-    details: [header, message, ...evidence].join('\n\n'), reason: span ? undefined : reason(row.reason, t) };
+  const header = [rule, severity, row.status, row.confidence, source.position].filter(Boolean).join(' · ');
+  return { ...source, rule, severity, summary, originals, related,
+    details: [header, source.message, ...evidence, ...references].join('\n\n') };
 }
 
 /** Keep the first finding on ties and expose every finding through its own hover and diagnostic. */

@@ -782,6 +782,7 @@ export function activate(context: vscode.ExtensionContext): Api {
 
   register('kirimasim.openLintReport', (uri?: vscode.Uri) => trusted() && lint.choose(uri));
   register('kirimasim.showLintFindings', () => trusted() && lint.show());
+  register('kirimasim.showRelatedLintLocations', () => trusted() && lint.related());
   register('kirimasim.toggleLintSummaries', () => trusted() && lint.toggle());
   register('kirimasim.clearLintReports', () => lint.clear());
 

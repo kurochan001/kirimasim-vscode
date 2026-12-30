@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 from typing import Any
 
@@ -183,8 +184,12 @@ def _finding(raw: Any, index: int) -> Item:
         for key in ("ruleId", "fingerprint", "expires", "reason", "reviewer"):
             c.text(waiver, key)
         _require(all(waiver[k] == doc[k] for k in ("ruleId", "fingerprint")), "waiver")
-    for related in c.array(doc, "relatedLocations"):
-        _require(_location(related) is not None, "relatedLocations")
+    related = []
+    for raw in c.array(doc, "relatedLocations"):
+        link = c.obj(raw, "relatedLocations")
+        related.append({"location": _location(link), "message": c.text(link, "message", optional=True, empty=True)})
+    if related:
+        row["related"] = related
     originals = []
     for raw in c.array(doc, "originalDiagnostics", optional=True) or []:
         diag = c.obj(raw, "originalDiagnostics")
@@ -241,14 +246,15 @@ def _map_file(data: bytes, rows: list[Record]) -> str | None:
     return hashlib.sha256(text.replace("\r\n", "\n").replace("\r", "\n").encode()).hexdigest()
 
 
-def _group(items: list[Item], inputs: dict[str, str]) -> dict[str, list[Record]]:
+def _group(items: list[Item], inputs: dict[str, str], external: set[str]) -> dict[str, list[Record]]:
+    """Source, original diagnostic and related declaration use the same byte-to-UTF-16 table."""
     groups: dict[str, list[Record]] = {}
-    for item in items:
-        row = item.row
+
+    def register(row: Record) -> None:
         loc = row["location"]
         if loc is None:
             row["reason"] = "no-location"
-        elif row.get("scope") == "external" or row["status"] == "waived":
+        elif row.get("scope") == "external" or row.get("status") == "waived":
             row["reason"] = "external" if row.get("scope") == "external" else "waived"
         elif "unmappedReason" in loc:
             row["reason"] = loc["unmappedReason"]
@@ -257,17 +263,28 @@ def _group(items: list[Item], inputs: dict[str, str]) -> dict[str, list[Record]]
                 file = _path(loc["path"])
             except ReaderError:
                 row["reason"] = "outside"
-                continue
+                return
             if file not in inputs:
                 row["reason"] = "untracked"
-                continue
-            row["file"] = file
-            groups.setdefault(file, []).append(row)
-            # Original language diagnostics can have a narrower range than the lint finding.
-            for original in row.get("originals", ()):
-                where = original["location"]
-                if where and where["path"] == loc["path"] and "endLine" in where:
-                    groups[file].append(original)
+            elif file in external:
+                row["reason"] = "external"
+            else:
+                row["file"] = file
+                groups.setdefault(file, []).append(row)
+
+    for item in items:
+        row = item.row
+        register(row)
+        if "file" not in row:
+            row.pop("related", None)
+            continue
+        for link in row.get("related", ()):
+            register(link)
+        # Original language diagnostics can have a narrower range than the lint finding.
+        for original in row.get("originals", ()):
+            where = original["location"]
+            if where and where["path"] == row["location"]["path"] and "endLine" in where:
+                groups[row["file"]].append(original)
     return groups
 
 
@@ -314,7 +331,11 @@ def read(root: Root, params: Record, depth: int) -> Opened:
             policies_by_path[_path(policy["path"])] = (kind, affected)
         else:
             _require(not affected, "policyFiles")
-    by_file = _group(items, files)
+    external = {_path(f["path"]) for f in doc["inputs"] if f.get("role") == "external"}
+    excluded = {Path(os.path.normpath(os.path.join(root.real, d))) for d in doc["configuration"]["externalDirs"]}
+    if excluded:
+        external.update(name for name in files if not excluded.isdisjoint(Path(root.real, name).parents))
+    by_file = _group(items, files, external)
     editors = []
     for path, digest in (files | policies).items():
         source = load(path)

@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { ServiceClient } from './client';
-import { editorHash, finding, Finding, Span, summaries, targets } from './lintReport';
+import { editorHash, finding, Finding, LintLocation, Span, summaries, targets } from './lintReport';
 import { ListResult, OpenResult, ServiceError } from './protocol';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { noLinks } from './text';
@@ -11,6 +11,10 @@ const t = vscode.l10n.t;
 const warn = (text: string) => void vscode.window.showWarningMessage(noLinks(text));
 const stale = () => t('The lint selection or an input changed. Open the report again after checking the files.');
 const asRange = (span: Span) => new vscode.Range(...span);
+
+interface RelatedPick extends vscode.QuickPickItem {
+  target: LintLocation;
+}
 
 interface Report {
   folder: vscode.WorkspaceFolder;
@@ -301,6 +305,12 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider {
       const diag = new vscode.Diagnostic(asRange(row.span!), row.message, severities[row.severity]);
       diag.source = 'kirima-lint';
       diag.code = row.rule;
+      // VS Code can follow links in this already verified document. Other files need a fresh check before opening.
+      const links = row.related.flatMap((item) => item.file === row.file && item.span
+        ? [new vscode.DiagnosticRelatedInformation(new vscode.Location(doc.uri, asRange(item.span)), item.message)] : []);
+      if (links.length) {
+        diag.relatedInformation = links;
+      }
       return diag;
     });
     // This collection also emits a change event. Only publish a changed set.
@@ -311,15 +321,19 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider {
     }
   }
 
-  provideHover(doc: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
+  private at(doc: vscode.TextDocument, position: vscode.Position): Finding[] {
     const info = this.documents.get(doc);
     if (!info || !this.current(info.report) || info.version !== doc.version || doc.isDirty) {
-      return;
+      return [];
     }
-    const rows = info.rows.filter((row) => {
+    return info.rows.filter((row) => {
       const range = asRange(row.span!);
       return range.contains(position) && position.isBefore(range.end);
     });
+  }
+
+  provideHover(doc: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
+    const rows = this.at(doc, position);
     if (rows.length) {
       return new vscode.Hover(rows.map((r) => new vscode.MarkdownString().appendCodeblock(r.details, 'text')), asRange(rows[0].span!));
     }
@@ -365,15 +379,52 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider {
       void vscode.window.showInformationMessage(noLinks(row.reason ?? ''), { modal: true, detail: noLinks(row.details) });
       return;
     }
-    if (!await this.verify(report)) {
+    await this.reveal(report, row);
+  }
+
+  async related(editor = vscode.window.activeTextEditor, choose: (items: RelatedPick[]) => Thenable<RelatedPick | undefined> =
+    (items) => vscode.window.showQuickPick(items, { title: t('Show Related Lint Locations…'), matchOnDescription: true })): Promise<void> {
+    const info = editor && this.documents.get(editor.document);
+    const rows = editor && info ? this.at(editor.document, editor.selection.active) : [];
+    const choices = rows.flatMap((row) => row.related.map((target) => ({
+      label: target.message, description: [row.rule, target.position].join(' · '), detail: target.reason, target,
+    })));
+    if (!info || !choices.length) {
+      void vscode.window.showInformationMessage(t('Place the cursor on a lint finding with related locations.'));
+      return;
+    }
+    const pick = await choose(choices);
+    if (!pick || !this.current(info.report)) {
+      return;
+    }
+    if (pick.target.reason) {
+      void vscode.window.showInformationMessage(noLinks(pick.target.reason));
+      return;
+    }
+    await this.reveal(info.report, pick.target);
+  }
+
+  private async reveal(report: Report, row: LintLocation): Promise<void> {
+    if (!row.file || !row.span || !report.hashes.has(row.file) || !await this.verify(report)) {
       return;
     }
     const uri = vscode.Uri.joinPath(report.folder.uri, row.file);
-    const doc = await vscode.workspace.openTextDocument(uri);
+    let doc: vscode.TextDocument;
+    try {
+      doc = await vscode.workspace.openTextDocument(uri);
+    } catch {
+      this.expire(report);
+      return;
+    }
     const info = this.documents.get(doc);
     if (!info || info.report !== report || info.version !== doc.version || doc.isDirty || !this.current(report)) {
       return warn(stale());
     }
-    await vscode.window.showTextDocument(doc, { selection: asRange(row.span) });
+    const selection = asRange(row.span);
+    if (!doc.validateRange(selection).isEqual(selection) || editorHash(doc.getText()) !== report.hashes.get(row.file)) {
+      this.expire(report);
+      return;
+    }
+    await vscode.window.showTextDocument(doc, { selection });
   }
 }

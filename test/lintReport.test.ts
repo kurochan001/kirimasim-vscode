@@ -34,3 +34,16 @@ test('P1 compare editor text separately from the raw bytes checked by the reader
   assert.equal(editorHash(text.replace(/\n/g, '\r\n')), createHash('sha256').update(text).digest('hex'));
   assert.notEqual(editorHash(text), editorHash(text + ' '));
 });
+
+test('P2 only mapped related locations of a verified finding can be selected', () => {
+  const loc = { path: 'inc.svh', line: 4, column: 8 };
+  const target = { message: 'declared here', location: loc, file: loc.path, range: [3, 5, 3, 11] };
+  const related = [target, { ...target, reason: 'outside', message: '[go](command:run)' },
+    { location: loc, reason: 'macro' }, { ...target, range: [0, 2, 0, 1] }];
+  const found = finding({ ...row, related }, plain);
+  assert.deepEqual(found.related.map((link) => link.span), [target.range, undefined, undefined, undefined]);
+  assert.match(found.details, /declared here · inc.svh:4:8/);
+  assert.match(found.details, /Macro expansion/);
+  assert.doesNotMatch(found.details, /command:/);
+  assert.deepEqual(finding({ ...row, related, reason: 'untracked' }, plain).related, []);
+});

@@ -1236,5 +1236,9 @@
   "The input is not UTF-8 text": "入力が UTF-8 のテキストではありません",
   "Invalid source range": "ソースの範囲が無効です",
   "Evidence (example values are illustrative)": "根拠（値は説明用の例です）",
-  "{0} (+{1} more)": "{0}（ほか {1} 件）"
+  "{0} (+{1} more)": "{0}（ほか {1} 件）",
+  "Related location": "関連位置",
+  "Related locations": "関連位置",
+  "Show Related Lint Locations…": "lint の関連位置を表示…",
+  "Place the cursor on a lint finding with related locations.": "関連位置のある lint の指摘にカーソルを置いてください。"
 }

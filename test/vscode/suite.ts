@@ -812,6 +812,64 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(diagnosed(second).length, 0);
   });
 
+  await step('P2 verify related lint locations before opening them, including changes while choosing', async () => {
+    const source = uri('rtl/shift.sv');
+    const declaration = uri('rtl/extra.svh');
+    const report = uri('rtl/links.json');
+    const reference = uri('rtl/links-selected.json');
+    const doc = await vscode.workspace.openTextDocument(source);
+    const editor = await vscode.window.showTextDocument(doc, { preview: false });
+    const focus = () => { editor.selection = new vscode.Selection(3, 13, 3, 13); };
+    const lint = () => vscode.languages.getDiagnostics(source).find((item) => item.source === 'kirima-lint');
+    try {
+      await api.lint.open(uri('rtl/report.en.json'), uri('rtl/selected.json'));
+      const links = lint()?.relatedInformation;
+      assert.deepEqual(links?.map((link) => link.message), ['unsigned part-select', 'signed source']);
+      assert.equal(doc.getText(links![1].location.range), 'sample');
+      focus();
+      await api.lint.related(editor, async (items) => items.find((item) => item.label === 'signed source'));
+      assert.equal(editor.selection.start.line, 0);
+      assert.equal(doc.getText(editor.selection), 'sample');
+
+      const data = 'logic sample;\n';
+      const input = { path: 'rtl/extra.svh', sha256: createHash('sha256').update(data).digest('hex') };
+      const saved = JSON.parse(readFileSync(uri('rtl/report.en.json').fsPath, 'utf8'));
+      const selected = JSON.parse(readFileSync(uri('rtl/selected.json').fsPath, 'utf8'));
+      saved.inputs.push(input);
+      selected.inputs.push(input);
+      saved.findings[0].relatedLocations = [
+        { path: input.path, line: 1, column: 7, endLine: 1, endColumn: 13, message: 'test include' },
+        { path: '../other.svh', line: 1, column: 7, endLine: 1, endColumn: 13, message: 'outside' },
+      ];
+      writeFileSync(declaration.fsPath, data);
+      writeFileSync(report.fsPath, JSON.stringify(saved));
+      writeFileSync(reference.fsPath, JSON.stringify(selected));
+      await api.lint.open(report, reference);
+      focus();
+      assert.equal(lint()?.relatedInformation, undefined);
+      await api.lint.related(editor, async (items) => {
+        assert.ok(items[1].detail);
+        return items[0];
+      });
+      const other = vscode.window.activeTextEditor!;
+      assert.equal(other.document.uri.toString(), declaration.toString());
+      assert.equal(other.document.getText(other.selection), 'sample');
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      await vscode.window.showTextDocument(doc);
+      focus();
+      await api.lint.related(editor, async (items) => {
+        writeFileSync(declaration.fsPath, 'logic edited;\n');
+        return items[0];
+      });
+      assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), source.toString());
+      assert.equal(lint(), undefined);
+    } finally {
+      api.lint.clear();
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      for (const file of [declaration, report, reference]) { rmSync(file.fsPath, { force: true }); }
+    }
+  });
+
   await step('IO-02 an unknown working directory: the run shows at once; a chosen one reads the coverage', async () => {
     const moved = uri('moved/idle-result.json');
     await vscode.workspace.fs.copy(uri('docs/example/runs/example/idle-result.json'), moved);

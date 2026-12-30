@@ -2,7 +2,7 @@
 
 [日本語](lint.ja.md) · [README](../README.md) · [Extension specification](spec.md) · [kirima-lint roadmap](https://github.com/kurochan001/kirima-lint/blob/main/docs/PLAN.md#vscode-plan)
 
-**P1 is available in development builds.** Read a saved `kirima-lint.report/1` report without installing or running the CLI. The P numbers belong to kirima-lint. The extension keeps its V0–V4 milestones.
+**Development builds support P1 and the related locations in P2.** Read a saved `kirima-lint.report/1` report without installing or running the CLI. The P numbers belong to kirima-lint. The extension keeps its V0–V4 milestones.
 
 ## Open a report
 
@@ -12,6 +12,12 @@
 4. **Toggle Lint Summaries** hides or shows the text after each line without changing any code or diagnostic. **Clear Lint Reports** closes all selections. To replace just this folder's selection, open `rtl/report.en.json` with `rtl/selected.json` and inspect `rtl/shift.sv`.
 
 One selection is active per workspace folder. Only open, unchanged source documents receive marks. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately if search paths, file lists or waiver expiry may have changed. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
+
+## Follow a related location
+
+Put the cursor inside `sample[7:0]` in `rtl/shift.sv`. Run **Kirimasim: Show Related Lint Locations…** and choose **signed source** in the English example. The editor selects `sample` in the declaration on the first line. **Problems** also links locations in this same document. The hover lists all related positions for this finding.
+
+For another file, the command checks the report, selection and all inputs before opening the target. It compares the open document with the checked source and selects just the verified range. If the file changes while you choose, reopen the report after checking the inputs. Unmapped macros, positions outside the input set and external sources have a reason in place of a link.
 
 ## In the editor
 
@@ -39,7 +45,7 @@ For the comparison above, P3 would offer `got !== exp` when matching X or Z valu
 ## Responsibilities
 
 1. **kirima-lint** records ranges, evidence, inputs and configuration in the [report format](https://github.com/kurochan001/kirima-lint/blob/main/docs/PLAN.md#lint-report) `kirima-lint.report/1`. The extension does not parse SystemVerilog again.
-2. **The existing Python service** checks the report version, required fields, paths, input hashes and configuration on the workspace host. For P1, pin a complete test report and its reference configuration together. From P2 the service runs the CLI there too. Restricted Mode starts neither the service nor the CLI. Lint on save defaults to off. RUN-01 requires confirmation for each run. The P2 proposal would allow automatic runs on subsequent saves only for the session, folder, executable and configuration the user approved. Stop on any change to that scope. Keep asking on each run until the specification covers this exception.
+2. **The existing Python service** checks the report version, required fields, paths, input hashes and configuration on the workspace host. For P1, pin a complete test report and its reference configuration together. The proposed automatic part of P2 would run the CLI there too. Restricted Mode starts neither the service nor the CLI. Lint on save defaults to off. RUN-01 requires confirmation for each run. The P2 proposal would allow automatic runs on subsequent saves only for the session, folder, executable and configuration the user approved. Stop on any change to that scope. Keep asking on each run until the specification covers this exception.
 3. **The TypeScript extension** uses a dedicated `DiagnosticCollection` for verified editable documents, `TextEditor.setDecorations` with `after.contentText` for summaries, hovers for details and code actions for fixes. Reuse the rendering approach of [coverage marks](../src/details.ts). Leave the read-only previews of UI-06 and diagnostics from other extensions intact. When a language diagnostic has the same original ID, location and cause, avoid a duplicate and retain the extra context in the hover.
 
 Render report messages as plain text. Verify `relatedLocations` before opening declarations. Of the suggestions in `remedies`, preview edits only for rules that the extension supports. Never execute commands or follow links supplied in messages.
@@ -47,6 +53,6 @@ Render report messages as plain text. Verify `relatedLocations` before opening d
 ## Examples to check in both repositories
 
 - **Range.** On line 3, the example above starts its comparison at column 9 and ends just before column 19 in one-based UTF-8 bytes. Converting both ends with the [column helper](../src/records.ts) gives zero-based UTF-16 offsets 8 and 18 on line 2 in VS Code. Test comments with Japanese text and emoji before the expression, a leading BOM and CRLF as well.
-- **RTL.** For `KL-RTL-001`, mark the part-select in `sample[7:0] >>> 1`. When the low byte is `8'h80`, the result is `8'h40`. The control `$signed(sample[7:0]) >>> 1` gives `8'hc0` without this warning. In P2 follow the link to the original signed declaration.
+- **RTL.** For `KL-RTL-001`, mark the part-select in `sample[7:0] >>> 1`. When the low byte is `8'h80`, the result is `8'h40`. The control `$signed(sample[7:0]) >>> 1` gives `8'hc0` without this warning. Follow the link to the original signed declaration.
 - **Invalidation.** Unsaved edits, dependency changes, configuration switches and folder removal clear only the affected lint marks and fixes. Recheck inputs and document versions just before an edit. For references outside the root, ambiguous macro expansions or columns inside a character, show the reported coordinates and reason without navigation or edits.
 - **Analysis status.** Display findings when analysis completes and the policy gate fails. Explain incomplete, damaged and unsupported reports without reporting zero warnings. Repeat with identically named files in separate roots.

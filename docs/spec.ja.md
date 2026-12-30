@@ -68,6 +68,7 @@ V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを�
 |---|---|---|
 | `kirimasim.openLintReport` | P1 | 同じ信頼済みフォルダーの lint 報告と、別に保存した実行時の選択を照合する |
 | `kirimasim.showLintFindings` | P1 | 指摘を一覧し、照合したソース範囲だけを開く |
+| `kirimasim.showRelatedLintLocations` | P2 | カーソル位置の指摘から、入力を再照合して関連位置を選ぶ |
 | `kirimasim.toggleLintSummaries` | P1 | 診断を残したまま行末の表示を切り替える |
 | `kirimasim.clearLintReports` | P1 | すべての lint 報告の選択と表示を消す |
 | `kirimasim.openResults` | V0 | 選んだファイルか実行ディレクトリを検査し、Runs に追加。読取だけで DUT を起動しない |

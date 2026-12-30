@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Show Related Lint Locations…** opens declarations checked against the saved inputs. The hover lists related ranges and **Problems** links to those in the same document.
+
 - When an external editor briefly empties or replaces a valid SPICE layout file, the schematic checks it again before discarding the saved positions.
 
 - When rereading a saved SPICE waveform, the reader checks the bytes even if the file size and timestamps stayed the same. This prevents mixing values from different runs.

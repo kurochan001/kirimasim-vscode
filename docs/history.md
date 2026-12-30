@@ -2266,3 +2266,9 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 - On Ubuntu 24.04 with VS Code 1.90.0, truncating a valid layout and writing its replacement 140 ms later could send a JSON error to the drawing before the new positions arrived. This reproduces a transient loss of placement. The exact timing of the earlier T52 failure is unknown.
 - The watcher rechecks a missing or unreadable replacement once after 150 ms. Checks immediately before a write still read the current file. With write gaps of 5, 20, 40, 65, 90 and 140 ms the drawing received only the finished positions. A persistent syntax error still disabled writes.
 - `./check.sh` passed with 592 Python and 282 TypeScript tests, translations and packaging on macOS. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu each passed 111 steps, including the new test for interrupted writes, persistent errors and deletion. No WSL2 or Remote SSH run.
+
+## Following related lint locations (part of P2, 2026-12-30)
+
+- The [P2 command](lint.md#follow-a-related-location) follows verified `relatedLocations`. It uses the same input hashes and range checks as P1. For a different document, the command checks all inputs again before opening the declaration. Automatic lint on save remains a proposal under RUN-01.
+- `./check.sh` on macOS and Ubuntu passed 594 Python and 283 TypeScript tests, translations and packaging. The checks cover UTF-8 byte boundaries in an include, external sources, invalid ranges and macro expansion. `scripts/check-lint.py --mixed` matched the pinned reports and detected a changed configuration.
+- VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 112 steps each. In the RTL example the declaration of `sample` was selected. A change to a different target while choosing cancelled navigation and cleared the stale report. No WSL2 or Remote SSH run.

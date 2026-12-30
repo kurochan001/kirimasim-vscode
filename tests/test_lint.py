@@ -56,6 +56,45 @@ class LintTests(unittest.TestCase):
                     else:
                         self.assertEqual(row["evidence"]["example"]["result"], "1'bx")
 
+    def test_related_links_use_independent_verified_boundaries_and_preserve_declared_order(self):
+        _, (shift,) = self.open("rtl")
+        self.assertEqual([(link["file"], link["range"]) for link in shift["related"]],
+                         [("rtl/shift.sv", [3, 13, 3, 19]), ("rtl/shift.sv", [0, 47, 0, 53])])
+        source = self.root / "tb/inc.svh"
+        prefix = "\ufeff/*例😀*/\tlogic "
+        source.write_bytes((prefix + "value;\r\n").encode())
+        col = len(prefix.encode()) + 1
+        units = len(prefix[1:].encode("utf-16-le")) // 2
+        for doc in self.doc, self.choice:
+            doc["inputs"].append({"path": "tb/inc.svh", "sha256": sha(source)})
+        loc = dict(path="tb/inc.svh", line=1, endLine=1, column=col, endColumn=col + 5, message="declared here")
+        self.finding["relatedLocations"] = [loc, loc | {"path": "../other.svh"}, loc | {"column": 7},
+                                            loc | {"path": "not-read.svh"},
+                                            dict(path="tb/check.sv", line=2, column=1, unmappedReason="macro")]
+        self.save()
+        run, (row,) = self.open()
+        first, *others = row["related"]
+        self.assertEqual(first["message"], "declared here")
+        self.assertEqual(first["range"], [0, units, 0, units + 5])
+        self.assertEqual([link["reason"] for link in others], ["outside", "invalid-range", "untracked", "macro"])
+        self.assertTrue(all("range" not in link for link in others))
+        self.assertEqual({e["path"] for e in run["editors"]}, {"tb/check.sv", "tb/inc.svh"})
+        source.write_bytes(b"// changed")
+        self.assertIn("changed", self.reader.check({"runId": run["runId"], "paths": []}))
+        self.fails("STALE_REFERENCE")
+
+    def test_related_location_in_external_dir_is_not_a_navigation_target(self):
+        extra = self.root / "rtl/shift.sv"
+        for doc in self.doc, self.choice:
+            doc["inputs"].append({"path": "rtl/shift.sv", "sha256": sha(extra)})
+            doc["configuration"]["externalDirs"] = ["./rtl/"]
+        self.finding["relatedLocations"] = [dict(path="rtl/shift.sv", line=1, endLine=1, column=48, endColumn=54)]
+        self.sign_config()
+        run, (row,) = self.open()
+        self.assertEqual(row["related"][0]["reason"], "external")
+        self.assertNotIn("range", row["related"][0])
+        self.assertEqual([e["path"] for e in run["editors"]], ["tb/check.sv"])
+
     def test_bom_crlf_tab_and_both_utf8_boundaries(self):
         prefix = "\ufeff\t/*日本😀*/ "
         text = prefix + "got != exp\r\nend\r\n"
