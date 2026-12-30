@@ -32,7 +32,7 @@
 5. **SPICE 対応**　[計画](docs/spice.ja.md)、[対応バージョン](README.ja.md#kirimaspice-の対応バージョン)、[受け入れ手順](docs/acceptance.ja.md#spice-のネットリストの回路図s2)を参照してください。S6 は別に判断します。
    - **本体の正式版**　[kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) はソースコードのみの配布で、K1〜K7 を含みます。回路図の表示、記号の移動、実行と波形の相互参照は v0.0.4 でも使えます。編集、途中の波形、一時停止、設定変更、測定結果、信号の追加記録、失敗後の未収束ノードの表示には v0.0.5 を使います。
    - **収束しなかったステップの再試行**　拡張機能の [`a7979e7`](https://github.com/kurochan001/kirimasim-vscode/commit/a7979e7) では、[kirimaspice の `60f1a7ae`](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae) など `retryStep/1` 対応版と接続時に対応を確認します。本体の正式版 v0.0.5 は [T50 の試験](docs/acceptance.ja.md#同じステップの再試行t50)で従来どおり終了コード 1 になります。
-   - **検査**　S1、S2、S7 は macOS と Ubuntu で合格しました。S3〜S5 の検査結果は[開発履歴](docs/history.ja.md)にあります。実物のシミュレーターを使う T50 は Linux、WSL2、Remote SSH、VS Code 1.90 とキーボードだけでの確認が残っています。
+   - **検査**　S1、S2、S7 は macOS と Ubuntu で合格しました。S3〜S5 の検査結果は[開発履歴](docs/history.ja.md)にあります。実物のシミュレーターを使う [T50 のデスクトップ試験](docs/acceptance.ja.md#同じステップの再試行t50)は、macOS と Ubuntu の VS Code 1.90.0 と 1.151.1 で合格しました。WSL2、Remote SSH、キーボードと通知の手動確認が残っています。
    - **固定データ**　信頼できる本体で `scripts/check-spice.py` を実行し、保存済みの回路 6 件と比較します。形式変更に伴い意図して固定データを更新する場合だけ `--write` を付けます。
 
    どの段階も、[必要な承認](docs/spice.ja.md#承認事項)が出るまで着手しないでください。S0 の試作は、マージしないブランチ `spice-s0` にあります。

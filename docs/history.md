@@ -2253,3 +2253,10 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 - On Ubuntu 24.04 arm64 the reader rejected all 100 immediate rewrites, including 89 where both timestamps matched. Two new tests hold the version check constant and cover a partial last block and a read across a block boundary. The original overwrite test is unchanged.
 - On macOS and Ubuntu, `./check.sh` passed 592 Python and 282 TypeScript tests, translations and packaging. With real kirimaspice (Ubuntu build at `60f1a7ae`), a 1 V source and two equal series resistors gave 0.5 V at the midpoint in five-point ASCII and binary raw plots. A one-byte overwrite invalidated the binary file. `scripts/check-spice.py` also matched the saved inspections.
 - The desktop suite passed 110 steps on macOS with VS Code 1.151.1 and on Ubuntu with 1.90.0, including T52. WSL2 and Remote SSH were not run.
+
+## Desktop checks of kirimaspice retry and stop (T50, 2026-12-30)
+
+- The [opt-in checks](acceptance.md#retrying-the-same-step-t50) create synthetic netlists in a disposable workspace. They leave the netlist bytes unchanged and do not alter the user's settings. The normal desktop suite keeps its test program.
+- With real kirimaspice supporting `retryStep/1` (Ubuntu source `60f1a7ae`), VS Code 1.90.0 and 1.151.1 passed on both macOS and Ubuntu 24.04 arm64. Fixed and adaptive steps were checked with recording from the beginning and from 2 ns. At `ITL4=2` a new failure had the same time and point count. At 50 one step succeeded, node `a` cleared, and resuming gave exit 0. Stopping a separate fixed-step run kept its 13 points.
+- On both Ubuntu editors, the v0.0.5 tag (`b77303b9`) returned 1 without a retry pause in all four cases. The new no-retry desktop command was not run on macOS. `./check.sh` on macOS passed 592 Python and 282 TypeScript tests, translation checks and packaging.
+- The checks exercise the extension's control functions with test answers to dialogs. Keyboard-only use, visible notification buttons and marks, WSL2 and Remote SSH remain open.

@@ -408,9 +408,9 @@ They appear under the result in **Runs**. The result stays readable.
 | Draw a SPICE netlist and move its symbols | Tested | Tested | Not tested | Not tested | No |
 | Edit a SPICE netlist in its schematic | Tested | Tested | Not tested | Not tested | No |
 | Run a SPICE netlist and show its waveforms | Tested | Tested | Not tested | Not tested | No |
-| Pause a SPICE transient, change settings and read live waveforms | Tested | Not tested | Not tested | Not tested | No |
+| Pause a SPICE transient, change settings and read live waveforms | Tested | Tested | Not tested | Not tested | No |
 | Read SPICE measures and operating values, request extra signals and mark unsettled nodes | Tested | Not tested | Not tested | Not tested | No |
-| [Retry a failed transient step](../README.md#retrying-a-failed-step-t50) with `retryStep/1` | Tested | Not tested | Not tested | Not tested | No |
+| [Retry a failed transient step](../README.md#retrying-a-failed-step-t50) with `retryStep/1` | Tested | Tested | Not tested | Not tested | No |
 | Run formal verification | Tested | Earlier | Not tested | Earlier | No |
 | Scan a UNR plan | Tested | Earlier | Tested | Earlier | No |
 | Run a regression | Tested | Tested | Not tested | Not tested | No |

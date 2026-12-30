@@ -244,6 +244,15 @@ kirimaspice v0.0.5 以降 が必要です。`kirimaspice --help` の出力に `-
 
 ### 同じステップの再試行（T50）
 
+[デスクトップ試験](../test/vscode/spiceRetry.ts)には、信頼できる実行ファイルの絶対パスを指定します。各コマンドは一時プロファイルで別の VS Code ウィンドウを開き、一時プロジェクトに試験用の回路とデータを作ります。1 つずつ実行してください。
+
+```sh
+KIRIMASIM_TEST_SPICE=/path/to/retry-build/kirimaspice npm run test:vscode -- spice-retry
+KIRIMASIM_TEST_SPICE=/path/to/v0.0.5/kirimaspice npm run test:vscode -- spice-no-retry
+```
+
+再試行の試験は拡張機能の実行・制御機能を使い、実行中の波形の点数、失敗 ID、回路図に渡すノード名、設定、保存結果を確認します。一時停止中に終了し、確定した 13 点が波形に残ることも調べます。もう一方の試験では再試行を待たずに終了コード 1 になることを確認します。どちらもダイアログには自動で答えます。キーボードでの操作、画面上の印、通知のボタンは手動で確認してください。
+
 手順 1〜4 には v0.0.5 公開後の `main` からビルドした [`retryStep/1` 対応版](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae)を使います。手順 5 では[正式版 v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) に切り替えます。次の入力を一時フォルダーに保存し、回路図を開いて実行します。最初は固定刻みで、その後 `adaptive_step=1` に変え、可変刻みでも確かめます。
 
 ```spice

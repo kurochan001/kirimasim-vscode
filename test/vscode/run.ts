@@ -3,6 +3,7 @@
 // Each run uses a new user data directory and two temporary copies of docs/example.
 // KIRIMASIM_TEST_REGRESS=<file> takes the real kirimasim-regress for the rerun of a failed attempt.
 // KIRIMASIM_TEST_VSIX=<file> tests the files of that package instead of those of the repository.
+// npm run test:vscode -- spice-retry (or spice-no-retry with v0.0.5) uses KIRIMASIM_TEST_SPICE=<absolute path> for T50.
 // KIRIMASIM_TEST_SCHEMATICS=<directory> only draws the inspections in that directory and reports the times.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -94,6 +95,50 @@ async function launch(args: string[], report: string, env: NodeJS.ProcessEnv, li
     return (error as Error).message;
   } finally {
     clearInterval(timer);
+  }
+}
+
+/** Exercise retryStep/1 only on the synthetic netlists in a fresh trusted window. */
+async function runRetry(mode: string): Promise<boolean> {
+  const requested = process.env.KIRIMASIM_TEST_SPICE;
+  if (!requested || !path.isAbsolute(requested)) {
+    throw new Error('Set KIRIMASIM_TEST_SPICE to the absolute path of a trusted kirimaspice executable.');
+  }
+  const spice = realpathSync(requested);
+  const tmp = mkdtempSync(path.join(tmpdir(), 'kirimasim-vscode-retry-'));
+  try {
+    const project = path.join(tmp, 'test project');
+    const user = path.join(tmp, 'user');
+    const report = path.join(tmp, 'report.txt');
+    mkdirSync(project);
+    mkdirSync(path.join(user, 'User'), { recursive: true });
+    writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({
+      'kirimasim.spicePath': spice, 'workbench.startupEditor': 'none', 'window.restoreWindows': 'none',
+      'update.mode': 'none', 'extensions.autoUpdate': false, 'telemetry.telemetryLevel': 'off',
+    }));
+    const cases = [['fixed.sp', 0, ''], ['adaptive.sp', 1, ''],
+      ['fixed-delayed.sp', 0, ' 2n'], ['adaptive-delayed.sp', 1, ' 2n']] as const;
+    for (const [file, adaptive, start] of cases) {
+      writeFileSync(path.join(project, file), [
+        'T50', 'B1 0 a I=time>1n?1m:0', 'R1 a 0 100k', 'B3 a 0 I=1u*v(a)^3',
+        '.options itl4=1 adaptive_step=' + adaptive, '.tran 0.3n 3n' + start, '.end', '',
+      ].join('\n'));
+    }
+    const reason = await launch([
+      project, '--user-data-dir=' + user, '--extensions-dir=' + path.join(tmp, 'extensions'),
+      '--extensionDevelopmentPath=' + EXTENSION,
+      '--extensionTestsPath=' + path.join(EXTENSION, 'out', 'test', 'vscode', 'spiceRetry.js'),
+      '--disable-extensions', '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-telemetry',
+      '--disable-workspace-trust', '--locale=en',
+    ], report, { KIRIMASIM_TEST_PROJECT: project, KIRIMASIM_TEST_SPICE: spice, KIRIMASIM_TEST_MODE: mode }, 180_000);
+    const text = existsSync(report) ? readFileSync(report, 'utf8') : '(no report)';
+    process.stdout.write(text);
+    if (reason) {
+      console.error('VS Code (SPICE retry) failed to exit cleanly: ' + reason);
+    }
+    return !reason && text.includes('ALL PASSED');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
   }
 }
 
@@ -310,8 +355,12 @@ const modes = (process.argv[2] ? [process.argv[2]] : ['trusted', 'untrusted']) a
 (async () => {
   let ok = true;
   try {
-    for (const mode of modes) {
-      ok = await runMode(mode) && ok;
+    if (process.argv[2] === 'spice-retry' || process.argv[2] === 'spice-no-retry') {
+      ok = await runRetry(process.argv[2]);
+    } else {
+      for (const mode of modes) {
+        ok = await runMode(mode) && ok;
+      }
     }
   } finally {
     if (EXTENSION !== ROOT) {

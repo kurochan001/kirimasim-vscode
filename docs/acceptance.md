@@ -244,6 +244,15 @@ This needs kirimaspice v0.0.5 or later with `--set` in the output of `kirimaspic
 
 ### Retrying the same step (T50)
 
+Run the [desktop check](../test/vscode/spiceRetry.ts) in a disposable profile with the absolute path to a trusted binary. Each command opens a separate VS Code window and writes only synthetic circuits and test data to a temporary project. Run one at a time.
+
+```sh
+KIRIMASIM_TEST_SPICE=/path/to/retry-build/kirimaspice npm run test:vscode -- spice-retry
+KIRIMASIM_TEST_SPICE=/path/to/v0.0.5/kirimaspice npm run test:vscode -- spice-no-retry
+```
+
+The retry check uses the extension's run and control functions. It verifies live points, failure IDs, the node names supplied to the drawing, settings and saved results. It also stops a paused run and checks that the waveform keeps all 13 points. The other check expects exit 1 with no retry prompt. Both checks supply answers to dialogs. Check keyboard navigation, visible marks and the notification buttons by hand.
+
 For steps 1–4, use [kirimaspice with `retryStep/1`](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae), built from `main` after v0.0.5. For step 5, switch to the [v0.0.5 release](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5). Save this input in a temporary folder. Open the schematic and run it. Repeat with `adaptive_step=1` for adaptive steps.
 
 ```spice
