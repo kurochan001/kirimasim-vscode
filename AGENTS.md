@@ -28,3 +28,9 @@ A new message of the extension needs its Japanese text in [the bundle](l10n/bund
 - The sibling repositories, such as kirimasim, kirimaspice and the formal checkers, have rules of their own. Read their `AGENTS.md` or `CLAUDE.md` before changing them.
 - The maintainer decides on releases. [Next work](HANDOFF.md#next-work) names the stages that wait for a contract or a proposal.
 - Before adding a dependency, check that its license is compatible with [that of this repository](README.md#license).
+
+## AI assistance and verification evidence
+
+Follow the [AI policy](AI_POLICY.md). Record AI assistance with `Assisted-by: <tool>:<model and version>`. Do not credit AI as a co-author. Separate changes to existing test expectations from implementation.
+
+Do not run, compare, reverse engineer or inspect commercial simulators or other commercial programs for comparison or verification, or ask others to do so. Do not use or post their output or diagnostics, including third-party results, anonymized summaries, attachments or links. Cite the relevant clause and provide your own minimal example.
