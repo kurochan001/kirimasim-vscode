@@ -178,6 +178,14 @@ The desktop suite uses [a stand-in](../test/fixtures/fake_kirimaspice.py) for ki
 
 ### Runs and waveforms of SPICE netlists (S1)
 
+For an automated check of the measurements and missing signals in steps 12–14, use a trusted kirimaspice v0.0.5 or later.
+
+```sh
+KIRIMASIM_TEST_SPICE=/path/to/kirimaspice npm run test:vscode -- spice-values
+```
+
+The [desktop check](../test/vscode/spiceReal.ts) uses two small circuits. It expects a 1 V peak and a reason why the input never reached 7 V. After a confirmed rerun the inductor has an initial current of 1 mA. With a level 1 MOS transistor the second run preserves `gm` of 300 µS and adds `vth` of 0.7 V. Both netlists must stay unchanged. Follow the manual steps for keyboard access and the appearance of the panels.
+
 This needs kirimaspice 0.0.4 or later. Copy [the netlists of the fixtures](../test/fixtures/spice) with their folder `lib` into a trusted workspace, and open `opamp_two_stage.sp`.
 
 1. Choose **Run SPICE Netlist…**. The dialog must name the netlist, the program and a new directory below `runs/`. Cancel it. No directory may appear.
@@ -246,7 +254,7 @@ This needs kirimaspice v0.0.5 or later with `--set` in the output of `kirimaspic
 
 ### Retrying the same step (T50)
 
-Run the [desktop check](../test/vscode/spiceRetry.ts) in a disposable profile with the absolute path to a trusted binary. Each command opens a separate VS Code window and writes only synthetic circuits and test data to a temporary project. Run one at a time.
+Run the [desktop check](../test/vscode/spiceReal.ts) in a disposable profile with the absolute path to a trusted binary. Each command opens a separate VS Code window and writes only synthetic circuits and test data to a temporary project. Run one at a time.
 
 ```sh
 KIRIMASIM_TEST_SPICE=/path/to/retry-build/kirimaspice npm run test:vscode -- spice-retry

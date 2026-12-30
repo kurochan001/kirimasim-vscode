@@ -2272,3 +2272,9 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 - The [P2 command](lint.md#follow-a-related-location) follows verified `relatedLocations`. It uses the same input hashes and range checks as P1. For a different document, the command checks all inputs again before opening the declaration. Automatic lint on save remains a proposal under RUN-01.
 - `./check.sh` on macOS and Ubuntu passed 594 Python and 283 TypeScript tests, translations and packaging. The checks cover UTF-8 byte boundaries in an include, external sources, invalid ranges and macro expansion. `scripts/check-lint.py --mixed` matched the pinned reports and detected a changed configuration.
 - VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 112 steps each. In the RTL example the declaration of `sample` was selected. A change to a different target while choosing cancelled navigation and cleared the stale report. No WSL2 or Remote SSH run.
+
+## Real measurements and extra signals (S5, 2026-12-30)
+
+- The [opt-in desktop check](acceptance.md#runs-and-waveforms-of-spice-netlists-s1) passed with VS Code 1.90.0 and 1.151.1 on macOS and Ubuntu arm64. Ubuntu used the kirimaspice v0.0.5 tag. A 1 V source gave a peak of 1 V and no crossing of 7 V, with a reason for that failure. Recording the current on a second run gave 1 mA through the inductor in series with 1 kΩ.
+- The level 1 MOS circuit has 0.3 V of gate overdrive, a width-to-length ratio of 10 and `KP=100u`. The first run gave 300 µS for `gm`. Requesting `vth` from the schematic and rerunning kept `gm` and returned 0.7 V. Both netlists stayed byte-identical. The T50 modes also passed again on Ubuntu with VS Code 1.90.0.
+- `./check.sh` on macOS passed 594 Python and 283 TypeScript tests, translations and packaging. No manual keyboard or visual check, WSL2 or Remote SSH run.

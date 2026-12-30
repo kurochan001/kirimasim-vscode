@@ -1,4 +1,4 @@
-// T50. Only run in the disposable window created for a named, trusted kirimaspice binary.
+// S5 and T50. Only run in the disposable window created for a named, trusted kirimaspice binary.
 import { strict as assert } from 'node:assert';
 import * as path from 'node:path';
 import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -134,6 +134,86 @@ async function check(api: Api, file: vscode.Uri, action: 'retry' | 'stop' | 'leg
   }
 }
 
+/** S5. Inspect the saved results of small circuits, then request an extra signal from the schematic. */
+async function values(api: Api, file: vscode.Uri, element: 'L1' | 'M1'): Promise<void> {
+  const { waves, spice } = api;
+  const before = readFileSync(file.fsPath);
+  const name = path.posix.basename(file.path);
+  const previews: string[] = [];
+  const jobs = new Jobs(api.services, async () => assert.fail('SPICE uses its own run record'), {
+    showOpenDialog: async () => undefined, showInputBox: async () => undefined, showQuickPick: async () => undefined,
+    showWarningMessage: async (_message, options, ...buttons) => {
+      previews.push(options.detail ?? '');
+      return buttons.at(-1);
+    },
+  });
+  Object.assign(jobs, api.spiceRuns);
+  const { record } = waves;
+  const seen = () => waves.open.filter((p) => p.result.netlist === name && !p.result.live && p.source);
+  const signal = element === 'L1' ? 'i(l1)' : '@m1[vth]';
+  const send = (message: object) => spice.receive({ request: spice.current?.request, ...message });
+  const current = async () => {
+    const source = seen().at(-1)!.source!;
+    const plot = source.opened.plots.findIndex((plot) => plot.axis);
+    const answer = await source.client.request<{ found: number[]; values: string }>('waves.point',
+      { plot, index: 0, names: ['i(l1)'] });
+    return answer.found.length ? Buffer.from(answer.values, 'base64').readDoubleLE() : undefined;
+  };
+  const operating = async () => {
+    const shown = spice.current!;
+    const got = await spice.readValues(shown, shown.level!.quantities(shown.selection), false);
+    assert.ok(typeof got === 'object', String(got));
+    return Object.fromEntries(got.operating.map(({ parameter, value }) =>
+      [parameter, value && Buffer.from(value, 'base64').readDoubleLE()]));
+  };
+  try {
+    await jobs.runSpice(file, false, undefined, element === 'M1' ? ['@m1[gm]'] : undefined);
+    await waitFor('the first ' + name + ' waveform', () => seen().length === 1);
+    const [first] = seen();
+    await spice.open(file);
+    await waitFor('the inspected ' + name, () => spice.current?.path === name && !!spice.current?.level);
+    const which = spice.current!.level!.sheet.elements.findIndex((item) => item.name.toUpperCase() === element);
+    assert.ok(which >= 0);
+    await send({ type: 'values', on: true });
+    await send({ type: 'select', selection: { element: which } });
+    if (element === 'L1') {
+      const measures = first.result.measures?.list ?? [];
+      assert.equal(measures.find((item) => item.name === 'peak')?.value, 1);
+      const late = measures.find((item) => item.name === 'late');
+      assert.equal(late?.value, null);
+      assert.ok(late?.error);
+      assert.equal(await current(), undefined);
+      await send({ type: 'wave' });
+    } else {
+      const point = await operating();
+      assert.ok(Math.abs(Number(point.gm) - 300e-6) < 1e-10, 'gm = 300 µS');
+      assert.equal(point.vth, undefined);
+      await send({ type: 'operating', element: which, parameter: 'vth' });
+    }
+    waves.record = async (result, requested) => {
+      assert.equal(requested, signal);
+      await jobs.runSpice(file, false, result.set, [...result.probe ?? [], requested]);
+    };
+    await first.receive({ request: 1, type: 'record' });
+    assert.ok(previews.at(-1)?.includes(signal), 'the second confirmation names the extra signal');
+    await waitFor('the new waveform with ' + signal, () => seen().some((panel) => panel !== first));
+    if (element === 'L1') {
+      assert.ok(Math.abs(Number(await current()) - 1e-3) < 1e-10, 'the inductor starts at 1 mA');
+      log('ok   S5 peak = 1 V, late failed with a reason, the second run added i(l1) = 1 mA');
+    } else {
+      const point = await operating();
+      assert.ok(Math.abs(Number(point.gm) - 300e-6) < 1e-10);
+      assert.ok(Math.abs(Number(point.vth) - 0.7) < 1e-10);
+      log('ok   S5 the second run kept gm = 300 µS and added vth = 0.7 V');
+    }
+    assert.deepEqual(readFileSync(file.fsPath), before);
+  } finally {
+    waves.record = record;
+    jobs.dispose();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  }
+}
+
 export async function run(): Promise<void> {
   writeFileSync(report + '.host', String(process.pid));
   const [folder] = vscode.workspace.workspaceFolders!;
@@ -145,6 +225,12 @@ export async function run(): Promise<void> {
   api.spice.approve = async () => true;
   try {
     log('VS Code ' + vscode.version + ', real kirimaspice');
+    if (process.env.KIRIMASIM_TEST_MODE === 'spice-values') {
+      await values(api, vscode.Uri.joinPath(folder.uri, 'branch.sp'), 'L1');
+      await values(api, vscode.Uri.joinPath(folder.uri, 'mos.sp'), 'M1');
+      log('ALL PASSED');
+      return;
+    }
     const legacy = process.env.KIRIMASIM_TEST_MODE === 'spice-no-retry';
     for (const name of ['fixed.sp', 'adaptive.sp', 'fixed-delayed.sp', 'adaptive-delayed.sp']) {
       await check(api, vscode.Uri.joinPath(folder.uri, name), legacy ? 'legacy' : 'retry');

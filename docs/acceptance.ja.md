@@ -178,6 +178,14 @@ T13・T24 では [hierarchy.sv](../test/fixtures/hierarchy.sv) をトップ `top
 
 ### SPICE のネットリストの実行と波形（S1）
 
+手順 12〜14 の測定と未記録の信号を自動で確かめるには、信頼できる kirimaspice v0.0.5 以降を指定します。
+
+```sh
+KIRIMASIM_TEST_SPICE=/path/to/kirimaspice npm run test:vscode -- spice-values
+```
+
+[デスクトップ試験](../test/vscode/spiceReal.ts)では小さな回路を 2 つ使い、最大値 1 V と、入力が 7 V に達しなかった測定の失敗理由を確認します。確認して再実行すると、インダクターの初期電流 1 mA を読み取れます。レベル 1 の MOS トランジスターでは再実行で `gm` の 300 µS が保たれ、`vth` の 0.7 V が加わります。どちらのネットリストも変わらないことを確かめます。キーボードでの操作とパネルの見え方は手順に従って手動で確認してください。
+
 kirimaspice 0.0.4 以降が必要です。[試験用のネットリスト](../test/fixtures/spice)を、フォルダー `lib` とともに信頼済みのワークスペースにコピーし、`opamp_two_stage.sp` を開きます。
 
 1. **SPICE ネットリストを実行…** を選びます。確認画面に、ネットリスト、プログラム、`runs/` の下の新しいディレクトリが出ます。キャンセルすると、ディレクトリはできません。
@@ -246,7 +254,7 @@ kirimaspice v0.0.5 以降 が必要です。`kirimaspice --help` の出力に `-
 
 ### 同じステップの再試行（T50）
 
-[デスクトップ試験](../test/vscode/spiceRetry.ts)には、信頼できる実行ファイルの絶対パスを指定します。各コマンドは一時プロファイルで別の VS Code ウィンドウを開き、一時プロジェクトに試験用の回路とデータを作ります。1 つずつ実行してください。
+[デスクトップ試験](../test/vscode/spiceReal.ts)には、信頼できる実行ファイルの絶対パスを指定します。各コマンドは一時プロファイルで別の VS Code ウィンドウを開き、一時プロジェクトに試験用の回路とデータを作ります。1 つずつ実行してください。
 
 ```sh
 KIRIMASIM_TEST_SPICE=/path/to/retry-build/kirimaspice npm run test:vscode -- spice-retry
