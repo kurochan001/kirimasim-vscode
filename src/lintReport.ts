@@ -1,0 +1,109 @@
+// P1 saved reports. Only the verified range returned by the workspace reader can open an editor.
+import { createHash } from 'node:crypto';
+import { isObject, Json, ListItem } from './protocol';
+import { logText } from './records';
+import type { Translate } from './text';
+
+export type Span = [number, number, number, number];
+type Severity = 'error' | 'warning' | 'advice';
+export interface Finding {
+  rule: string;
+  severity: Severity;
+  summary: string;
+  message: string;
+  details: string;
+  position: string;
+  file?: string;
+  span?: Span;
+  reason?: string;
+  originals: { origin: string; id: string; message: string; span: Span }[];
+}
+
+export function editorHash(text: string): string {
+  return createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('hex');
+}
+
+function range(raw: unknown): Span | undefined {
+  return Array.isArray(raw) && raw.length === 4 && raw.every((n) => Number.isSafeInteger(n) && n >= 0)
+    && (raw[0] < raw[2] || (raw[0] === raw[2] && raw[1] < raw[3])) ? raw as Span : undefined;
+}
+
+function reason(code: unknown, t: Translate): string {
+  switch (code) {
+    case 'macro': return t('Macro expansion without a physical range');
+    case 'no-location': case 'no-range': return t('No source range');
+    case 'external': case 'outside': return t('Outside the selected project');
+    case 'untracked': return t('The location is not among the checked inputs');
+    case 'waived': return t('Waived in the saved report');
+    case 'encoding': return t('The input is not UTF-8 text');
+    default: return t('Invalid source range');
+  }
+}
+
+function oneLine(text: string): string {
+  return logText(text).replace(/[\x00-\x1f\u2028-\u202e\u2066-\u2069]/g, ' ');
+}
+
+export function finding(row: ListItem, t: Translate): Finding {
+  const severity = row.severity;
+  if (typeof row.ruleId !== 'string' || typeof row.message !== 'string'
+      || (severity !== 'error' && severity !== 'warning' && severity !== 'advice')) {
+    throw new Error(t('Malformed lint finding.'));
+  }
+  const rule = oneLine(row.ruleId);
+  const summary = oneLine(typeof row.summary === 'string' ? row.summary : row.message);
+  const message = logText(row.message);
+  const loc = isObject(row.location) ? row.location : undefined;
+  const position = loc ? oneLine([loc.path, loc.line, loc.column].join(':')) : '';
+  const evidence = isObject(row.evidence) && Object.keys(row.evidence).length
+    ? [t('Evidence (example values are illustrative)'), logText(JSON.stringify(row.evidence, null, 2))] : [];
+  const originals: Finding['originals'] = [];
+  for (const diag of Array.isArray(row.originals) ? row.originals.filter(isObject) : []) {
+    const span = range(diag.range);
+    if (span && (diag.origin === 'slang' || diag.origin === 'slang-tidy') && typeof diag.id === 'string' && typeof diag.message === 'string') {
+      originals.push({ origin: diag.origin, id: diag.id, message: diag.message, span });
+    }
+  }
+  const file = typeof row.file === 'string' ? row.file : undefined;
+  const span = file && !row.reason ? range(row.range) : undefined;
+  const header = [rule, severity, row.status, row.confidence, position].filter(Boolean).join(' · ');
+  return { rule, severity, summary, message, position, file, span, originals,
+    details: [header, message, ...evidence].join('\n\n'), reason: span ? undefined : reason(row.reason, t) };
+}
+
+/** Keep the first finding on ties and expose every finding through its own hover and diagnostic. */
+export function summaries(rows: Finding[], t: Translate): Map<number, string> {
+  const groups = new Map<number, { top: Finding; others: number }>();
+  const weight = { error: 3, warning: 2, advice: 1 };
+  for (const row of rows) {
+    if (!row.span) {
+      continue;
+    }
+    const line = row.span[0];
+    const group = groups.get(line);
+    if (!group) {
+      groups.set(line, { top: row, others: 0 });
+    } else {
+      group.others++;
+      if (weight[row.severity] > weight[group.top.severity]) {
+        group.top = row;
+      }
+    }
+  }
+  const labels = new Map<number, string>();
+  for (const [line, { top, others }] of groups) {
+    const icon = top.severity === 'error' ? '✖' : top.severity === 'warning' ? '⚠' : 'ⓘ';
+    const text = Array.from(top.summary);
+    const short = text.length > 120 ? text.slice(0, 119).join('') + '…' : top.summary;
+    labels.set(line, icon + ' ' + (others ? t('{0} (+{1} more)', short, others) : short));
+  }
+  return labels;
+}
+
+export function targets(raw: unknown): Map<string, string> {
+  if (!Array.isArray(raw) || !raw.every((r: Json) => isObject(r) && typeof r.path === 'string'
+      && typeof r.textSha256 === 'string' && /^[a-f0-9]{64}$/.test(r.textSha256))) {
+    throw new Error('Invalid lint targets');
+  }
+  return new Map(raw.map((r) => [r.path, r.textSha256]));
+}

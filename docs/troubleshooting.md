@@ -16,6 +16,12 @@ The reference explains the messages in capital letters and those of **Go to Sour
 2. For a run started from the extension, choose **View Run Record** in the notification, or open the directory `runs/<id>/`. Then read `stderr.log`.
 3. If a file was restored or has finished updating, choose **Reopen Results**. This reads the files again and runs nothing.
 
+## Lint marks are missing
+
+- Use [Open Lint Report…](lint.md) in the trusted folder where the CLI ran. Select a separate `selected.json` for the same run. An incomplete or unsupported report opens only as text.
+- Open the source document and check **Show Lint Findings…**. A location outside the checked inputs, an ambiguous range and a waived finding have no editor mark. If only line-end text is missing, use **Toggle Lint Summaries**.
+- After an edit or a change to the configuration, verify the inputs and reopen the report. If the inputs have changed, regenerate the report and its reference selection.
+
 ## Results do not open
 
 A result that cannot be read stays in **Runs** as **quarantined** with an [error code](reference.md#error-codes). Other results are not affected. In the cases below no entry appears, or the command stops with a message.

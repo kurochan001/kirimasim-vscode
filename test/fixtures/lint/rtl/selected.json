@@ -1,0 +1,31 @@
+{
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "rtl/shift.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "inputs": [
+    {
+      "path": "rtl/shift.sv",
+      "sha256": "aa6fa010b8b23823d0b8b7ad583bf800e28ebe0bf2428f5f46aa2b1c7111b2bd"
+    }
+  ],
+  "profile": "rtl",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

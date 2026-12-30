@@ -14,7 +14,7 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, error_places, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression, uvm_run
+from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, error_places, formal, lint_reader, records, regression, scan, simulation, strictjson, unr, uvm_regression, uvm_run
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
@@ -91,6 +91,10 @@ class Service:
 
     @_collector_paused
     def open(self, params: dict[str, Any]) -> dict[str, Any]:
+        if "lintSelection" in params:
+            report = lint_reader.read(self.root, params, self.max_json_depth)
+            run = self.store.add(report)
+            return {"runId": run.run_id, "kind": "lint", "total": report.total, "warnings": [], **report.summary}
         path = params.get("path")
         cwd = params.get("cwd")
         if cwd is not None and not isinstance(cwd, str):
@@ -445,7 +449,7 @@ class Service:
             try:
                 if source.execution_record:
                     now = self.root.read(os.path.join(self.root.real, source.rel), limit=records.RECORD_LIMIT)
-                elif opened.kind == "regression" or (opened.kind in ("design", "simulation") and not opened.aliases):
+                elif opened.kind in ("regression", "lint") or (opened.kind in ("design", "simulation") and not opened.aliases):
                     now = self.root.read(os.path.join(self.root.real, source.rel))
                 else:
                     now = self.root.read(self.root.resolve(source.rel))

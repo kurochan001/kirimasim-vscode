@@ -15,6 +15,7 @@ VS Code から [kirimasim](https://github.com/kurochan001/kirimasim) で SystemV
 | やりたいこと | ほかに必要なもの |
 | --- | --- |
 | シミュレーション、フォーマル検証、UNR、回帰テストの[保存した結果を開いて比べる](../README.ja.md#v0-の使い方) | なし |
+| 編集中の SystemVerilog に[保存済みの lint の指摘を表示する](lint.ja.md) | kirima-lint の報告と別に保存した照合用の構成・入力 |
 | [シミュレーションを実行](../README.ja.md#kirimasim-を実行するv1)し、カバレッジを見て、数値のもとになった RTL を開く | kirimasim |
 | [設計を解析](../README.ja.md#保存した設計階層を表示するv1)し、[回路図を描く](../README.ja.md#回路図を表示するv3) | kirimasim 0.7.4 以降 |
 | ネットリストの横に [SPICE の回路図を表示する](../README.ja.md#spice-のネットリストを図で表示するs2) | 0.0.4 以降の [kirimaspice](https://github.com/kurochan001/kirimaspice) |

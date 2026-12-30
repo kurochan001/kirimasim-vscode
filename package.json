@@ -127,6 +127,30 @@
     ],
     "commands": [
       {
+        "command": "kirimasim.openLintReport",
+        "title": "%command.openLintReport%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "command": "kirimasim.showLintFindings",
+        "title": "%command.showLintFindings%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "command": "kirimasim.toggleLintSummaries",
+        "title": "%command.toggleLintSummaries%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
+        "command": "kirimasim.clearLintReports",
+        "title": "%command.clearLintReports%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
         "command": "kirimasim.newUvmProject",
         "title": "%command.newUvmProject%",
         "category": "Kirimasim",

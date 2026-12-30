@@ -1,0 +1,5 @@
+The unmodified SystemVerilog sources, reports and selected configurations
+in rtl/ and tb/ are test data from
+https://github.com/kurochan001/kirima-lint/tree/69acccdada263294b014f8d5d44663deae37f133/tests/editor
+Copyright (c) 2026 The kirima-lint Authors
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception

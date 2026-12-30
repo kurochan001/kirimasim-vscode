@@ -1,0 +1,228 @@
+"""P1 saved kirima-lint editor contract. No CLI, solver or editor is needed."""
+
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from support import sha, write_json
+from kirimasim_reader.errors import ReaderError
+from kirimasim_reader.paths import Root
+from kirimasim_reader.server import Service
+
+FIXTURES = Path(__file__).resolve().parents[1] / "test/fixtures/lint"
+
+
+class LintTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        shutil.copytree(FIXTURES, self.root, dirs_exist_ok=True)
+        self.reader = Service(Root(str(self.root)), max_frame_bytes=1 << 20, max_json_depth=64)
+        self.report = self.root / "tb/report.en.json"
+        self.source = self.root / "tb/check.sv"
+        self.selected = self.root / "tb/selected.json"
+        self.doc = json.loads(self.report.read_bytes())
+        self.choice = json.loads(self.selected.read_bytes())
+        self.finding = self.doc["findings"][0]
+
+    def open(self, kind="tb", lang="en"):
+        run = self.reader.open({"path": f"{kind}/report.{lang}.json", "lintSelection": f"{kind}/selected.json"})
+        return run, self.reader.list({"runId": run["runId"], "view": "lint"})["items"]
+
+    def fails(self, code):
+        with self.assertRaises(ReaderError) as exception:
+            self.open()
+        self.assertEqual(exception.exception.code, code)
+
+    def save(self):
+        write_json(self.report, self.doc)
+        write_json(self.selected, self.choice)
+
+    def test_pinned_report_and_independent_configuration_in_both_languages(self):
+        for kind, rule, position in (("tb", "KL-TB-001", [2, 8, 2, 18]), ("rtl", "KL-RTL-001", [3, 13, 3, 24])):
+            for lang in ("en", "ja"):
+                with self.subTest(profile=kind, lang=lang):
+                    run, (row,) = self.open(kind, lang)
+                    self.assertEqual((run["kind"], run["gate"], run["total"]), ("lint", "fail", 1))
+                    self.assertEqual((row["ruleId"], row["range"]), (rule, position))
+                    self.assertEqual(len(run["watchedPaths"]), 3)
+                    self.assertNotIn("remedies", row)
+                    if kind == "rtl":
+                        self.assertEqual(row["originals"][0]["range"], [3, 13, 3, 19])
+                    else:
+                        self.assertEqual(row["evidence"]["example"]["result"], "1'bx")
+
+    def test_bom_crlf_tab_and_both_utf8_boundaries(self):
+        prefix = "\ufeff\t/*日本😀*/ "
+        text = prefix + "got != exp\r\nend\r\n"
+        self.source.write_bytes(text.encode())
+        for doc in self.doc, self.choice:
+            doc["inputs"][0]["sha256"] = sha(self.source)
+        start = len(prefix.encode()) + 1
+        col = len(prefix[1:].encode("utf-16-le")) // 2
+        loc = self.finding["location"]
+        loc.update(line=1, column=start, endLine=1, endColumn=start + 10)
+        self.save()
+        run, (row,) = self.open()
+        self.assertEqual(row["range"], [0, col, 0, col + 10])
+        self.assertEqual(run["editors"][0]["textSha256"], hashlib.sha256(text[1:].replace("\r", "").encode()).hexdigest())
+        inside = len("\ufeff\t/*日".encode()) + 2
+        for a, b in ((1, start), (inside, start), (4, inside), (start, start), (start, start + 11), (start, 4)):
+            loc.update(column=a, endColumn=b)
+            self.save()
+            _, (unmapped,) = self.open()
+            self.assertNotIn("range", unmapped)
+            self.assertEqual(unmapped["reason"], "invalid-range")
+        loc.update(column=start, endLine=2, endColumn=4)
+        self.save()
+        self.assertEqual(self.open()[1][0]["range"], [0, col, 1, 3])
+
+    def test_unmapped_external_and_outside_findings_keep_coordinates_without_navigation(self):
+        loc = self.finding["location"]
+        for reason, alternate in (("macro", {"path": "tb/check.sv", "line": 1, "column": 1, "unmappedReason": "macro"}),
+                                  ("no-location", None), ("outside", loc | {"path": "../other.sv"}),
+                                  ("untracked", loc | {"path": "tb/other.sv"})):
+            self.finding["location"] = alternate
+            self.save()
+            _, (row,) = self.open()
+            self.assertEqual((row["location"], row["reason"]), (alternate, reason))
+            self.assertNotIn("range", row)
+        self.finding.update(scope="external", location=loc)
+        self.doc["counts"] = {"project": 0, "external": 1}
+        self.save()
+        self.assertEqual(self.open()[1][0]["reason"], "external")
+
+    def test_configuration_tool_and_input_must_match_independent_selection(self):
+        for change in ({"top": "other"}, {"defines": ["DEBUG"]}, {"includeDirs": ["b", "a"]}):
+            self.choice["configuration"] = self.doc["configuration"] | change
+            self.save()
+            self.fails("INTEGRITY_ERROR")
+        self.choice["configuration"] = self.doc["configuration"]
+        self.choice["tool"]["ruleset"] = "2"
+        self.save()
+        self.fails("INTEGRITY_ERROR")
+        self.choice["tool"] = self.doc["tool"]
+        self.choice["inputs"][0]["sha256"] = "0" * 64
+        self.save()
+        self.fails("INTEGRITY_ERROR")
+        self.choice["inputs"] = self.doc["inputs"]
+        self.doc["configSha256"] = "0" * 64
+        self.save()
+        self.fails("INTEGRITY_ERROR")
+        shutil.copyfile(self.report, self.selected)
+        self.doc["configSha256"] = json.loads((FIXTURES / "tb/report.en.json").read_bytes())["configSha256"]
+        write_json(self.report, self.doc)
+        self.fails("INVALID_INPUT")
+
+    def test_reading_rejects_symlinks_and_any_changed_dependency(self):
+        extra = self.root / "tb/defs.svh"
+        extra.write_text("// dependency\n")
+        for d in self.doc, self.choice:
+            d["inputs"].append({"path": "tb/defs.svh", "sha256": sha(extra)})
+        self.save()
+        run, _ = self.open()
+        extra.write_text("// new\n")
+        self.assertIn("changed", self.reader.check({"runId": run["runId"], "paths": []}))
+        self.fails("STALE_REFERENCE")
+        extra.unlink()
+        extra.symlink_to(self.source)
+        self.fails("REFUSED")
+        self.doc["inputs"][1]["path"] = "../escape"
+        self.save()
+        self.fails("REFUSED")
+
+    def test_policy_files_are_verified_independently_from_the_sources(self):
+        policy = self.root / "baseline.json"
+        write_json(policy, {"schema": "kirima-lint.baseline/1", "entries": []})
+        for d in self.doc, self.choice:
+            d["configuration"]["policyFiles"] = {"baseline": {"path": policy.name, "sha256": sha(policy)}}
+        self.sign_config()
+        self.assertIn(policy.name, self.open()[0]["watchedPaths"])
+        policy.write_text("{ }")
+        self.fails("STALE_REFERENCE")
+
+    def sign_config(self):
+        config = {k: self.doc[k] for k in ("tool", "configuration", "profile")}
+        raw = json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
+        self.doc["configSha256"] = hashlib.sha256(raw).hexdigest()
+        self.save()
+
+    def test_file_lists_and_project_configuration_invalidate_a_selection(self):
+        setup = self.root / "lint.toml"
+        setup.write_text('version = 1\n')
+        self.doc["setupFiles"] = [{"path": setup.name, "sha256": sha(setup)}]
+        self.save()
+        self.fails("INTEGRITY_ERROR")
+        self.choice["setupFiles"] = self.doc["setupFiles"]
+        self.save()
+        run, _ = self.open()
+        self.assertIn(setup.name, run["watchedPaths"])
+        setup.write_text('version = 1  # comment\n')
+        self.assertIn("changed", self.reader.check({"runId": run["runId"], "paths": []}))
+        self.fails("STALE_REFERENCE")
+
+    def test_mixed_inputs_check_role_and_order(self):
+        extra = self.root / "rtl/shift.sv"
+        for d in self.doc, self.choice:
+            d["profile"] = "mixed"
+            d["configuration"]["sources"].append("rtl/shift.sv")
+            d["inputs"][0]["role"] = "tb"
+            d["inputs"].append({"path": "rtl/shift.sv", "role": "rtl", "sha256": sha(extra)})
+        self.sign_config()
+        self.assertIn("rtl/shift.sv", self.open()[0]["watchedPaths"])
+        self.choice["configuration"]["sources"].reverse()
+        self.save()
+        self.fails("INTEGRITY_ERROR")
+        self.choice["configuration"]["sources"].reverse()
+        self.choice["inputs"][0]["role"] = "shared"
+        self.save()
+        self.fails("INTEGRITY_ERROR")
+        self.choice["inputs"] = self.doc["inputs"]
+        self.doc["inputs"][0].pop("role")
+        self.save()
+        self.fails("INVALID_INPUT")
+
+    def test_known_debt_and_waivers_require_the_checked_policy_and_unexpired_entry(self):
+        self.doc.update(exitCode=0, gate="pass")
+        self.finding["status"] = "known-debt"
+        self.save()
+        self.fails("INVALID_INPUT")
+        entry = {k: self.finding[k] for k in ("ruleId", "fingerprint")}
+        policy = self.root / "policy.json"
+
+        def select(kind, entries):
+            write_json(policy, {"schema": f"kirima-lint.{kind}/1", "entries": entries})
+            for d in self.doc, self.choice:
+                d["configuration"]["policyFiles"] = {kind: {"path": policy.name, "sha256": sha(policy)}}
+            self.sign_config()
+
+        select("baseline", [entry])
+        self.assertEqual(self.open()[1][0]["status"], "known-debt")
+        self.finding.update(status="waived", waiver=entry | {"expires": "2999-01-01", "reason": "demo", "reviewer": "review"})
+        select("waivers", [self.finding["waiver"]])
+        self.assertEqual(self.open()[1][0]["reason"], "waived")
+        self.finding["waiver"]["expires"] = "2000-01-01"
+        self.save()
+        self.fails("INVALID_INPUT")
+        select("waivers", [self.finding["waiver"]])
+        self.fails("STALE_REFERENCE")
+
+    def test_incomplete_invalid_unsupported_and_clean_are_distinct(self):
+        for change, expected in (({"exitCode": 2, "complete": False, "gate": "incomplete"}, "INCOMPLETE"),
+                                 ({"schema": "kirima-lint.report/2"}, "UNSUPPORTED_SCHEMA"),
+                                 ({"counts": {"project": 0, "external": 1}}, "INVALID_INPUT"),
+                                 ({"checks": self.doc["checks"] | {"tidy": "failed"}}, "INCOMPLETE"),
+                                 ({"gate": "pass", "exitCode": 0}, "INVALID_INPUT"),
+                                 ({"gate": "pass"}, "INVALID_INPUT"), ({"exitCode": True}, "INVALID_INPUT"),
+                                 ({"findings": [self.finding | {"severity": "unknown"}]}, "INVALID_INPUT"),
+                                 ({"findings": [self.finding | {"relatedLocations": None}]}, "INVALID_INPUT")):
+            write_json(self.report, self.doc | change)
+            self.fails(expected)
+        self.doc.update(exitCode=0, gate="pass", clean=True, findings=[], counts={"project": 0, "external": 0})
+        self.save()
+        run, rows = self.open()
+        self.assertEqual((run["gate"], run["clean"], rows), ("pass", True, []))

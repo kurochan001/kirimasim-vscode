@@ -1,0 +1,31 @@
+{
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "tb/check.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "inputs": [
+    {
+      "path": "tb/check.sv",
+      "sha256": "6de8102efe7e6f506e4dce370bd6e0b53de7f6a834a69d3c131c0d88106f049f"
+    }
+  ],
+  "profile": "tb",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

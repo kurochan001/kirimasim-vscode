@@ -2239,3 +2239,10 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 - With kirimasim `9f103dfb2474`, `scripts/check-v1.py --check-error-places` found all five locations. The fourth gave the checked source at line 8 and tick 6000 in VCD and FST. Digest, extended, timing, toggle, schematic and stop checks also passed.
 - VS Code 1.151.1 with that build and 1.90.0 with released kirimasim 0.7.5 passed 109 steps each, including a separate UVM message and the selected time in the preview of a diagnostic rerun. An initial UVM matching failure and three menu checks led to fixes in the extension. The final menu and source checks were rerun on 1.151.1.
 - No real Surfer cursor check, Linux, WSL2 or Remote SSH run for this change.
+
+## Saved lint reports in editable source files (P1, 2026-12-30)
+
+- The [examples](../test/fixtures/lint) come from kirima-lint `69acccd`. With the trusted 0.1.0-dev CLI, `scripts/check-lint.py --mixed` matched the English and Japanese reports for RTL and the testbench, including their UTF-16 ranges. The mixed run checked roles and the TOML file as specified at `39eb703`. Editing a comment in the file invalidated the selection.
+- On macOS arm64, `./check.sh` passed 590 Python tests on 3.14.7, 282 TypeScript tests on Node.js 24, translation checks and packaging. Tests cover byte boundaries, changes to settings and inputs, expiry, duplicate diagnostics and unmapped locations. The local link check passed.
+- On macOS and Ubuntu 24.04 arm64, VS Code 1.151.1 and 1.90.0 each passed 110 steps including independent folders, a dirty source, a changed selection and Restricted Mode. Ubuntu used the emulated x86-64 kirimasim 0.7.5. On Ubuntu 1.90.0, T52 missed an external change to layout on the first run and passed on repeat. These runs preceded the extra checks of setup files, policy and gate consistency.
+- Ubuntu `./check.sh` found a separate failure in the existing raw waveform test. In 89 of 100 immediate rewrites the size, mtime and ctime stayed the same and the reader accepted the changed bytes. No WSL2, Remote SSH, physical x86-64 or manual keyboard check.

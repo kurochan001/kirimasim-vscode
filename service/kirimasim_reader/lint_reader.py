@@ -1,0 +1,337 @@
+"""P1. Verify kirima-lint.report/1 against a separate run selection (docs/EDITOR.md)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+import hashlib
+import json
+import os
+import re
+from typing import Any
+
+from . import check as c, strictjson
+from .errors import INCOMPLETE, INVALID_INPUT, LIMIT_EXCEEDED, REFUSED, STALE_REFERENCE, UNSUPPORTED_SCHEMA, ReaderError
+from .model import Item, Opened, Source
+from .paths import FileBytes, Root, is_child_path
+
+Record = dict[str, Any]
+SCHEMA = "kirima-lint.report/1"
+MAX_INPUTS = 256
+MAX_FINDINGS = 2000
+MAX_BYTES = 64 * 1024 * 1024
+IDENTITY = ("tool", "profile", "configuration")
+
+
+def _require(ok: bool, field: str) -> None:
+    if not ok:
+        raise ReaderError(INVALID_INPUT, f"invalid lint field {field}", field=field)
+
+
+def _choice(doc: Record, key: str, allowed: tuple[str, ...]) -> str:
+    value = c.text(doc, key)
+    _require(value in allowed, key)
+    return value
+
+
+def _identity(doc: Record) -> str:
+    """Hash the compact, sorted UTF-8 JSON of the effective settings. Array order is significant."""
+    _choice(doc, "profile", ("rtl", "tb", "mixed"))
+    tool = c.obj(c.member(doc, "tool"), "tool")
+    for key in ("version", "ruleset"):
+        c.text(tool, key, "tool")
+    _require(bool(re.fullmatch("[a-f0-9]{40}", c.text(tool, "slangRevision", "tool"))), "tool.slangRevision")
+    config = c.obj(c.member(doc, "configuration"), "configuration")
+    for key in ("sources", "defines", "includeDirs", "externalDirs", "parameters", "timeOrder", "optionalChecks", "tidy"):
+        c.strings(config, key, "configuration")
+    for key in ("top", "standard", "timescale", "synthesis"):
+        c.text(config, key, "configuration", empty=True)
+    c.boolean(config, "singleUnit", "configuration")
+    if "roleDirs" in config:
+        dirs = c.obj(config["roleDirs"], "roleDirs")
+        _require(all(v in ("rtl", "tb", "shared") for v in dirs.values()), "roleDirs")
+    data = json.dumps({k: doc[k] for k in IDENTITY}, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _path(name: str) -> str:
+    if len(name) > 4096:
+        raise ReaderError(REFUSED, "lint path too long", field="path")
+    while name.startswith("./"):
+        name = name[2:]
+    if not is_child_path(name) or "\\" in name:
+        raise ReaderError(REFUSED, "expected a workspace-relative lint input", field="path")
+    return name
+
+
+def _inputs(doc: Record) -> tuple[dict[str, str], dict[str, str]]:
+    files: dict[str, str] = {}
+    policy: dict[str, str] = {}
+    for raw in c.array(doc, "inputs"):
+        item = c.obj(raw, "inputs")
+        if doc["profile"] == "mixed" or "role" in item:
+            _choice(item, "role", ("rtl", "tb", "shared", "external", "unclassified"))
+        name = _path(c.text(item, "path"))
+        _require(name not in files, "inputs")
+        files[name] = c.digest(item, "sha256")
+    config = doc["configuration"]
+    _require(bool(files) and bool(config["sources"]), "inputs")
+    for source in config["sources"]:
+        _require(_path(source) in files, "configuration.sources")
+    if "policyFiles" in config:
+        records = c.obj(config["policyFiles"], "policyFiles")
+        _require(bool(records) and records.keys() <= {"baseline", "waivers"}, "policyFiles")
+        for raw in records.values():
+            item = c.obj(raw, "policyFiles")
+            name = _path(c.text(item, "path"))
+            _require(name not in files and name not in policy, "policyFiles")
+            policy[name] = c.digest(item, "sha256")
+    for entry in c.array(doc, "setupFiles", optional=True) or []:
+        item = c.obj(entry, "setupFiles")
+        name = _path(c.text(item, "path"))
+        _require(name not in files and name not in policy, "setupFiles")
+        policy[name] = c.digest(item, "sha256")
+    if len(files) + len(policy) > MAX_INPUTS:
+        raise ReaderError(LIMIT_EXCEEDED, "too many lint inputs", field="inputs", limit=MAX_INPUTS)
+    return files, policy
+
+
+def _status(doc: Record) -> None:
+    code = c.integer(doc, "exitCode")
+    _require(code in range(4) and c.text(doc, "gate") == ("pass", "fail", "incomplete", "incomplete")[code], "gate")
+    _require(c.boolean(doc, "complete") == (code < 2), "complete")
+    _require(not c.boolean(doc, "clean") or (code == 0 and not c.array(doc, "findings")), "clean")
+    checks = c.obj(c.member(doc, "checks"), "checks")
+    _require(checks.keys() >= {"compilation", "analysis", "rules"}, "checks")
+    _require(all(v in ("complete", "failed", "skipped", "disabled") for v in checks.values()), "checks")
+    if code >= 2:
+        raise ReaderError(INCOMPLETE, "lint did not complete", field="checks")
+
+
+def _outcome(doc: Record, items: list[Item]) -> None:
+    mixed = doc["profile"] == "mixed"
+    common_only = mixed and not any(f["role"] in ("rtl", "tb") for f in doc["inputs"])
+    required = {"compilation": "complete", "analysis": "complete", "rules": "disabled" if common_only else "complete"}
+    for key in ("timeOrder", "tidy"):
+        required[key] = "complete" if doc["configuration"][key] else "disabled"
+    if any(doc["checks"].get(k) != v for k, v in required.items()):
+        raise ReaderError(INCOMPLETE, "lint checks differ from the selected profile", field="checks")
+    counts = c.obj(c.member(doc, "counts"), "counts")
+    for scope in ("project", "external"):
+        _require(c.integer(counts, scope) == sum(i.row["scope"] == scope for i in items), "counts")
+    failed = any(i.row["status"] == "new" and i.row["severity"] != "advice" for i in items)
+    _require(doc["clean"] == (not items) and doc["exitCode"] == int(failed), "gate")
+
+
+def _check_policy(kind: str, data: bytes, findings: list[Record], depth: int) -> None:
+    doc = c.obj(strictjson.loads(data, max_depth=depth), kind)
+    _require(c.text(doc, "schema") == f"kirima-lint.{kind}/1", "policyFiles")
+    entries = {}
+    for raw in c.array(doc, "entries"):
+        entry = c.obj(raw, "entries")
+        key = (c.text(entry, "ruleId"), c.text(entry, "fingerprint"))
+        _require(key not in entries, "entries")
+        entries[key] = entry
+    today = datetime.now(timezone.utc).date()
+    for finding in findings:
+        key = (finding["ruleId"], finding["fingerprint"])
+        _require(key in entries, "fingerprint")
+        if kind == "waivers":
+            waiver = finding["waiver"]
+            _require(entries[key] == waiver, "waiver")
+            try:
+                expiry = date.fromisoformat(waiver["expires"])
+            except ValueError:
+                raise ReaderError(INVALID_INPUT, "invalid waiver expiry", field="expires") from None
+            if expiry < today:
+                raise ReaderError(STALE_REFERENCE, "a lint waiver expired", field="expires")
+
+
+def _location(raw: Any) -> Record | None:
+    if raw is None:
+        return None
+    loc = c.obj(raw, "location")
+    out = {"path": c.text(loc, "path")}
+    keys = ["line", "column"]
+    if "unmappedReason" in loc:
+        out["unmappedReason"] = _choice(loc, "unmappedReason", ("macro", "untracked", "no-range"))
+        _require("endLine" not in loc and "endColumn" not in loc, "location")
+    else:
+        keys += ["endLine", "endColumn"]
+    for key in keys:
+        n = c.integer(loc, key, "location")
+        _require(0 < n <= 2**53 - 1, "location." + key)
+        out[key] = n
+    return out
+
+
+def _finding(raw: Any, index: int) -> Item:
+    doc = c.obj(raw, f"findings[{index}]")
+    row = {"ruleId": c.text(doc, "ruleId"), "message": c.text(doc, "message"),
+           "origin": _choice(doc, "origin", ("kirima-lint", "slang", "slang-tidy")),
+           "severity": _choice(doc, "severity", ("error", "warning", "advice")),
+           "confidence": _choice(doc, "confidence", ("low", "medium", "high")),
+           "status": _choice(doc, "status", ("new", "waived", "known-debt")),
+           "location": _location(c.member(doc, "location")),
+           "evidence": c.obj(c.member(doc, "evidence"), "evidence")}
+    if "summary" in doc:
+        row["summary"] = c.text(doc, "summary")
+    row["scope"] = _choice(doc, "scope", ("project", "external"))
+    if row["status"] != "new":
+        _require(row["severity"] != "error" and bool(re.fullmatch("[0-9a-f]{32}", c.text(doc, "fingerprint"))), "status")
+    if row["status"] == "waived":
+        waiver = c.obj(c.member(doc, "waiver"), "waiver")
+        for key in ("ruleId", "fingerprint", "expires", "reason", "reviewer"):
+            c.text(waiver, key)
+        _require(all(waiver[k] == doc[k] for k in ("ruleId", "fingerprint")), "waiver")
+    for related in c.array(doc, "relatedLocations"):
+        _require(_location(related) is not None, "relatedLocations")
+    originals = []
+    for raw in c.array(doc, "originalDiagnostics", optional=True) or []:
+        diag = c.obj(raw, "originalDiagnostics")
+        originals.append({"id": c.text(diag, "id"), "origin": c.text(diag, "origin"),
+                          "message": c.text(diag, "message"), "location": _location(diag.get("location"))})
+    if originals:
+        row["originals"] = originals
+    return Item(row, {"origin": f"findings[{index}]"})
+
+
+def _positions(data: bytes, locations: list[Record]) -> dict[tuple[int, int], tuple[int, int]]:
+    """Count each UTF-8 segment once, even when many diagnostics share a long line."""
+    columns: dict[int, set[int]] = {}
+    for loc in locations:
+        columns.setdefault(loc["line"], set()).add(loc["column"])
+        columns.setdefault(loc["endLine"], set()).add(loc["endColumn"])
+    mapped = {}
+    start = 0
+    for number, end in enumerate(re.finditer(rb"\r\n?|\n|\Z", data), 1):
+        if number in columns:
+            pos = start + (3 if number == 1 and data.startswith(b"\xef\xbb\xbf") else 0)
+            units = 0
+            for col in sorted(columns[number]):
+                offset = start + col - 1
+                if not pos <= offset <= end.start():
+                    continue
+                try:
+                    units += len(data[pos:offset].decode("utf-8").encode("utf-16-le")) // 2
+                except UnicodeDecodeError:
+                    continue
+                pos = offset
+                mapped[number, col] = (number - 1, units)
+        start = end.end()
+    return mapped
+
+
+def _map_file(data: bytes, rows: list[Record]) -> str | None:
+    """Only the editor text digest is normalized. The input check uses the exact bytes on disk."""
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+    if "\0" in text:
+        return None
+    mapped = _positions(data, [row["location"] for row in rows])
+    for row in rows:
+        loc = row["location"]
+        start = mapped.get((loc["line"], loc["column"]))
+        end = mapped.get((loc["endLine"], loc["endColumn"]))
+        if start is not None and end is not None and start < end:
+            row["range"] = [*start, *end]
+        else:
+            row["reason"] = "invalid-range"
+    return hashlib.sha256(text.replace("\r\n", "\n").replace("\r", "\n").encode()).hexdigest()
+
+
+def _group(items: list[Item], inputs: dict[str, str]) -> dict[str, list[Record]]:
+    groups: dict[str, list[Record]] = {}
+    for item in items:
+        row = item.row
+        loc = row["location"]
+        if loc is None:
+            row["reason"] = "no-location"
+        elif row.get("scope") == "external" or row["status"] == "waived":
+            row["reason"] = "external" if row.get("scope") == "external" else "waived"
+        elif "unmappedReason" in loc:
+            row["reason"] = loc["unmappedReason"]
+        else:
+            try:
+                file = _path(loc["path"])
+            except ReaderError:
+                row["reason"] = "outside"
+                continue
+            if file not in inputs:
+                row["reason"] = "untracked"
+                continue
+            row["file"] = file
+            groups.setdefault(file, []).append(row)
+            # Original language diagnostics can have a narrower range than the lint finding.
+            for original in row.get("originals", ()):
+                where = original["location"]
+                if where and where["path"] == loc["path"] and "endLine" in where:
+                    groups[file].append(original)
+    return groups
+
+
+def read(root: Root, params: Record, depth: int) -> Opened:
+    """No command line or source strings from the report are evaluated."""
+    _require(set(params) == {"path", "lintSelection"}, "lintSelection")
+    sources: list[Source] = []
+    seen = {}
+    remaining = MAX_BYTES
+
+    def load(name: str) -> FileBytes:
+        nonlocal remaining
+        file = root.read(os.path.join(root.real, _path(name)), limit=remaining, seen=seen, preview=True)
+        remaining -= len(file.data)
+        sources.append(Source.from_file(file))
+        return file
+
+    report = load(c.text(params, "path"))
+    doc = c.obj(strictjson.loads(report.data, max_depth=depth), "report")
+    if doc.get("schema") != SCHEMA:
+        raise ReaderError(UNSUPPORTED_SCHEMA, f"expected {SCHEMA}", field="schema")
+    _status(doc)
+    identity = _identity(doc)
+    if c.digest(doc, "configSha256") != identity:
+        raise c.inconsistent("configSha256", "the configuration does not match its digest")
+    files, policies = _inputs(doc)
+    selected = load(c.text(params, "lintSelection"))
+    choice = c.obj(strictjson.loads(selected.data, max_depth=depth), "lintSelection")
+    _require(set(choice) - {"setupFiles"} == {*IDENTITY, "inputs"}, "lintSelection")
+    setup = c.array(choice, "setupFiles", optional=True) or []
+    if (_identity(choice) != identity or c.array(choice, "inputs") != doc["inputs"]
+            or setup != doc.get("setupFiles", [])):
+        raise c.inconsistent("lintSelection", "the report differs from the selected lint configuration or input set")
+    findings = c.array(doc, "findings")
+    if len(findings) > MAX_FINDINGS:
+        raise ReaderError(LIMIT_EXCEEDED, "too many lint findings", field="findings", limit=MAX_FINDINGS)
+    items = [_finding(row, i) for i, row in enumerate(findings)]
+    _outcome(doc, items)
+    policies_by_path = {}
+    for kind, status in (("baseline", "known-debt"), ("waivers", "waived")):
+        affected = [f for f in findings if f["status"] == status]
+        policy = doc["configuration"].get("policyFiles", {}).get(kind)
+        if policy:
+            policies_by_path[_path(policy["path"])] = (kind, affected)
+        else:
+            _require(not affected, "policyFiles")
+    by_file = _group(items, files)
+    editors = []
+    for path, digest in (files | policies).items():
+        source = load(path)
+        if source.sha256 != digest:
+            raise ReaderError(STALE_REFERENCE, "a lint input differs from the selected run", path=path)
+        if path in policies_by_path:
+            kind, affected = policies_by_path[path]
+            _check_policy(kind, source.data, affected, depth)
+        if path in by_file:
+            editor_hash = _map_file(source.data, by_file[path])
+            if editor_hash:
+                editors.append({"path": path, "textSha256": editor_hash})
+            else:
+                for row in by_file[path]:
+                    row["reason"] = "encoding"
+    for f in sources:
+        root.check_version(os.path.join(root.real, f.rel), f.info, field=f.rel)
+    summary = {"profile": doc["profile"], "gate": doc["gate"], "clean": doc["clean"], "configSha256": identity,
+               "editors": editors, "watchedPaths": [f.rel for f in sources]}
+    return Opened("lint", summary, {"lint": items}, sources=sources)

@@ -66,6 +66,10 @@ V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを�
 
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
+| `kirimasim.openLintReport` | P1 | 同じ信頼済みフォルダーの lint 報告と、別に保存した実行時の選択を照合する |
+| `kirimasim.showLintFindings` | P1 | 指摘を一覧し、照合したソース範囲だけを開く |
+| `kirimasim.toggleLintSummaries` | P1 | 診断を残したまま行末の表示を切り替える |
+| `kirimasim.clearLintReports` | P1 | すべての lint 報告の選択と表示を消す |
 | `kirimasim.openResults` | V0 | 選んだファイルか実行ディレクトリを検査し、Runs に追加。読取だけで DUT を起動しない |
 | `kirimasim.compareResults` | V0 | 選んだ実行と対象を並べ、対応の根拠と条件差を表示。解除しても元の結果は残す |
 | `kirimasim.closeResults` | V0 | 指定した閲覧結果とキャッシュを解放し、それを含む比較を解除。ファイルを削除せず、実行中のジョブも停止しない |
@@ -173,7 +177,7 @@ V0 では、入力に未保存の編集がある間は証拠を表示せず、�
 
 V0・V1・V2 は 2026年12月23日に受け入れ済みです。macOS と WSL2 での[結合試験](acceptance.ja.md#統合試験の結果)に合格しました。V3・V4 は計画段階です。本体 P14 の M0〜M5 と [UVM 連携計画](uvm.ja.md#uvm-連携計画)は別に管理します。
 
-[SystemVerilog の lint 連携計画](lint.ja.md)では、kirima-lint の P1 から編集可能なソースへの診断表示を試作します。UI-06 の実行結果プレビューとは別に管理し、P2 の保存時実行には RUN-01 の確認手順を適用します。
+[P1 の lint 読み取り](lint.ja.md)では、保存した報告で照合できた位置を編集中の文書に表示します。UI-06 のプレビューとは別に管理します。P2 で計画している保存時の実行には RUN-01 が適用されます。
 
 | 段階 | 機能と前提 | 完了条件 |
 |---|---|---|

@@ -152,6 +152,7 @@ async function runMode(mode: 'trusted' | 'untrusted', repeated = false): Promise
     const workspace = path.join(tmp, 'kirimasim.code-workspace');
     cpSync(path.join(ROOT, 'test', 'fixtures', 'uvm'), path.join(tmp, 'ひな 形'), { recursive: true });
     for (const name of ['a', 'b']) {
+      cpSync(path.join(ROOT, 'test', 'fixtures', 'lint'), path.join(tmp, name), { recursive: true });
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));

@@ -735,6 +735,81 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(sources.map((d) => d.uri.path), []);
   });
 
+  await step('P1 saved lint reports mark exactly the failing expression without changing source files', async () => {
+    const other = vscode.workspace.workspaceFolders?.[1];
+    assert.ok(other);
+    const tb = uri('tb/check.sv');
+    const second = vscode.Uri.joinPath(other.uri, 'tb/check.sv');
+    const rhs = uri('rtl/shift.sv');
+    const doc = await vscode.workspace.openTextDocument(tb);
+    const editor = await vscode.window.showTextDocument(doc, { preview: false });
+    const doc2 = await vscode.workspace.openTextDocument(second);
+    const diagnosed = (file: vscode.Uri) => vscode.languages.getDiagnostics(file).filter((d) => d.source === 'kirima-lint');
+    const saved = readFileSync(tb.fsPath);
+    const slang = vscode.languages.createDiagnosticCollection('test-existing-language-diagnostic');
+    try {
+      const chosen = await api.lint.open(uri('tb/report.en.json'), uri('tb/selected.json'));
+      assert.equal(chosen?.gate, 'fail');
+      const [only] = diagnosed(tb);
+      assert.equal(diagnosed(tb).length, 1);
+      assert.equal(only.code, 'KL-TB-001');
+      assert.equal(doc.getText(only.range), 'got != exp');
+      assert.equal(only.range.start.line, 2);
+      assert.equal(only.severity, vscode.DiagnosticSeverity.Warning);
+      assert.equal(diagnosed(second).length, 0);
+      assert.match(api.lint.labels(doc).get(2) ?? '', /An X result/);
+      const hover = api.lint.provideHover(doc, only.range.start);
+      assert.match(hover?.contents.map((m) => typeof m === 'string' ? m : m.value).join(' ') ?? '', /illustrative[^]*0000000x/);
+      assert.equal(api.lint.provideHover(doc, only.range.end), undefined);
+      await vscode.commands.executeCommand('kirimasim.toggleLintSummaries');
+      assert.equal(api.lint.labels(doc).size, 0);
+      assert.equal(diagnosed(tb).length, 1);
+      await vscode.commands.executeCommand('kirimasim.toggleLintSummaries');
+      assert.equal(doc.isDirty, false);
+      assert.deepEqual(readFileSync(tb.fsPath), saved);
+
+      await api.lint.open(vscode.Uri.joinPath(other.uri, 'tb/report.ja.json'), vscode.Uri.joinPath(other.uri, 'tb/selected.json'));
+      assert.match(api.lint.labels(doc2).get(2) ?? '', /比較結果/);
+      assert.ok(await editor.edit((edit) => edit.insert(new vscode.Position(0, 0), '// edit')));
+      await until('only the edited root is cleared', () => !diagnosed(tb).length && diagnosed(second).length === 1);
+      assert.equal(api.lint.provideHover(doc, only.range.start), undefined);
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+      assert.ok(!doc.isDirty);
+      const rtl = await vscode.workspace.openTextDocument(rhs);
+      const report = await api.lint.open(uri('rtl/report.en.json'), uri('rtl/selected.json'));
+      const [shift] = diagnosed(rhs);
+      assert.equal(diagnosed(rhs).length, 1);
+      assert.equal(shift.code, 'KL-RTL-001');
+      assert.equal(rtl.getText(shift.range), 'sample[7:0]');
+      assert.equal(shift.range.start.line, 3);
+      const original = report?.rows[0].originals[0];
+      assert.ok(original);
+      const existing = new vscode.Diagnostic(new vscode.Range(...original.span), original.message);
+      existing.source = original.origin;
+      existing.code = original.id;
+      slang.set(rhs, [existing]);
+      await until('the original language diagnostic remains', () => diagnosed(rhs).length === 0);
+      assert.ok(api.lint.provideHover(rtl, shift.range.start));
+      assert.ok(vscode.languages.getDiagnostics(rhs).some((d) => d.source === original.origin));
+      slang.delete(rhs);
+      await until('the lint diagnostic returns', () => diagnosed(rhs).length === 1);
+      const config = uri('rtl/selected.json');
+      const raw = readFileSync(config.fsPath);
+      try {
+        writeFileSync(config.fsPath, Buffer.concat([raw, Buffer.from(' ')]));
+        await until('a changed selection clears the affected report', () => diagnosed(rhs).length === 0);
+        assert.equal(diagnosed(second).length, 1);
+      } finally {
+        writeFileSync(config.fsPath, raw);
+      }
+    } finally {
+      slang.dispose();
+      await vscode.commands.executeCommand('kirimasim.clearLintReports');
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    }
+    assert.equal(diagnosed(second).length, 0);
+  });
+
   await step('IO-02 an unknown working directory: the run shows at once; a chosen one reads the coverage', async () => {
     const moved = uri('moved/idle-result.json');
     await vscode.workspace.fs.copy(uri('docs/example/runs/example/idle-result.json'), moved);
@@ -5628,6 +5703,9 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
 async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> {
   await step('T22 Restricted Mode starts neither Python nor a tool', async () => {
     assert.equal(vscode.workspace.isTrusted, false);
+    await vscode.commands.executeCommand('kirimasim.openLintReport', vscode.Uri.joinPath(folder.uri, 'tb/report.en.json'));
+    await assert.rejects(api.lint.open(vscode.Uri.joinPath(folder.uri, 'tb/report.en.json'),
+      vscode.Uri.joinPath(folder.uri, 'tb/selected.json')), /trusted|信頼/);
     await vscode.commands.executeCommand('kirimasim.newUvmProject');
     await vscode.commands.executeCommand('kirimasim.openUvmProject');
     assert.throws(() => api.services.project(folder), /trusted|信頼/);

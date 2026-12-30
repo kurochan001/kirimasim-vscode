@@ -1,8 +1,17 @@
-# Plan for showing lint findings in SystemVerilog source
+# Show saved lint findings in SystemVerilog source
 
 [日本語](lint.ja.md) · [README](../README.md) · [Extension specification](spec.md) · [kirima-lint roadmap](https://github.com/kurochan001/kirima-lint/blob/main/docs/PLAN.md#vscode-plan)
 
-**This feature is planned. The current extension does not provide it.** The first goal is to open a saved JSON report and see which expression deserves attention and which inputs expose the problem in the source being edited. The P numbers belong to kirima-lint. The extension keeps its V0–V4 milestones.
+**P1 is available in development builds.** Read a saved `kirima-lint.report/1` report without installing or running the CLI. The P numbers belong to kirima-lint. The extension keeps its V0–V4 milestones.
+
+## Open a report
+
+1. Open the trusted folder where kirima-lint ran. To try the [fixed examples](../test/fixtures/lint), open that directory as the workspace folder. Open `tb/check.sv` in the editor.
+2. Run **Kirimasim: Open Lint Report…**. Choose `tb/report.en.json` or `tb/report.ja.json` and then `tb/selected.json`. Keep the tool, profile, effective configuration and inputs from the selected run independently, including roles and any `setupFiles` for TOML and file lists. See the [reader contract](interfaces.md#saved-lint-reports-p1). Copying the report to make the selection defeats the check. File hashes check consistency only.
+3. Look in **Problems** and hover over the comparison. **Show Lint Findings…** also lists reasons for locations that cannot be marked. Choose a verified finding to open its source. Use the keyboard to show the hover at the cursor. A gate of `fail` with a complete analysis still has findings. An incomplete analysis gives a warning.
+4. **Toggle Lint Summaries** hides or shows the text after each line without changing any code or diagnostic. **Clear Lint Reports** closes all selections. To replace just this folder's selection, open `rtl/report.en.json` with `rtl/selected.json` and inspect `rtl/shift.sv`.
+
+One selection is active per workspace folder. Only open, unchanged source documents receive marks. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately if search paths, file lists or waiver expiry may have changed. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
 
 ## In the editor
 
@@ -12,7 +21,7 @@ Consider this line in a testbench.
     if (got != exp) $error("mismatch");
 ```
 
-- **Squiggle and line end.** Underline `got != exp` and show “⚠ X/Z can hide a mismatch” after the line. Turning the annotation off leaves the code intact. For several findings on one line, show the most severe one and a count of the others.
+- **Squiggle and line end.** Underline `got != exp` and show “⚠ An X result skips the error branch.” after the line. Turning the annotation off leaves the code intact. For several findings on one line, show the most severe one and a count of the others.
 - **Hover.** Pointing at the expression brings up the evidence and an example for `KL-TB-001`. With `got = 8'b0000_000x` and `exp = 8'b0000_0000`, the comparison returns X and the branch skips `$error`. Label the values as illustrative.
 - **Problems.** List findings with a verified range and severity, showing the source, rule ID and severity. Keep other findings in the report with the reason. Even with line-end text turned off, users should be able to reach each expression and read the details from the keyboard.
 
@@ -29,7 +38,7 @@ For the comparison above, P3 would offer `got !== exp` when matching X or Z valu
 
 ## Responsibilities
 
-1. **kirima-lint** records ranges, evidence, inputs and configuration in the [proposed report format](https://github.com/kurochan001/kirima-lint/blob/main/docs/PLAN.md#lint-report) `kirima-lint.report/1`. The extension does not parse SystemVerilog again.
+1. **kirima-lint** records ranges, evidence, inputs and configuration in the [report format](https://github.com/kurochan001/kirima-lint/blob/main/docs/PLAN.md#lint-report) `kirima-lint.report/1`. The extension does not parse SystemVerilog again.
 2. **The existing Python service** checks the report version, required fields, paths, input hashes and configuration on the workspace host. For P1, pin a complete test report and its reference configuration together. From P2 the service runs the CLI there too. Restricted Mode starts neither the service nor the CLI. Lint on save defaults to off. RUN-01 requires confirmation for each run. The P2 proposal would allow automatic runs on subsequent saves only for the session, folder, executable and configuration the user approved. Stop on any change to that scope. Keep asking on each run until the specification covers this exception.
 3. **The TypeScript extension** uses a dedicated `DiagnosticCollection` for verified editable documents, `TextEditor.setDecorations` with `after.contentText` for summaries, hovers for details and code actions for fixes. Reuse the rendering approach of [coverage marks](../src/details.ts). Leave the read-only previews of UI-06 and diagnostics from other extensions intact. When a language diagnostic has the same original ID, location and cause, avoid a duplicate and retain the extra context in the hover.
 

@@ -7,6 +7,7 @@ import { attemptLabel } from './attempts';
 import { compare, Member } from './compare';
 import { coveragePosition, partOf, pointName, sourceIssue } from './format';
 import { DetailsProvider, DETAIL_SCHEME, detailUri } from './details';
+import { LintReports } from './lint';
 import { LineMark } from './marks';
 import { CLIENT_CODES, DetailResult, ErrorBody, isObject, Json, ListItem, ListResult, logCode, OpenResult, ServiceError } from './protocol';
 import { CheckResult, FileReports } from './reports';
@@ -59,6 +60,7 @@ export interface Api {
   registry: RunRegistry;
   reports: FileReports;
   runs: RunsProvider;
+  lint: LintReports;
   services: Services;
   comparison: ComparisonProvider;
   formal: ItemsProvider;
@@ -110,6 +112,9 @@ export function activate(context: vscode.ExtensionContext): Api {
   const watchers = new Map<string, vscode.Disposable[]>();
 
   const services = new Services(context.asAbsolutePath(path.join('service', 'main.py')), log, (key, connection, reason) => {
+    if (!services.current(key)) {
+      lint.release(key);
+    }
     const note = reason.body.field === 'kirimasim.maxFileMegabytes' ? reason.message
       : t('Connection lost ({0}). Reopen to read again; nothing is rerun.', reason.code);
     for (const entry of registry.forConnection(key, connection)) {
@@ -127,6 +132,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
   const pageSize = () => boundedInteger(vscode.workspace.getConfiguration('kirimasim').get<number>('pageSize'), 100, 1, 500);
   const runs = new RunsProvider(registry);
+  const lint = new LintReports(services);
   const formal = new ItemsProvider('kirimasim.formal', ['formal'], registry, services, pageSize);
   const coverage = new ItemsProvider('kirimasim.coverage', ['coverage', 'unr'], registry, services, pageSize);
   const design = new ItemsProvider('kirimasim.design', ['design'], registry, services, pageSize);
@@ -136,7 +142,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   const schematic = new SchematicView(context.extensionUri, registry, services, details, invalidate);
   const spice = new SpiceView(context.extensionUri, services, context.workspaceState);
   const waves = new WaveView(context.extensionUri, services);
-  context.subscriptions.push(spice, waves);
+  context.subscriptions.push(spice, waves, lint);
 
   function releasePages(entry: RunEntry): void {
     providers.forEach((provider) => provider.release(entry));
@@ -774,6 +780,11 @@ export function activate(context: vscode.ExtensionContext): Api {
   register('kirimasim.openWaveform', (target?: Node | vscode.Uri) =>
     trusted() && openWaveform(services, registry, target));
 
+  register('kirimasim.openLintReport', (uri?: vscode.Uri) => trusted() && lint.choose(uri));
+  register('kirimasim.showLintFindings', () => trusted() && lint.show());
+  register('kirimasim.toggleLintSummaries', () => trusted() && lint.toggle());
+  register('kirimasim.clearLintReports', () => lint.clear());
+
   register('kirimasim.openResults', async (uri?: vscode.Uri) => {
     if (!trusted(uri instanceof vscode.Uri ? uri : undefined)) {
       return;
@@ -1249,6 +1260,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         jobs.release(key);
         schematic.release(key);
         spice.release(key);
+        lint.release(key);
         waves.release(key);
         services.release(key);
         for (const entry of registry.forRoot(key)) {
@@ -1289,7 +1301,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     { dispose: () => [...watchers.values()].flat().forEach((d) => d.dispose()) },
   );
 
-  return { registry, reports, runs, services, comparison, formal, coverage, design, regression, schematic, spice, waves,
+  return { registry, reports, runs, lint, services, comparison, formal, coverage, design, regression, schematic, spice, waves,
     spiceRuns: { startSpice: jobs.startSpice, showSpice: jobs.showSpice, followSpice: jobs.followSpice, leaveSpice: jobs.leaveSpice }, open, openCompleted, comparisonChoices, compareKeys, rerunAttempt,
     marks: (uri) => details.marks(uri) };
 }

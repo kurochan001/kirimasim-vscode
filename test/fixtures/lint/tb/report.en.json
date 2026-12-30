@@ -1,0 +1,119 @@
+{
+  "checks": {
+    "analysis": "complete",
+    "compilation": "complete",
+    "rules": "complete",
+    "tidy": "disabled",
+    "timeOrder": "disabled"
+  },
+  "clean": false,
+  "complete": true,
+  "configSha256": "a8d934714dacadfa55d82769f59996d3f9aa1fcede8bca6aa281701b2bbe4fe0",
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "tb/check.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "counts": {
+    "external": 0,
+    "project": 1
+  },
+  "exitCode": 1,
+  "findings": [
+    {
+      "confidence": "high",
+      "evidence": {
+        "example": {
+          "leftValue": "8'b0000000x",
+          "lhs": "got",
+          "result": "1'bx",
+          "rhs": "exp",
+          "rightValue": "8'b00000000"
+        },
+        "fourState": true,
+        "leftType": "logic[7:0]",
+        "operator": "!=",
+        "rightType": "logic[7:0]"
+      },
+      "fingerprint": "a70995ba1fb062ba78a9eee3a609b6a9",
+      "instances": [
+        "check_example"
+      ],
+      "location": {
+        "column": 9,
+        "endColumn": 19,
+        "endLine": 3,
+        "line": 3,
+        "path": "tb/check.sv"
+      },
+      "message": "Example: got = 8'b0000000x, exp = 8'b00000000. When != evaluates to X the error branch is skipped. Check both operands with $isunknown to reject all X/Z values, or use !== to accept matching X/Z bits.",
+      "origin": "kirima-lint",
+      "relatedLocations": [
+        {
+          "column": 42,
+          "endColumn": 45,
+          "endLine": 2,
+          "line": 2,
+          "message": "four-state operand",
+          "path": "tb/check.sv"
+        },
+        {
+          "column": 47,
+          "endColumn": 50,
+          "endLine": 2,
+          "line": 2,
+          "message": "four-state operand",
+          "path": "tb/check.sv"
+        }
+      ],
+      "remedies": [
+        {
+          "id": "reject-unknown",
+          "intent": "Reject any X or Z.",
+          "original": "got != exp",
+          "replacement": "$isunknown({got, exp}) || (got !== exp)",
+          "sideEffect": "Matching X/Z bits also trigger the error branch."
+        },
+        {
+          "id": "match-unknown",
+          "intent": "Accept matching X and Z bits.",
+          "original": "got != exp",
+          "replacement": "got !== exp",
+          "sideEffect": "Identical unknowns can hide uninitialized data."
+        }
+      ],
+      "ruleId": "KL-TB-001",
+      "scope": "project",
+      "severity": "warning",
+      "status": "new",
+      "summary": "An X result skips the error branch."
+    }
+  ],
+  "gate": "fail",
+  "inputs": [
+    {
+      "path": "tb/check.sv",
+      "sha256": "6de8102efe7e6f506e4dce370bd6e0b53de7f6a834a69d3c131c0d88106f049f"
+    }
+  ],
+  "policyNotes": [],
+  "profile": "tb",
+  "schema": "kirima-lint.report/1",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

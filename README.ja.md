@@ -6,7 +6,7 @@
 
 [English](README.md)
 
-[インストール](#インストール) · [目的別の使い方](#目的別の使い方) · [SPICE](#kirimaspice-の対応バージョン) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [lint 連携計画](docs/lint.ja.md) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
+[インストール](#インストール) · [目的別の使い方](#目的別の使い方) · [SPICE](#kirimaspice-の対応バージョン) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [lint](docs/lint.ja.md) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
 [![拡張機能は V2 まで受け入れ済み](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#開発の状況)
@@ -92,6 +92,10 @@ kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し�
 | [回路図からの編集](#ネットリストを編集するs7b)、過渡解析の[一時停止](#実行を一時停止し途中の波形を見るs3)と[設定変更](#実行中に設定を変えるs4) | v0.0.5 以降 |
 | 測定結果の表、[電流や動作点の値の追加記録](#回路図に値を表示するs5)、実行失敗後の未収束ノードの表示 | v0.0.5 以降 |
 | [過渡解析で収束しなかったステップの一時停止と再試行](#収束しなかったステップを試し直すt50) | v0.0.5 公開後の [kirimaspice の main](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae) に入った `retryStep/1` 対応版 |
+
+## 保存済みの lint 報告
+
+kirima-lint を実行した信頼済みのフォルダーで **Kirimasim: lint 報告を開く…** を選び、報告と、別に保存した構成・入力を指定します。ソースを開くと、対象の式、行末の要約、ホバーを確認できます。**lint の指摘を表示…** には、範囲を照合できない指摘も並びます。[RTL とテストベンチの例](docs/lint.ja.md#報告を開く)は CLI なしで試せます。
 
 ## New UVM Project
 
@@ -1011,7 +1015,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [変更履歴](CHANGELOG.ja.md) | リリースごとの内容 |
 | [VS Code に出るページ](docs/extension-page.ja.md) | インストールした拡張機能に表示される短い説明。VS Code に出るのは英語版 |
 | [UVM プロジェクトの操作手順](docs/uvm.ja.md) | フォルダーの選択、プレビュー、作成、開き直し、独立した U0〜U9 計画 |
-| [SystemVerilog の lint 連携計画](docs/lint.ja.md) | kirima-lint の診断を波線、行末、ホバー、問題パネルに表示する計画と、保存時の検査や修正候補の完了条件 |
+| [SystemVerilog の lint 表示](docs/lint.ja.md) | 保存した報告を照合し、対象の式、根拠、例をエディターで確認する |
 | [SPICE 対応計画](docs/spice.ja.md) | kirimaspice を使うアナログ回路図、クロスプロービング、作図、波形、実行の操作の計画（段階 S0〜S7）と、実装の状況 |
 | [S0 の結果](docs/spice-s0.ja.md) | SPICE の試作で測った、回路図、実行中の波形、一時停止 |
 | [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |

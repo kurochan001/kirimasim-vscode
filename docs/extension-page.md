@@ -15,6 +15,7 @@ The extension compares results only after it has checked that they come from the
 | Task | Also needs |
 | --- | --- |
 | [Open and compare saved results](../README.md#using-v0) of simulation, formal verification, UNR and regressions | Nothing |
+| [Show saved lint findings](lint.md) in editable SystemVerilog source | A kirima-lint report and an independent selection |
 | [Run a simulation](../README.md#running-kirimasim-v1), view its coverage and open the RTL behind a count | kirimasim |
 | [Inspect a design](../README.md#viewing-a-saved-design-v1) and [draw schematics](../README.md#drawing-a-schematic-v3) | kirimasim 0.7.4 or later |
 | [Draw the circuit of a SPICE netlist](../README.md#drawing-a-spice-netlist-s2) beside the text | [kirimaspice](https://github.com/kurochan001/kirimaspice) 0.0.4 or later |

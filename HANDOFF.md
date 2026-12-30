@@ -12,13 +12,14 @@
 | [Desktop and T21](docs/acceptance.md#t21-on-the-workspace-host) | 79 trusted checks on macOS and 74 on WSL2, plus the generated UVM project and Restricted Mode on each. WSL2 recorded the five viewer steps as `skip`. T21 passed separately on WSL2 |
 | Real tools | Both hosts passed V1 and U0 with kirimasim 0.7.1. Only macOS has Surfer and the formal checkers. The formal checkers passed at the earlier merge `4f28c43`, and [again on 2026-12-28](docs/history.md#reports-of-the-current-native-checker-io-03-t27) with kirimasim-formal-native `87a0a30`. [`9a999e5`](docs/history.md#designs-without-a-clock-in-native-reports-io-03) and [`e0c0b80`](docs/history.md#a-review-of-the-readers-io-03-io-06-ui-09) passed too |
 
-**Development build.** The [T50 checks](docs/history.md#retrying-a-failed-transient-step-t50-2026-12-29) include a real kirimaspice and a comparison with v0.0.5. The last Ubuntu desktop run was at `0045341`. Start at [AGENTS.md](AGENTS.md).
+**Development build.** The [T50 checks](docs/history.md#retrying-a-failed-transient-step-t50-2026-12-29) include a real kirimaspice and a comparison with v0.0.5. The desktop suite passed in both versions of VS Code on macOS and Ubuntu with the [saved lint reports](docs/lint.md). Start at [AGENTS.md](AGENTS.md).
 
 | Item | Status and next check |
 |---|---|
 | CI | [`a7979e7`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52330407107) passed on Ubuntu. The Mac checks commits before a push. Use `gh run list` for later runs and run the hosted macOS workflow manually before a release |
 | A release after 0.1.0 | The maintainer has not decided yet. [CHANGELOG.md](CHANGELOG.md) lists what is new. 0.1.0 still has two faults that `main` corrects: it [reads files that were not chosen](docs/history.md#sources-whose-paths-kirimasim-takes-as-patterns-t09-t12) and [refuses some valid native reports](docs/history.md#a-review-of-the-readers-io-03-io-06-ui-09). WSL2 should run the desktop suite first |
 | WSL2 and Remote SSH | What was added after 0.1.0 has not been tested there, see item 3 |
+| Lint | [P1](docs/lint.md) reads a saved report with its separate selection. Check both languages with `scripts/check-lint.py`. P2 lint on save needs a decision on RUN-01 before enabling automatic runs |
 | SPICE | The extension's `main` includes S1–S5 and S7. The v0.1.0 extension lacks SPICE commands. See item 5 for simulator versions and open checks |
 
 ## Next work

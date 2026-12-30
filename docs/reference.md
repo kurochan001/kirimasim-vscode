@@ -40,6 +40,10 @@ Type `Kirimasim` in the Command Palette. The **Palette** column shows which comm
 
 | Command | Palette | In the views | What it does |
 | --- | --- | --- | --- |
+| [Open Lint Report…](lint.md) | Yes | — | Verify the selected report against an independent configuration and input list. No CLI runs |
+| Show Lint Findings… | Yes | — | Select a checked expression or read why it cannot be marked |
+| Toggle Lint Summaries | Yes | — | Hide or show end-of-line text in this window |
+| Clear Lint Reports | Yes | — | Clear lint selections for every folder in this window |
 | [Open Results…](faq.md#which-file-should-i-open) | Yes | Title of **Runs**, a folder, a `.json` file or `results.jsonl` in Explorer | Checks the files and adds the result to **Runs** |
 | [Open Formal Report with Plan…](../README.md#using-v0) | Yes | A `.json` file in Explorer | Shows which targets and assumptions of the plan are missing or extra |
 | [Compare Results…](../README.md#using-v0) | Yes | Title of **Runs** and **Comparison** | Lays the same point of several results side by side |
@@ -205,6 +209,10 @@ If the file differs from its record, Surfer does not start. Restore the original
 | This waveform has no tick for that time, or its time unit is unknown. The cursor stays. | Only the file opens. Enter a tick yourself with **Select Signals…** |
 
 ## Messages
+
+### Saved lint findings
+
+**Cannot verify the lint report** means no editor marks were set. Check the run selection, input hashes, supported schema and whether analysis completed. A finding with a missing or invalid range, a macro expansion, an external file or a waiver remains in **Show Lint Findings…** with the reason. Only a matching language diagnostic with the same original ID, origin, range and message suppresses a duplicate. Hover information remains available.
 
 ### When the RTL does not open
 
@@ -418,5 +426,6 @@ Native Windows, the browser version of VS Code and virtual workspaces are [not s
 | Command at the repository root | What it checks |
 |---|---|
 | `./check.sh` | The working tree with the selected Python. Run `npm ci` first to include the extension |
+| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | Compare four reports from a trusted CLI with the pinned P1 fixtures and their editor ranges |
 | `./scripts/check-macos.sh [revision]` | The committed tree, by default `HEAD`, on a local Mac with Node.js 24 and Python 3.12 and 3.14. See [hook setup](../README.md#building-and-testing) |
 | `gh workflow run ci.yml --ref main` | Starts the macOS 26 release check on GitHub for the remote `main`. Pushes run on Ubuntu 24.04 |

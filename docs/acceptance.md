@@ -73,6 +73,10 @@ The first two samples advance with `en=1`, and the upper and lower bits are neve
 
 For T32 the [formal tests](../tests/test_reader_formal.py) replace a native report or the fork's VCD while `results.detail` checks the plan. The response must identify the replaced file in `changed.path` and keep `COVERED` without a trace or VCD reference. Reopen the stable files to recover the witness.
 
+### Saved lint reports (P1)
+
+Open [the fixture folder](../test/fixtures/lint) and follow [the selection steps](lint.md#open-a-report) in both languages. Only `got != exp` at (2, 8)–(2, 18) and `sample[7:0]` at (3, 13)–(3, 24) receive marks, one report at a time. Check the controls, hover, keyboard navigation and Problems. Hide the summaries. The sources and diagnostics stay unchanged. Editing one root leaves the other alone. For a fresh comparison run `python3 -I -B scripts/check-lint.py /path/to/kirima-lint`.
+
 ### Laying out the three kinds of saved results
 
 Open the repository as the workspace, and try the [UI-09 comparison steps](spec.md#ui-09-comparison-steps-in-v0) with the inputs below. The results still hold their original relative paths. If asked for the working directory of the simulation, choose `docs/example`.

@@ -26,6 +26,12 @@ The table lists the contracts the extension reads and the plans it tracks. These
 
 Integer fields reject `true`, `false` and fractions. `NaN` and `Infinity` are not accepted either. Values that could lose precision, such as counters, seeds and time in steps, are checked on the Python side and sent as decimal strings. Not obtained, `null` and zero are distinguished. When the measured exit code, the exit code in the file and the value expected by the specification disagree, their sources are shown side by side and the run is not counted as a pass.
 
+### Saved lint reports (P1)
+
+The [editor examples](../test/fixtures/lint) pair `kirima-lint.report/1` with an independently retained selection. Send `results.open` with only `path` and `lintSelection` relative to the workspace root. The selection contains `tool`, `profile`, `configuration`, `inputs` and any `setupFiles`. Retain the order and roles of inputs. Each setup file (TOML or a file list) has a `path` and `sha256`. The reader compares the identities, recomputes `configSha256` over the first three fields as compact, recursively key-sorted UTF-8 JSON and checks the exact bytes of sources, dependencies, setup and policy files. Counts, analysis status and the gate must agree with the selected checks and findings. Known debt needs a baseline entry and a waiver needs a matching entry valid on the UTC date of opening. No links are followed. Exit 1 with complete analysis has findings. Exit 2 or 3 is incomplete.
+
+The result has `kind=lint`. Read `results.list` with `view=lint`. Each finding keeps its reported coordinates. A verified `range` holds zero-based start line and UTF-16 column followed by the exclusive end line and column. The editor compares the digest of its own text after newline normalization with `editors[].textSha256`. A missing range has a reason. `results.check` rechecks the original bytes of the full set in `watchedPaths`. `results.close` releases the selection.
+
 ### IO-02 Simulation
 
 From `kirimasim.result/1`, read `tool`, `stage`, `exit_code`, `args`, `seed`, `files` and `timing`. Show `diagnostics` and `first_error` when present. Never decide that a test passed or failed from the process exit code alone.

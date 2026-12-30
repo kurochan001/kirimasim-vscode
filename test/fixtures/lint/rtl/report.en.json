@@ -1,0 +1,115 @@
+{
+  "checks": {
+    "analysis": "complete",
+    "compilation": "complete",
+    "rules": "complete",
+    "tidy": "disabled",
+    "timeOrder": "disabled"
+  },
+  "clean": false,
+  "complete": true,
+  "configSha256": "b4228fcd662a5a78eeda857bcba0d59e2845323b1e231bcf39aed29ea0b41874",
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "rtl/shift.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "counts": {
+    "external": 0,
+    "project": 1
+  },
+  "exitCode": 1,
+  "findings": [
+    {
+      "confidence": "high",
+      "evidence": {
+        "effectiveType": "logic[7:0]",
+        "example": {
+          "input": "8'h80",
+          "result": "8'h40",
+          "signedResult": "8'hc0"
+        },
+        "operator": ">>>",
+        "selectedType": "logic[7:0]",
+        "sourceType": "logic signed[15:0]"
+      },
+      "fingerprint": "e5f31f4b557b2eb47e7e8edf89c61358",
+      "instances": [
+        "shift_example"
+      ],
+      "location": {
+        "column": 14,
+        "endColumn": 25,
+        "endLine": 4,
+        "line": 4,
+        "path": "rtl/shift.sv"
+      },
+      "message": "The part-select drops the sign, so >>> shifts in zeros. For sign extension cast the slice with $signed before shifting. For zero fill use >>.",
+      "origin": "kirima-lint",
+      "originalDiagnostics": [
+        {
+          "id": "unsigned-arith-shift",
+          "location": {
+            "column": 14,
+            "endColumn": 20,
+            "endLine": 4,
+            "line": 4,
+            "path": "rtl/shift.sv"
+          },
+          "message": "arithmetic right shift of unsigned type 'logic[7:0]' will always shift in zeros (use logical shift if that is intended)",
+          "origin": "slang"
+        }
+      ],
+      "relatedLocations": [
+        {
+          "column": 14,
+          "endColumn": 20,
+          "endLine": 4,
+          "line": 4,
+          "message": "unsigned part-select",
+          "path": "rtl/shift.sv"
+        },
+        {
+          "column": 48,
+          "endColumn": 54,
+          "endLine": 1,
+          "line": 1,
+          "message": "signed source",
+          "path": "rtl/shift.sv"
+        }
+      ],
+      "ruleId": "KL-RTL-001",
+      "scope": "project",
+      "severity": "warning",
+      "status": "new",
+      "summary": "Unsigned part-select shifts in zeros."
+    }
+  ],
+  "gate": "fail",
+  "inputs": [
+    {
+      "path": "rtl/shift.sv",
+      "sha256": "aa6fa010b8b23823d0b8b7ad583bf800e28ebe0bf2428f5f46aa2b1c7111b2bd"
+    }
+  ],
+  "policyNotes": [],
+  "profile": "rtl",
+  "schema": "kirima-lint.report/1",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}
