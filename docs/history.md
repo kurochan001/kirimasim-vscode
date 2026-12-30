@@ -2294,3 +2294,9 @@ The synthetic reports for included files now name the header and its path in `in
 - The [reader](lint.md) follows the include edges from the selected sources. It checks the including file's directory and the ordered include directories, and tracks missing candidates up to the chosen file. A new header earlier in this order invalidates the result even if its bytes match. The service rejects unreachable inputs and searches it cannot reproduce.
 - On macOS and Ubuntu, `./check.sh` passed 599 Python and 285 TypeScript tests, translations and packaging. `scripts/check-lint.py --mixed --includes` on macOS checked the examples with kirima-lint, a modified configuration and both cases of a new header shadowing an old one.
 - VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 114 steps each, including creating an earlier header and reopening after its removal. No WSL2 or Remote SSH run.
+
+## WCP cursor movement between errors (IO-02, 2026-12-30)
+
+- The [optional viewer check](acceptance.md) passed on macOS with kirimasim `9f103dfb2474` and Surfer 0.7.0. After checking digests, replays and the first error of a failed attempt, `--check-error-places` selected the second error at tick 6000 and returned to tick 1000 in one linked window per format.
+- On Ubuntu arm64 the ordinary check used kirimasim 0.7.5 for x86-64 under emulation. With a small Xvfb screen a hidden window stopped answering. With Openbox and 8000 × 5000 pixels it passed. In a separate check, the reader and Surfer on Ubuntu also acknowledged both positions in the VCD and FST generated on macOS by the newer simulator.
+- On macOS `./check.sh` passed 599 Python and 285 TypeScript tests, translations and packaging. The WCP replies do not check the visible cursor. No manual inspection, native x86-64 Linux, WSL2 or Remote SSH test.

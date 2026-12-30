@@ -213,10 +213,53 @@ def check(directory: Path, binary: Path, surfer: Path) -> None:
         print("File-only viewer still running")
 
 
+def check_places(directory: Path, binary: Path, surfer: Path) -> None:
+    """IO-02. Confirm the selected error rather than the first one on a real WCP connection."""
+    reader = Service(Root(str(directory)), max_frame_bytes=1 << 20, max_json_depth=64)
+    (directory / "marked.sv").write_text("""`timescale 1ns/1ps
+module marked;
+    bit active;
+    initial begin
+        #1 $error("first");
+        #5 active = 1;
+        $error("selected");
+        #1 $finish;
+    end
+endmodule
+""", encoding="utf-8")
+    (directory / "marked").mkdir()
+    for fmt in ("vcd", "fst"):
+        report = f"marked/{fmt}.json"
+        subprocess.run([binary, "--top=marked", f"--wave=marked/errors.{fmt}", "--result=" + report,
+                        "--wave-digest=sha256", "marked.sv"], cwd=directory, capture_output=True, timeout=30, check=True)
+        run = reader.open({"path": report})
+        places = run["errorPlaces"]
+        require(places["state"] == "ok" and len(places["rows"]) == 2, "need kirimasim with error_places (#471)")
+
+        def at(index: int) -> dict:
+            return reader.waveform({"runId": run["runId"], "index": 0, "place": {"index": index, "sha256": places["sha256"]}})
+
+        first, second = at(0), at(1)
+        require(first["focus"]["tick"] == "1000" and second["focus"] == {"time": "6 ns", "by": "place", "tick": "6000"},
+                "the selected error has no independent timestamp")
+        require(first["sha256"] == second["sha256"] and second["recordedBy"] == "simulator", "unexpected wave digest")
+        with window(reader.root, surfer, second, {"signals": [], "tick": second["focus"]["tick"]}) as (viewer, reply):
+            require(reply.get("focused") is True, "WCP did not confirm the second error")
+            moved = viewer.focus({"signals": [], "tick": first["focus"]["tick"]})
+            require(moved.get("focused") is True and moved.get("linked") is True, "could not move back to the first error")
+        reader.close({"runId": run["runId"]})
+        print(f"IO-02: Surfer acknowledged the selected error at tick 6000 and the first one at 1000 in {fmt.upper()}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kirimasim", type=Path)
     parser.add_argument("surfer", type=Path)
+    parser.add_argument("--check-error-places", action="store_true",
+                        help="also jump between two errors in VCD and FST with a kirimasim build supporting error_places")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-wave-check-") as name:
-        check(Path(name), args.kirimasim.resolve(strict=True), args.surfer.resolve(strict=True))
+        binary, surfer = args.kirimasim.resolve(strict=True), args.surfer.resolve(strict=True)
+        check(Path(name), binary, surfer)
+        if args.check_error_places:
+            check_places(Path(name), binary, surfer)
