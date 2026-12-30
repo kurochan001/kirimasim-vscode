@@ -870,6 +870,57 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('P3 comparison previews use two read-only expressions and expire with the report', async () => {
+    const source = uri('tb/check.sv');
+    const before = readFileSync(source.fsPath);
+    const doc = await vscode.workspace.openTextDocument(source);
+    let editor = await vscode.window.showTextDocument(doc, { preview: false });
+    const range = new vscode.Range(2, 8, 2, 18);
+    const previews = () => vscode.workspace.textDocuments.filter((d) => d.uri.scheme === 'kirimasim-lint-preview');
+    const focus = () => { editor.selection = new vscode.Selection(range.start, range.start); };
+    try {
+      await api.lint.open(uri('tb/report.en.json'), uri('tb/selected.json'));
+      focus();
+      const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>('vscode.executeCodeActionProvider', source, range, 'quickfix');
+      const action = actions.find((a) => a.command?.command === 'kirimasim.previewLintComparison');
+      assert.ok(action);
+      assert.equal(action.edit, undefined);
+      assert.deepEqual(api.lint.provideCodeActions(doc, new vscode.Range(2, 18, 2, 18)), []);
+      await api.lint.preview(editor, async () => undefined);
+      assert.equal(previews().length, 0);
+      for (const [index, next] of ['$isunknown({got, exp}) || (got !== exp)', 'got !== exp'].entries()) {
+        editor = await vscode.window.showTextDocument(doc, { preview: false });
+        focus();
+        await api.lint.preview(editor, async (items) => {
+          assert.equal(items.length, 2);
+          return items[index];
+        });
+        const pair = await until('the comparison diff for choice ' + index, () => {
+          const opened = previews().filter((d) => [next, 'got != exp'].includes(d.getText()));
+          return opened.length === 2 ? opened : undefined;
+        });
+        assert.deepEqual(pair.map((d) => d.getText()).sort(), ['got != exp', next].sort());
+        assert.equal(doc.isDirty, false);
+        assert.deepEqual(readFileSync(source.fsPath), before);
+        api.lint.clear();
+        await until('expired previews', () => pair.every((d) => d.isClosed || d.getText().includes('expired')));
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await api.lint.open(uri('tb/report.ja.json'), uri('tb/selected.json'));
+      }
+      editor = await vscode.window.showTextDocument(doc, { preview: false });
+      focus();
+      await api.lint.preview(editor, async (items) => {
+        api.lint.clear();
+        return items[0];
+      });
+      assert.ok(previews().every((d) => d.getText().includes('expired')));
+      assert.equal(doc.isDirty, false);
+    } finally {
+      api.lint.clear();
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    }
+  });
+
   await step('IO-02 an unknown working directory: the run shows at once; a chosen one reads the coverage', async () => {
     const moved = uri('moved/idle-result.json');
     await vscode.workspace.fs.copy(uri('docs/example/runs/example/idle-result.json'), moved);

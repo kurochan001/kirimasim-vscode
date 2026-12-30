@@ -1,6 +1,8 @@
-// P1: display a saved report, never run a linter. Each workspace folder owns its current selection.
+// Display a saved report without running a tool. Each workspace folder owns its current selection.
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { Comparison, comparisons } from './lintComparison';
+import { LintDiff } from './lintDiff';
 import type { ServiceClient } from './client';
 import { editorHash, finding, Finding, LintLocation, Span, summaries, targets } from './lintReport';
 import { ListResult, OpenResult, ServiceError } from './protocol';
@@ -47,8 +49,9 @@ function matchesOther(row: Finding, diagnostics: vscode.Diagnostic[]): boolean {
 const severities = { error: vscode.DiagnosticSeverity.Error, warning: vscode.DiagnosticSeverity.Warning,
   advice: vscode.DiagnosticSeverity.Information };
 
-export class LintReports implements vscode.Disposable, vscode.HoverProvider {
+export class LintReports implements vscode.Disposable, vscode.HoverProvider, vscode.CodeActionProvider {
   private readonly reports = new Map<string, Report>();
+  private readonly diff = new LintDiff();
   private readonly pending = new Map<string, symbol>();
   private readonly problems = vscode.languages.createDiagnosticCollection('kirimasim-lint');
   private readonly style = vscode.window.createTextEditorDecorationType({
@@ -59,8 +62,11 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider {
   private showSummary = true;
 
   constructor(private readonly services: Services) {
+    const selector = [{ scheme: 'file' }, { scheme: 'vscode-remote' }];
     this.subscriptions = [
-      vscode.languages.registerHoverProvider([{ scheme: 'file' }, { scheme: 'vscode-remote' }], this),
+      this.diff,
+      vscode.languages.registerHoverProvider(selector, this),
+      vscode.languages.registerCodeActionsProvider(selector, this, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
       vscode.workspace.onDidOpenTextDocument((doc) => this.attach(doc)),
       vscode.workspace.onDidCloseTextDocument((doc) => this.detach(doc)),
       vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
@@ -105,6 +111,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider {
       return;
     }
     this.reports.delete(key);
+    this.diff.expire(key);
     report.watcher.dispose();
     for (const [doc, active] of this.documents) {
       if (active.report === report) {
@@ -340,6 +347,51 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider {
     return undefined;
   }
 
+  /** Do not propose a partial name, a macro, or a range which differs from the saved comparison. */
+  private comparison(doc: vscode.TextDocument, position: vscode.Position): { row: Finding; choices: Comparison[] } | undefined {
+    const matches = this.at(doc, position).filter((row) => row.comparison);
+    if (matches.length !== 1) {
+      return;
+    }
+    const [row] = matches;
+    const range = asRange(row.span!);
+    const line = doc.lineAt(range.start.line).text;
+    if (/[\w$.'`\\]$/.test(line.slice(0, range.start.character)) || /^[\w$.\[\]]/.test(line.slice(range.end.character))) {
+      return;
+    }
+    const choices = comparisons(row.comparison!, doc.getText(range), t);
+    return choices.length ? { row, choices } : undefined;
+  }
+
+  provideCodeActions(doc: vscode.TextDocument, range: vscode.Range): vscode.CodeAction[] {
+    if (!this.comparison(doc, range.start)) {
+      return [];
+    }
+    const title = t('Preview Lint Comparison…');
+    const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+    action.command = { title, command: 'kirimasim.previewLintComparison' };
+    return [action];
+  }
+
+  async preview(editor = vscode.window.activeTextEditor, choose: (items: Comparison[]) => Thenable<Comparison | undefined> =
+    (items) => vscode.window.showQuickPick(items, { title: t('Preview Lint Comparison…'), matchOnDetail: true })): Promise<void> {
+    const info = editor && this.documents.get(editor.document);
+    const match = editor && this.comparison(editor.document, editor.selection.active);
+    if (!editor || !info || !match) {
+      void vscode.window.showInformationMessage(t('Place the cursor on a verified KL-TB-001 comparison with a supported suggestion.'));
+      return;
+    }
+    const { row, choices } = match;
+    const chosen = await choose(choices);
+    if (!chosen || !choices.includes(chosen) || !await this.verify(info.report)) {
+      return;
+    }
+    if (vscode.window.activeTextEditor !== editor || this.comparison(editor.document, editor.selection.active)?.row !== row) {
+      return;
+    }
+    await this.diff.show(rootKey(info.report.folder), row.span![0], chosen);
+  }
+
   /** Expose the decoration text to the desktop suite. VS Code only supports setting it. */
   labels(doc: vscode.TextDocument): Map<number, string> {
     const info = this.documents.get(doc);
@@ -362,7 +414,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider {
 
   async show(): Promise<void> {
     const choices = [...this.reports.values()].flatMap((report) => report.rows.map((row) => ({
-      label: row.rule + ' · ' + row.summary, description: [report.folder.name, row.position].join(' · '),
+      label: row.rule + ' · ' + row.summary, description: [row.status, report.folder.name, row.position].join(' · '),
       detail: row.reason ?? row.message, row, report,
     })));
     if (!choices.length) {

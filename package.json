@@ -145,6 +145,12 @@
         "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
       },
       {
+        "command": "kirimasim.previewLintComparison",
+        "title": "%command.previewLintComparison%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
         "command": "kirimasim.toggleLintSummaries",
         "title": "%command.toggleLintSummaries%",
         "category": "Kirimasim",

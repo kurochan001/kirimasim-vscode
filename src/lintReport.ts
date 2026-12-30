@@ -1,6 +1,7 @@
 // Saved lint reports and related locations. Only the verified range returned by the workspace reader can open an editor.
 import { createHash } from 'node:crypto';
 import { isObject, Json, ListItem } from './protocol';
+import { comparisonSpec, ComparisonSpec } from './lintComparison';
 import { logText } from './records';
 import type { Translate } from './text';
 
@@ -20,6 +21,8 @@ export interface Finding extends LintLocation {
   summary: string;
   details: string;
   related: LintLocation[];
+  status: string;
+  comparison?: ComparisonSpec;
   originals: { origin: string; id: string; message: string; span: Span }[];
 }
 
@@ -78,8 +81,10 @@ export function finding(row: ListItem, t: Translate): Finding {
       originals.push({ origin: diag.origin, id: diag.id, message: diag.message, span });
     }
   }
-  const header = [rule, severity, row.status, row.confidence, source.position].filter(Boolean).join(' · ');
-  return { ...source, rule, severity, summary, originals, related,
+  const status = row.status === 'known-debt' ? t('Known lint debt') : row.status === 'waived' ? t('Waived finding') : t('New finding');
+  const comparison = source.span && source.span[0] === source.span[2] ? comparisonSpec(row) : undefined;
+  const header = [rule, severity, status, row.confidence, source.position].filter(Boolean).join(' · ');
+  return { ...source, rule, severity, summary, originals, related, status, comparison,
     details: [header, source.message, ...evidence, ...references].join('\n\n') };
 }
 

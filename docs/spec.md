@@ -69,6 +69,7 @@ The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-
 | `kirimasim.openLintReport` | P1 | Verify a saved lint report and a separate run selection in the same trusted folder |
 | `kirimasim.showLintFindings` | P1 | List findings and open only checked source ranges |
 | `kirimasim.showRelatedLintLocations` | P2 | Choose a related range for the finding at the cursor and recheck inputs before navigation |
+| `kirimasim.previewLintComparison` | P3 | Open a read-only comparison of the verified `KL-TB-001` expression and a chosen alternative |
 | `kirimasim.toggleLintSummaries` | P1 | Switch line-end annotations without changing diagnostics |
 | `kirimasim.clearLintReports` | P1 | Remove all lint selections and their annotations |
 | `kirimasim.openResults` | V0 | Checks the selected file or run directory and adds it to Runs. It only reads and does not start the DUT |

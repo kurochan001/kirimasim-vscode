@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { editorHash, finding, summaries } from '../src/lintReport';
+import { comparisons } from '../src/lintComparison';
 import { plain } from '../src/text';
 
 const row = { itemId: 'p1', file: 'in.sv', ruleId: 'KL-TB-001', severity: 'warning', range: [2, 8, 2, 18],
@@ -46,4 +47,35 @@ test('P2 only mapped related locations of a verified finding can be selected', (
   assert.match(found.details, /Macro expansion/);
   assert.doesNotMatch(found.details, /command:/);
   assert.deepEqual(finding({ ...row, related, reason: 'untracked' }, plain).related, []);
+});
+
+const spec = { originalSha256: editorHash('got != exp'), intents: ['reject-unknown', 'match-unknown'] };
+const comparison = { ...row, origin: 'kirima-lint', status: 'new', scope: 'project', comparison: spec };
+
+test('P3 locally reconstructed choices describe different X and Z policies', () => {
+  const choices = finding(comparison, plain).comparison!;
+  const input = comparisons(choices, 'got != exp', plain);
+  assert.deepEqual(input.map((c) => c.replacement), ['$isunknown({got, exp}) || (got !== exp)', 'got !== exp']);
+  assert.match(input[0].detail, /trigger the error/);
+  assert.match(input[1].detail, /uninitialized/);
+  const original = 'value$0\t!= ref_val';
+  const changed = { ...choices, originalSha256: editorHash(original) };
+  assert.equal(comparisons(changed, original, plain)[1].replacement, 'value$0 !== ref_val');
+});
+
+test('P3 no fixes for forged suggestions, multiple lines, waived findings or complex operands', () => {
+  const invalid = [
+    { status: 'known-debt' }, { status: 'waived' }, { scope: 'external' }, { origin: 'slang' }, { ruleId: 'other' },
+    { reason: 'macro' }, { range: [0, 0, 1, 3] }, { comparison: {} }, { comparison: { ...spec, intents: ['other'] } },
+    { comparison: { ...spec, intents: ['match-unknown', 'match-unknown'] } }, { comparison: { ...spec, originalSha256: 'x' } },
+  ];
+  for (const patch of invalid) {
+    assert.equal(finding({ ...comparison, ...patch }, plain).comparison, undefined);
+  }
+  const parsed = finding(comparison, plain).comparison!;
+  assert.deepEqual(comparisons(parsed, 'new != exp', plain), []);
+  for (const lhs of ['call()', 'a.b', '`NAME', 'x[0]', 'exp', 'x /*comment*/', 'foo\n']) {
+    const text = lhs + ' != exp';
+    assert.deepEqual(comparisons({ ...parsed, originalSha256: editorHash(text) }, text, plain), []);
+  }
 });

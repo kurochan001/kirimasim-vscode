@@ -77,6 +77,8 @@ For T32 the [formal tests](../tests/test_reader_formal.py) replace a native repo
 
 In the RTL example put the cursor in `sample[7:0]`. Choose the signed source in **Show Related Lint Locations…**. Only `sample` on the first line should be selected. If a declaration in another file changes while the picker is open, clear the finding without navigating.
 
+In the testbench example use Quick Fix on `got != exp` to try both choices in the [comparison preview](lint.md#preview-a-comparison). Cancelling and previewing leave the source unchanged. Clearing the report expires the diff.
+
 Open [the fixture folder](../test/fixtures/lint) and follow [the selection steps](lint.md#open-a-report) in both languages. Only `got != exp` at (2, 8)–(2, 18) and `sample[7:0]` at (3, 13)–(3, 24) receive marks, one report at a time. Check the controls, hover, keyboard navigation and Problems. Hide the summaries. The sources and diagnostics stay unchanged. Editing one root leaves the other alone. For a fresh comparison run `python3 -I -B scripts/check-lint.py /path/to/kirima-lint`.
 
 ### Laying out the three kinds of saved results

@@ -165,6 +165,35 @@ def _location(raw: Any) -> Record | None:
     return out
 
 
+def _comparison(doc: Record) -> Record | None:
+    """No report-supplied code, commands or explanations pass to the editor as a fix."""
+    if (doc["ruleId"] != "KL-TB-001" or doc["origin"] != "kirima-lint" or doc["status"] != "new"
+            or doc["scope"] != "project" or doc["evidence"].get("operator") != "!="
+            or doc["evidence"].get("fourState") is not True):
+        return None
+    choices = doc.get("remedies")
+    if not isinstance(choices, list) or not 0 < len(choices) <= 2 or not all(isinstance(item, dict) for item in choices):
+        return None
+    original = choices[0].get("original")
+    if not isinstance(original, str):
+        return None
+    name = r"([A-Za-z_][A-Za-z0-9_$]*)"
+    pair = re.fullmatch(name + r"[ \t]*!=[ \t]*" + name, original)
+    if not pair or pair[1] == pair[2]:
+        return None
+    lhs, rhs = pair.groups()
+    unequal = f"{lhs} !== {rhs}"
+    expected = {"reject-unknown": f"$isunknown({{{lhs}, {rhs}}}) || ({unequal})", "match-unknown": unequal}
+    intents = []
+    for choice in choices:
+        key = choice.get("id")
+        if (not isinstance(key, str) or key not in expected or key in intents or choice.get("original") != original
+                or choice.get("replacement") != expected[key]):
+            return None
+        intents.append(key)
+    return {"intents": intents, "originalSha256": hashlib.sha256(original.encode()).hexdigest()}
+
+
 def _finding(raw: Any, index: int) -> Item:
     doc = c.obj(raw, f"findings[{index}]")
     row = {"ruleId": c.text(doc, "ruleId"), "message": c.text(doc, "message"),
@@ -177,6 +206,8 @@ def _finding(raw: Any, index: int) -> Item:
     if "summary" in doc:
         row["summary"] = c.text(doc, "summary")
     row["scope"] = _choice(doc, "scope", ("project", "external"))
+    if comparison := _comparison(doc):
+        row["comparison"] = comparison
     if row["status"] != "new":
         _require(row["severity"] != "error" and bool(re.fullmatch("[0-9a-f]{32}", c.text(doc, "fingerprint"))), "status")
     if row["status"] == "waived":
@@ -351,6 +382,10 @@ def read(root: Root, params: Record, depth: int) -> Opened:
             else:
                 for row in by_file[path]:
                     row["reason"] = "encoding"
+    for item in items:
+        span = item.row.get("range")
+        if not span or span[0] != span[2]:
+            item.row.pop("comparison", None)
     for f in sources:
         root.check_version(os.path.join(root.real, f.rel), f.info, field=f.rel)
     summary = {"profile": doc["profile"], "gate": doc["gate"], "clean": doc["clean"], "configSha256": identity,

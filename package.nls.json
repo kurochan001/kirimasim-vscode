@@ -7,6 +7,7 @@
   "command.openLintReport": "Open Lint Report…",
   "command.showLintFindings": "Show Lint Findings…",
   "command.showRelatedLintLocations": "Show Related Lint Locations…",
+  "command.previewLintComparison": "Preview Lint Comparison…",
   "command.toggleLintSummaries": "Toggle Lint Summaries",
   "command.clearLintReports": "Clear Lint Reports",
   "command.openWaveform": "Open Waveform in Surfer…",

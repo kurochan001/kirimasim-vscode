@@ -95,6 +95,28 @@ class LintTests(unittest.TestCase):
         self.assertNotIn("range", row["related"][0])
         self.assertEqual([e["path"] for e in run["editors"]], ["tb/check.sv"])
 
+    def test_only_checked_intents_and_the_original_hash_reach_the_editor(self):
+        self.finding["remedies"][0].update(command="untrusted", intent="open link", sideEffect="hidden")
+        self.save()
+        _, (row,) = self.open()
+        self.assertNotIn("remedies", row)
+        self.assertEqual(row["comparison"], {"intents": ["reject-unknown", "match-unknown"],
+                                              "originalSha256": hashlib.sha256(b"got != exp").hexdigest()})
+        self.finding["origin"] = "slang"
+        self.save()
+        self.assertNotIn("comparison", self.open()[1][0])
+
+    def test_damaged_or_unsupported_suggestions_do_not_hide_the_finding(self):
+        reject, same = self.finding["remedies"]
+        wrong = [[same, same], [None], [same | {"id": ["other"]}], [same | {"replacement": "run()"}],
+                 [same, reject | {"original": "x != y"}], [same | {"original": "call() != x"}]]
+        for choices in wrong:
+            self.finding["remedies"] = choices
+            self.save()
+            _, (row,) = self.open()
+            self.assertEqual(row["range"], [2, 8, 2, 18])
+            self.assertNotIn("comparison", row)
+
     def test_bom_crlf_tab_and_both_utf8_boundaries(self):
         prefix = "\ufeff\t/*日本😀*/ "
         text = prefix + "got != exp\r\nend\r\n"

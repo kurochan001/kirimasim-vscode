@@ -2278,3 +2278,9 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 - The [opt-in desktop check](acceptance.md#runs-and-waveforms-of-spice-netlists-s1) passed with VS Code 1.90.0 and 1.151.1 on macOS and Ubuntu arm64. Ubuntu used the kirimaspice v0.0.5 tag. A 1 V source gave a peak of 1 V and no crossing of 7 V, with a reason for that failure. Recording the current on a second run gave 1 mA through the inductor in series with 1 kΩ.
 - The level 1 MOS circuit has 0.3 V of gate overdrive, a width-to-length ratio of 10 and `KP=100u`. The first run gave 300 µS for `gm`. Requesting `vth` from the schematic and rerunning kept `gm` and returned 0.7 V. Both netlists stayed byte-identical. The T50 modes also passed again on Ubuntu with VS Code 1.90.0.
 - `./check.sh` on macOS passed 594 Python and 283 TypeScript tests, translations and packaging. No manual keyboard or visual check, WSL2 or Remote SSH run.
+
+## Read-only comparison previews (part of P3, 2026-12-30)
+
+- The [two intents](lint.md#preview-a-comparison) follow the editor examples at kirima-lint `69acccd`. The service validates suggestions, then sends only intent IDs and the SHA-256 of the original expression. The editor checks its text and reconstructs the diff from those two names. Applying edits and running lint are outside this check.
+- `./check.sh` passed on macOS and Ubuntu with 596 Python and 285 TypeScript tests, translations and packaging. `scripts/check-lint.py --mixed` matched the reports. Tests reject different originals, repeated or unknown choices, changed replacements and complex expressions.
+- VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 113 steps each. The test reacquires the active editor after returning from a diff. It covers Quick Fix, both choices, cancellation, clearing the report, expiry and unchanged source bytes. No WSL2, Remote SSH or manual visual inspection.

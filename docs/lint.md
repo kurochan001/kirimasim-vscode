@@ -2,7 +2,7 @@
 
 [日本語](lint.ja.md) · [README](../README.md) · [Extension specification](spec.md) · [kirima-lint roadmap](https://github.com/kurochan001/kirima-lint/blob/main/docs/PLAN.md#vscode-plan)
 
-**Development builds support P1 and the related locations in P2.** Read a saved `kirima-lint.report/1` report without installing or running the CLI. The P numbers belong to kirima-lint. The extension keeps its V0–V4 milestones.
+**Development builds support P1, the related locations in P2 and read-only comparison previews in P3.** Read a saved `kirima-lint.report/1` report without installing or running the CLI. The P numbers belong to kirima-lint. The extension keeps its V0–V4 milestones.
 
 ## Open a report
 
@@ -31,6 +31,19 @@ Consider this line in a testbench.
 - **Hover.** Pointing at the expression brings up the evidence and an example for `KL-TB-001`. With `got = 8'b0000_000x` and `exp = 8'b0000_0000`, the comparison returns X and the branch skips `$error`. Label the values as illustrative.
 - **Problems.** List findings with a verified range and severity, showing the source, rule ID and severity. Keep other findings in the report with the reason. Even with line-end text turned off, users should be able to reach each expression and read the details from the keyboard.
 
+## Preview a comparison
+
+In `tb/check.sv` put the cursor inside `got != exp`. From **Quick Fix** or the Command Palette choose **Kirimasim: Preview Lint Comparison…** and pick how to handle X and Z. You can cancel without changing the file.
+
+| Intent | Expression in the preview | Effect |
+|---|---|---|
+| Reject any X or Z | `$isunknown({got, exp}) \|\| (got !== exp)` | Even matching unknown bits trigger the error branch |
+| Accept matching X and Z bits | `got !== exp` | Identical uninitialized values can pass |
+
+Both sides of the diff are read-only. It shows just the comparison. A change of report or inputs invalidates the preview. The command never edits the source or reruns the CLI. Applying a fix and rechecking it remain future work.
+
+Only a new `KL-TB-001` project finding with two simple names on one line and a verified suggestion qualifies. A comment, complex operand or unsupported replacement leaves the explanation available in the hover. **Show Lint Findings…** distinguishes new findings, known debt and waived findings.
+
 ## Order of work and completion criteria
 
 | Phase | User action | Acceptance check |
@@ -39,8 +52,6 @@ Consider this line in a testbench.
 | P2 | Opt into automatic lint on save for a selected configuration and follow links to related declarations | Coalesce consecutive saves. A late result from an older run cannot replace the latest one. Changing the declaration invalidates the old link. |
 | P3 | Preview Quick Fix diffs by intent and distinguish new findings, known debt and reviewed waivers | Cancel leaves no edits. Apply only the chosen change and check it again with the same configuration. Never waive known debt automatically. |
 | P5 | Check the whole project and open the corresponding lint report from a kirimasim-regress run record | Include unopened files in Problems. Keep results with different tops or defines separate and distinguish a run skipped by lint from a DUT failure. |
-
-For the comparison above, P3 would offer `got !== exp` when matching X or Z values in the same positions are allowed. When any X or Z must fail, offer `$isunknown({got, exp}) || (got !== exp)`. Let the user choose the intent. If the mask is unclear, provide an explanation only.
 
 ## Responsibilities
 

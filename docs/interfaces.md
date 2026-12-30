@@ -32,6 +32,8 @@ The [editor examples](../test/fixtures/lint) pair `kirima-lint.report/1` with an
 
 The result has `kind=lint`. Read `results.list` with `view=lint`. Each finding keeps its reported coordinates. A verified `range` holds zero-based start line and UTF-16 column followed by the exclusive end line and column. The editor compares the digest of its own text after newline normalization with `editors[].textSha256`. A missing range has a reason. The `related` array, when present, applies the same checks to each `relatedLocations` entry and preserves the order and optional message. `results.check` rechecks the original bytes of the full set in `watchedPaths`. `results.close` releases the selection.
 
+For a supported `KL-TB-001` suggestion the reader sends `comparison.intents` and `comparison.originalSha256`. It verifies the proposed changes for `reject-unknown` or `match-unknown` and withholds the report’s `remedies`. The editor checks the actual expression against the hash before constructing the diff.
+
 ### IO-02 Simulation
 
 From `kirimasim.result/1`, read `tool`, `stage`, `exit_code`, `args`, `seed`, `files` and `timing`. Show `diagnostics` and `first_error` when present. Never decide that a test passed or failed from the process exit code alone.

@@ -1240,5 +1240,16 @@
   "Related location": "関連位置",
   "Related locations": "関連位置",
   "Show Related Lint Locations…": "lint の関連位置を表示…",
-  "Place the cursor on a lint finding with related locations.": "関連位置のある lint の指摘にカーソルを置いてください。"
+  "Place the cursor on a lint finding with related locations.": "関連位置のある lint の指摘にカーソルを置いてください。",
+  "Reject any X or Z": "X や Z があればエラーにする",
+  "Accept matching X and Z bits": "同じ位置の X 同士、Z 同士は一致とする",
+  "Matching X or Z bits also trigger the error branch.": "同じ位置に X 同士や Z 同士があってもエラー分岐に入ります。",
+  "Identical unknown values can hide uninitialized data.": "両辺の不定値が同じだと、初期化漏れを見逃すおそれがあります。",
+  "This lint comparison has expired.": "この lint 比較の有効期限が切れました。",
+  "KL-TB-001 at line {0} · {1}": "KL-TB-001 · {0} 行目 · {1}",
+  "Known lint debt": "既知の負債",
+  "Waived finding": "除外済みの指摘",
+  "New finding": "新しい指摘",
+  "Preview Lint Comparison…": "lint の比較式の修正案を表示…",
+  "Place the cursor on a verified KL-TB-001 comparison with a supported suggestion.": "修正案のある照合済みの KL-TB-001 の比較式にカーソルを置いてください。"
 }

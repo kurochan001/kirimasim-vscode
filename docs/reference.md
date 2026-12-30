@@ -43,6 +43,7 @@ Type `Kirimasim` in the Command Palette. The **Palette** column shows which comm
 | [Open Lint Report…](lint.md) | Yes | — | Verify the selected report against an independent configuration and input list. No CLI runs |
 | Show Lint Findings… | Yes | — | Select a checked expression or read why it cannot be marked |
 | Show Related Lint Locations… | Yes | — | From the finding at the cursor, visit verified declarations and other ranges or see why navigation is unavailable |
+| [Preview Lint Comparison…](lint.md#preview-a-comparison) | Yes | Quick Fix | Choose how to handle X and Z for `KL-TB-001` and view a read-only diff of the comparison |
 | Toggle Lint Summaries | Yes | — | Hide or show end-of-line text in this window |
 | Clear Lint Reports | Yes | — | Clear lint selections for every folder in this window |
 | [Open Results…](faq.md#which-file-should-i-open) | Yes | Title of **Runs**, a folder, a `.json` file or `results.jsonl` in Explorer | Checks the files and adds the result to **Runs** |

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Preview Lint Comparison…** offers a read-only diff for supported `KL-TB-001` comparisons. Findings distinguish new issues, known debt and reviewed waivers.
+
 - **Show Related Lint Locations…** opens declarations checked against the saved inputs. The hover lists related ranges and **Problems** links to those in the same document.
 
 - When an external editor briefly empties or replaces a valid SPICE layout file, the schematic checks it again before discarding the saved positions.
