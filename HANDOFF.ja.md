@@ -12,14 +12,14 @@
 | [デスクトップと T21](docs/acceptance.ja.md#ワークスペースホストでの-t21) | 信頼済みの試験は macOS 79 件、WSL2 74 件。両環境で生成した UVM 案件の表示と制限モードも合格。WSL2 ではビューアの5手順を `skip` と記録し、別途 T21 に合格 |
 | 実ツール | 両環境で kirimasim 0.7.1 による V1・U0 に合格。Surfer とフォーマル検証器があるのは macOS だけ。フォーマル検証器は、以前の統合版 `4f28c43` と、[2026年12月28日](docs/history.ja.md#現在の独自版検証器のレポートio-03t27)に kirimasim-formal-native `87a0a30` を使って合格。[`9a999e5`](docs/history.ja.md#独自版のレポートにあるクロックのない設計io-03) と [`e0c0b80`](docs/history.ja.md#読み取りの見直しio-03io-06ui-09) でも合格 |
 
-**開発版の状況**　[T50 の確認](docs/history.ja.md#収束しなかった過渡ステップの再試行t502026年12月29日)には、実物の kirimaspice での試験と v0.0.5 との比較が含まれます。[保存済みの lint 報告](docs/lint.ja.md)に対応した版で、macOS と Ubuntu の両方で VS Code 2 版のデスクトップ試験に合格しました。作業は [AGENTS.ja.md](AGENTS.ja.md) から始めてください。
+**開発版の状況**　[T50 の確認](docs/history.ja.md#収束しなかった過渡ステップの再試行t502026年12月29日)には、実物の kirimaspice での試験と v0.0.5 との比較が含まれます。`defd621` では macOS と Ubuntu の `./check.sh` で Python 604 件、TypeScript 285 件に合格しました。同じ開発用 VSIX を両 OS の VS Code 1.90.0 と 1.151.1 で開き、[保存済みの lint 報告](docs/lint.ja.md)を含む各 116 手順に合格しました。Ubuntu は arm64 上で x86-64 版シミュレーターをエミュレーションで実行しました。作業は [AGENTS.ja.md](AGENTS.ja.md) から始めてください。
 
 | 項目 | 現状と次の確認 |
 |---|---|
-| CI | [`a7979e7`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52330407107) は Ubuntu で合格。手元の Mac でプッシュ前に検査する。その後の結果は `gh run list` で確認する。リリース前には GitHub の macOS でも手動実行する |
+| CI | [`a296db6`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52731176488) は Ubuntu で合格。同じコミットで [AI ポリシーの検査](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52731176421)も合格。手元の Mac でプッシュ前に検査する。その後の結果は `gh run list` で確認する。リリース前には GitHub の macOS でも手動実行する |
 | 0.1.0 の次のリリース | 保守者はまだ決めていない。追加した内容は [CHANGELOG.ja.md](CHANGELOG.ja.md) にある。0.1.0 には、`main` で修正済みの不具合が2つ残っている。[選んでいないファイルを読み込むこと](docs/history.ja.md#kirimasim-がパターンとして扱うソースのパスt09t12)と、[独自版検証器の正しいレポートを開けない場合があること](docs/history.ja.md#読み取りの見直しio-03io-06ui-09)。その前に WSL2 でデスクトップ試験を行うのがよい |
 | WSL2 と Remote SSH | 0.1.0 より後に加えたものは、まだ試験していない。項目 3 を参照 |
-| lint | [P1](docs/lint.ja.md) は保存した報告と照合用の構成・入力を読みます。P2 の関連位置への移動と P3 の比較式の差分表示を使えます。修正の適用と再実行は行いません。`scripts/check-lint.py --project --mixed --includes` で日英を確認できます。P2 の保存時の自動実行には RUN-01 の扱いを決める必要があります |
+| lint | [P1](docs/lint.ja.md) は保存した報告と照合用の構成・入力を読みます。実行時の記録があれば、記録した終了コードと同じ実行・言語の元の報告を指定します。P2 の関連位置への移動と P3 の比較式の差分表示を使えます。修正の適用と再実行は行いません。`scripts/check-lint.py --project --mixed --includes` で日英を確認できます。P2 の保存時の自動実行には RUN-01 の扱いを決める必要があります |
 | SPICE | 拡張機能の `main` は S1〜S5 と S7 を実装済み。公開版 v0.1.0 には SPICE のコマンドがない。本体の対応バージョンと残る確認は項目 5 を参照 |
 
 ## 次の作業

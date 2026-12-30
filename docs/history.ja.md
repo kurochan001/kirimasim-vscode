@@ -2317,3 +2317,10 @@ kirima-lint `5c043b7` に従い、インクルード先を持つ試験用の報�
 - 混在例のテストベンチのディレクトリを RTL に変えたり、指摘の役割を逆にしたり、重要度をエラーにしたりしても、比較式の修正案が出ることを再現しました。kirima-lint `50404d8` のエディター向け仕様に従い、[読取サービス](lint.ja.md)で最も近い役割の指定と外部ディレクトリの優先を確認します。ディレクトリの別名を拒否し、位置の分かる指摘を入力の役割と照合します。比較式の候補を出すのはプロジェクトのテストベンチの警告に限ります。
 - macOS と Ubuntu の `./check.sh` で Python 604 件、TypeScript 285 件、翻訳、パッケージの検査に合格し、VSIX の内容のハッシュも一致しました。macOS の VS Code 1.151.1 でパッケージを開き、日英の混在例を含む 116 手順に合格しました。WSL2、Remote SSH、実物の x86-64 Linux 機は未実施です。
 - macOS で実物を使った `scripts/check-lint.py --project --mixed --includes` は合格し、`scripts/check-spice.py` の 6 回路は一致しました。kirimasim `9f103dfb2474` では、両方の波形形式と取り消しを含む `scripts/check-v1.py` の全オプションに合格しました。
+
+## macOS と Ubuntu での開発用パッケージの検査（2026-12-30）
+
+- `defd621` の同じ VSIX を macOS と Ubuntu arm64 の VS Code 1.90.0、1.151.1 で検査し、各 116 手順に合格しました。すべて制限モードを含みます。117 ファイル、翻訳 1,253 件、パッケージのキー 78 件で、VSIX の SHA-256 は `423d0dc1237a41ec0d29e4f9649e75e57abbf59b03701cf21e802a80286ac314` です。マニフェストの版は 0.1.0 のままの開発用ビルドです。
+- パッケージから実物の kirimaspice を使う試験も 10 回合格しました。両 OS の両エディターで `spice-values` と `spice-retry`、Ubuntu の両エディターでは v0.0.5 で `spice-no-retry` も確認しました。Ubuntu の `scripts/check-spice.py` の 6 回路は同タグと `60f1a7ae` の両方で一致しました。
+- Ubuntu では先の Python 3.12.3 に続き、コミットを展開して `npm ci` を実行し、Python 3.14.7 でも `./check.sh` に合格しました。どちらも Python 604 件、TypeScript 285 件です。x86-64 Linux 用の公開版 kirimasim 0.7.5 をエミュレーションで実行し、新しい版が必要な `--check-error-places` を除く `scripts/check-v1.py` の全オプションに合格しました。macOS では `scripts/check-uvm.py`（テンプレート `30ee8b0`）、`scripts/check-formal.py`、`scripts/check-unr.py` に合格し、到達性は HIT 1 件、MISS 1 件、NOT_RUN 2 件でした。
+- GitHub の Ubuntu CI と AI ポリシーの検査は `a296db6` で合格しました。上記の開発版の検査は手元で実施しました。WSL2、Remote SSH、実物の x86-64 Linux 機、目視とキーボードによる手動試験は未実施です。公開はしていません。
