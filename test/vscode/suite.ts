@@ -1230,6 +1230,60 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     await vscode.commands.executeCommand('kirimasim.closeResults', run);
   });
 
+  await step('IO-02, IO-06 select an error place in Runs and in an attempt with a diagnostic rerun', async () => {
+    const base = 'docs/example/attempt/nightly';
+    const file = uri(base + '/runs/t_fifo/2/attempt-1/out/result.json');
+    const saved = readFileSync(file.fsPath);
+    const rows = [37, 19, 5, 2, 1].map((count, index) => ({
+      kind: 'error', file: 'tb/fifo_tb.sv', line: 16 + index, column: 3, scope: 'top.check' + index, count,
+      message: 'checker ' + index + ' ' + '判定'.repeat(34000) + ' end',
+      time: { steps: String((index + 1) * 1000), precision: '1ps', text: (index + 1) + ' ns' },
+    }));
+    const active = () => vscode.window.activeTextEditor;
+    try {
+      writeFileSync(file.fsPath, JSON.stringify({ ...JSON.parse(saved.toString()), first_error: rows[0], error_places: rows }));
+      const result = await api.open(file);
+      const run = api.runs.getChildren().find((node) => node.type === 'run' && node.entry === result);
+      assert.ok(run);
+      const selected = api.runs.getChildren(run).filter((node) => node.type === 'place');
+      assert.equal(selected.length, 5);
+      assert.match(String(api.runs.getTreeItem(selected[3]).label), /2 reports.*4 ns.*fifo_tb.sv:19:3.*top.check3/);
+      await vscode.commands.executeCommand('kirimasim.showDetails', selected[3]);
+      assert.match(active()?.document.getText() ?? '', /checker 3 判定.* end/);
+      await vscode.commands.executeCommand('kirimasim.closeResults', run);
+
+      const regression = await api.open(uri(base));
+      const group = (await children(api.regression)).find((node) => node.type === 'run' && node.entry === regression);
+      assert.ok(group);
+      const attempts = await until('attempts with error places', async () => {
+        const found = await children(api.regression, (await children(api.regression, group)).at(-1));
+        return found.length === 3 ? found : undefined;
+      });
+      const found = await children(api.regression, attempts[1]);
+      assert.ok(found.some((node) => node.type === 'field' && node.value.includes('UVM_ERROR')));
+      const place = found.filter((node) => node.type === 'place')[3];
+      assert.equal(api.regression.getTreeItem(place).contextValue, 'place.source.waveform');
+      await vscode.commands.executeCommand('kirimasim.showDetails', place);
+      assert.match(active()?.document.getText() ?? '', /checker 3 判定.* end/);
+      await vscode.commands.executeCommand('kirimasim.goToSource', place);
+      assert.match(active()?.document.uri.path ?? '', /provenance unverified/);
+      assert.equal(active()?.selection.start.line, 18);
+      assert.equal(active()?.selection.start.character, 2);
+      if (!vscode.env.remoteName && process.platform !== 'win32') {
+        const cursors: unknown[] = [];
+        await openWaveform(api.services, api.registry, place, async (_, preview, origin, focus) => {
+          cursors.push([preview.path, origin, focus]);
+          return false;
+        });
+        assert.deepEqual(cursors, [[base + '/runs/t_fifo/2/attempt-2/out/waves.vcd', 'attempt',
+          { time: '4 ns', tick: '4000', by: 'place', attempt: '1' }]]);
+      }
+      await vscode.commands.executeCommand('kirimasim.closeResults', group);
+    } finally {
+      writeFileSync(file.fsPath, saved);
+    }
+  });
+
   await step('IO-06 the log, the result and the line of a first error open from their attempt', async () => {
     const base = 'docs/example/attempt';
     const editor = () => vscode.window.activeTextEditor;

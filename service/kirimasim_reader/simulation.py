@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from . import check, measurements, records, strictjson
+from . import check, error_places, measurements, records, strictjson
 from .errors import INVALID_INPUT, REFUSED, ReaderError
 from .model import Item, Opened, Source, SourceTable
 from .paths import FileBytes, ReadFiles, Root, is_relative_path
@@ -335,6 +335,13 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
         warnings.append(_note("WAVEFORM_HASH_INVALID", exc.message, field=exc.field))
     _attach_waveform(root, summary, sources, warnings)
 
+    overview, places = error_places.read(res, source.sha256)
+    if overview["state"] != "missing" or (stage == "simulation" and (
+            "firstError" in summary or reports["error"] != "0" or reports["fatal"] != "0")):
+        summary["errorPlaces"] = overview
+    if overview["state"] == "invalid":
+        warnings.append(_note("ERROR_PLACES_INVALID", "invalid error place list", field=overview["field"]))
+
     views: dict[str, list[Item]] = {"coverage": [], "bins": [], "code": []}
     tables: dict[str, SourceTable] = {}
     coverage_out = []
@@ -402,7 +409,7 @@ def read(doc: Any, source: FileBytes, root: Root, cwd: str | None, max_depth: in
     summary["coverage"] = coverage_out
     _summarize(views, summary)
     return Opened(kind="simulation", summary=summary, views=views, warnings=warnings,
-                  sources=sources, aliases=aliases, source_tables=tables)
+                  sources=sources, aliases=aliases, source_tables=tables, error_places=places)
 
 
 def attach_sources(root: Root, opened: Opened) -> None:
@@ -410,15 +417,17 @@ def attach_sources(root: Root, opened: Opened) -> None:
     error = opened.summary.get("firstError") or {}
     located = bool(error.get("file") and error.get("line"))
     tables = opened.source_tables.values()
-    if not located and not tables:
+    files = {p["file"] for p in opened.error_places if p.get("file") and p.get("line")}
+    if not located and not tables and not files:
         return
     inputs, metadata = records.verified_inputs(root, opened)
     located = located and error["file"] in inputs
-    if not located and all(inputs.keys().isdisjoint(table.names) for table in tables):
+    if not located and files.isdisjoint(inputs) and all(inputs.keys().isdisjoint(table.names) for table in tables):
         return
     opened.checked_inputs = inputs
     opened.sources.extend(s for s in metadata if s not in opened.sources)
-    # A later RTL edit does not change the counts, so only the source of a first error is watched.
+    # Further places use the same on-demand source checks as coverage.
+    # The first error alone also has a diagnostic tied to this view.
     if not located:
         return
     # MAP-02: only the exact selected input named at the diagnostic site qualifies.

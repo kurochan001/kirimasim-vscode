@@ -2,7 +2,7 @@
 
 [日本語](interfaces.ja.md) · [README](../README.md) · [Specification](spec.md) · [Acceptance tests](acceptance.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-29
+Draft specification 0.2 · Updated 2026-12-30
 
 ## 1. Versions referred to
 
@@ -61,7 +61,11 @@ U0 preflight rejects invalid or mismatched hashes. Its preview returns `coverage
 
 For an unlinked `runs/<id>/result.json`, the reader checks the request and result hashes, the original workspace and working directory, the tool name and version, the exit code, and the exact argument list including source order and measurement options. With `sourcesVerified=true`, a positive line and an exact match between `first_error.file` and a selected input, `results.open` returns `firstErrorSource` with `path`, `sha256`, one-based `line` and optional byte `column`. Both coordinates are decimal strings. No coverage row is created.
 
-Only an explicit `results.detail` request with `runId`, `itemId="firstError"`, `source=true` and a byte `offset` starting at 0 requests RTL. The rule for [line directives](#5-mapping-sources-signals-and-time) applies. The response uses the same checked blocks as the definition preview in IO-05, under `firstErrorSource`. The extension retains the original coordinates in Runs. For an exact column, a nonempty message and kind `error` or `fatal`, it adds one error to Problems for the run's latest preview. Editing an input, closing the run or losing the connection clears only the affected diagnostic.
+For the first error, only an explicit `results.detail` request with `runId`, `itemId="firstError"`, `source=true` and a byte `offset` starting at 0 requests RTL. The rule for [line directives](#5-mapping-sources-signals-and-time) applies. The response uses the same checked blocks as the definition preview in IO-05, under `firstErrorSource`. The extension retains the original coordinates in Runs. For an exact column, a nonempty message and kind `error` or `fatal`, it adds one error to Problems for the run's latest preview. Editing an input, closing the run or losing the connection clears only the affected diagnostic.
+
+**Error locations (IO-02, IO-06).** [CLI 2.8](https://github.com/kurochan001/kirimasim/blob/41245c269/docs/spec/CLI.md#28-the-result-file-approved-2026-11-29) adds optional `error_places` to `kirimasim.result/1`. Preserve first-report order for up to 100 distinct combinations of kind, file, line, column and scope. Keep positive counts and `error_reports_omitted` as decimal strings. The latter counts reports at other locations. Never scan the log. A malformed list leaves `first_error` available.
+
+`results.open` returns the simulation's `errorPlaces` with short previews. For a regression expand the attempt, list its files, then request `results.detail` with `places=true` and the listed `result` name. For either kind send `place={index,sha256}` with the zero-based index and result digest, adding `result` inside `place` for an attempt. Use `itemId="errorPlaces"` for simulation details or the attempt ID for regression details. Follow `errorPlace.next` as the next message offset in Unicode code points until null. Request `sources=true` before `source=true` with byte offsets for the preview. Recheck the selected result and the usual source restrictions. For `results.waveform` add the same `place` to the normal waveform selection. Use only the selected first time with an exactly representable tick, including on a diagnostic rerun. The first error of an attempt is still available separately.
 
 ### IO-03 Formal verification
 

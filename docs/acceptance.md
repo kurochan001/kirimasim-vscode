@@ -2,7 +2,7 @@
 
 [日本語](acceptance.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-29
+Draft specification 0.2 · Updated 2026-12-30
 
 For each run record the host, tool versions, commit, input hashes, expected and observed results, and reasons for skipping any steps. The test IDs in section 2 identify requirements. One requirement can have several automated checks.
 
@@ -361,6 +361,10 @@ Put a `` `line `` directive in one of the sources and simulate again. No row may
 Simulate [control.sv](../test/fixtures/control.sv) with preset 4 and use **Go to Source** on an expression row. Each measured line must have [its counts](../README.md#opening-rtl-from-coverage), and line 10 the instance `control`. Switch to another tab and back, and to a high-contrast theme. The counts must stay. Close the result. The tab must expire without them. In a design with two instances of a module, rows of different instances must open the same file with different counts.
 
 The [reader tests](../tests/test_source_table.py) also cover a line without a column, an included file, a name outside the coverage root, a name that differs only in case, a repeated name, a missing or altered record, a file replaced by a link, and malformed tables. The [CLI check](../scripts/check-v1.py) opens the source of every code row in the macro example. With kirimasim 0.7.0 or earlier it reports that there is no source table.
+
+### Error locations in a simulation and an attempt (IO-02, IO-06)
+
+Run `python3 -I -B scripts/check-v1.py /path/to/kirimasim --check-error-places` with a trusted build containing [#471](https://github.com/kurochan001/kirimasim/issues/471). The five counts are 3, 1, 1, 2 and 1. The fourth row opens line 8 and suggests tick 6000 in VCD and FST. Expand a failed attempt and check its UVM message separately. A diagnostic rerun must keep the selected location's time. Replace the result and check that the old selection is refused.
 
 ### Regression attempts (T15 and T36)
 

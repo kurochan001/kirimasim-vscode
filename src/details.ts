@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { PlaceNode, placePath, placeText } from './errorPlaces';
 import { readDesignDetail } from './design';
 import { detailDocument, partialMeasurements } from './format';
 import { instanceOf, LineMark, lineMarks, MarkStatus, PLACED, sameSource } from './marks';
@@ -62,6 +63,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   readonly onDidChange = this.changed.event;
   // Supply checked bytes only to a preview created by Go to Source. A URI by
   // itself never authorizes another file read, even when a tab is restored.
+  private readonly places = new Map<string, PlaceNode>();
   private readonly pendingSources = new Map<string, string>();
   // Attempt logs, and RTL opened from coverage. Their files are not inputs of the result.
   private readonly previews = new Map<string, {
@@ -150,6 +152,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
 
   closePreview(uri: vscode.Uri): void {
     this.pendingSources.delete(uri.toString());
+    this.places.delete(uri.toString());
     this.previews.get(uri.toString())?.watcher?.dispose();
     if (this.previews.get(uri.toString())?.marks) {
       for (const editor of vscode.window.visibleTextEditors.filter(({ document }) => document.uri.toString() === uri.toString())) {
@@ -219,6 +222,36 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
   }
 
+  /** Fetch the full message on demand. Restoring a tab cannot authorize another file read. */
+  async showPlace(node: PlaceNode): Promise<void> {
+    const { entry, item } = node;
+    if (this.registry.get(entry.key) !== entry || entry.runId !== node.runId || entry.connection !== node.connection) {
+      return;
+    }
+    const base = detailUri(entry, item?.itemId ?? 'errorPlaces', t('Error location {0}', node.place.index + 1));
+    const uri = base.with({ query: base.query + '&place=' + randomUUID() });
+    const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
+    if (!folder) {
+      return;
+    }
+    const relative = placePath(node);
+    const target = vscode.Uri.joinPath(folder.uri, relative);
+    const key = uri.toString();
+    this.places.set(key, node);
+    if (item) {
+      this.previews.set(key, { uri, folder, files: [{ name: relative, path: relative, target }], watcher: this.watchSource(target) });
+    }
+    try {
+      const doc = await vscode.workspace.openTextDocument(uri);
+      if (this.places.has(key)) {
+        await vscode.window.showTextDocument(doc, { preview: true });
+      }
+    } catch (error) {
+      this.closePreview(uri);
+      throw error;
+    }
+  }
+
   /** UI-06: only the checked preview receives a diagnostic, never the editable file. */
   private showProblem(entry: RunEntry, uri: vscode.Uri, position: vscode.Position): void {
     const error = entry.opened?.firstError;
@@ -272,10 +305,10 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
   }
 
   /**
-   * The line that the first error of an attempt names. A regression has no hash of its sources, so the reader
+   * The first error of an attempt or a selected place. A regression has no source hashes, so the reader
    * offers every file that the name can mean, and the tab says that the file is only the current one.
    */
-  async showAttemptSource(node: Extract<Node, { type: 'item' }>): Promise<string | undefined> {
+  async showErrorSource(node: Extract<Node, { type: 'item' }> | PlaceNode): Promise<string | undefined> {
     const { entry, runId, connection } = node;
     const client = this.services.current(entry.rootKey);
     if (!client || client.connection !== connection || entry.runId !== runId || entry.state !== 'open') {
@@ -283,8 +316,9 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
     let found: Array<{ [key: string]: unknown }>;
     try {
-      const { itemId } = node.item;
-      const detail = await client.request<DetailResult>('results.detail', { runId, itemId, sources: true });
+      const itemId = node.item?.itemId ?? 'errorPlaces';
+      const detail = await client.request<DetailResult>('results.detail', { runId, itemId, sources: true,
+        ...(node.type === 'place' ? { place: node.place } : {}) });
       if (detail.changed) {
         this.invalidate(entry, detail.changed.reason);
         return t('The regression changed or has unsaved edits. Reopen it before opening its files.');
@@ -295,6 +329,11 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
         throw error;
       }
       const { body } = error;
+      if (node.type === 'place') {
+        return error.code === 'REFUSED' ? t('REFUSED · The file or source position is outside the permitted inputs.')
+          : error.code === 'UNRESOLVED_SOURCE' ? t('No checked input or current attempt file matches this location.')
+            : t('Check the result and select the error location again.');
+      }
       return body.lineDirective && body.path
         ? t('{0} contains a `line directive, so the result can give a position the name of another file. No RTL is opened (MAP-01).', body.path)
         : error.code === 'REFUSED' ? t('The first error names a file outside the workspace folder. It is not opened.')
@@ -303,12 +342,13 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
     const choice = found.length < 2 ? found[0] : (await vscode.window.showQuickPick(
       found.map((source) => ({ label: String(source.path), source })),
-      { title: t('Several files fit the name in the first error. Which one was used?') }))?.source;
+      { title: node.type === 'place' ? t('Which file matches this error location?')
+        : t('Several files fit the name in the first error. Which one was used?') }))?.source;
     return choice && this.showSource(node, { chosen: choice });
   }
 
   /** Open the exact input bytes in a read-only editor without following a path from JSON. */
-  async showSource(node: Extract<Node, { type: 'item' | 'firstError' }> | SchematicSource,
+  async showSource(node: Extract<Node, { type: 'item' | 'firstError' }> | SchematicSource | PlaceNode,
     { chosen, ...show }: vscode.TextDocumentShowOptions & { chosen?: { [key: string]: unknown } } = {}): Promise<string | undefined> {
     const { entry, runId, connection } = node;
     const client = this.services.current(entry.rootKey);
@@ -316,11 +356,13 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const firstError = node.type === 'firstError';
     const schematic = node.type === 'schematic';
     // Neither a covered file nor the source of an attempt is an input of the open result.
-    const separate = node.type === 'item' && node.kind !== 'design';
-    const itemId = firstError ? 'firstError' : schematic ? node.itemId : node.item.itemId;
-    const field = firstError ? 'firstErrorSource' as const : schematic ? 'nodeSource' as const : chosen ? 'attemptSource' as const
+    const place = node.type === 'place';
+    const attempt = !!chosen && (!place || !!node.item);
+    const separate = place || (node.type === 'item' && node.kind !== 'design');
+    const itemId = firstError ? 'firstError' : schematic ? node.itemId : node.item?.itemId ?? 'errorPlaces';
+    const field = firstError || (place && !attempt) ? 'firstErrorSource' as const : schematic ? 'nodeSource' as const : chosen ? 'attemptSource' as const
       : separate ? 'coverageSource' as const : 'definitionSource' as const;
-    const target = firstError ? entry.opened?.firstErrorSource : schematic ? node.target : chosen ?? node.item[field];
+    const target = firstError ? entry.opened?.firstErrorSource : schematic ? node.target : chosen ?? node.item?.[field];
     const blocked = t('The run or its inputs changed or have unsaved edits. Check the files and reopen the result.');
     const unavailable = t('The recorded source or line could not be verified. Check the reported location.');
     if (!folder || !client || !isObject(target) || typeof target.path !== 'string' || typeof target.line !== 'string'
@@ -338,8 +380,11 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     const file = vscode.Uri.joinPath(folder.uri, source.path);
     const edited = () => separate
       && vscode.workspace.textDocuments.some((d) => d.isDirty && matchEditor(d.uri, folder)(file));
+    const selected = place && node.item ? vscode.Uri.joinPath(folder.uri, placePath(node)) : undefined;
     const current = () => vscode.workspace.isTrusted && this.registry.get(entry.key) === entry && entry.state === 'open'
-      && entry.opened?.kind === (field === 'definitionSource' || schematic ? 'design' : chosen ? 'regression' : 'simulation') && entry.runId === runId && entry.connection === connection
+      && (!selected || (vscode.workspace.getWorkspaceFolder(selected)?.uri.toString() === entry.rootKey
+        && !vscode.workspace.textDocuments.some((d) => d.isDirty && matchEditor(d.uri, folder)(selected))))
+      && entry.opened?.kind === (field === 'definitionSource' || schematic ? 'design' : attempt ? 'regression' : 'simulation') && entry.runId === runId && entry.connection === connection
       && client.connection === connection && this.services.current(entry.rootKey) === client
       && inRoot(source.path) && !this.dirtySources(entry).length && !edited();
     if (edited()) {
@@ -351,7 +396,8 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     try {
       const action: Record<string, Json> = schematic ? { node: node.node } : field === 'definitionSource' ? { definition: true } : { source: true };
       const bytes = await verifiedBytes(source, runId, async (offset) => {
-        const response = await client.request<DetailResult>('results.detail', { runId, itemId, ...action, offset, ...(chosen ? { path: source.path } : {}) });
+        const response = await client.request<DetailResult>('results.detail', { runId, itemId, ...action, offset,
+          ...(place ? { place: node.place } : {}), ...(attempt ? { path: source.path } : {}) });
         if (current() && response.changed) {
           this.invalidate(entry, response.changed.reason);
         }
@@ -366,7 +412,7 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
       }
       const base = detailUri(entry, itemId, source.path);
       const { dir, name, ext } = path.posix.parse(source.path);
-      const title = chosen ? path.posix.join(dir, `${name} (${t('provenance unverified')})${ext}`) : source.path;
+      const title = attempt ? path.posix.join(dir, `${name} (${t('provenance unverified')})${ext}`) : source.path;
       const uri = base.with({ path: '/' + title, query: base.query + '&source=' + randomUUID() });
       let shown = false;
       this.pendingSources.set(uri.toString(), text);
@@ -537,6 +583,21 @@ export class DetailsProvider implements vscode.TextDocumentContentProvider {
     }
     let detail: DetailResult | undefined;
     try {
+      if (q.has('place')) {
+        const node = this.places.get(uri.toString());
+        const folder = vscode.workspace.workspaceFolders?.find((f) => f.uri.toString() === entry.rootKey);
+        const unavailable = t('Check the result and select the error location again.');
+        if (!node || !folder) {
+          return unavailable;
+        }
+        const target = vscode.Uri.joinPath(folder.uri, placePath(node));
+        const current = () => vscode.workspace.isTrusted && !stale() && entry.state === 'open' && !this.dirtySources(entry).length
+          && vscode.workspace.getWorkspaceFolder(target)?.uri.toString() === entry.rootKey
+          && !vscode.workspace.textDocuments.some((doc) => doc.isDirty && matchEditor(doc.uri, folder)(target))
+          && this.places.get(uri.toString()) === node;
+        return await placeText(node, (offset) => client.request<DetailResult>('results.detail',
+          { runId: node.runId, itemId, place: node.place, offset }), current, t) ?? unavailable;
+      }
       if (logPreview && opened.kind === 'execution') {
         const stream = streams(opened).find((s) => s.itemId === itemId);
         if (!stream) {

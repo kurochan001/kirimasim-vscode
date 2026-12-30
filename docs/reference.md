@@ -2,7 +2,7 @@
 
 [日本語](reference.ja.md) · [README](../README.md) · [FAQ](faq.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md)
 
-Updated 2026-12-29
+Updated 2026-12-30
 
 Look up commands, settings, files and messages here. The [README](../README.md) shows each workflow step by step. Where this page disagrees with the [specification](spec.md), the specification holds.
 
@@ -46,7 +46,7 @@ Type `Kirimasim` in the Command Palette. The **Palette** column shows which comm
 | [Open SPICE Waveform](../README.md#running-a-spice-netlist-s1) | Yes | A `.raw`, `…_ac.csv` or `…_disto.csv` file in Explorer. **Open Waveform** below a SPICE run in **Runs** | Shows the signals of a SPICE result in a panel |
 | Show Details | — | Any item | Opens its details as read-only text |
 | [Open Schematic](../README.md#drawing-a-schematic-v3) | — | An instance in **Design**, if the inspection wrote schematics | Draws the ports, instances and logic of its module |
-| [Go to Source](#when-the-rtl-does-not-open) | — | Items in **Formal**, **Coverage / UNR** and **Design**, **First error** in **Runs**, and an attempt in **Regression** whose first error names a file and line | Opens checked RTL, or says why not. For an attempt it opens the current file, marked `provenance unverified` |
+| [Go to Source](#when-the-rtl-does-not-open) | — | Items in **Formal**, **Coverage / UNR** and **Design**, **First error** in **Runs**, a reported error location, and an attempt in **Regression** whose first error names a file and line | Opens checked RTL, or says why not. For an attempt it opens the current file, marked `provenance unverified` |
 | Open as Text | — | A result in **Runs** | Opens the original file, or reveals the directory |
 | Open Run Output | — | Results and logs listed under a run record | Opens the recorded output after checking its hash |
 | [Preview Attempt Log](../README.md#viewing-a-saved-regression-v1) | — | An attempt in **Regression** | Shows up to the first 96 KiB of `output.log` and of one log of the simulation |
@@ -192,6 +192,8 @@ The SPICE example shows v0.0.5. After confirmation the service checks `kirimaspi
 | The hash identifies the current file. Its contents at simulation time are unverified. | Nothing | A file from Explorer or an older result |
 
 If the file differs from its record, Surfer does not start. Restore the original file or run the simulation again.
+
+**Error locations.** Select a location in **Runs** or expand a failed attempt in **Regression** to read the first message for each location. Use **Go to Source** on a row with a file and line. On a row with a time and waveform, **Open Waveform in Surfer…** proposes the first report there. If the time is between ticks or the scale is unknown, the cursor stays in place. The first 100 locations keep counting even when additional reports are omitted.
 
 **The time of a first error.** For an attempt, two more lines can follow. They say when it failed, where that time comes from and what the cursor does.
 

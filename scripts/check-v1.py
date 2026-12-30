@@ -100,6 +100,49 @@ def check_stop(binary: Path, root: Path, reason: str) -> None:
     print(f'T37 confirmed {reason} stop, recorded exit {saved["recordedExitCode"]}, both log hashes verified')
 
 
+def check_error_places(binary: Path, root: Path) -> None:
+    """CLI 2.8. Drive five independent reporting sites in a single deterministic process."""
+    source = root / "places.sv"
+    source.write_text("""`timescale 1ns/1ps
+module places;
+    bit clk;
+    initial begin
+        repeat (3) #1 $error("first");
+        #1 $error("second");
+        #1 $error("third");
+        repeat (2) #1 $error("checker A");
+        #1 $error("checker B");
+        #1 $finish;
+    end
+endmodule
+""", encoding="utf-8")
+    reader = Service(Root(str(root)), max_frame_bytes=1 << 20, max_json_depth=64)
+    for fmt in ("vcd", "fst"):
+        job = Execution(reader.root, str(binary))
+        try:
+            plan = job.preview({"kind": "simulation", "sources": [source.name], "top": "places", "instrument": True,
+                                "waveFormat": fmt, "waveDigest": True, "timeoutSeconds": 30})
+            ref = {"runId": plan["runId"]}
+            state = job.start(ref)
+            while state["state"] not in TERMINAL:
+                time.sleep(0.05)
+                state = job.status(ref)
+        finally:
+            job.close()
+        run = reader.open({"path": plan["result"], "expectedSha256": state["resultSha256"]})
+        overview = run["errorPlaces"]
+        require(overview["state"] == "ok", "this check needs kirimasim with error_places (#471)")
+        require([row["count"] for row in overview["rows"]] == ["3", "1", "1", "2", "1"], "wrong places")
+        selected = {"runId": run["runId"], "place": {"index": 3, "sha256": overview["sha256"]}}
+        detail = reader.detail({**selected, "itemId": "errorPlaces"})
+        require("checker A" in detail["errorPlace"]["message"], "wrong checker")
+        block = reader.detail({**selected, "itemId": "errorPlaces", "source": True})["firstErrorSource"]
+        require(block["line"] == "8" and base64.b64decode(block["base64"]) == source.read_bytes(), "wrong source")
+        wave = reader.waveform({**selected, "index": 0})
+        require(wave["focus"]["tick"] == "6000" and wave["recordedBy"] == "simulator", "wrong cursor")
+        print(f"IO-02: five places, checker A at line 8 and tick 6000 of {fmt.upper()} OK")
+
+
 def check_digest(binary: Path, root: Path) -> None:
     """V2. The simulator identifies the waveforms of presets 2 and 3. An older one is told from a failed run."""
     known = b"--wave-digest" in subprocess.run([binary, "--help"], capture_output=True, timeout=30).stdout
@@ -650,12 +693,15 @@ if __name__ == "__main__":
     parser.add_argument("--check-timing", action="store_true", help="also check timing violations at exit zero")
     parser.add_argument("--check-extended", action="store_true", help="test inspect metadata, reports and expression/FSM coverage (kirimasim 0.7.1+)")
     parser.add_argument("--check-schematic", action="store_true", help="also check schematics (kirimasim 0.7.4+)")
+    parser.add_argument("--check-error-places", action="store_true", help="check error_places and the selected tick (kirimasim #471)")
     parser.add_argument("--check-digest", action="store_true", help="also check the digests of waveforms (kirimasim 0.7.2+)")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-v1-") as directory:
         binary = options.binary.resolve(strict=True)
         check(binary, Path(directory), check_toggle=options.check_toggle, check_timing=options.check_timing,
               check_extended=options.check_extended, check_schematic=options.check_schematic)
+        if options.check_error_places:
+            check_error_places(binary, Path(directory))
         if options.check_digest:
             check_digest(binary, Path(directory))
         if options.check_stop:

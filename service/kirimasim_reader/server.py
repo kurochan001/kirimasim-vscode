@@ -14,13 +14,14 @@ import re
 import sys
 from typing import Any, BinaryIO, Callable
 
-from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression, uvm_run
+from . import PROTOCOL, VERSION, analyses, attempt_files, check, design, error_places, formal, records, regression, scan, simulation, strictjson, unr, uvm_regression, uvm_run
 from .errors import (
     INCOMPLETE,
     INVALID_INPUT,
     LIMIT_EXCEEDED,
     REFUSED,
     STALE_REFERENCE,
+    UNRESOLVED_SOURCE,
     UNSUPPORTED_PROTOCOL,
     UNSUPPORTED_SCHEMA,
     ReaderError,
@@ -281,6 +282,43 @@ class Service:
     def list(self, params: dict[str, Any]) -> dict[str, Any]:
         return self.store.page(params)
 
+    def _place(self, opened: Opened, item: Item | None, choice: Any) -> dict[str, Any]:
+        ref = check.obj(choice, "place")
+        if opened.kind == "simulation" and item is None and set(ref) == {"index", "sha256"}:
+            return error_places.select(opened.error_places, opened.summary["result"]["sha256"], ref)
+        if opened.kind == "regression" and item is not None and set(ref) == {"index", "sha256", "result"}:
+            overview, places = attempt_files.result_places(self.root, item, check.text(ref, "result"))
+            return error_places.select(places, overview.get("sha256", ""), ref)
+        raise ReaderError(INVALID_INPUT, "expected an error place of this simulation or attempt", field="place")
+
+    def _place_detail(self, opened: Opened, item: Item | None, params: dict[str, Any]) -> tuple[str, Any]:
+        """The position and time come from the selected result. No path or time from the UI is trusted."""
+        if "place" not in params:
+            if (opened.kind != "regression" or item is None or params.get("places") is not True
+                    or set(params) != {"runId", "itemId", "places", "result"}):
+                raise ReaderError(INVALID_INPUT, "select a simulation result of an attempt")
+            overview, _ = attempt_files.result_places(self.root, item, check.text(params, "result"))
+            return "errorPlaces", overview
+        place = self._place(opened, item, params["place"])
+        if params.get("source") is not True and params.get("sources") is not True:
+            return "errorPlace", error_places.detail(place, params)
+        if item is not None:
+            if params.get("sources") is True:
+                return "sources", attempt_files.sources(self.root, item, place)
+            return "attemptSource", attempt_files.source_block(self.root, item, params, place)
+        name = place.get("file")
+        if not name or not place.get("line"):
+            raise ReaderError(UNRESOLVED_SOURCE, "no file and line for this place")
+        if name not in opened.checked_inputs:
+            self.root.resolve(name, field="file")
+            raise ReaderError(UNRESOLVED_SOURCE, "no matching recorded input")
+        target = {"path": name, "line": place["line"], "sha256": opened.checked_inputs[name]}
+        if "column" in place:
+            target["column"] = place["column"]
+        if params.get("sources") is True:
+            return "sources", [target]
+        return "firstErrorSource", records.source_block(self.root, opened, target, params)
+
     def detail(self, params: dict[str, Any]) -> dict[str, Any]:
         run = self.store.get(params.get("runId"))
         item_id = params.get("itemId")
@@ -293,13 +331,17 @@ class Service:
                 return self._design_block(run.opened, self.store.item(run, item_id), params, form)
         opened = run.opened
         first_error = opened.kind == "simulation" and item_id == "firstError" and params.get("source") is True
-        item = None if first_error else self.store.item(run, item_id)
+        places = "place" in params or "places" in params
+        simulation_place = places and opened.kind == "simulation" and item_id == "errorPlaces"
+        if places and not simulation_place and opened.kind != "regression":
+            raise ReaderError(INVALID_INPUT, "expected a simulation or attempt error place")
+        item = None if first_error or simulation_place else self.store.item(run, item_id)
         coverage = item is not None and bool(opened.source_tables) and params.get("source") is True
         # A regression opens the source of a first error, and lists the files of an attempt.
         regression_file = opened.kind == "regression" and next(
             (key for key in ("files", "sources", "source") if params.get(key) is True), None)
         node = isinstance(opened, design.Design) and "node" in params
-        preview = (first_error or coverage or node or params.get("definition") is True or params.get("log") is True
+        preview = (places or first_error or coverage or node or params.get("definition") is True or params.get("log") is True
                    or bool(regression_file))
         versions: dict[str, os.stat_result] = {}
         changed = self._changed(opened, versions=versions)
@@ -309,11 +351,13 @@ class Service:
             changed = self._changed_paths(opened, versions)
         if changed:
             if item is None:
-                out["origin"] = "first_error"
+                out["origin"] = "error_places" if simulation_place else "first_error"
             else:
                 out.update({k: v for k, v in item.detail.items() if k not in item.evidence})
             return {**out, "changed": changed}
-        if item is None:
+        if places:
+            field, data = self._place_detail(opened, item, params)
+        elif item is None:
             field = "firstErrorSource"
             data = records.source_block(self.root, opened, opened.summary.get(field), params)
         elif coverage:
@@ -340,7 +384,7 @@ class Service:
         else:
             return {**out, **item.detail, **opened.locate(item)}
         # The preview itself can be unchanged while its request, result or completion is replaced.
-        out["origin"] = "first_error" if item is None else item.detail["origin"]
+        out["origin"] = "error_places" if simulation_place else "first_error" if item is None else item.detail["origin"]
         if changed := self._changed_paths(opened, versions):
             return {**out, "changed": changed}
         return {**out, field: data}
@@ -418,7 +462,7 @@ class Service:
         opened = run.opened
         digest = focus = None
         extra: dict[str, Any] = {}
-        if opened.kind == "simulation" and not params.keys() - {"runId", "index", "cwd"}:
+        if opened.kind == "simulation" and not params.keys() - {"runId", "index", "cwd", "place"}:
             index = check.integer(params, "index")
             refs = opened.summary["files"]["waveforms"]
             if not 0 <= index < len(refs):
@@ -434,6 +478,8 @@ class Service:
                 digest = digests[index]
                 extra["recordedBy"] = "simulator"
             rel = simulation.waveform_path(self.root, opened.summary, refs[index], params.get("cwd"))
+            if "place" in params:
+                focus = attempt_files.simulation_moment(self.root, rel, self._place(opened, None, params["place"]))
         elif opened.kind == "formal" and params.keys() == {"runId", "itemId"}:
             item = self.store.item(run, params["itemId"])
             if "vcd" not in item.evidence:
@@ -452,8 +498,10 @@ class Service:
             rel = replay["waveform"]
             digest = next(s.sha256 for s in opened.sources if s.rel == rel)
             focus = {**{k: replay[k] for k in ("sample", "tick", "time", "before")}, "signals": [replay["clock"], *replay["signals"]]}
-        elif opened.kind == "regression" and params.keys() == {"runId", "itemId", "path"}:
-            rel, focus = attempt_files.waveform(self.root, opened, self.store.item(run, params["itemId"]), check.text(params, "path"))
+        elif opened.kind == "regression" and params.keys() - {"place"} == {"runId", "itemId", "path"}:
+            item = self.store.item(run, params["itemId"])
+            place = self._place(opened, item, params["place"]) if "place" in params else None
+            rel, focus = attempt_files.waveform(self.root, opened, item, check.text(params, "path"), place)
         else:
             raise ReaderError(INVALID_INPUT,
                               "expected a simulation waveform, a formal property, a replayed point or an attempt")

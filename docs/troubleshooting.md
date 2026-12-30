@@ -2,7 +2,7 @@
 
 [日本語](troubleshooting.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Glossary](glossary.md)
 
-Draft specification 0.2 · Updated 2026-12-29
+Draft specification 0.2 · Updated 2026-12-30
 
 Find the text you see on the screen, then follow the last column. Nothing here requires you to edit a result file. Editing one removes the evidence that the extension checks.
 
@@ -185,6 +185,9 @@ More messages are in the reference, for [drawing](reference.md#when-a-spice-netl
 | **Several open regressions fit, and this older file has no hash of the results. …** | The file was written before kirimasim-regress `5133ed7` | Close the others, or make the file again with a newer version |
 | **invalid or shared log directory** | Two attempts name the same log, or the directory cannot be used | The verdicts stay. Restore separate logs to preview them |
 | **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | A log in the preview changed or was edited | Choose **Preview Attempt Log** again |
+| No error list was recorded | An older result or a missing result file | Check the first error. For a list, run again with a build that writes `error_places` |
+| The error list is malformed or cannot be read | Invalid fields, a shared directory or a changed result | Check the selected `result.json` and reopen the attempt. The first error remains usable |
+| A location has no cursor or source | No exact waveform tick or no permitted source | Check the time unit and the selected inputs. For a diagnostic rerun confirm the original attempt number |
 | An attempt has no **Go to Source** | Its first error names no file and line in a known form | Read the [log or the result](../README.md#viewing-a-saved-regression-v1) of the attempt |
 | **Several files fit the name in the first error. Which one was used?** | The name fits the original and, for example, a modified copy beside the attempt | Choose the file that the simulation used. The path nearest to the attempt comes first |
 | **No waveform was found for this attempt or its diagnostic rerun.** | The rerun left no VCD, FST or GHW file below its directory, or it was deleted | Check the directory in the details, or [run the attempt again](../README.md#running-a-failed-attempt-again) with waveforms |

@@ -13,7 +13,8 @@ import {
   noteLines, partialMeasurements, regressionAlert, regressionState, runFields, simulationAlerts,
 } from './format';
 import { Generations } from './generation';
-import { isObject, ListItem, ListResult, ServiceError } from './protocol';
+import { PlaceNode, placeRows } from './errorPlaces';
+import { DetailResult, isObject, ListItem, ListResult, ServiceError } from './protocol';
 import { logText, processState, streams } from './records';
 import { RunEntry, RunRegistry, viewOf, waveformNames } from './runs';
 import { originOf, recordedOrigin } from './spiceControl';
@@ -22,6 +23,8 @@ import { Services } from './services';
 const t = vscode.l10n.t;
 
 export type Node =
+  | PlaceNode
+  | { type: 'placeResult'; owner: Extract<Node, { type: 'item' }>; name: string }
   | { type: 'run'; view: string; entry: RunEntry; runId?: string; connection?: number }
   | { type: 'field'; label: string; value: string; icon?: string }
   | { type: 'firstError'; label: string; value: string; entry: RunEntry; runId: string; connection: number }
@@ -275,6 +278,11 @@ function runCounts(entry: RunEntry, page: (group: string) => PageState | undefin
   return t('{0} shown of {1} matching, {2} in the run', shown, matching, total);
 }
 
+function expandableAttempt(node: Extract<Node, { type: 'item' }>): boolean {
+  return node.kind === 'regression' && node.entry.state === 'open' && typeof node.item.logPath === 'string'
+    && ['fail', 'known failure', 'timeout', 'error'].includes(String(node.item.status));
+}
+
 /** Runs with independent pages per formal group, coverage filter or design parent. */
 export class ItemsProvider implements vscode.TreeDataProvider<Node> {
   private readonly changed = new vscode.EventEmitter<Node | undefined>();
@@ -330,7 +338,58 @@ export class ItemsProvider implements vscode.TreeDataProvider<Node> {
     return treeItem(node, this.viewId, this.pages, (e, g) => this.pageKey(e, g));
   }
 
+  /** Read just the requested attempt. Several result files never share one list of places. */
+  private async attemptPlaces(owner: Extract<Node, { type: 'item' }>, result?: string): Promise<Node[]> {
+    const { entry, runId, connection, item } = owner;
+    const client = this.services.current(entry.rootKey);
+    const current = () => vscode.workspace.isTrusted && this.registry.get(entry.key) === entry && entry.state === 'open'
+      && entry.runId === runId && entry.connection === connection && client?.connection === connection
+      && this.services.current(entry.rootKey) === client;
+    if (!client || !current()) {
+      return [];
+    }
+    const ref = { runId, itemId: item.itemId };
+    const out: Node[] = [];
+    try {
+      if (!result) {
+        const detail = await client.request<DetailResult>('results.detail', ref);
+        if (!current() || detail.changed) {
+          return [];
+        }
+        if (typeof detail.first_error === 'string' && /\bUVM_(?:FATAL|ERROR)\b/.test(detail.first_error)) {
+          out.push({ type: 'field', label: t('Runner message'), value: logText(detail.first_error) });
+        }
+      }
+      const { files } = await client.request<DetailResult>('results.detail', { ...ref, files: true });
+      if (!current() || !isObject(files) || !Array.isArray(files.results)) {
+        return [];
+      }
+      const names = files.results.filter((n): n is string => typeof n === 'string');
+      if (files.partial) {
+        out.push({ type: 'message', label: t('Only part of the attempt directory could be listed.'), icon: 'warning' });
+      }
+      if (!result && names.length > 1) {
+        return [...out, ...names.map((name): Node => ({ type: 'placeResult', owner, name }))];
+      }
+      const name = result ?? names[0];
+      const overview = name && await client.request<DetailResult>('results.detail', { ...ref, places: true, result: name });
+      if (!current() || (overview && overview.changed)) {
+        return [];
+      }
+      const wave = Array.isArray(files.waveforms) && files.waveforms.length > 0;
+      return [...out, ...placeRows({ entry, runId, connection, item }, overview ? overview.errorPlaces : undefined, wave, t, name)];
+    } catch {
+      return current() ? [...out, { type: 'message', icon: 'warning', label: t('Cannot read the error list. Check the result and reopen the attempt.') }] : [];
+    }
+  }
+
   async getChildren(node?: Node): Promise<Node[]> {
+    if (node?.type === 'placeResult') {
+      return this.attemptPlaces(node.owner, node.name);
+    }
+    if (node?.type === 'item' && expandableAttempt(node)) {
+      return this.attemptPlaces(node);
+    }
     if (!node) {
       return this.registry.all()
         .filter((e) => e.opened && this.views.includes(viewOf(e.opened.kind) ?? ''))
@@ -580,6 +639,9 @@ export class RunsProvider implements vscode.TreeDataProvider<Node> {
           out.push({ type: 'field', label, value });
         }
       }
+      if (o.kind === 'simulation' && o.errorPlaces && entry.state === 'open' && entry.runId && entry.connection !== undefined) {
+        out.push(...placeRows({ entry, runId: entry.runId, connection: entry.connection }, o.errorPlaces, waveformNames(entry).length > 0, t));
+      }
       out.push(...noteLines(entry.opened, t).map((line): Node => ({ type: 'message', label: line.replace(/^- /, ''), icon: 'warning' })));
     }
     return out;
@@ -793,6 +855,21 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
       item.accessibilityInformation = { label: node.label };
       return item;
     }
+    case 'placeResult': {
+      const item = new vscode.TreeItem(logText(node.name), vscode.TreeItemCollapsibleState.Collapsed);
+      item.iconPath = themed('file-code');
+      return item;
+    }
+    case 'place': {
+      const item = new vscode.TreeItem(node.label);
+      item.description = node.description;
+      item.tooltip = [node.label, node.description].join('\n');
+      item.iconPath = themed('error', WARN);
+      item.contextValue = ['place', ...(node.source ? ['source'] : []), ...(node.waveform ? ['waveform'] : [])].join('.');
+      item.command = { command: 'kirimasim.showDetails', title: t('Show Details'), arguments: [node] };
+      item.accessibilityInformation = { label: [node.label, node.description].join(' · ') };
+      return item;
+    }
     case 'firstError':
     case 'field': {
       const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
@@ -835,7 +912,7 @@ function treeItem(node: Node, viewId: string, pages?: Map<string, PageState>, pa
     case 'item': {
       const d = describeItem(node.kind, node.item, node.entry.opened);
       const design = node.kind === 'design' && node.item.children;
-      const expandable = design || node.kind === 'triage' || node.kind === 'diff' || node.kind === 'instances';
+      const expandable = design || expandableAttempt(node) || node.kind === 'triage' || node.kind === 'diff' || node.kind === 'instances';
       if (design && pages && pageKey && node.runId === node.entry.runId && node.connection === node.entry.connection) {
         const children = pages.get(pageKey(node.entry, node.item.itemId));
         const counts = t('Direct children loaded {0} / {1}', children?.items.length ?? 0, str(node.item.children));

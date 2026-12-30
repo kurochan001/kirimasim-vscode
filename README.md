@@ -306,6 +306,10 @@ Even with exit code 0 and `finish`, check the simulation row in **Runs** or **Co
 
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
 
+**Find a later error.** Expand a simulation in **Runs** or a failed attempt in **Regression**. Each location shows its count, first time, file, line, scope and first message, in order of first report. Select a row for the full message. **Go to Source** opens the checked input for a simulation or the current file marked *provenance unverified* for an attempt. **Open Waveform in Surfer…** suggests the first time at that location, even when the waveform comes from a diagnostic rerun. Check the attempt number before accepting.
+
+This needs a result with [`error_places`](https://github.com/kurochan001/kirimasim/commit/41245c269). The simulator lists up to 100 locations and counts further **reports**, including repeats. Older results still show the first error. A UVM runner message stays separate. If the attempt contains several results, expand the desired `result.json`.
+
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
 
 If any source selected for the run, or a file that it includes, contains `` `line ``, **First error** and **Go to Source** open nothing, because the reported file name can be wrong. A message names the file with the directive. [Some include files are not searched](#opening-rtl-from-coverage), so check them if the opened line looks unrelated. The first time you open a source from a result, every selected source must still match its recorded SHA-256.

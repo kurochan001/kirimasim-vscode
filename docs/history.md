@@ -2230,3 +2230,12 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 
 - Checked the English and Japanese examples, the testbench file hash and the links added in both repositories. The existing `utf16Column` helper selected the intended expressions in 64 cases covering the two rules, both languages, four prefixes, LF or CRLF and columns with or without a BOM. It rejected two offsets inside multibyte characters.
 - On Linux, `./check.sh` passed with Python 3.12.16 and 3.14.11. Each run passed 574 Python and 277 TypeScript tests with Node.js 24.24.0, checked Japanese translations for 1,201 messages and 72 package keys and verified the VSIX. We did not run the desktop suite or a lint CLI. The proposed integration has no runtime test yet.
+
+## Error locations in Runs and Regression (IO-02, IO-06, 2026-12-30)
+
+[Issue 8](https://github.com/kurochan001/kirimasim-vscode/issues/8) uses [kirimasim CLI 2.8 at 41245c269](https://github.com/kurochan001/kirimasim/blob/41245c269/docs/spec/CLI.md). The tests use synthetic examples. The count past 100 locations is a count of reports.
+
+- On macOS arm64, `./check.sh` passed 580 Python tests on 3.14.7 and 279 TypeScript tests on Node.js 24.24.0, translations and packaging. The checks included a changed attempt result, a later source distinct from the first, missing and malformed lists, exact ticks, long messages and paths outside the root. The local document links and AI policy check passed.
+- With kirimasim `9f103dfb2474`, `scripts/check-v1.py --check-error-places` found all five locations. The fourth gave the checked source at line 8 and tick 6000 in VCD and FST. Digest, extended, timing, toggle, schematic and stop checks also passed.
+- VS Code 1.151.1 with that build and 1.90.0 with released kirimasim 0.7.5 passed 109 steps each, including a separate UVM message and the selected time in the preview of a diagnostic rerun. An initial UVM matching failure and three menu checks led to fixes in the extension. The final menu and source checks were rerun on 1.151.1.
+- No real Surfer cursor check, Linux, WSL2 or Remote SSH run for this change.

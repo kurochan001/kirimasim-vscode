@@ -75,7 +75,7 @@ V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを�
 | `kirimasim.runFormal` | V1 | トップ、深さ、DUT、検証器を指定。両方式の比較では実行と証拠を個別保存 |
 | `kirimasim.scanUnr` | V1 | 計画を指定して `scan`。`analyze` の起動は今後の別操作とする。保存済みの出力は `kirimasim.openResults` で開く |
 | `kirimasim.cancelRun` | V1 | 選択した、この拡張機能が起動した実行だけを停止 |
-| `kirimasim.openWaveform` | V2 | ローカルの波形、照合した VCD、確認できた UNR の再生の波形を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信でき、2回目以降は同じウィンドウにも送れる。再生では両方の候補を示す。失敗した回帰テストの試行では、最初のエラーの tick を候補に示す。インライントレースは詳細の表に表示する |
+| `kirimasim.openWaveform` | V2 | ローカルの波形、照合した VCD、確認できた UNR の再生の波形を新しい Surfer ウィンドウで開く。ユーザーが指定した信号パスと波形の tick 数を WCP で送信でき、2回目以降は同じウィンドウにも送れる。再生では両方の候補を示す。失敗した回帰テストの試行では、最初のエラーの tick を候補に示す。シミュレーションや試行のエラー箇所を選んだときは、その箇所の最初の報告時刻を使う。インライントレースは詳細の表に表示する |
 | `kirimasim.openSchematic` | V3 | [インスタンス1つの回路図](../README.ja.md#回路図を表示するv3)を表示。ノード 500 個か線 1,200 本を超えるときは描画前に確認。信号を起点に深さと方向を選ぶ表示は P14 M2 で扱う |
 
 V0 には補助のコマンドとして `kirimasim.openFormalWithPlan`、`kirimasim.clearComparison`、`kirimasim.showDetails`、`kirimasim.reopenResults`、`kirimasim.filterFormal`、`kirimasim.filterCoverage`、`kirimasim.openAsText`、`kirimasim.showLog` もあります。ビューの項目に働くものは、そのメニューにだけ出ます。それぞれの働きは [README](../README.ja.md#v0-の使い方) にあります。V1 では、Runs の実行の下に並ぶログや実行ディレクトリを開く `kirimasim.openRunOutput` と、回帰テストの試行のログをプレビューする `kirimasim.openRegressionLog`、試行のシミュレーターが書いた結果を開く `kirimasim.openAttemptResult` が加わります。V2 の後に加えた `kirimasim.rerunAttempt` は、1つのテストで失敗した seed を `kirimasim-regress` で再実行します。その後に加えた `kirimasim.runRegression` は、検証計画を同じツールで実行します。計画の全体のほか、テストやタグで選んだ部分も実行できます。`kirimasim.runUvmRegression` は、UVM プロジェクトの `dv.py regress` を実行します（[U8](uvm.ja.md#u8-拡張機能からの回帰テスト)）。

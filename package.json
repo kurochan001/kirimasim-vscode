@@ -482,7 +482,7 @@
       "view/item/context": [
         {
           "command": "kirimasim.openWaveform",
-          "when": "isWorkspaceTrusted && !remoteName && !isWindows && ((view == kirimasim.runs && viewItem == run.waveform) || (view =~ /^kirimasim\\.(formal|coverage)$/ && viewItem == item.waveform) || (view == kirimasim.regression && viewItem =~ /^item\\.regressionLog.*\\.waveform$/))",
+          "when": "isWorkspaceTrusted && !remoteName && !isWindows && ((view == kirimasim.runs && viewItem == run.waveform) || (view =~ /^kirimasim\\.(formal|coverage)$/ && viewItem == item.waveform) || (view == kirimasim.regression && viewItem =~ /^item\\.regressionLog.*\\.waveform$/) || (view =~ /^kirimasim\\.(runs|regression)$/ && viewItem =~ /^place(\\.source)?\\.waveform$/))",
           "group": "inline@4"
         },
         {
@@ -534,6 +534,11 @@
           "command": "kirimasim.goToSource",
           "when": "(view =~ /^kirimasim\\.(formal|coverage|design)$/ && viewItem =~ /^item/) || (view == kirimasim.runs && viewItem == firstError)",
           "group": "navigation@2"
+        },
+        {
+          "command": "kirimasim.goToSource",
+          "when": "isWorkspaceTrusted && view =~ /^kirimasim\\.(runs|regression)$/ && viewItem =~ /^place\\.source/",
+          "group": "inline@3"
         }
       ],
       "explorer/context": [

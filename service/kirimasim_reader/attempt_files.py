@@ -1,4 +1,4 @@
-"""The files of one attempt (IO-06): its logs, results of the simulator, waveforms and the source of its first error.
+"""The files of one attempt (IO-06): its logs, results of the simulator, waveforms and sources of reported errors.
 
 A regression names only some of these files and records no hash of any. They are looked up on request, below
 the directory of the attempt and without following a link. Nothing here can confirm what a file held at run time.
@@ -11,7 +11,7 @@ import os
 import re
 from typing import Any
 
-from . import check as c, evidence, records, strictjson
+from . import check as c, error_places, evidence, records, strictjson
 from .errors import INCOMPLETE, INVALID_INPUT, REFUSED, STALE_REFERENCE, UNRESOLVED_SOURCE, ReaderError
 from .model import Item, Opened
 from .paths import FileBytes, Root
@@ -118,6 +118,18 @@ def preview_log(root: Root, item: Item, inputs: dict[str, os.stat_result], name:
     return preview
 
 
+def result_places(root: Root, item: Item, name: str) -> tuple[Record, list[Record]]:
+    """Read only the selected result of this attempt. Its hash identifies this snapshot, not its origin."""
+    directory = _directory(root, item)
+    if os.path.basename(name) != RESULT or name not in _names(root, directory)[0]:
+        raise ReaderError(INVALID_INPUT, "unknown simulation result of this attempt", field="result")
+    file = root.read(os.path.join(root.real, directory, name), limit=RESULT_LIMIT)
+    doc = c.obj(strictjson.loads(file.data, max_depth=64), "result")
+    if doc.get("schema") != RESULT_SCHEMA:
+        raise ReaderError(INVALID_INPUT, "expected a kirimasim result", field="schema")
+    return error_places.read(doc, file.sha256)
+
+
 def _bases(item: Attempt) -> list[str]:
     """From the directory in which a runner works up to the root, then the root of the plan, where scripts start.
 
@@ -130,9 +142,10 @@ def _bases(item: Attempt) -> list[str]:
     return out if item.plan_root is None else [*out, item.plan_root]
 
 
-def _source_paths(root: Root, item: Item) -> tuple[list[str], str]:
+def _source_paths(root: Root, item: Item, place: Record | None) -> tuple[list[str], str]:
     """Every file inside the root that the name of the first error can mean."""
-    found = evidence.position(item.detail)
+    found = evidence.position(item.detail) if place is None else (
+        (place["file"], place["line"]) if "file" in place and "line" in place else None)
     if not isinstance(item, Attempt) or not found:
         raise ReaderError(UNRESOLVED_SOURCE, "the first error has no position in a known form")
     name, line = found
@@ -162,20 +175,22 @@ def _source(root: Root, path: str) -> FileBytes:
     return source
 
 
-def sources(root: Root, item: Item) -> list[Record]:
+def sources(root: Root, item: Item, place: Record | None = None) -> list[Record]:
     """The files as they are now. The regression has no hash, so the line can have moved since the attempt."""
-    paths, line = _source_paths(root, item)
-    return [{"path": path, "line": line, "sha256": _source(root, path).sha256} for path in paths]
+    paths, line = _source_paths(root, item, place)
+    column = {"column": place["column"]} if place and "column" in place else {}
+    return [{"path": path, "line": line, **column, "sha256": _source(root, path).sha256} for path in paths]
 
 
-def source_block(root: Root, item: Item, params: Record) -> Record:
+def source_block(root: Root, item: Item, params: Record, place: Record | None = None) -> Record:
     path = c.text(params, "path")
-    paths, line = _source_paths(root, item)
+    paths, line = _source_paths(root, item, place)
     if path not in paths:
         raise ReaderError(INVALID_INPUT, "unknown source of this attempt", field="path")
     source = _source(root, path)
     offset = records.block_offset(params, len(source.data))
-    return {"line": line, **records.encode_block(path, len(source.data), source.sha256, offset,
+    column = {"column": place["column"]} if place and "column" in place else {}
+    return {"line": line, **column, **records.encode_block(path, len(source.data), source.sha256, offset,
                                                  source.data[offset:offset + records.BLOCK])}
 
 
@@ -227,7 +242,37 @@ def _time_text(value: int) -> str:
     return f"{value // UNITS[unit]} {unit}"
 
 
-def _moment(root: Root, opened: Opened, item: Item, owner: Item, path: str) -> Record | None:
+def _vcd_scale(root: Root, path: str) -> int | None:
+    if path.lower().endswith(".vcd"):
+        head, _ = root.read_prefix(os.path.join(root.real, path), length=LOG_PREVIEW_BYTES,
+                                   field="waveform", check_links=lambda _: None)
+        if found := TIMESCALE.search(head):
+            return int(found[1]) * UNITS[found[2].decode()]
+    return None
+
+
+def place_moment(place: Record, scale: int | None, attempt: str | None = None) -> Record | None:
+    """An exact tick only. Never borrow the first error of a diagnostic rerun."""
+    if "time" not in place:
+        return None
+    when = place["time"]
+    value = int(when["steps"]) * _precision(when["precision"])
+    out = {"time": _time_text(value), "by": "place"}
+    if attempt is not None:
+        out["attempt"] = attempt
+    if scale and value % scale == 0 and value // scale < 1 << 64:
+        out["tick"] = str(value // scale)
+    return out
+
+
+def simulation_moment(root: Root, path: str, place: Record) -> Record | None:
+    # kirimasim uses the simulation precision for its FST writer. A VCD names its unit in the header.
+    scale = (_precision(_member(place, "time", "precision")) if path.lower().endswith(".fst")
+             else _vcd_scale(root, path))
+    return place_moment(place, scale)
+
+
+def _moment(root: Root, opened: Opened, item: Item, owner: Item, path: str, place: Record | None) -> Record | None:
     """The time of the first error as a tick of this waveform, or None when either is not known for certain."""
     directory = _directory(root, owner)
     name = os.path.relpath(path, owner.detail["directory"])
@@ -235,15 +280,13 @@ def _moment(root: Root, opened: Opened, item: Item, owner: Item, path: str) -> R
     names = list(dict.fromkeys((beside, RESULT, "out/" + RESULT)))
     result = _result(root, directory, names)
     precision = _precision(_member(result, "end", "time", "precision")) or _precision(_member(result, "first_error", "time", "precision"))
-    scale = None
-    if name.lower().endswith(".vcd"):
-        head, _ = root.read_prefix(os.path.join(root.real, directory, name), length=LOG_PREVIEW_BYTES,
-                                   field="waveform", check_links=lambda _: None)
-        if found := TIMESCALE.search(head):
-            scale = int(found[1]) * UNITS[found[2].decode()]
+    scale = _vcd_scale(root, os.path.join(directory, name))
     listed = _member(result, "files", "waveforms")
-    if scale is None and isinstance(listed, list) and os.path.basename(name) in [os.path.basename(str(entry)) for entry in listed]:
+    if (scale is None and (place is None or name.lower().endswith(".fst")) and isinstance(listed, list)
+            and os.path.basename(name) in [os.path.basename(str(entry)) for entry in listed]):
         scale = precision
+    if place is not None:
+        return place_moment(place, scale, item.row["attempt"])
     # A diagnostic rerun has the seed of its original, so the original can give the time if the rerun reported nothing.
     originals = [] if not owner.row["wave"] else [other for other in opened.views["regression"] if not other.row["wave"]
                  and all(other.row.get(key) == owner.row.get(key) for key in ("kind", "item", "test", "seed", "part"))]
@@ -261,7 +304,7 @@ def _moment(root: Root, opened: Opened, item: Item, owner: Item, path: str) -> R
     return None
 
 
-def waveform(root: Root, opened: Opened, item: Item, path: str) -> tuple[str, Record | None]:
+def waveform(root: Root, opened: Opened, item: Item, path: str, place: Record | None = None) -> tuple[str, Record | None]:
     """A waveform of this attempt or of its diagnostic rerun, with the time of the first error if it is known."""
     entries, _ = _waveforms(root, opened, item)
     entry = next((entry for entry in entries if entry["path"] == path), None)
@@ -271,7 +314,7 @@ def waveform(root: Root, opened: Opened, item: Item, path: str) -> tuple[str, Re
         other for other in _reruns(opened, item) if other.row["attempt"] == entry["attempt"])
     _directory(root, owner)
     try:
-        focus = _moment(root, opened, item, owner, path)
+        focus = _moment(root, opened, item, owner, path, place)
     except ReaderError as exc:
         if exc.code == STALE_REFERENCE:
             raise

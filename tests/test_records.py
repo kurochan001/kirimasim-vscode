@@ -496,6 +496,30 @@ class RecordTests(ReaderCase):
         self.assertIn("changed", stale)
         self.assertNotIn("firstErrorSource", stale)
 
+    def test_later_error_place_uses_its_own_checked_input_and_column(self):
+        rtl = self.simulation_error()
+        path = next(iter(self.plan["sources"]))
+        first = {"kind": "error", "message": "early", "file": "../outside.sv", "line": 1}
+        later = {"kind": "error", "message": "later", "file": path, "line": 2, "column": 17}
+        self.doc.update(stage="simulation", first_error=first, error_places=[first | {"count": 3}, later | {"count": 1}],
+                        reports={"info": 0, "warning": 0, "error": 4, "fatal": 0, "assertion_failures": 0},
+                        end={"reason": "finish", "time": {"steps": "1", "precision": "1ns", "text": "1 ns"}})
+        file = self.root / self.plan["result"]
+        write_json(file, self.doc)
+        self.status.update(resultSha256=sha(file))
+        write_json(self.completion, self.status)
+        run = self.ok("results.open", path=self.plan["result"])
+        self.assertNotIn("firstErrorSource", run)
+        ref = {"runId": run["runId"], "itemId": "errorPlaces"}
+        self.fails("REFUSED", "results.detail", **ref, place={"index": 0, "sha256": sha(file)}, sources=True)
+        place = {"index": 1, "sha256": sha(file)}
+        target, = self.ok("results.detail", **ref, place=place, sources=True)["sources"]
+        self.assertEqual(target, {"path": path, "line": "2", "column": "17", "sha256": sha(rtl)})
+        block = self.ok("results.detail", **ref, place=place, source=True, path="other.sv")["firstErrorSource"]
+        self.assertEqual(base64.b64decode(block["base64"]), rtl.read_bytes())
+        rtl.write_text("changed")
+        self.fails("STALE_REFERENCE", "results.detail", **ref, place=place, source=True)
+
     def test_t18_first_error_needs_a_checked_exact_path_and_positive_line(self):
         for location in ({"file": "pos.sv"}, {"file": "../pos.sv"}, {"file": "diag.svh"}, {"line": 0}):
             self.simulation_error(**location)

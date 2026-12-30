@@ -2,7 +2,7 @@
 
 [English](interfaces.md) · [README](../README.ja.md) · [要求・動作仕様書](spec.ja.md) · [受け入れ試験](acceptance.ja.md) · [用語集](glossary.ja.md) · [FAQ](faq.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-仕様案 0.2 · 2026年12月29日更新
+仕様案 0.2 · 2026年12月30日更新
 
 ## 1. 参照した版
 
@@ -61,7 +61,11 @@ U0 の事前検査では形式不備と不一致を拒否します。プレビ�
 
 リンクを含まない `runs/<id>/result.json` では、読取サービスが要求と結果のハッシュ、元のワークスペースと作業ディレクトリ、ツール名と版、終了コード、ソースの順序や計測オプションを含む引数全体を照合します。`sourcesVerified=true` で行番号が正の値であり、`first_error.file` が選択した入力と完全に一致するとき、`results.open` は `firstErrorSource` に `path`、`sha256`、1始まりの `line`、任意のバイト単位の `column` を返します。両座標は10進文字列です。カバレッジの行数には含めません。
 
-RTL を要求するのは `results.detail` に `runId`、`itemId="firstError"`、`source=true`、0から始まるバイト位置 `offset` を明示したときだけです。[`` `line `` 指示子の規則](#5-ソース信号時間の対応)も適用します。応答の `firstErrorSource` には IO-05 の定義プレビューと同じ照合済みブロックを使います。Runs には元の座標が残ります。列を確認でき、メッセージが空でなく、種別が `error` または `fatal` なら、その実行で最後に開いたプレビューのエラーを「問題」に1件表示します。入力の編集、実行結果を閉じる操作、切断時には対象の診断だけを消します。
+最初のエラーの RTL を要求するのは `results.detail` に `runId`、`itemId="firstError"`、`source=true`、0から始まるバイト位置 `offset` を明示したときだけです。[`` `line `` 指示子の規則](#5-ソース信号時間の対応)も適用します。応答の `firstErrorSource` には IO-05 の定義プレビューと同じ照合済みブロックを使います。Runs には元の座標が残ります。列を確認でき、メッセージが空でなく、種別が `error` または `fatal` なら、その実行で最後に開いたプレビューのエラーを「問題」に1件表示します。入力の編集、実行結果を閉じる操作、切断時には対象の診断だけを消します。
+
+**エラー箇所（IO-02、IO-06）**　[CLI 2.8 節](https://github.com/kurochan001/kirimasim/blob/41245c269/docs/spec/CLI.ja.md)で `kirimasim.result/1` に任意の `error_places` が加わりました。種類、ファイル、行、列、スコープの組み合わせを最大 100 か所まで、最初の報告順に保ちます。箇所ごとの正の回数と、ほかの箇所からの報告件数 `error_reports_omitted` は 10 進文字列で渡します。ログは解析しません。一覧の形式に誤りがあっても `first_error` は残します。
+
+シミュレーションの `results.open` は短い要約を `errorPlaces` で返します。回帰テストでは試行を展開してファイル名を一覧にし、選んだ名前を `result` に指定し、`places=true` で `results.detail` を要求します。どちらも `place={index,sha256}` に 0 始まりの添字と結果のハッシュを入れ、試行では `place` に `result` も加えます。詳細の `itemId` はシミュレーションでは `"errorPlaces"`、試行ではその ID です。メッセージは `errorPlace.next` が null になるまでその値を次のオフセット（Unicode コードポイント数）として読みます。プレビューは `sources=true` の後で `source=true` とバイト単位のオフセットを指定し、選択した結果と従来のソースの条件を再確認します。`results.waveform` では通常の選択に同じ `place` を加えます。診断再実行の波形でも選んだ箇所の最初の時刻を使い、ティックで正確に表せるときだけ移動します。試行の最初のエラーも別に参照できます。
 
 ### IO-03 フォーマル検証
 

@@ -99,6 +99,9 @@ class Opened:
     source_tables: dict[str, SourceTable] = field(default_factory=dict)
     """Coverage file -> its source names. Rows keep only the published file number."""
 
+    error_places: list[dict[str, Any]] = field(default_factory=list)
+    """Full first messages for simulation places. Only short previews go in the summary."""
+
     checked_inputs: dict[str, str] = field(default_factory=dict)
     """SHA-256 by path of the inputs that a reported position may open. Empty without an exact run record."""
 

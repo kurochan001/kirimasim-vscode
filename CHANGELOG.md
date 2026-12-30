@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- [Error locations](https://github.com/kurochan001/kirimasim-vscode/issues/8) in **Runs** and **Regression** now show counts and first messages. Each location can lead to its source and its first time in a waveform.
 - The [SPICE version table](README.md#spice-versions), VS Code settings and reader help now distinguish kirimaspice v0.0.5 from builds with step retry. The development VSIX links to the guides on `main`. Release packages keep links to the matching tag.
 - An interactive transient can now pause after a Newton failure. Change a Newton setting and choose **Retry the Same Step** to try the failed width again. This requires a kirimaspice build with `retryStep/1` after v0.0.5.
 

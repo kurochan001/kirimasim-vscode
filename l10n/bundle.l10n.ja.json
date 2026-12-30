@@ -1199,5 +1199,22 @@
   "Show {0} in the waveform panel": "波形パネルで {0} を表示",
   "{0} is missing from this plot. Open the waveform panel for recording options.": "このプロットには {0} がありません。波形パネルで追加記録の可否を確認できます。",
   "Run Again and Record This Signal": "もう一度実行して、この信号を記録",
-  "Run Again and Record It…": "記録して再実行…"
+  "Run Again and Record It…": "記録して再実行…",
+  "Error location {0}": "エラー箇所 {0}",
+  "REFUSED · The file or source position is outside the permitted inputs.": "REFUSED · このファイルまたはソース位置は許可された入力の範囲外です。",
+  "No checked input or current attempt file matches this location.": "この位置に対応する照合済みの入力や試行のファイルがありません。",
+  "Check the result and select the error location again.": "結果を確認して、エラー箇所を選び直してください。",
+  "Which file matches this error location?": "このエラー箇所に対応するファイルを選んでください。",
+  "No error list was recorded. Other error locations are unknown.": "エラー箇所の一覧が記録されていないため、ほかの箇所は不明です。",
+  "The error list is malformed. Check the first error and the result file.": "エラー箇所の一覧の形式に誤りがあります。最初のエラーと結果ファイルを確認してください。",
+  "{0} reports": "報告 {0} 件",
+  "No simulator errors in this result.": "この結果にはシミュレータのエラーはありません。",
+  "{0} more reports came from locations beyond the first 100.": "最初の 100 か所以外からの報告が、ほかに {0} 件あります。",
+  "Runner message": "ランナーのメッセージ",
+  "Only part of the attempt directory could be listed.": "試行のディレクトリの一部だけを一覧に表示しています。",
+  "Cannot read the error list. Check the result and reopen the attempt.": "エラー箇所の一覧を読み取れません。結果を確認し、試行を開き直してください。",
+  "First report here at {0} in attempt {1}.": "試行 {1} でこの箇所から最初に報告があった時刻は {0} です。",
+  "First report at this location at {0}.": "この箇所から最初に報告があった時刻は {0} です。",
+  "This error was reported at {0}, tick {1} of this waveform.": "このエラーの報告時刻は {0} で、この波形の {1} ティック目です。",
+  "1 report": "報告 1 件"
 }

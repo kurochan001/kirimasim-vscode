@@ -940,6 +940,9 @@ export function activate(context: vscode.ExtensionContext): Api {
   }
 
   register('kirimasim.showDetails', async (node?: Node) => {
+    if (node?.type === 'place' && trusted()) {
+      return details.showPlace(node);
+    }
     const named = node?.type === 'attempt' || (node?.type === 'item' && ['failures', 'diffReruns'].includes(node.kind));
     await (named ? openNamedAttempt(node) : showItem(node));
   });
@@ -1088,6 +1091,13 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!trusted()) {
       return;
     }
+    if (node?.type === 'place') {
+      const reason = await details.showErrorSource(node);
+      if (reason) {
+        void warn(reason);
+      }
+      return;
+    }
     if (node?.type === 'firstError'
         || (node?.type === 'item' && (node.kind === 'design' ? node.item.definitionSource : node.item.coverageSource))) {
       const reason = await details.showSource(node);
@@ -1100,7 +1110,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     if (node.kind === 'regression') {
-      const reason = node.item.position ? await details.showAttemptSource(node)
+      const reason = node.item.position ? await details.showErrorSource(node)
         : t('The first error of this attempt names no file and line in a known form.');
       if (reason) {
         void warn(reason);
