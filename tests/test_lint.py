@@ -275,6 +275,67 @@ class LintTests(unittest.TestCase):
         select("waivers", [self.finding["waiver"]])
         self.fails("STALE_REFERENCE")
 
+    def add_headers(self):
+        for folder in ("first", "lib"):
+            (self.root / folder).mkdir()
+        for name in ("outer.svh", "inner.svh"):
+            (self.root / "lib" / name).write_text("// " + name + "\n")
+        for d in self.doc, self.choice:
+            d["configuration"]["includeDirs"] = ["first", "lib"]
+            d["inputs"][0]["includes"] = [{"name": "outer.svh", "path": "lib/outer.svh"}]
+            for name, include in (("outer.svh", "inner.svh"), ("inner.svh", "outer.svh")):
+                file = "lib/" + name
+                d["inputs"].append({"path": file, "sha256": sha(self.root / file),
+                                    "includes": [{"name": include, "path": "lib/" + include}]})
+        self.sign_config()
+
+    def test_header_search_order_rechecked_even_for_identical_content(self):
+        self.add_headers()
+        run, _ = self.open()
+        self.assertEqual(set(run["watchedPaths"]), {"tb/report.en.json", "tb/selected.json", "tb/check.sv",
+                         "lib/outer.svh", "lib/inner.svh", "tb/outer.svh", "first/outer.svh"})
+        (self.root / "first/other.svh").write_text("// unrelated")
+        for rel in ("tb/outer.svh", "first/outer.svh"):
+            check = {"runId": run["runId"], "paths": [rel]}
+            self.assertEqual(self.reader.check(check).get("unchecked"), [])
+            self.assertNotIn("changed", self.reader.check(check))
+            shadow = self.root / rel
+            shutil.copyfile(self.root / "lib/outer.svh", shadow)
+            self.assertEqual(self.reader.check(check)["changed"]["path"], rel)
+            self.fails("STALE_REFERENCE")
+            shadow.unlink()
+        self.open()
+
+    def test_includes_are_bounded_to_literal_workspace_paths_and_recorded_sources(self):
+        self.add_headers()
+        for edge, code in (({"name": "../../outer.svh"}, "REFUSED"),
+                           ({"name": "/outer.svh"}, "REFUSED"),
+                           ({"name": "*.svh"}, "REFUSED"),
+                           ({"name": "wrong.svh"}, "INTEGRITY_ERROR"),
+                           ({"system": True}, "REFUSED"),
+                           ({"path": "other.svh"}, "INVALID_INPUT")):
+            for d in self.doc, self.choice:
+                d["inputs"][0]["includes"] = [{"name": "outer.svh", "path": "lib/outer.svh"} | edge]
+            self.save()
+            self.fails(code)
+        for d in self.doc, self.choice:
+            del d["inputs"][0]["includes"]
+        self.save()
+        self.fails("INCOMPLETE")
+
+    def test_new_earlier_link_and_active_source_alias_are_refused(self):
+        self.add_headers()
+        run, _ = self.open()
+        link = self.root / "first/outer.svh"
+        link.symlink_to(self.root / "lib/outer.svh")
+        self.assertIn("changed", self.reader.check({"runId": run["runId"], "paths": []}))
+        self.fails("REFUSED")
+        link.unlink()
+        for d in self.doc, self.choice:
+            d["configuration"]["sourceAliases"] = {"tb/check.sv": "elsewhere.sv"}
+        self.sign_config()
+        self.fails("REFUSED")
+
     def test_incomplete_invalid_unsupported_and_clean_are_distinct(self):
         for change, expected in (({"exitCode": 2, "complete": False, "gate": "incomplete"}, "INCOMPLETE"),
                                  ({"schema": "kirima-lint.report/2"}, "UNSUPPORTED_SCHEMA"),

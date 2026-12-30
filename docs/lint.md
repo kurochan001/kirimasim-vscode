@@ -11,7 +11,13 @@
 3. Look in **Problems** and hover over the comparison. **Show Lint Findings…** also lists reasons for locations that cannot be marked. Choose a verified finding to open its source. Use the keyboard to show the hover at the cursor. A gate of `fail` with a complete analysis still has findings. An incomplete analysis gives a warning.
 4. **Toggle Lint Summaries** hides or shows the text after each line without changing any code or diagnostic. **Clear Lint Reports** closes all selections. To replace just this folder's selection, open `rtl/report.en.json` with `rtl/selected.json` and inspect `rtl/shift.sv`.
 
-One selection is active per workspace folder. Only open, unchanged source documents receive marks. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately if search paths, file lists or waiver expiry may have changed. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
+One selection is active per workspace folder. Only open, unchanged source documents receive marks. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately after changing search settings or when a waiver expires. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
+
+## Check the header search order
+
+For projects with headers, generate both files with a kirima-lint build that records the name and resolved path of each include in `inputs[].includes`. The reader traces every input from the sources and checks the including directory before the ordered `includeDirs`. A new match at an earlier location invalidates the report even if the old header is unchanged.
+
+The search checks up to 4,096 candidates in total. Use workspace-relative paths and literal search directories. The reader declines system headers, symbolic links, `sourceAliases` and older reports with inputs it cannot trace to a source.
 
 ## Follow a related location
 

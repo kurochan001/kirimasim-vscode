@@ -872,6 +872,43 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('P2 a new local header invalidates the previous include even with identical bytes', async () => {
+    const source = uri('tb/check.sv');
+    const report = uri('tb/search.json');
+    const reference = uri('tb/search-selected.json');
+    const earlier = uri('tb/shared.svh');
+    const fallback = uri('shared.svh');
+    const text = '// same header in both locations';
+    const diagnosed = () => vscode.languages.getDiagnostics(source).some((item) => item.source === 'kirima-lint');
+    try {
+      const saved = JSON.parse(readFileSync(uri('tb/report.en.json').fsPath, 'utf8'));
+      const selected = JSON.parse(readFileSync(uri('tb/selected.json').fsPath, 'utf8'));
+      for (const data of [saved, selected]) {
+        data.configuration.includeDirs = ['.'];
+        data.inputs[0].includes = [{ name: 'shared.svh', path: 'shared.svh' }];
+        data.inputs.push({ path: 'shared.svh', sha256: createHash('sha256').update(text).digest('hex') });
+      }
+      // The pinned fixture already sorts the keys of its nested objects.
+      const { configuration, profile, tool } = selected;
+      saved.configSha256 = createHash('sha256').update(JSON.stringify({ configuration, profile, tool })).digest('hex');
+      writeFileSync(fallback.fsPath, text);
+      writeFileSync(report.fsPath, JSON.stringify(saved));
+      writeFileSync(reference.fsPath, JSON.stringify(selected));
+      await vscode.workspace.openTextDocument(source);
+      await api.lint.open(report, reference);
+      assert.ok(diagnosed());
+      writeFileSync(earlier.fsPath, text);
+      await until('a new earlier header to invalidate the report', () => !diagnosed());
+      await assert.rejects(api.lint.open(report, reference));
+      unlinkSync(earlier.fsPath);
+      await api.lint.open(report, reference);
+      assert.ok(diagnosed());
+    } finally {
+      api.lint.clear();
+      for (const file of [earlier, fallback, report, reference]) { rmSync(file.fsPath, { force: true }); }
+    }
+  });
+
   await step('P3 comparison previews use two read-only expressions and expire with the report', async () => {
     const source = uri('tb/check.sv');
     const before = readFileSync(source.fsPath);

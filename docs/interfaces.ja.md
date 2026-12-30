@@ -32,6 +32,8 @@
 
 結果は `kind=lint` です。`results.list` に `view=lint` を指定します。各指摘は元の座標を持ちます。照合した `range` は 0 始まりの行と UTF-16 列で、開始と終端の直後を順に示します。エディターでは改行を正規化した文書のハッシュを `editors[].textSha256` と照合します。範囲を示せない場合は理由を残します。`related` 配列がある場合、`relatedLocations` の各要素を同じ方法で検査し、順序と任意のメッセージを保ちます。`results.check` は `watchedPaths` の全ファイルのバイト列を再照合し、`results.close` は選択を解放します。
 
+`inputs[].includes` の各要素は `name` と `path` を持ちます。`watchedPaths` には記録された解決先より先に検索する未作成の候補も含めます。`results.check` は候補の不在も再確認します。循環する参照はファイルごとに一度だけ調べます。
+
 `KL-TB-001` の照合済みの提案は `comparison.intents` と `comparison.originalSha256` で伝えます。対応する意図は `reject-unknown` と `match-unknown` です。サービスは置換内容を検査し、報告の `remedies` 自体は送りません。エディターは実際の式のハッシュを再確認して差分を組み立てます。
 
 ### IO-02 シミュレーション

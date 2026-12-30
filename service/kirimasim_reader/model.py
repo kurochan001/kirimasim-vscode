@@ -111,6 +111,9 @@ class Opened:
     searched_includes: set[str] = field(default_factory=set)
     """Files included by them, searched without a recorded SHA-256."""
 
+    missing_inputs: tuple[str, ...] = ()
+    """Earlier header candidates that must remain absent for a saved lint report."""
+
     @property
     def total(self) -> int:
         """The items of the result. The list of instances only sums the others up."""

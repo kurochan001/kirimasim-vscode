@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 import hashlib
+from itertools import chain
 import json
 import os
+import posixpath
 from pathlib import Path
 import re
 from typing import Any
@@ -19,6 +21,7 @@ Record = dict[str, Any]
 SCHEMA = "kirima-lint.report/1"
 MAX_INPUTS = 256
 MAX_FINDINGS = 2000
+MAX_CANDIDATES = 4096
 MAX_BYTES = 64 * 1024 * 1024
 IDENTITY = ("tool", "profile", "configuration")
 
@@ -47,6 +50,8 @@ def _identity(doc: Record) -> str:
     for key in ("top", "standard", "timescale", "synthesis"):
         c.text(config, key, "configuration", empty=True)
     c.boolean(config, "singleUnit", "configuration")
+    if "sourceAliases" in config:
+        raise ReaderError(REFUSED, "lint source aliases are not followed", field="configuration.sourceAliases")
     if "roleDirs" in config:
         dirs = c.obj(config["roleDirs"], "roleDirs")
         _require(all(v in ("rtl", "tb", "shared") for v in dirs.values()), "roleDirs")
@@ -94,6 +99,67 @@ def _inputs(doc: Record) -> tuple[dict[str, str], dict[str, str]]:
     if len(files) + len(policy) > MAX_INPUTS:
         raise ReaderError(LIMIT_EXCEEDED, "too many lint inputs", field="inputs", limit=MAX_INPUTS)
     return files, policy
+
+
+def _header(directory: str, name: str) -> str:
+    """Accept ../ at the beginning of a header name only while it stays within the root."""
+    if (not name or max(len(name), len(directory)) > 4096 or name.startswith(("/", "~")) or directory.startswith(("/", "~"))
+            or any(c in name or c in directory for c in "*?[]\\:") or ".." in directory.split("/")):
+        raise ReaderError(REFUSED, "expected literal workspace include paths", field="includes")
+    base = posixpath.normpath(directory)
+    while name.startswith(("../", "./")):
+        if name.startswith("../"):
+            if base in ("", "."):
+                raise ReaderError(REFUSED, "include leaves the workspace", field="includes")
+            base = posixpath.dirname(base)
+            name = name[3:]
+        else:
+            name = name[2:]
+    return _path(posixpath.join(base, _path(name)))
+
+
+def _include_search(doc: Record) -> tuple[str, ...]:
+    """Follow recorded include edges. Every earlier candidate must remain absent."""
+    config = doc["configuration"]
+    nodes = {_path(f["path"]): f for f in doc["inputs"]}
+    pending = [_path(name) for name in config["sources"]]
+    reached: set[str] = set()
+    missing: set[str] = set()
+    probes = 0
+    while pending:
+        source = pending.pop()
+        if source in reached:
+            continue
+        reached.add(source)
+        record = nodes[source]
+        edges = c.array(record, "includes", optional=True)
+        if edges is None:
+            continue
+        _require(bool(edges), "includes")
+        names = set()
+        directory = posixpath.dirname(source)
+        for raw in edges:
+            link = c.obj(raw, "includes")
+            if "system" in link and c.boolean(link, "system"):
+                raise ReaderError(REFUSED, "cannot verify system headers", field="includes")
+            target = _path(c.text(link, "path"))
+            name = c.text(link, "name")
+            _require(target in nodes and name not in names, "includes")
+            names.add(name)
+            for base in chain((directory,), config["includeDirs"]):
+                probes += 1
+                if probes > MAX_CANDIDATES:
+                    raise ReaderError(LIMIT_EXCEEDED, "too many include candidates", field="includes", limit=MAX_CANDIDATES)
+                candidate = _header(base, name)
+                if candidate == target:
+                    break
+                missing.add(candidate)
+            else:
+                raise c.inconsistent("includes", "include target is not on the recorded search path")
+            pending.append(target)
+    if reached != nodes.keys():
+        raise ReaderError(INCOMPLETE, "missing lint include provenance", field="inputs")
+    return tuple(sorted(missing))
 
 
 def _status(doc: Record) -> None:
@@ -349,6 +415,7 @@ def read(root: Root, params: Record, depth: int) -> Opened:
     if (_identity(choice) != identity or c.array(choice, "inputs") != doc["inputs"]
             or setup != doc.get("setupFiles", [])):
         raise c.inconsistent("lintSelection", "the report differs from the selected lint configuration or input set")
+    missing = _include_search(doc)
     findings = c.array(doc, "findings")
     if len(findings) > MAX_FINDINGS:
         raise ReaderError(LIMIT_EXCEEDED, "too many lint findings", field="findings", limit=MAX_FINDINGS)
@@ -386,8 +453,10 @@ def read(root: Root, params: Record, depth: int) -> Opened:
         span = item.row.get("range")
         if not span or span[0] != span[2]:
             item.row.pop("comparison", None)
+    for name in missing:
+        root.check_version(os.path.join(root.real, name), None, field="includes")
     for f in sources:
         root.check_version(os.path.join(root.real, f.rel), f.info, field=f.rel)
     summary = {"profile": doc["profile"], "gate": doc["gate"], "clean": doc["clean"], "configSha256": identity,
-               "editors": editors, "watchedPaths": [f.rel for f in sources]}
-    return Opened("lint", summary, {"lint": items}, sources=sources)
+               "editors": editors, "watchedPaths": [f.rel for f in sources] + list(missing)}
+    return Opened("lint", summary, {"lint": items}, sources=sources, missing_inputs=missing)

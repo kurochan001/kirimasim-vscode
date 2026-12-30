@@ -2288,3 +2288,9 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 ## Include information in synthetic lint inputs (2026-12-30)
 
 The synthetic reports for included files now name the header and its path in `inputs[].includes`, following kirima-lint `5c043b7`. The selected inputs have the same information. All previous assertions are unchanged. Before changing the reader, the fixture update passed `./check.sh` on Ubuntu with 596 Python and 285 TypeScript tests, translations and packaging. No desktop or remote test of this fixture-only revision.
+
+## Checking the search order for lint headers (2026-12-30)
+
+- The [reader](lint.md) follows the include edges from the selected sources. It checks the including file's directory and the ordered include directories, and tracks missing candidates up to the chosen file. A new header earlier in this order invalidates the result even if its bytes match. The service rejects unreachable inputs and searches it cannot reproduce.
+- On macOS and Ubuntu, `./check.sh` passed 599 Python and 285 TypeScript tests, translations and packaging. `scripts/check-lint.py --mixed --includes` on macOS checked the examples with kirima-lint, a modified configuration and both cases of a new header shadowing an old one.
+- VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 114 steps each, including creating an earlier header and reopening after its removal. No WSL2 or Remote SSH run.

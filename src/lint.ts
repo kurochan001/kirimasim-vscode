@@ -27,6 +27,7 @@ interface Report {
   rows: Finding[];
   watcher: vscode.Disposable;
   checking?: Promise<boolean>;
+  recheck?: boolean;
 }
 
 function relative(folder: vscode.WorkspaceFolder, uri: vscode.Uri): string {
@@ -154,29 +155,40 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
       return false;
     }
     if (report.checking) {
-      await report.checking;
-      if (!this.current(report)) {
-        return false;
-      }
+      // Many files may arrive together. All waiters need the check after the latest event.
+      report.recheck = true;
+      return report.checking;
     }
-    const checked = report.client.request<{ changed?: unknown; unchecked?: string[] }>('results.check',
-      { runId: report.id, paths: [] }).then((reply) =>
-      !reply.changed && reply.unchecked?.length === 0 && this.current(report) && this.clean(report), () => false);
-    report.checking = checked;
-    const ok = await checked;
-    if (report.checking === checked) {
+    report.checking = this.checkInputs(report);
+    return report.checking;
+  }
+
+  private async checkInputs(report: Report): Promise<boolean> {
+    try {
+      do {
+        report.recheck = false;
+        const reply = await report.client.request<{ changed?: unknown; unchecked?: string[] }>('results.check',
+          { runId: report.id, paths: [] });
+        if (reply.changed || reply.unchecked?.length !== 0 || !this.current(report) || !this.clean(report)) {
+          this.expire(report);
+          return false;
+        }
+      } while (report.recheck);
+      return true;
+    } catch {
+      this.expire(report);
+      return false;
+    } finally {
       report.checking = undefined;
     }
-    if (!ok) {
-      this.expire(report);
-    }
-    return ok;
   }
 
   private watch(report: Report): vscode.Disposable {
     const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(report.folder, '**/*'));
     const check = (uri: vscode.Uri) => {
-      if (report.paths.some((target) => sameFile(uri, target))) {
+      // A directory moved into place can introduce a higher-priority header in one event.
+      if (report.paths.some((target) => sameFile(uri, target) || (uri.scheme === target.scheme
+          && uri.authority === target.authority && target.path.startsWith(uri.path + '/')))) {
         void this.verify(report);
       }
     };

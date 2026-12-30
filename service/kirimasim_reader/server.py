@@ -426,6 +426,11 @@ class Service:
             except ReaderError as exc:
                 reason = "a completion record appeared" if exc.code == STALE_REFERENCE else exc.message
                 return {"path": rel, "reason": reason}
+        for rel in opened.missing_inputs:
+            try:
+                self.root.check_version(os.path.join(self.root.real, rel), None, field="includes")
+            except ReaderError as exc:
+                return {"path": rel, "reason": exc.message}
         for reference, target in opened.aliases.items():
             try:
                 current = self.root.rel(self.root.resolve(reference))
@@ -530,6 +535,7 @@ class Service:
         unchecked: list[str] = []
         changed = self._changed(opened, versions=versions)
         known = {source.rel for source in opened.sources} | opened.aliases.keys()
+        known.update(opened.missing_inputs)
         if opened.summary.get("completionMissing"):
             known.add(opened.summary["directory"] + "/completion.json")
         for path in paths:

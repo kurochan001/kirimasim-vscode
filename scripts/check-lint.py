@@ -68,13 +68,48 @@ def check_mixed(binary: Path, root: Path) -> None:
     print("mixed: both rules matched, changing the TOML file invalidated the selection")
 
 
+def check_headers(binary: Path, root: Path) -> None:
+    """The old header and its hash stay valid even when another directory takes precedence."""
+    for directory in ("src", "first", "lib"):
+        (root / directory).mkdir()
+    source = root / "src/d.sv"
+    header = root / "lib/part.svh"
+    source.write_text('`include "part.svh"\nmodule d; endmodule\n', encoding="utf-8")
+    header.write_text("// header\n", encoding="utf-8")
+    selected = json.loads((root / "rtl/selected.json").read_bytes())
+    selected["configuration"].update(sources=["src/d.sv"], includeDirs=["first", "lib"])
+    selected["inputs"] = [
+        {"path": "lib/part.svh", "sha256": hashlib.sha256(header.read_bytes()).hexdigest()},
+        {"path": "src/d.sv", "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+         "includes": [{"name": "part.svh", "path": "lib/part.svh"}]},
+    ]
+    (root / "headers.json").write_text(json.dumps(selected), encoding="utf-8")
+    output = subprocess.run([binary, "--profile", "rtl", "--format", "json", "-Ifirst", "-Ilib", "src/d.sv"],
+                            cwd=root, capture_output=True, timeout=30, check=True)
+    (root / "fresh.json").write_bytes(output.stdout)
+    reader = Service(Root(str(root)), max_json_depth=64, max_frame_bytes=1 << 20)
+    run = reader.open({"path": "fresh.json", "lintSelection": "headers.json"})
+    for relative in ("first/part.svh", "src/part.svh"):
+        shadow = root / relative
+        shutil.copyfile(header, shadow)
+        changed = reader.check({"runId": run["runId"], "paths": []}).get("changed", {})
+        if changed.get("path") != relative:
+            raise RuntimeError(f"a new header at {relative} did not invalidate the report")
+        shadow.unlink()
+    reader.close({"runId": run["runId"]})
+    print("includes: identical higher-priority and parent-directory headers both invalidated the report")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mixed", action="store_true", help="also check a CLI with TOML and setupFiles support")
     parser.add_argument("binary", type=Path, help="trusted kirima-lint executable")
+    parser.add_argument("--includes", action="store_true", help="also check a CLI that records inputs[].includes")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-lint-") as directory:
         binary = args.binary.resolve(strict=True)
         check(binary, Path(directory))
         if args.mixed:
             check_mixed(binary, Path(directory))
+        if args.includes:
+            check_headers(binary, Path(directory))

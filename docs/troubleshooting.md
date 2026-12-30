@@ -19,6 +19,7 @@ The reference explains the messages in capital letters and those of **Go to Sour
 ## Lint marks are missing
 
 - Use [Open Lint Report…](lint.md) in the trusted folder where the CLI ran. Select a separate `selected.json` for the same run. An incomplete or unsupported report opens only as text.
+- If an older report with headers fails verification, check its [include records and search order](lint.md#check-the-header-search-order). Rerun lint if a higher-priority file now has the same name.
 - Open the source document and check **Show Lint Findings…**. A location outside the checked inputs, an ambiguous range and a waived finding have no editor mark. If only line-end text is missing, use **Toggle Lint Summaries**.
 - For **Show Related Lint Locations…**, place the cursor inside the marked expression. A declaration in another file must belong to the same verified input set. An external location or an unmapped macro has no link.
 - **Preview Lint Comparison…** needs a new `KL-TB-001` finding and a verified simple comparison. Put the cursor inside the expression. If the choice is missing or the preview expired, check the saved inputs and report. Both sides are read-only.
