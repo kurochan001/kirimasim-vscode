@@ -66,6 +66,7 @@ class LintTests(unittest.TestCase):
         col = len(prefix.encode()) + 1
         units = len(prefix[1:].encode("utf-16-le")) // 2
         for doc in self.doc, self.choice:
+            doc["inputs"][0]["includes"] = [{"name": "inc.svh", "path": "tb/inc.svh"}]
             doc["inputs"].append({"path": "tb/inc.svh", "sha256": sha(source)})
         loc = dict(path="tb/inc.svh", line=1, endLine=1, column=col, endColumn=col + 5, message="declared here")
         self.finding["relatedLocations"] = [loc, loc | {"path": "../other.svh"}, loc | {"column": 7},
@@ -86,6 +87,7 @@ class LintTests(unittest.TestCase):
     def test_related_location_in_external_dir_is_not_a_navigation_target(self):
         extra = self.root / "rtl/shift.sv"
         for doc in self.doc, self.choice:
+            doc["inputs"][0]["includes"] = [{"name": "../rtl/shift.sv", "path": "rtl/shift.sv"}]
             doc["inputs"].append({"path": "rtl/shift.sv", "sha256": sha(extra)})
             doc["configuration"]["externalDirs"] = ["./rtl/"]
         self.finding["relatedLocations"] = [dict(path="rtl/shift.sv", line=1, endLine=1, column=48, endColumn=54)]
@@ -183,6 +185,7 @@ class LintTests(unittest.TestCase):
         extra = self.root / "tb/defs.svh"
         extra.write_text("// dependency\n")
         for d in self.doc, self.choice:
+            d["inputs"][0]["includes"] = [{"name": "defs.svh", "path": "tb/defs.svh"}]
             d["inputs"].append({"path": "tb/defs.svh", "sha256": sha(extra)})
         self.save()
         run, _ = self.open()

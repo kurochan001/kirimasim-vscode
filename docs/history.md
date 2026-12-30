@@ -2284,3 +2284,7 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 - The [two intents](lint.md#preview-a-comparison) follow the editor examples at kirima-lint `69acccd`. The service validates suggestions, then sends only intent IDs and the SHA-256 of the original expression. The editor checks its text and reconstructs the diff from those two names. Applying edits and running lint are outside this check.
 - `./check.sh` passed on macOS and Ubuntu with 596 Python and 285 TypeScript tests, translations and packaging. `scripts/check-lint.py --mixed` matched the reports. Tests reject different originals, repeated or unknown choices, changed replacements and complex expressions.
 - VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 113 steps each. The test reacquires the active editor after returning from a diff. It covers Quick Fix, both choices, cancellation, clearing the report, expiry and unchanged source bytes. No WSL2, Remote SSH or manual visual inspection.
+
+## Include information in synthetic lint inputs (2026-12-30)
+
+The synthetic reports for included files now name the header and its path in `inputs[].includes`, following kirima-lint `5c043b7`. The selected inputs have the same information. All previous assertions are unchanged. Before changing the reader, the fixture update passed `./check.sh` on Ubuntu with 596 Python and 285 TypeScript tests, translations and packaging. No desktop or remote test of this fixture-only revision.

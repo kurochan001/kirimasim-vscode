@@ -835,8 +835,10 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       const input = { path: 'rtl/extra.svh', sha256: createHash('sha256').update(data).digest('hex') };
       const saved = JSON.parse(readFileSync(uri('rtl/report.en.json').fsPath, 'utf8'));
       const selected = JSON.parse(readFileSync(uri('rtl/selected.json').fsPath, 'utf8'));
-      saved.inputs.push(input);
-      selected.inputs.push(input);
+      for (const data of [saved, selected]) {
+        data.inputs[0].includes = [{ name: 'extra.svh', path: input.path }];
+        data.inputs.push(input);
+      }
       saved.findings[0].relatedLocations = [
         { path: input.path, line: 1, column: 7, endLine: 1, endColumn: 13, message: 'test include' },
         { path: '../other.svh', line: 1, column: 7, endLine: 1, endColumn: 13, message: 'outside' },
