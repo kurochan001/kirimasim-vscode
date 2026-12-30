@@ -6,7 +6,7 @@ Do not run, compare, reverse engineer or inspect commercial simulators or other 
 
 [日本語](README.ja.md)
 
-[Install](#installing) · [Quick start](#quick-start) · [SPICE](#spice-versions) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md)
+[Install](#installing) · [Quick start](#quick-start) · [SPICE](#spice-versions) · [New UVM Project](#new-uvm-project) · [Build and test](#building-and-testing) · [Development status](#development-status) · [Lint plan](docs/lint.md) · [Documents](#documents) · [The kirimasim series](#the-kirimasim-series) · [Reference](docs/reference.md) · [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md)
 
 [![Specification: 0.2 draft](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.md)
 [![Extension: V2 accepted](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#development-status)
@@ -1007,6 +1007,7 @@ Every document is in English and Japanese. The English version is authoritative;
 | [Changelog](CHANGELOG.md) | What each release contains |
 | [Page in VS Code](docs/extension-page.md) | The short description that the installed extension shows |
 | [UVM project guide](docs/uvm.md) | Folder selection, preview, creation, reopening and the separate U0–U9 plan |
+| [SystemVerilog lint integration plan](docs/lint.md) | Planned squiggles, line-end summaries, hovers and Problems for kirima-lint, with acceptance checks for lint on save and suggested edits |
 | [SPICE support plan](docs/spice.md) | Analog schematics, cross-probing, drawing, waveforms and run control with kirimaspice, in the stages S0–S7, and which of them are done |
 | [Result of S0](docs/spice-s0.md) | What the SPICE prototype measured: drawings, live waveforms and pauses |
 | [Requirements and behavior specification](docs/spec.md) | Use cases, views, commands, structure, development order |

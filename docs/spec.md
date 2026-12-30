@@ -2,7 +2,7 @@
 
 [日本語](spec.ja.md) · [README](../README.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md) · [Development handoff](../HANDOFF.md) · [Glossary](glossary.md) · [FAQ](faq.md)
 
-Draft specification 0.2 · Updated 2026-12-29
+Draft specification 0.2 · Updated 2026-12-30
 
 ## 1. Purpose and design decisions
 
@@ -172,6 +172,8 @@ The extension and the Python service communicate over standard input and output,
 ## 7. Implementation order and completion criteria
 
 V0, V1 and V2 were accepted on 2026-12-23. [Integration tests](acceptance.md#integration-results) cover macOS and WSL2. V3 and V4 are planned. The main project's P14 milestones M0–M5 and the [UVM integration plan](uvm.md#uvm-integration-plan) are tracked separately.
+
+The [SystemVerilog lint plan](lint.md) starts with a prototype for diagnostics on editable source in kirima-lint P1. Keep it separate from the UI-06 previews of run results. RUN-01 confirmation applies to lint on save in P2.
 
 | Stage | Features and prerequisites | Completion criteria |
 |---|---|---|

@@ -2223,3 +2223,10 @@ We compared the four SPICE options for control, settings, probes and results wit
 - New tests ran `service/main.py --help` and checked the links for development and release packages. All 33 repository links in the packaged extension description and changelog pointed to `main` for this development build. The local document check found no broken links.
 - With kirimasim 0.7.5, the UVM template and a stand-in for kirimaspice, the desktop suite passed all 108 steps including Restricted Mode on VS Code 1.90.0 and 1.151.1 from source and on 1.151.1 with the VSIX installed.
 - We checked the text and links without a manual review of the VS Code panels. We did not rerun simulations with kirimaspice or test this change on Linux, WSL2 or Remote SSH.
+
+## SystemVerilog lint integration plan (2026-12-30)
+
+The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com/kurochan001/kirima-lint/blob/fc370d1b704da2764d9b0fd1e8a93e674222e430/docs/PLAN.md#vscode-plan). The first step uses saved reports. This change updates documentation only.
+
+- Checked the English and Japanese examples, the testbench file hash and the links added in both repositories. The existing `utf16Column` helper selected the intended expressions in 64 cases covering the two rules, both languages, four prefixes, LF or CRLF and columns with or without a BOM. It rejected two offsets inside multibyte characters.
+- On Linux, `./check.sh` passed with Python 3.12.16 and 3.14.11. Each run passed 574 Python and 277 TypeScript tests with Node.js 24.24.0, checked Japanese translations for 1,201 messages and 72 package keys and verified the VSIX. We did not run the desktop suite or a lint CLI. The proposed integration has no runtime test yet.

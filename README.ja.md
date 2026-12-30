@@ -6,7 +6,7 @@
 
 [English](README.md)
 
-[インストール](#インストール) · [目的別の使い方](#目的別の使い方) · [SPICE](#kirimaspice-の対応バージョン) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
+[インストール](#インストール) · [目的別の使い方](#目的別の使い方) · [SPICE](#kirimaspice-の対応バージョン) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [lint 連携計画](docs/lint.ja.md) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
 
 [![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
 [![拡張機能は V2 まで受け入れ済み](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#開発の状況)
@@ -1007,6 +1007,7 @@ kirimasim 0.7.1 以降では、**コードカバレッジ** の表示名と、�
 | [変更履歴](CHANGELOG.ja.md) | リリースごとの内容 |
 | [VS Code に出るページ](docs/extension-page.ja.md) | インストールした拡張機能に表示される短い説明。VS Code に出るのは英語版 |
 | [UVM プロジェクトの操作手順](docs/uvm.ja.md) | フォルダーの選択、プレビュー、作成、開き直し、独立した U0〜U9 計画 |
+| [SystemVerilog の lint 連携計画](docs/lint.ja.md) | kirima-lint の診断を波線、行末、ホバー、問題パネルに表示する計画と、保存時の検査や修正候補の完了条件 |
 | [SPICE 対応計画](docs/spice.ja.md) | kirimaspice を使うアナログ回路図、クロスプロービング、作図、波形、実行の操作の計画（段階 S0〜S7）と、実装の状況 |
 | [S0 の結果](docs/spice-s0.ja.md) | SPICE の試作で測った、回路図、実行中の波形、一時停止 |
 | [要求・動作仕様書](docs/spec.ja.md) | 利用場面、画面、コマンド、構成、開発順 |
