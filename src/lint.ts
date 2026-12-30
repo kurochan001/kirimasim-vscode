@@ -4,7 +4,9 @@ import * as vscode from 'vscode';
 import { Comparison, comparisons } from './lintComparison';
 import { LintDiff } from './lintDiff';
 import type { ServiceClient } from './client';
-import { editorHash, finding, Finding, gateMessage, LintLocation, Span, summaries, targets, waiverDelay } from './lintReport';
+import {
+  configurationLabel, editorHash, finding, Finding, gateMessage, LintLocation, reportMessage, Span, summaries, targets, waiverDelay,
+} from './lintReport';
 import { ListResult, OpenResult, ServiceError } from './protocol';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { noLinks } from './text';
@@ -27,13 +29,19 @@ type ChooseLocation = (items: RelatedPick[]) => Thenable<RelatedPick | undefined
 const pickLocation: ChooseLocation = (items) => vscode.window.showQuickPick(items,
   { title: t('Show Related Lint Locations…'), matchOnDescription: true, matchOnDetail: true });
 
-interface Report {
+interface Selection {
+  token: symbol;
+  config: string;
+  gate: 'pass' | 'fail';
+  rows: Finding[];
+}
+
+interface Report extends Selection {
   folder: vscode.WorkspaceFolder;
   client: ServiceClient;
   id: string;
   paths: vscode.Uri[];
   hashes: Map<string, string>;
-  rows: Finding[];
   /** Set only after verification. Problems belong to the report, independently of the open editors. */
   byFile?: Map<string, Finding[]>;
   watcher: vscode.Disposable;
@@ -270,12 +278,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     try {
       const report = await this.open(file, selected);
       if (report) {
-        const show = t('Show Lint Findings…');
-        const hidden = report.rows.filter((r) => !r.span).length;
-        const message = t('Lint gate {0} · {1} findings · {2} without editor marks', report.gate, report.rows.length, hidden);
-        if (await vscode.window.showInformationMessage(message, show) === show) {
-          await this.show();
-        }
+        this.notify(report, false);
       }
     } catch (error) {
       const why = error instanceof ServiceError ? error.code + ' · ' + error.message : String(error);
@@ -301,20 +304,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
       if (!result) {
         return;
       }
-      const message = gateMessage(result.gate, result.rows, t);
-      if (!result.rows.length) {
-        void vscode.window.showInformationMessage(message);
-        return;
-      }
-      const show = t('Show Lint Findings…');
-      const answer = result.gate === 'fail' ? vscode.window.showWarningMessage(message, show)
-        : vscode.window.showInformationMessage(message, show);
-      void answer.then((action) => {
-        if (action === show && [...this.reports.values()].some((r) => r.rows === result.rows && this.current(r))) {
-          return this.show();
-        }
-        return undefined;
-      });
+      this.notify(result, true);
     } catch (error) {
       if (error instanceof ServiceError && error.code === 'INCOMPLETE' && error.body.field === 'checks') {
         warn(t('Lint analysis is incomplete. Check the lint output before using this gate.'));
@@ -327,11 +317,23 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     }
   }
 
+  private notify({ gate, rows, config, token }: Selection, regression: boolean): void {
+    const message = (regression ? gateMessage : reportMessage)(gate, rows, t) + ' · ' + config;
+    if (!rows.length) {
+      void vscode.window.showInformationMessage(message);
+      return;
+    }
+    const show = t('Show Lint Findings…');
+    const answer = regression && gate === 'fail' ? vscode.window.showWarningMessage(message, show)
+      : vscode.window.showInformationMessage(message, show);
+    void answer.then((action) => action === show ? this.show(undefined, undefined, token) : undefined);
+  }
+
   async openGate(directory: vscode.Uri) {
     return this.open(vscode.Uri.joinPath(directory, 'report.json'), vscode.Uri.joinPath(directory, 'selected.json'), true);
   }
 
-  async open(file: vscode.Uri, selected: vscode.Uri, gate = false): Promise<{ gate: 'pass' | 'fail'; rows: Finding[] } | undefined> {
+  async open(file: vscode.Uri, selected: vscode.Uri, gate = false): Promise<Selection | undefined> {
     const folder = vscode.workspace.getWorkspaceFolder(file);
     if (!vscode.workspace.isTrusted || !folder || !folderPath(folder) || !inFolder(folder, file)
         || !inFolder(folder, selected) || sameFile(file, selected)) {
@@ -358,6 +360,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
       if (opened.kind !== 'lint' || (opened.gate !== 'pass' && opened.gate !== 'fail') || !Array.isArray(opened.watchedPaths)) {
         throw new Error(t('Malformed lint finding.'));
       }
+      const config = configurationLabel(opened.profile, opened.configSha256, t);
       const rows: Finding[] = [];
       let cursor: string | null = null;
       do {
@@ -368,7 +371,8 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
         rows.push(...page.items.map((item) => finding(item, t)));
         cursor = page.next;
       } while (cursor);
-      const report: Report = { id: opened.runId, folder, client, rows, hashes: targets(opened.editors),
+      const result: Selection = { gate: opened.gate, rows, token, config };
+      const report: Report = { ...result, id: opened.runId, folder, client, hashes: targets(opened.editors),
         paths: opened.watchedPaths.map((name) => vscode.Uri.joinPath(folder.uri, name)), watcher: vscode.Disposable.from() };
       if (!this.clean(report)) {
         throw new Error(stale());
@@ -399,7 +403,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
         this.diagnose(vscode.Uri.joinPath(folder.uri, file), group);
       }
       this.paint();
-      return { gate: opened.gate, rows };
+      return result;
     } finally {
       if (this.pending.get(key) === token) {
         this.pending.delete(key);
@@ -545,9 +549,14 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
 
   async show(choose: (items: FindingPick[]) => Thenable<FindingPick | undefined> =
     (items) => vscode.window.showQuickPick(items, { title: t('Show Lint Findings…'), matchOnDescription: true, matchOnDetail: true }),
-    chooseLocation: ChooseLocation = pickLocation): Promise<void> {
-    const choices: FindingPick[] = [...this.reports.values()].filter((r) => r.byFile && this.current(r)).flatMap((report) => report.rows.map((row) => ({
-      label: row.rule + ' · ' + row.summary, description: [row.status, report.folder.name, row.position].join(' · '),
+    chooseLocation: ChooseLocation = pickLocation, token?: symbol): Promise<void> {
+    // A notification can outlive a selection, including a reopen of exactly the same configuration.
+    const reports = [...this.reports.values()].filter((r) => r.byFile && this.current(r) && (!token || r.token === token));
+    if (token && !reports.length) {
+      return;
+    }
+    const choices: FindingPick[] = reports.flatMap((report) => report.rows.map((row) => ({
+      label: row.rule + ' · ' + row.summary, description: [row.status, report.folder.name, row.position, report.config].join(' · '),
       detail: row.waiver?.label ?? (row.reason ? [row.reason, ...row.related.filter((link) => link.span).map((link) => link.position)].join(' · ')
         : row.message), row, report,
     })));

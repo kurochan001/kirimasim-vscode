@@ -859,6 +859,58 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(diagnosed(second).length, 0);
   });
 
+  await step('P5 notification actions select one live lint configuration and never a later replacement', async () => {
+    const second = vscode.workspace.workspaceFolders![1];
+    const directory = vscode.Uri.joinPath(second.uri, 'gate-other-config');
+    const doc = JSON.parse(readFileSync(uri('tb/report.en.json').fsPath, 'utf8'));
+    const selection = JSON.parse(readFileSync(uri('tb/selected.json').fsPath, 'utf8'));
+    const { configuration, profile, tool } = doc;
+    configuration.top = 'check_example';
+    configuration.defines = ['TOKEN=do-not-display'];
+    selection.configuration = configuration;
+    doc.configSha256 = createHash('sha256').update(JSON.stringify({ configuration, profile, tool })).digest('hex');
+    const data = JSON.stringify(doc);
+    selection.reportSha256 = createHash('sha256').update(data).digest('hex');
+    selection.exitCode = 1;
+    mkdirSync(directory.fsPath);
+    try {
+      writeFileSync(vscode.Uri.joinPath(directory, 'report.json').fsPath, data);
+      writeFileSync(vscode.Uri.joinPath(directory, 'selected.json').fsPath, JSON.stringify(selection));
+      const first = await api.lint.open(uri('tb/report.en.json'), uri('tb/selected.json'));
+      const gate = await api.lint.openGate(directory);
+      assert.ok(first && gate);
+      assert.notEqual(first.config, gate.config);
+      assert.ok(gate.config.endsWith(doc.configSha256.slice(0, 12)));
+      let calls = 0;
+      await api.lint.show(async (items) => {
+        calls++;
+        assert.equal(items.length, 2);
+        assert.ok(items.some((item) => item.description?.includes(first.config)));
+        assert.ok(items.some((item) => item.description?.includes(gate.config)));
+        assert.ok(items.every((item) => !item.description?.includes('do-not-display')));
+        return undefined;
+      });
+      for (const selected of [first, gate]) {
+        await api.lint.show(async (items) => {
+          calls++;
+          assert.deepEqual(items.map((item) => item.row), selected.rows);
+          assert.equal(items[0].report.token, selected.token);
+          return undefined;
+        }, undefined, selected.token);
+      }
+      assert.equal(calls, 3);
+      const next = await api.lint.openGate(directory);
+      assert.equal(gate.config, next?.config);
+      assert.notEqual(gate.token, next?.token);
+      await api.lint.show(async () => assert.fail('an old notification must be inert'), undefined, gate.token);
+      api.lint.clear();
+      await api.lint.show(async () => assert.fail('a cleared report must stay closed'), undefined, first.token);
+    } finally {
+      api.lint.clear();
+      rmSync(directory.fsPath, { recursive: true, force: true });
+    }
+  });
+
   await step('P5 open a lint gate directory, reject an older selection and a replaced report', async () => {
     const directory = uri('lint-run');
     const report = uri('lint-run/report.json');

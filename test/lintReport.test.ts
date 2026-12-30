@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { editorHash, finding, gateMessage, summaries, waiverDelay } from '../src/lintReport';
+import { configurationLabel, editorHash, finding, gateMessage, reportMessage, summaries, waiverDelay } from '../src/lintReport';
 import { comparisons } from '../src/lintComparison';
 import { plain } from '../src/text';
 
@@ -117,6 +117,16 @@ test('P2 an unmapped expansion keeps verified argument links without making its 
   for (const reason of ['untracked', 'outside', 'external', 'waived', 'invalid-range']) {
     assert.deepEqual(finding({ ...comparison, related, reason }, plain).related, []);
   }
+});
+
+test('P5 label the checked configuration and distinguish clean and unmarked results', () => {
+  assert.equal(configurationLabel('tb', '1234567890abcdef'.repeat(4), plain), 'tb · 1234567890ab');
+  assert.throws(() => configurationLabel('tb', 'a'.repeat(12), plain));
+  assert.throws(() => configurationLabel('project', '0'.repeat(64), plain));
+  const hidden = finding({ ...row, reason: 'macro' }, plain);
+  assert.equal(reportMessage('pass', [hidden], plain), 'Lint passed with findings · Findings 1 · Without editor marks 1');
+  assert.match(reportMessage('pass', [], plain), /^Lint passed · Findings 0/);
+  assert.match(reportMessage('fail', [finding(row, plain), hidden], plain), /^Lint failed · Findings 2 · Without editor marks 1/);
 });
 
 test('P5 report the lint gate independently of review counts and DUT tests', () => {

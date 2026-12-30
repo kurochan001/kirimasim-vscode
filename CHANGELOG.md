@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Lint notifications now open only the report they refer to. Search all active reports from the command palette by profile and configuration digest prefix.
+
 - **Show Lint Findings…** shows a waiver’s reviewer, reason and last valid UTC date. An expired waiver clears its report even if the files stay unchanged.
 
 - Fixed a false lint pass when multiple findings could use a single review decision. The reader now checks all baseline entries and waivers and rejects inconsistent statuses.

@@ -13,6 +13,12 @@
 
 One selection is active per workspace folder. **Problems** lists findings with verified ranges across the selected inputs, including unopened files. Opening a report does not open source tabs. Closing a tab keeps its diagnostics. Hovers and line-end summaries appear after the editor text matches the saved source. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately after changing search settings or when a waiver expires. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
 
+## Identify the selected configuration
+
+The notification and **Show Lint Findings…** include the profile and the first 12 digits of `configSha256`. Compare these with the report when tops or defines differ. The label omits define values. The reader verifies the full configuration and digest.
+
+Use the notification to list only that report's findings. Replacing or clearing the report disables its old action, even if the next report uses the same settings. Run the command from the palette to search across all selected folders by name, position or configuration.
+
 ## Project diagnostics in Problems
 
 With all source tabs closed, open a saved report and its selection. Choose a **kirima-lint** entry in **Problems** to open that file. A matching diagnostic from the language service takes precedence even before you open the file. The finding stays in **Show Lint Findings…** and its hover remains available. A new selection replaces the previous diagnostics in that folder only. **Clear Lint Reports** also clears unopened files. No project scan or regression starts.

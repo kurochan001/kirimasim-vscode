@@ -1222,7 +1222,7 @@
   "Choose the independently saved configuration and inputs (selected.json)": "報告とは別に保存した構成と入力（selected.json）を選択してください",
   "Verify Lint Inputs": "lint の入力を照合",
   "Show Lint Findings…": "lint の指摘を表示…",
-  "Lint gate {0} · {1} findings · {2} without editor marks": "lint の判定 {0} · 指摘 {1} 件 · エディターに印が付かない指摘 {2} 件",
+  "{0} · Findings {1} · Without editor marks {2}": "{0} · 指摘 {1} 件 · エディターに印が付かない指摘 {2} 件",
   "Cannot verify the lint report. {0}": "lint 報告を照合できません。{0}",
   "Choose two different files in the same trusted workspace folder.": "同じ信頼済みワークスペースフォルダーの異なる 2 ファイルを選んでください。",
   "Malformed lint finding.": "lint の指摘の形式に誤りがあります。",

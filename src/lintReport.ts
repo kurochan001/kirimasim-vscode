@@ -122,9 +122,27 @@ export function finding(row: ListItem, t: Translate): Finding {
     details: [header, source.message, ...(waiver ? [waiver.label, waiver.reason] : []), ...evidence, ...references].join('\n\n') };
 }
 
+/** The short digest is a display hint only. Never print the values of user defines. */
+export function configurationLabel(profile: unknown, digest: unknown, t: Translate): string {
+  if ((profile !== 'rtl' && profile !== 'tb' && profile !== 'mixed')
+      || typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) {
+    throw new Error(t('Malformed lint finding.'));
+  }
+  return profile + ' · ' + digest.slice(0, 12);
+}
+
+function gateOutcome(gate: 'pass' | 'fail', rows: Finding[], t: Translate): string {
+  return gate === 'fail' ? t('Lint failed') : rows.length ? t('Lint passed with findings') : t('Lint passed');
+}
+
+export function reportMessage(gate: 'pass' | 'fail', rows: Finding[], t: Translate): string {
+  return t('{0} · Findings {1} · Without editor marks {2}', gateOutcome(gate, rows, t),
+    rows.length, rows.filter((row) => !row.span).length);
+}
+
 /** A passing gate can have findings. This record says nothing about subsequent DUT execution. */
 export function gateMessage(gate: 'pass' | 'fail', rows: Finding[], t: Translate): string {
-  const outcome = gate === 'fail' ? t('Lint failed') : rows.length ? t('Lint passed with findings') : t('Lint passed');
+  const outcome = gateOutcome(gate, rows, t);
   const counts = { 'known-debt': 0, waived: 0, new: 0 };
   for (const row of rows) {
     counts[row.review]++;
