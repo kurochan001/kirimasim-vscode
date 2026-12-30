@@ -12,14 +12,14 @@
 | [デスクトップと T21](docs/acceptance.ja.md#ワークスペースホストでの-t21) | 信頼済みの試験は macOS 79 件、WSL2 74 件。両環境で生成した UVM 案件の表示と制限モードも合格。WSL2 ではビューアの5手順を `skip` と記録し、別途 T21 に合格 |
 | 実ツール | 両環境で kirimasim 0.7.1 による V1・U0 に合格。Surfer とフォーマル検証器があるのは macOS だけ。フォーマル検証器は、以前の統合版 `4f28c43` と、[2026年12月28日](docs/history.ja.md#現在の独自版検証器のレポートio-03t27)に kirimasim-formal-native `87a0a30` を使って合格。[`9a999e5`](docs/history.ja.md#独自版のレポートにあるクロックのない設計io-03) と [`e0c0b80`](docs/history.ja.md#読み取りの見直しio-03io-06ui-09) でも合格 |
 
-**開発版の状況**　[T50 の確認](docs/history.ja.md#収束しなかった過渡ステップの再試行t502026年12月29日)には、実物の kirimaspice での試験と v0.0.5 との比較が含まれます。`defd621` では macOS と Ubuntu の `./check.sh` で Python 604 件、TypeScript 285 件に合格しました。同じ開発用 VSIX を両 OS の VS Code 1.90.0 と 1.151.1 で開き、[保存済みの lint 報告](docs/lint.ja.md)を含む各 116 手順に合格しました。Ubuntu は arm64 上で x86-64 版シミュレーターをエミュレーションで実行しました。作業は [AGENTS.ja.md](AGENTS.ja.md) から始めてください。
+**開発版の状況**　[T50 の確認](docs/history.ja.md#収束しなかった過渡ステップの再試行t502026年12月29日)には、実物の kirimaspice での試験と v0.0.5 との比較が含まれます。`0943c4d` では macOS と Ubuntu の `./check.sh` で Python 617 件、TypeScript 291 件に合格しました。同じ開発用 VSIX を両 OS の VS Code 1.90.0 と 1.151.1 で開き、[保存済みの lint 報告](docs/lint.ja.md)を含む各 122 手順に合格しました。Ubuntu は arm64 上で x86-64 版シミュレーターをエミュレーションで実行しました。作業は [AGENTS.ja.md](AGENTS.ja.md) から始めてください。
 
 | 項目 | 現状と次の確認 |
 |---|---|
 | CI | [`a296db6`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52731176488) は Ubuntu で合格。同じコミットで [AI ポリシーの検査](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52731176421)も合格。手元の Mac でプッシュ前に検査する。その後の結果は `gh run list` で確認する。リリース前には GitHub の macOS でも手動実行する |
 | 0.1.0 の次のリリース | 保守者はまだ決めていない。追加した内容は [CHANGELOG.ja.md](CHANGELOG.ja.md) にある。0.1.0 には、`main` で修正済みの不具合が2つ残っている。[選んでいないファイルを読み込むこと](docs/history.ja.md#kirimasim-がパターンとして扱うソースのパスt09t12)と、[独自版検証器の正しいレポートを開けない場合があること](docs/history.ja.md#読み取りの見直しio-03io-06ui-09)。その前に WSL2 でデスクトップ試験を行うのがよい |
 | WSL2 と Remote SSH | 0.1.0 より後に加えたものは、まだ試験していない。項目 3 を参照 |
-| lint | [P1](docs/lint.ja.md) は保存した報告と照合用の構成・入力を読みます。実行時の記録があれば、記録した終了コードと同じ実行・言語の元の報告を指定します。P2 の関連位置への移動と P3 の比較式の差分表示を使えます。修正の適用と再実行は行いません。`scripts/check-lint.py --project --arguments --mixed --includes` で日英を確認できます。P2 の保存時の自動実行には RUN-01 の扱いを決める必要があります |
+| lint | [保存済みの報告](docs/lint.ja.md)と[回帰前の判定フォルダー](docs/lint.ja.md#回帰前の-lint-判定を開く)から未開封ファイルの指摘も「問題」に出ます。判定の記録は同じ実行・言語の元の報告と対にします。P2 は照合したマクロ引数や宣言への移動、P3 は比較式の差分表示、承認の一意性の検査と除外の期限切れによる表示解除に対応しました。現行の出力は `python3 -I -B scripts/check-lint.py --current /path/to/kirima-lint` で確認します。保存時の自動実行には RUN-01 の判断が必要です。修正の適用と kirimasim-regress から判定への移動も未実装です |
 | SPICE | 拡張機能の `main` は S1〜S5 と S7 を実装済み。公開版 v0.1.0 には SPICE のコマンドがない。本体の対応バージョンと残る確認は項目 5 を参照 |
 
 ## 次の作業
@@ -32,7 +32,7 @@
 5. **SPICE 対応**　[計画](docs/spice.ja.md)、[対応バージョン](README.ja.md#kirimaspice-の対応バージョン)、[受け入れ手順](docs/acceptance.ja.md#spice-のネットリストの回路図s2)を参照してください。S6 は別に判断します。
    - **本体の正式版**　[kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) はソースコードのみの配布で、K1〜K7 を含みます。回路図の表示、記号の移動、実行と波形の相互参照は v0.0.4 でも使えます。編集、途中の波形、一時停止、設定変更、測定結果、信号の追加記録、失敗後の未収束ノードの表示には v0.0.5 を使います。
    - **収束しなかったステップの再試行**　拡張機能の [`a7979e7`](https://github.com/kurochan001/kirimasim-vscode/commit/a7979e7) では、[kirimaspice の `60f1a7ae`](https://github.com/kurochan001/kirimaspice/commit/60f1a7ae) など `retryStep/1` 対応版と接続時に対応を確認します。本体の正式版 v0.0.5 は [T50 の試験](docs/acceptance.ja.md#同じステップの再試行t50)で従来どおり終了コード 1 になります。
-   - **検査**　S1、S2、S7 は macOS と Ubuntu で合格しました。S3〜S5 の検査結果は[開発履歴](docs/history.ja.md)にあります。測定と追加記録は [`spice-values`](docs/acceptance.ja.md#spice-のネットリストの実行と波形s1) で再確認できます。実物のシミュレーターを使う [T50 のデスクトップ試験](docs/acceptance.ja.md#同じステップの再試行t50)は、macOS と Ubuntu の VS Code 1.90.0 と 1.151.1 で合格しました。WSL2、Remote SSH、キーボードと通知の手動確認が残っています。
+   - **検査**　S1、S2、S7 は macOS と Ubuntu で合格しました。S3〜S5 の検査結果は[開発履歴](docs/history.ja.md)にあります。測定と追加記録は [`spice-values`](docs/acceptance.ja.md#spice-のネットリストの実行と波形s1) で再確認できます。実物のシミュレーターを使う [T50 のデスクトップ試験](docs/acceptance.ja.md#同じステップの再試行t50)は、macOS と Ubuntu の VS Code 1.90.0 と 1.151.1 で合格しました。v0.0.5 タグからのビルドによる `spice-no-retry` も両 OS・両エディターで合格しました。`60f1a7ae` のヘルプには `retryStep/1` が出ないので、制御付きの実行で合意した機能を確認します。WSL2、Remote SSH、キーボードと通知の手動確認が残っています。
    - **固定データ**　信頼できる本体で `scripts/check-spice.py` を実行し、保存済みの回路 6 件と比較します。形式変更に伴い意図して固定データを更新する場合だけ `--write` を付けます。
 
    どの段階も、[必要な承認](docs/spice.ja.md#承認事項)が出るまで着手しないでください。S0 の試作は、マージしないブランチ `spice-s0` にあります。
