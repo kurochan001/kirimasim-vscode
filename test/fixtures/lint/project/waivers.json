@@ -1,0 +1,12 @@
+{
+  "schema": "kirima-lint.waivers/1",
+  "entries": [
+    {
+      "ruleId": "KL-TB-001",
+      "fingerprint": "f1692e726cc2bf9553515c84808c2589",
+      "reviewer": "fixture-only",
+      "reason": "Exercise the intentional X skip in demonstrate_skip.",
+      "expires": "2099-12-31"
+    }
+  ]
+}

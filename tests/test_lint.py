@@ -42,6 +42,42 @@ class LintTests(unittest.TestCase):
         write_json(self.report, self.doc)
         write_json(self.selected, self.choice)
 
+    def test_mixed_project_receipts_keep_the_review_status_and_exact_header_positions(self):
+        reader = Service(Root(str(self.root / "project")), max_frame_bytes=1 << 20, max_json_depth=64)
+        for lang in ("en", "ja"):
+            with self.subTest(lang=lang):
+                run = reader.open({"path": f"{lang}/report.json", "lintSelection": f"{lang}/selected.json"})
+                self.assertEqual((run["profile"], run["gate"], run["clean"]), ("mixed", "fail", False))
+                debt, new, waived = reader.list({"runId": run["runId"], "view": "lint"})["items"]
+                self.assertEqual([row["status"] for row in (debt, new, waived)], ["known-debt", "new", "waived"])
+                self.assertEqual(debt["file"], "rtl/check.sv")
+                link = debt["related"][1]
+                self.assertEqual((link["file"], link["range"]), ("rtl/sample.svh", [0, 20, 0, 26]))
+                self.assertEqual((new["file"], new["range"]), ("tb/check.sv", [5, 20, 5, 30]))
+                self.assertEqual(new["comparison"]["intents"], ["reject-unknown", "match-unknown"])
+                self.assertNotIn("comparison", debt)
+                self.assertNotIn("comparison", waived)
+                self.assertEqual(waived["reason"], "waived")
+                reader.close({"runId": run["runId"]})
+        with self.assertRaises(ReaderError) as exception:
+            reader.open({"path": "en/report.json", "lintSelection": "ja/selected.json"})
+        self.assertEqual(exception.exception.code, "INTEGRITY_ERROR")
+
+    def test_receipt_binds_the_report_bytes_and_the_process_exit_code_as_a_pair(self):
+        receipt = {"reportSha256": sha(self.report), "exitCode": 1}
+        for fields, code in (
+            ({"exitCode": 1}, "INVALID_INPUT"), ({"reportSha256": receipt["reportSha256"]}, "INVALID_INPUT"),
+            (receipt | {"exitCode": 0}, "INTEGRITY_ERROR"), (receipt | {"exitCode": True}, "INVALID_INPUT"),
+            (receipt | {"reportSha256": "invalid"}, "INTEGRITY_ERROR"), (receipt | {"extra": 0}, "INVALID_INPUT"),
+        ):
+            with self.subTest(fields=fields):
+                write_json(self.selected, self.choice | fields)
+                self.fails(code)
+        write_json(self.selected, self.choice | receipt)
+        self.open()
+        self.report.write_bytes(self.report.read_bytes() + b" ")
+        self.fails("INTEGRITY_ERROR")
+
     def test_pinned_report_and_independent_configuration_in_both_languages(self):
         for kind, rule, position in (("tb", "KL-TB-001", [2, 8, 2, 18]), ("rtl", "KL-RTL-001", [3, 13, 3, 24])):
             for lang in ("en", "ja"):

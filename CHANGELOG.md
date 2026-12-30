@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Open Lint Report…** checks the exact report bytes and CLI exit code when the selection includes a gate receipt.
+
 - A selection opened by **Show Lint Findings…** now works directly with related locations and comparison previews.
 
 - Saved lint reports now check header search order. Regenerate older reports and selections that have headers without include records.

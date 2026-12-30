@@ -95,7 +95,7 @@ See the [completion criteria](docs/spec.md#7-implementation-order-and-completion
 
 ## Saved lint reports
 
-In the trusted folder where kirima-lint ran, use **Kirimasim: Open Lint Report…** to select the report and its independently saved configuration and inputs. Open the source to see the exact expressions, line-end summaries and hovers. **Show Lint Findings…** also lists findings without a verified range. Place the cursor on a marked expression and choose **Show Related Lint Locations…** to follow a verified declaration. For `KL-TB-001` use **Preview Lint Comparison…** to [compare ways of handling X and Z](docs/lint.md#preview-a-comparison) without editing the file. [Try the RTL and testbench examples](docs/lint.md#open-a-report) without a CLI.
+In the trusted folder where kirima-lint ran, use **Kirimasim: Open Lint Report…** to select the report and its independently saved configuration and inputs. For a [recorded exit code and digest](docs/lint.md#open-a-report-with-its-recorded-exit-code), choose both files from the same run and language. Open the source to see the exact expressions, line-end summaries and hovers. **Show Lint Findings…** also lists findings without a verified range. Place the cursor on a marked expression and choose **Show Related Lint Locations…** to follow a verified declaration. For `KL-TB-001` use **Preview Lint Comparison…** to [compare ways of handling X and Z](docs/lint.md#preview-a-comparison) without editing the file. [Try the RTL and testbench examples](docs/lint.md#open-a-report) without a CLI.
 
 ## New UVM Project
 

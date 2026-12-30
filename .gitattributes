@@ -3,5 +3,6 @@ docs/example/**/*.json text eol=lf
 docs/example/**/*.jsonl text eol=lf
 test/fixtures/*.sv text eol=lf
 test/fixtures/lint/**/*.sv text eol=lf
+test/fixtures/lint/project/** text eol=lf
 docs/example/analyze/** -text -whitespace
 docs/example/analyze-code/** -text -whitespace

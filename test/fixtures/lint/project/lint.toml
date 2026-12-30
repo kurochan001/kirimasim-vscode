@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+version = 1
+profile = "mixed"
+top = "monitor"
+rtlDirs = ["rtl"]
+tbDirs = ["tb"]
+sources = ["rtl/check.sv", "tb/check.sv"]

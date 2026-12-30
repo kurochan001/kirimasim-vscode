@@ -410,7 +410,15 @@ def read(root: Root, params: Record, depth: int) -> Opened:
     files, policies = _inputs(doc)
     selected = load(c.text(params, "lintSelection"))
     choice = c.obj(strictjson.loads(selected.data, max_depth=depth), "lintSelection")
-    _require(set(choice) - {"setupFiles"} == {*IDENTITY, "inputs"}, "lintSelection")
+    # A gate receipt binds one raw report (including its language) and the process exit code.
+    # The original editor selection has neither field and is shared by both languages.
+    keys = {*IDENTITY, "inputs"}
+    _require(set(choice) - {"setupFiles"} in (keys, keys | {"reportSha256", "exitCode"}), "lintSelection")
+    if "reportSha256" in choice:
+        if c.digest(choice, "reportSha256") != report.sha256:
+            raise c.inconsistent("reportSha256", "the report bytes differ from the selected lint run")
+        if c.integer(choice, "exitCode") != doc["exitCode"]:
+            raise c.inconsistent("exitCode", "the report differs from the saved lint exit code")
     setup = c.array(choice, "setupFiles", optional=True) or []
     if (_identity(choice) != identity or c.array(choice, "inputs") != doc["inputs"]
             or setup != doc.get("setupFiles", [])):

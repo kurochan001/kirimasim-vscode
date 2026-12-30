@@ -2305,3 +2305,9 @@ The synthetic reports for included files now name the header and its path in `in
 
 - In VS Code 1.151.1, the selection made by **Show Lint Findings…** opened neither picker when the active end was just after the mark. Reversing the selection worked. Both commands and Quick Fix now require the entire selection to fit within the finding. A cursor just after it remains outside.
 - `./check.sh` on Ubuntu passed 599 Python and 285 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 115 steps each, including both selection directions, a selection extending past the mark and a hover at the exclusive end. No WSL2 or Remote SSH test.
+
+## Opening the exact lint report from a gate receipt (P1, 2026-12-30)
+
+- The [mixed fixture](../test/fixtures/lint/project) is from kirima-lint `50404d8`. Its selections contain `reportSha256` and `exitCode` in addition to the configuration and input list. Opening them previously failed. The reader now checks both fields together and rejects mismatched languages, changed whitespace, malformed digests and non-integer or inconsistent exit codes.
+- The CLI changed the testbench fingerprint in both languages with declaration-aware fingerprints (`aa605bd`). The original P1 comparison against `69acccd` detects this difference and remains intact. With the newer CLI, `scripts/check-lint.py --project --mixed --includes` passed on macOS. The English and Japanese reports matched their receipts, including the baseline, new comparison, waiver and header.
+- `./check.sh` passed on macOS and Ubuntu with 601 Python and 285 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 116 steps each. The mixed fixture is a temporary workspace folder only for its own test. Two files called `check.sv` have different marks and only the new testbench finding offers a preview. No WSL2 or Remote SSH run.

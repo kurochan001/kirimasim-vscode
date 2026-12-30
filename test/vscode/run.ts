@@ -211,6 +211,7 @@ async function runMode(mode: 'trusted' | 'untrusted', repeated = false): Promise
       cpSync(path.join(ROOT, 'test', 'fixtures', 'lint'), path.join(tmp, name), { recursive: true });
       cpSync(path.join(ROOT, 'docs', 'example'), path.join(tmp, name, 'docs', 'example'), { recursive: true });
     }
+    cpSync(path.join(ROOT, 'test', 'fixtures', 'lint', 'project'), path.join(tmp, 'lint-project'), { recursive: true });
     writeFileSync(workspace, JSON.stringify({ folders: [{ path: 'a' }, { path: 'b' }] }));
     const viewer = path.join(tmp, 'test viewer');
     cpSync(path.join(ROOT, 'test', 'fixtures', 'fake_surfer.py'), viewer);

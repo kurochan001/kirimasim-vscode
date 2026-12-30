@@ -428,6 +428,6 @@ WSL2 を使わない Windows、ブラウザー版の VS Code、仮想ワーク�
 | リポジトリのルートで実行するコマンド | 検査対象 |
 |---|---|
 | `./check.sh` | 選択した Python で作業ツリーを検査。拡張機能も検査するには先に `npm ci` を実行する |
-| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | 信頼できる CLI が出力した 4 件の報告とエディターの範囲を P1 の固定データと比較 |
+| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | P1 の元の 4 件（`69acccd`）と照合する。`--project` で日英の混在例と実行時の記録（`50404d8`）を使う。`--mixed --includes` を加えると設定とヘッダーの変更も検査する |
 | `./scripts/check-macos.sh [リビジョン]` | 指定したコミット（省略時は `HEAD`）を手元の Mac で Node.js 24、Python 3.12 と 3.14 を使って検査。[フックの設定方法](../README.ja.md#ビルドと試験)を参照 |
 | `gh workflow run ci.yml --ref main` | GitHub の `main` に対して、リリース前の macOS 26 の検査を開始。プッシュ時は Ubuntu 24.04 で検査する |

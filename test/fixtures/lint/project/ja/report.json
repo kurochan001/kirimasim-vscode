@@ -1,0 +1,283 @@
+{
+  "checks": {
+    "analysis": "complete",
+    "compilation": "complete",
+    "rules": "complete",
+    "tidy": "disabled",
+    "timeOrder": "disabled"
+  },
+  "clean": false,
+  "complete": true,
+  "configSha256": "ad559874e0365d3b54937c95aa9f07acdc931063106d0c4421f8cd957e22b72c",
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "policyFiles": {
+      "baseline": {
+        "path": "baseline.json",
+        "sha256": "ac4bc36f1b1f0fb2002162f85c9650b3d573b365bcaf85e54fa8f9321ff2bbda"
+      },
+      "waivers": {
+        "path": "waivers.json",
+        "sha256": "c702464a498f6607cdcd35909453065723d003f75fd3ee1baf24ceb197bac124"
+      }
+    },
+    "roleDirs": {
+      "rtl": "rtl",
+      "tb": "tb"
+    },
+    "singleUnit": false,
+    "sources": [
+      "rtl/check.sv",
+      "tb/check.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": "monitor"
+  },
+  "counts": {
+    "external": 0,
+    "project": 3
+  },
+  "exitCode": 1,
+  "findings": [
+    {
+      "confidence": "high",
+      "evidence": {
+        "effectiveType": "logic[7:0]",
+        "example": {
+          "input": "8'h80",
+          "result": "8'h40",
+          "signedResult": "8'hc0"
+        },
+        "operator": ">>>",
+        "selectedType": "logic[7:0]",
+        "sourceType": "logic signed[15:0]"
+      },
+      "fingerprint": "f1692e726cc2bf95d19d57bc6899867d",
+      "instances": [
+        "monitor.dut"
+      ],
+      "location": {
+        "column": 19,
+        "endColumn": 30,
+        "endLine": 4,
+        "line": 4,
+        "path": "rtl/check.sv"
+      },
+      "message": "部分選択で符号が失われ、>>> はゼロ埋めします。符号拡張するならシフト前に $signed で変換し、ゼロ埋めなら >> を使います。",
+      "origin": "kirima-lint",
+      "originalDiagnostics": [
+        {
+          "id": "unsigned-arith-shift",
+          "location": {
+            "column": 19,
+            "endColumn": 25,
+            "endLine": 4,
+            "line": 4,
+            "path": "rtl/check.sv"
+          },
+          "message": "arithmetic right shift of unsigned type 'logic[7:0]' will always shift in zeros (use logical shift if that is intended)",
+          "origin": "slang"
+        }
+      ],
+      "relatedLocations": [
+        {
+          "column": 19,
+          "endColumn": 25,
+          "endLine": 4,
+          "line": 4,
+          "message": "符号なしの部分選択",
+          "path": "rtl/check.sv"
+        },
+        {
+          "column": 21,
+          "endColumn": 27,
+          "endLine": 1,
+          "line": 1,
+          "message": "符号付きの宣言",
+          "path": "rtl/sample.svh"
+        }
+      ],
+      "role": "rtl",
+      "ruleId": "KL-RTL-001",
+      "scope": "project",
+      "severity": "warning",
+      "status": "known-debt",
+      "summary": "部分選択後の右シフトはゼロ埋めになります。"
+    },
+    {
+      "confidence": "high",
+      "evidence": {
+        "example": {
+          "leftValue": "8'b0000000x",
+          "lhs": "got",
+          "result": "1'bx",
+          "rhs": "exp",
+          "rightValue": "8'b00000000"
+        },
+        "fourState": true,
+        "leftType": "logic[7:0]",
+        "operator": "!=",
+        "rightType": "logic[7:0]"
+      },
+      "fingerprint": "f1692e726cc2bf9526f51805dc2d3c50",
+      "instances": [
+        "monitor"
+      ],
+      "location": {
+        "column": 27,
+        "endColumn": 37,
+        "endLine": 6,
+        "line": 6,
+        "path": "tb/check.sv"
+      },
+      "message": "入力例　got = 8'b0000000x, exp = 8'b00000000. != が X になるとエラー処理に入りません。X/Z を禁止するなら両辺を $isunknown で調べ、同じ X/Z を一致とするなら !== を検討します。",
+      "origin": "kirima-lint",
+      "relatedLocations": [
+        {
+          "column": 15,
+          "endColumn": 18,
+          "endLine": 2,
+          "line": 2,
+          "message": "4 値オペランドの宣言",
+          "path": "tb/check.sv"
+        },
+        {
+          "column": 66,
+          "endColumn": 69,
+          "endLine": 1,
+          "line": 1,
+          "message": "4 値オペランドの宣言",
+          "path": "tb/check.sv"
+        }
+      ],
+      "remedies": [
+        {
+          "id": "reject-unknown",
+          "intent": "X/Z を一つでも含めば不合格にします。",
+          "original": "got != exp",
+          "replacement": "$isunknown({got, exp}) || (got !== exp)",
+          "sideEffect": "同じ位置に同じ X/Z があってもエラーになります。"
+        },
+        {
+          "id": "match-unknown",
+          "intent": "同じ位置の同じ X/Z を一致とします。",
+          "original": "got != exp",
+          "replacement": "got !== exp",
+          "sideEffect": "両辺が同じ未初期化値のときに見逃す可能性があります。"
+        }
+      ],
+      "role": "tb",
+      "ruleId": "KL-TB-001",
+      "scope": "project",
+      "severity": "warning",
+      "status": "new",
+      "summary": "比較結果が X になるとエラーを見逃します。"
+    },
+    {
+      "confidence": "high",
+      "evidence": {
+        "example": {
+          "leftValue": "1'bx",
+          "lhs": "a",
+          "result": "1'bx",
+          "rhs": "b",
+          "rightValue": "1'b0"
+        },
+        "fourState": true,
+        "leftType": "logic",
+        "operator": "!=",
+        "rightType": "logic"
+      },
+      "fingerprint": "f1692e726cc2bf9553515c84808c2589",
+      "instances": [
+        "monitor"
+      ],
+      "location": {
+        "column": 9,
+        "endColumn": 15,
+        "endLine": 10,
+        "line": 10,
+        "path": "tb/check.sv"
+      },
+      "message": "入力例　a = 1'bx, b = 1'b0. != が X になるとエラー処理に入りません。X/Z を禁止するなら両辺を $isunknown で調べ、同じ X/Z を一致とするなら !== を検討します。",
+      "origin": "kirima-lint",
+      "relatedLocations": [
+        {
+          "column": 47,
+          "endColumn": 48,
+          "endLine": 9,
+          "line": 9,
+          "message": "4 値オペランドの宣言",
+          "path": "tb/check.sv"
+        },
+        {
+          "column": 50,
+          "endColumn": 51,
+          "endLine": 9,
+          "line": 9,
+          "message": "4 値オペランドの宣言",
+          "path": "tb/check.sv"
+        }
+      ],
+      "role": "tb",
+      "ruleId": "KL-TB-001",
+      "scope": "project",
+      "severity": "warning",
+      "status": "waived",
+      "summary": "比較結果が X になるとエラーを見逃します。",
+      "waiver": {
+        "expires": "2099-12-31",
+        "fingerprint": "f1692e726cc2bf9553515c84808c2589",
+        "reason": "Exercise the intentional X skip in demonstrate_skip.",
+        "reviewer": "fixture-only",
+        "ruleId": "KL-TB-001"
+      }
+    }
+  ],
+  "gate": "fail",
+  "inputs": [
+    {
+      "includes": [
+        {
+          "name": "sample.svh",
+          "path": "rtl/sample.svh"
+        }
+      ],
+      "path": "rtl/check.sv",
+      "role": "rtl",
+      "sha256": "3bd8a63dadf6856d99c6b6a5653917d9b9b68ab979a3e8fd452b67e19614f30f"
+    },
+    {
+      "path": "rtl/sample.svh",
+      "role": "rtl",
+      "sha256": "b58d8abad1f92e3949211c440985b8d65c4c5ccebac4d2ea00a7fe681cc8db98"
+    },
+    {
+      "path": "tb/check.sv",
+      "role": "tb",
+      "sha256": "f93e792478cc132f0211105a2b61e5aace35a323744e2f2e4854a13989ea7386"
+    }
+  ],
+  "policyNotes": [],
+  "profile": "mixed",
+  "schema": "kirima-lint.report/1",
+  "setupFiles": [
+    {
+      "path": "lint.toml",
+      "sha256": "c16ff4dfc71fb0a40095e3d2b3ff6794af1586a56a1ba4731a9ed23093d9f17b"
+    }
+  ],
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

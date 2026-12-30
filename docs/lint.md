@@ -13,6 +13,12 @@
 
 One selection is active per workspace folder. Only open, unchanged source documents receive marks. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately after changing search settings or when a waiver expires. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
 
+## Open a report with its recorded exit code
+
+Open the [mixed project](../test/fixtures/lint/project) itself as the workspace folder. Choose `en/report.json` followed by `en/selected.json`. For Japanese use both files under `ja`. Each selection includes the CLI exit code and the SHA-256 of the exact report bytes. Changing languages, reformatting the JSON or changing line endings changes the digest.
+
+The results include known debt in `rtl/check.sv`, a new comparison in `tb/check.sv` and one waived comparison. Follow the RTL finding to `rtl/sample.svh`. Only the new comparison offers previews. The waived one stays in the list without a mark. For the original examples above, the single selection per profile remains valid in both languages.
+
 ## Check the header search order
 
 For projects with headers, generate both files with a kirima-lint build that records the name and resolved path of each include in `inputs[].includes`. The reader traces every input from the sources and checks the including directory before the ordered `includeDirs`. A new match at an earlier location invalidates the report even if the old header is unchanged.

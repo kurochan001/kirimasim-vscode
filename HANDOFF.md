@@ -19,7 +19,7 @@
 | CI | [`a7979e7`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52330407107) passed on Ubuntu. The Mac checks commits before a push. Use `gh run list` for later runs and run the hosted macOS workflow manually before a release |
 | A release after 0.1.0 | The maintainer has not decided yet. [CHANGELOG.md](CHANGELOG.md) lists what is new. 0.1.0 still has two faults that `main` corrects: it [reads files that were not chosen](docs/history.md#sources-whose-paths-kirimasim-takes-as-patterns-t09-t12) and [refuses some valid native reports](docs/history.md#a-review-of-the-readers-io-03-io-06-ui-09). WSL2 should run the desktop suite first |
 | WSL2 and Remote SSH | What was added after 0.1.0 has not been tested there, see item 3 |
-| Lint | [P1](docs/lint.md) reads a saved report with its separate selection. P2 can open verified related locations. P3 previews supported comparisons without applying or rerunning them. Check both languages with `scripts/check-lint.py --mixed --includes`. P2 lint on save needs a decision on RUN-01 before enabling automatic runs |
+| Lint | [P1](docs/lint.md) reads a saved report with its separate selection. P2 can open verified related locations. P3 previews supported comparisons without applying or rerunning them. Check both languages with `scripts/check-lint.py --project --mixed --includes`. P2 lint on save needs a decision on RUN-01 before enabling automatic runs |
 | SPICE | The extension's `main` includes S1–S5 and S7. The v0.1.0 extension lacks SPICE commands. See item 5 for simulator versions and open checks |
 
 ## Next work

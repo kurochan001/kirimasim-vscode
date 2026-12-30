@@ -17,7 +17,6 @@ from kirimasim_reader.server import Service
 
 
 def check(binary: Path, root: Path) -> None:
-    shutil.copytree(ROOT / "test/fixtures/lint", root, dirs_exist_ok=True)
     reader = Service(Root(str(root)), max_json_depth=64, max_frame_bytes=1 << 20)
     for profile, source, rule, span in (("tb", "tb/check.sv", "KL-TB-001", [2, 8, 2, 18]),
                                         ("rtl", "rtl/shift.sv", "KL-RTL-001", [3, 13, 3, 24])):
@@ -37,6 +36,31 @@ def check(binary: Path, root: Path) -> None:
                 raise RuntimeError(f"{profile} {lang}: the report changed, review the upstream contract")
             reader.close({"runId": run["runId"]})
             print(f"{profile} {lang}: {rule} at {span}, full report matched")
+
+
+def check_project(binary: Path, root: Path) -> None:
+    """Read current mixed output against the independently pinned, language-specific gate receipts."""
+    reader = Service(Root(str(root)), max_json_depth=64, max_frame_bytes=1 << 20)
+    for lang in ("en", "ja"):
+        command = [binary, "--config", "lint.toml", "--lang", lang, "--format", "json",
+                   "--baseline", "baseline.json", "--waivers", "waivers.json"]
+        output = subprocess.run(command, cwd=root, capture_output=True, timeout=30)
+        receipt = f"{lang}/selected.json"
+        if output.returncode != json.loads((root / receipt).read_bytes())["exitCode"]:
+            raise RuntimeError(f"project {lang}: unexpected exit code {output.returncode}")
+        fresh = root / "fresh.json"
+        fresh.write_bytes(output.stdout)
+        run = reader.open({"path": fresh.name, "lintSelection": receipt})
+        rows = reader.list({"runId": run["runId"], "view": "lint"})["items"]
+        if [r["status"] for r in rows] != ["known-debt", "new", "waived"]:
+            raise RuntimeError(f"project {lang}: unexpected review status")
+        if (rows[0]["related"][1].get("file") != "rtl/sample.svh"
+                or rows[1].get("range") != [5, 20, 5, 30]
+                or [r.get("comparison", {}).get("intents") for r in rows]
+                != [None, ["reject-unknown", "match-unknown"], None]):
+            raise RuntimeError(f"project {lang}: unexpected related declaration, comparison range or preview")
+        reader.close({"runId": run["runId"]})
+        print(f"project {lang}: receipt, known debt, new comparison and waiver matched")
 
 
 def check_mixed(binary: Path, root: Path) -> None:
@@ -102,14 +126,21 @@ def check_headers(binary: Path, root: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", action="store_true",
+                        help="use the mixed project with review status and receipts instead of the original P1 fixtures")
     parser.add_argument("--mixed", action="store_true", help="also check a CLI with TOML and setupFiles support")
     parser.add_argument("binary", type=Path, help="trusted kirima-lint executable")
     parser.add_argument("--includes", action="store_true", help="also check a CLI that records inputs[].includes")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="kirimasim-lint-") as directory:
         binary = args.binary.resolve(strict=True)
-        check(binary, Path(directory))
+        root = Path(directory)
+        shutil.copytree(ROOT / "test/fixtures/lint", root, dirs_exist_ok=True)
+        if args.project:
+            check_project(binary, root / "project")
+        else:
+            check(binary, root)
         if args.mixed:
-            check_mixed(binary, Path(directory))
+            check_mixed(binary, root)
         if args.includes:
-            check_headers(binary, Path(directory))
+            check_headers(binary, root)

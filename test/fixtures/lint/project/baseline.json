@@ -1,0 +1,9 @@
+{
+  "schema": "kirima-lint.baseline/1",
+  "entries": [
+    {
+      "ruleId": "KL-RTL-001",
+      "fingerprint": "f1692e726cc2bf95d19d57bc6899867d"
+    }
+  ]
+}

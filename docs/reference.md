@@ -428,6 +428,6 @@ Native Windows, the browser version of VS Code and virtual workspaces are [not s
 | Command at the repository root | What it checks |
 |---|---|
 | `./check.sh` | The working tree with the selected Python. Run `npm ci` first to include the extension |
-| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | Compare four reports from a trusted CLI with the pinned P1 fixtures and their editor ranges |
+| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | Compare four reports with the original P1 examples (`69acccd`). Use `--project` for the bilingual mixed project with gate receipts (`50404d8`). Add `--mixed --includes` for configuration and header changes |
 | `./scripts/check-macos.sh [revision]` | The committed tree, by default `HEAD`, on a local Mac with Node.js 24 and Python 3.12 and 3.14. See [hook setup](../README.md#building-and-testing) |
 | `gh workflow run ci.yml --ref main` | Starts the macOS 26 release check on GitHub for the remote `main`. Pushes run on Ubuntu 24.04 |

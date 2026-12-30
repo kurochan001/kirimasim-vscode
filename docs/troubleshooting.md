@@ -19,6 +19,7 @@ The reference explains the messages in capital letters and those of **Go to Sour
 ## Lint marks are missing
 
 - Use [Open Lint Report…](lint.md) in the trusted folder where the CLI ran. Select a separate `selected.json` for the same run. An incomplete or unsupported report opens only as text.
+- If `selected.json` includes `reportSha256` and `exitCode`, use the original report from that run, in the same language, with no whitespace changes. A mismatch calls for the correct pair or a fresh run. Keep both fields.
 - If an older report with headers fails verification, check its [include records and search order](lint.md#check-the-header-search-order). Rerun lint if a higher-priority file now has the same name.
 - Open the source document and check **Show Lint Findings…**. A location outside the checked inputs, an ambiguous range and a waived finding have no editor mark. If only line-end text is missing, use **Toggle Lint Summaries**.
 - Keep the selection from **Show Lint Findings…** or put the cursor inside the marked expression. A selection that extends past the mark or a cursor just after it does not activate the commands.

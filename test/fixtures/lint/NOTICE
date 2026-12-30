@@ -3,3 +3,9 @@ in rtl/ and tb/ are test data from
 https://github.com/kurochan001/kirima-lint/tree/69acccdada263294b014f8d5d44663deae37f133/tests/editor
 Copyright (c) 2026 The kirima-lint Authors
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+The unmodified example in project/ (sources, headers, configuration,
+policy files, reports and independent selections) is from
+https://github.com/kurochan001/kirima-lint/tree/50404d8de23e98a4b7a0393912db230bfdbcf70c/tests/editor/project
+Copyright (c) 2026 The kirima-lint Authors
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception

@@ -812,6 +812,36 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(diagnosed(second).length, 0);
   });
 
+  await step('P1 a mixed lint receipt verifies only its own language and marks the two check.sv files separately', async () => {
+    const project = vscode.Uri.joinPath(folder.uri, '..', 'lint-project');
+    const file = (name: string) => vscode.Uri.joinPath(project, name);
+    const index = vscode.workspace.workspaceFolders!.length;
+    await changeFolders(index, 0, { uri: project });
+    const marks = (doc: vscode.TextDocument) => vscode.languages.getDiagnostics(doc.uri)
+      .filter((d) => d.source === 'kirima-lint').map((d) => doc.getText(d.range));
+    try {
+      const rtl = await vscode.workspace.openTextDocument(file('rtl/check.sv'));
+      const tb = await vscode.workspace.openTextDocument(file('tb/check.sv'));
+      for (const lang of ['en', 'ja']) {
+        const result = await api.lint.open(file(lang + '/report.json'), file(lang + '/selected.json'));
+        assert.equal(result?.gate, 'fail');
+        assert.equal(result.rows.length, 3);
+        assert.equal(new Set(result.rows.map((row) => row.status)).size, 3);
+        assert.deepEqual(marks(rtl), ['sample[7:0]']);
+        assert.deepEqual(marks(tb), ['got != exp']);
+        assert.equal(api.lint.provideCodeActions(tb, new vscode.Range(5, 20, 5, 30)).length, 1);
+        assert.equal(api.lint.provideCodeActions(tb, new vscode.Range(9, 8, 9, 14)).length, 0);
+      }
+      await assert.rejects(api.lint.open(file('en/report.json'), file('ja/selected.json')),
+        (e: unknown) => (e as { code?: string }).code === 'INTEGRITY_ERROR');
+      assert.deepEqual(marks(rtl), []);
+      assert.deepEqual(marks(tb), []);
+    } finally {
+      api.lint.clear();
+      await changeFolders(index, 1);
+    }
+  });
+
   await step('P2 verify related lint locations before opening them, including changes while choosing', async () => {
     const source = uri('rtl/shift.sv');
     const declaration = uri('rtl/extra.svh');

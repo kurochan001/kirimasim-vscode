@@ -19,7 +19,7 @@
 | CI | [`a7979e7`](https://github.com/kurochan001/kirimasim-vscode/actions/runs/52330407107) は Ubuntu で合格。手元の Mac でプッシュ前に検査する。その後の結果は `gh run list` で確認する。リリース前には GitHub の macOS でも手動実行する |
 | 0.1.0 の次のリリース | 保守者はまだ決めていない。追加した内容は [CHANGELOG.ja.md](CHANGELOG.ja.md) にある。0.1.0 には、`main` で修正済みの不具合が2つ残っている。[選んでいないファイルを読み込むこと](docs/history.ja.md#kirimasim-がパターンとして扱うソースのパスt09t12)と、[独自版検証器の正しいレポートを開けない場合があること](docs/history.ja.md#読み取りの見直しio-03io-06ui-09)。その前に WSL2 でデスクトップ試験を行うのがよい |
 | WSL2 と Remote SSH | 0.1.0 より後に加えたものは、まだ試験していない。項目 3 を参照 |
-| lint | [P1](docs/lint.ja.md) は保存した報告と照合用の構成・入力を読みます。P2 の関連位置への移動と P3 の比較式の差分表示を使えます。修正の適用と再実行は行いません。`scripts/check-lint.py --mixed --includes` で日英を確認できます。P2 の保存時の自動実行には RUN-01 の扱いを決める必要があります |
+| lint | [P1](docs/lint.ja.md) は保存した報告と照合用の構成・入力を読みます。P2 の関連位置への移動と P3 の比較式の差分表示を使えます。修正の適用と再実行は行いません。`scripts/check-lint.py --project --mixed --includes` で日英を確認できます。P2 の保存時の自動実行には RUN-01 の扱いを決める必要があります |
 | SPICE | 拡張機能の `main` は S1〜S5 と S7 を実装済み。公開版 v0.1.0 には SPICE のコマンドがない。本体の対応バージョンと残る確認は項目 5 を参照 |
 
 ## 次の作業
