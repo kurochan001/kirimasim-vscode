@@ -340,19 +340,20 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     }
   }
 
-  private at(doc: vscode.TextDocument, position: vscode.Position): Finding[] {
+  private at(doc: vscode.TextDocument, selection: vscode.Range): Finding[] {
     const info = this.documents.get(doc);
     if (!info || !this.current(info.report) || info.version !== doc.version || doc.isDirty) {
       return [];
     }
     return info.rows.filter((row) => {
       const range = asRange(row.span!);
-      return range.contains(position) && position.isBefore(range.end);
+      // A finding opened from the list selects the entire span. A lone caret at its end is outside.
+      return range.contains(selection) && selection.start.isBefore(range.end);
     });
   }
 
   provideHover(doc: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
-    const rows = this.at(doc, position);
+    const rows = this.at(doc, new vscode.Range(position, position));
     if (rows.length) {
       return new vscode.Hover(rows.map((r) => new vscode.MarkdownString().appendCodeblock(r.details, 'text')), asRange(rows[0].span!));
     }
@@ -360,8 +361,8 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
   }
 
   /** Do not propose a partial name, a macro, or a range which differs from the saved comparison. */
-  private comparison(doc: vscode.TextDocument, position: vscode.Position): { row: Finding; choices: Comparison[] } | undefined {
-    const matches = this.at(doc, position).filter((row) => row.comparison);
+  private comparison(doc: vscode.TextDocument, selection: vscode.Range): { row: Finding; choices: Comparison[] } | undefined {
+    const matches = this.at(doc, selection).filter((row) => row.comparison);
     if (matches.length !== 1) {
       return;
     }
@@ -376,7 +377,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
   }
 
   provideCodeActions(doc: vscode.TextDocument, range: vscode.Range): vscode.CodeAction[] {
-    if (!this.comparison(doc, range.start)) {
+    if (!this.comparison(doc, range)) {
       return [];
     }
     const title = t('Preview Lint Comparison…');
@@ -388,7 +389,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
   async preview(editor = vscode.window.activeTextEditor, choose: (items: Comparison[]) => Thenable<Comparison | undefined> =
     (items) => vscode.window.showQuickPick(items, { title: t('Preview Lint Comparison…'), matchOnDetail: true })): Promise<void> {
     const info = editor && this.documents.get(editor.document);
-    const match = editor && this.comparison(editor.document, editor.selection.active);
+    const match = editor && this.comparison(editor.document, editor.selection);
     if (!editor || !info || !match) {
       void vscode.window.showInformationMessage(t('Place the cursor on a verified KL-TB-001 comparison with a supported suggestion.'));
       return;
@@ -398,7 +399,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     if (!chosen || !choices.includes(chosen) || !await this.verify(info.report)) {
       return;
     }
-    if (vscode.window.activeTextEditor !== editor || this.comparison(editor.document, editor.selection.active)?.row !== row) {
+    if (vscode.window.activeTextEditor !== editor || this.comparison(editor.document, editor.selection)?.row !== row) {
       return;
     }
     await this.diff.show(rootKey(info.report.folder), row.span![0], chosen);
@@ -449,7 +450,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
   async related(editor = vscode.window.activeTextEditor, choose: (items: RelatedPick[]) => Thenable<RelatedPick | undefined> =
     (items) => vscode.window.showQuickPick(items, { title: t('Show Related Lint Locations…'), matchOnDescription: true })): Promise<void> {
     const info = editor && this.documents.get(editor.document);
-    const rows = editor && info ? this.at(editor.document, editor.selection.active) : [];
+    const rows = editor && info ? this.at(editor.document, editor.selection) : [];
     const choices = rows.flatMap((row) => row.related.map((target) => ({
       label: target.message, description: [row.rule, target.position].join(' · '), detail: target.reason, target,
     })));

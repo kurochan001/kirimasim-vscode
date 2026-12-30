@@ -21,7 +21,7 @@ The search checks up to 4,096 candidates in total. Use workspace-relative paths 
 
 ## Follow a related location
 
-Put the cursor inside `sample[7:0]` in `rtl/shift.sv`. Run **Kirimasim: Show Related Lint Locations…** and choose **signed source** in the English example. The editor selects `sample` in the declaration on the first line. **Problems** also links locations in this same document. The hover lists all related positions for this finding.
+Select `sample[7:0]` in `rtl/shift.sv` from **Show Lint Findings…** or put the cursor inside it. Run **Kirimasim: Show Related Lint Locations…** and choose **signed source** in the English example. The editor selects `sample` in the declaration on the first line. **Problems** also links locations in this same document. The hover lists all related positions for this finding.
 
 For another file, the command checks the report, selection and all inputs before opening the target. It compares the open document with the checked source and selects just the verified range. If the file changes while you choose, reopen the report after checking the inputs. Unmapped macros, positions outside the input set and external sources have a reason in place of a link.
 
@@ -39,7 +39,7 @@ Consider this line in a testbench.
 
 ## Preview a comparison
 
-In `tb/check.sv` put the cursor inside `got != exp`. From **Quick Fix** or the Command Palette choose **Kirimasim: Preview Lint Comparison…** and pick how to handle X and Z. You can cancel without changing the file.
+In `tb/check.sv` keep the selection from **Show Lint Findings…** or put the cursor inside `got != exp`. From **Quick Fix** or the Command Palette choose **Kirimasim: Preview Lint Comparison…** and pick how to handle X and Z. You can cancel without changing the file.
 
 | Intent | Expression in the preview | Effect |
 |---|---|---|

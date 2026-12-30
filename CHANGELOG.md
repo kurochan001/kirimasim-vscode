@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- A selection opened by **Show Lint Findings…** now works directly with related locations and comparison previews.
+
 - Saved lint reports now check header search order. Regenerate older reports and selections that have headers without include records.
 
 - **Preview Lint Comparison…** offers a read-only diff for supported `KL-TB-001` comparisons. Findings distinguish new issues, known debt and reviewed waivers.

@@ -909,6 +909,42 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('P2 and P3 accept the selection opened from a lint finding in either direction', async () => {
+    const visited: string[] = [];
+    for (const [folder, file] of [['tb', 'check.sv'], ['rtl', 'shift.sv']]) {
+      const source = uri(folder + '/' + file);
+      const doc = await vscode.workspace.openTextDocument(source);
+      try {
+        await api.lint.open(uri(folder + '/report.en.json'), uri(folder + '/selected.json'));
+        const [problem] = vscode.languages.getDiagnostics(source).filter((d) => d.source === 'kirima-lint');
+        const range = problem.range;
+        // Use the selection that Show Lint Findings passes to showTextDocument.
+        const editor = await vscode.window.showTextDocument(doc, { selection: range });
+        await until('the selected lint finding', () => editor.selection.isEqual(range));
+        if (folder === 'tb') {
+          const tooWide = new vscode.Range(range.start, range.end.translate(0, 1));
+          assert.deepEqual(api.lint.provideCodeActions(doc, tooWide), []);
+          assert.equal(api.lint.provideHover(doc, range.end), undefined);
+        }
+        const visit = async () => {
+          if (folder === 'tb') {
+            assert.equal(api.lint.provideCodeActions(doc, editor.selection).length, 1);
+            await api.lint.preview(editor, async () => { visited.push(folder); return undefined; });
+          } else {
+            await api.lint.related(editor, async () => { visited.push(folder); return undefined; });
+          }
+        };
+        await visit();
+        editor.selection = new vscode.Selection(range.end, range.start);
+        await visit();
+      } finally {
+        api.lint.clear();
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      }
+    }
+    assert.deepEqual(visited, ['tb', 'tb', 'rtl', 'rtl']);
+  });
+
   await step('P3 comparison previews use two read-only expressions and expire with the report', async () => {
     const source = uri('tb/check.sv');
     const before = readFileSync(source.fsPath);

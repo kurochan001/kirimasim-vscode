@@ -2300,3 +2300,8 @@ The synthetic reports for included files now name the header and its path in `in
 - The [optional viewer check](acceptance.md) passed on macOS with kirimasim `9f103dfb2474` and Surfer 0.7.0. After checking digests, replays and the first error of a failed attempt, `--check-error-places` selected the second error at tick 6000 and returned to tick 1000 in one linked window per format.
 - On Ubuntu arm64 the ordinary check used kirimasim 0.7.5 for x86-64 under emulation. With a small Xvfb screen a hidden window stopped answering. With Openbox and 8000 × 5000 pixels it passed. In a separate check, the reader and Surfer on Ubuntu also acknowledged both positions in the VCD and FST generated on macOS by the newer simulator.
 - On macOS `./check.sh` passed 599 Python and 285 TypeScript tests, translations and packaging. The WCP replies do not check the visible cursor. No manual inspection, native x86-64 Linux, WSL2 or Remote SSH test.
+
+## Selecting a whole lint finding (P2 and P3, 2026-12-30)
+
+- In VS Code 1.151.1, the selection made by **Show Lint Findings…** opened neither picker when the active end was just after the mark. Reversing the selection worked. Both commands and Quick Fix now require the entire selection to fit within the finding. A cursor just after it remains outside.
+- `./check.sh` on Ubuntu passed 599 Python and 285 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 115 steps each, including both selection directions, a selection extending past the mark and a hover at the exclusive end. No WSL2 or Remote SSH test.
