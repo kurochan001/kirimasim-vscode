@@ -68,7 +68,7 @@ export function finding(row: ListItem, t: Translate): Finding {
   const rule = oneLine(row.ruleId);
   const summary = oneLine(typeof row.summary === 'string' ? row.summary : row.message);
   const source = place(row, logText(row.message), t);
-  const related = source.span && Array.isArray(row.related) ? row.related.filter(isObject).map((link) =>
+  const related = (source.span || row.reason === 'macro') && Array.isArray(row.related) ? row.related.filter(isObject).map((link) =>
     place(link, typeof link.message === 'string' && link.message ? oneLine(link.message) : t('Related location'), t)) : [];
   const references = related.length ? [t('Related locations'), ...related.map((r) =>
     [r.message, r.position, r.reason].filter(Boolean).join(' · '))] : [];

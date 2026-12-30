@@ -1,0 +1,31 @@
+{
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "macro/check.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "inputs": [
+    {
+      "path": "macro/check.sv",
+      "sha256": "7cbb622f620dbd8c2d4426ffcd6431c6931795491a0131491ab485c7aae5b3ad"
+    }
+  ],
+  "profile": "tb",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

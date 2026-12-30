@@ -1,0 +1,137 @@
+{
+  "checks": {
+    "analysis": "complete",
+    "compilation": "complete",
+    "rules": "complete",
+    "tidy": "disabled",
+    "timeOrder": "disabled"
+  },
+  "clean": false,
+  "complete": true,
+  "configSha256": "6f734bf6a889ba9d412f5b5ed51f6e8c899f599c737650d9e19ead9f7b2dd748",
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "macro/check.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "counts": {
+    "external": 0,
+    "project": 2
+  },
+  "exitCode": 0,
+  "findings": [
+    {
+      "confidence": "medium",
+      "evidence": {
+        "format": "%s",
+        "leftBytes": 3,
+        "packedWidth": 24,
+        "rightBytes": 2
+      },
+      "fingerprint": "787177a5ab930198f5adfb386004c3dd",
+      "instances": [
+        "monitor"
+      ],
+      "location": {
+        "column": 11,
+        "line": 4,
+        "path": "macro/check.sv",
+        "unmappedReason": "macro"
+      },
+      "message": "The two literals share a packed width. Check %s padding. If lengths must be preserved, convert both branches to string.",
+      "origin": "kirima-lint",
+      "relatedLocations": [
+        {
+          "column": 11,
+          "endColumn": 12,
+          "endLine": 5,
+          "line": 5,
+          "message": "macro source",
+          "path": "macro/check.sv"
+        },
+        {
+          "column": 43,
+          "endColumn": 45,
+          "endLine": 4,
+          "line": 4,
+          "message": "format specifier",
+          "path": "macro/check.sv"
+        }
+      ],
+      "ruleId": "KL-TB-003",
+      "scope": "project",
+      "severity": "advice",
+      "status": "new"
+    },
+    {
+      "confidence": "medium",
+      "evidence": {
+        "format": "%s",
+        "leftBytes": 1,
+        "packedWidth": 16,
+        "rightBytes": 2
+      },
+      "fingerprint": "787177a5ab930198e9b48320b1404c23",
+      "instances": [
+        "monitor"
+      ],
+      "location": {
+        "column": 11,
+        "line": 4,
+        "path": "macro/check.sv",
+        "unmappedReason": "macro"
+      },
+      "message": "The two literals share a packed width. Check %s padding. If lengths must be preserved, convert both branches to string.",
+      "origin": "kirima-lint",
+      "relatedLocations": [
+        {
+          "column": 33,
+          "endColumn": 34,
+          "endLine": 5,
+          "line": 5,
+          "message": "macro source",
+          "path": "macro/check.sv"
+        },
+        {
+          "column": 48,
+          "endColumn": 50,
+          "endLine": 4,
+          "line": 4,
+          "message": "format specifier",
+          "path": "macro/check.sv"
+        }
+      ],
+      "ruleId": "KL-TB-003",
+      "scope": "project",
+      "severity": "advice",
+      "status": "new"
+    }
+  ],
+  "gate": "pass",
+  "inputs": [
+    {
+      "path": "macro/check.sv",
+      "sha256": "7cbb622f620dbd8c2d4426ffcd6431c6931795491a0131491ab485c7aae5b3ad"
+    }
+  ],
+  "policyNotes": [],
+  "profile": "tb",
+  "schema": "kirima-lint.report/1",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

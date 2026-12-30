@@ -9,3 +9,13 @@ policy files, reports and independent selections) is from
 https://github.com/kurochan001/kirima-lint/tree/50404d8de23e98a4b7a0393912db230bfdbcf70c/tests/editor/project
 Copyright (c) 2026 The kirima-lint Authors
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+The unmodified random/ example is from
+https://github.com/kurochan001/kirima-lint/tree/b095743760a8f7b920bb0676b1dd0e6b4aa1a429/tests/editor/random
+Copyright (c) 2026 The kirima-lint Authors
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+The macro/ example uses a synthetic test written here. Its reports were
+generated with kirima-lint 0.1.0-dev supporting macro argument locations
+(f4df0ce). Its independent selection uses the tool identity and profile
+of the tb/ example above.

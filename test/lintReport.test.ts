@@ -79,3 +79,15 @@ test('P3 no fixes for forged suggestions, multiple lines, waived findings or com
     assert.deepEqual(comparisons({ ...parsed, originalSha256: editorHash(text) }, text, plain), []);
   }
 });
+
+test('P2 an unmapped expansion keeps verified argument links without making its own range editable', () => {
+  const related = [{ file: 'tb.sv', location: { path: 'tb.sv', line: 4, column: 43 }, range: [3, 36, 3, 38] },
+    { reason: 'macro', location: { path: 'tb.sv', line: 4, column: 11 } }];
+  const macro = finding({ ...comparison, related, reason: 'macro' }, plain);
+  assert.equal(macro.span, undefined);
+  assert.equal(macro.comparison, undefined);
+  assert.deepEqual(macro.related.map((r) => r.span), [[3, 36, 3, 38], undefined]);
+  for (const reason of ['untracked', 'outside', 'external', 'waived', 'invalid-range']) {
+    assert.deepEqual(finding({ ...comparison, related, reason }, plain).related, []);
+  }
+});

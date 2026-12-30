@@ -38,6 +38,41 @@ def check(binary: Path, root: Path) -> None:
             print(f"{profile} {lang}: {rule} at {span}, full report matched")
 
 
+def check_arguments(binary: Path, root: Path) -> None:
+    """Match macro argument and randomization locations from the current CLI in both languages."""
+    reader = Service(Root(str(root)), max_json_depth=64, max_frame_bytes=1 << 20)
+    for case, source, status, expected in (
+        ("macro", "macro/check.sv", 0, (("?", "%s"), ("?", "%s"))),
+        ("random", "random/stimulus.sv", 1, (("assert",), ("addr",) * 4)),
+    ):
+        lines = (root / source).read_text(encoding="utf-8").splitlines()
+
+        def spelling(span: list[int]) -> str:
+            line, start, end_line, end = span
+            if line != end_line:
+                raise RuntimeError("expected a single-line spelling")
+            return lines[line].encode("utf-16-le")[start * 2:end * 2].decode("utf-16-le")
+
+        for lang in ("en", "ja"):
+            command = [binary, "--profile", "tb", "--lang", lang, "--format", "json", source]
+            output = subprocess.run(command, cwd=root, capture_output=True, timeout=30)
+            pinned = root / case / f"report.{lang}.json"
+            if output.returncode != status or json.loads(output.stdout) != json.loads(pinned.read_bytes()):
+                raise RuntimeError(f"{case} {lang}: CLI result differs from the pinned report")
+            (root / "fresh.json").write_bytes(output.stdout)
+            run = reader.open({"path": "fresh.json", "lintSelection": f"{case}/selected.json"})
+            items = reader.list({"runId": run["runId"], "view": "lint"})["items"]
+            if case == "macro":
+                if any("range" in row or row.get("reason") != "macro" or "comparison" in row for row in items):
+                    raise RuntimeError("unexpected mark or edit for an expansion")
+            elif [spelling(row["range"]) for row in items] != ["tr.randomize()", "=="]:
+                raise RuntimeError("unexpected randomization ranges")
+            if tuple(tuple(spelling(link["range"]) for link in row["related"]) for row in items) != expected:
+                raise RuntimeError(f"{case} {lang}: unexpected related locations")
+            reader.close({"runId": run["runId"]})
+            print(f"{case} {lang}: report and related spellings matched")
+
+
 def check_project(binary: Path, root: Path) -> None:
     """Read current mixed output against the independently pinned, language-specific gate receipts."""
     reader = Service(Root(str(root)), max_json_depth=64, max_frame_bytes=1 << 20)
@@ -126,6 +161,8 @@ def check_headers(binary: Path, root: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arguments", action="store_true",
+                        help="also check macro argument locations and randomization constraints")
     parser.add_argument("--project", action="store_true",
                         help="use the mixed project with review status and receipts instead of the original P1 fixtures")
     parser.add_argument("--mixed", action="store_true", help="also check a CLI with TOML and setupFiles support")
@@ -140,6 +177,8 @@ if __name__ == "__main__":
             check_project(binary, root / "project")
         else:
             check(binary, root)
+        if args.arguments:
+            check_arguments(binary, root)
         if args.mixed:
             check_mixed(binary, root)
         if args.includes:

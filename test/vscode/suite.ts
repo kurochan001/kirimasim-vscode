@@ -842,6 +842,70 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('P2 navigate verified macro arguments from the list, without marking the expansion', async () => {
+    const source = uri('macro/check.sv');
+    const report = uri('macro/report.ja.json');
+    const ref = uri('macro/selected.json');
+    const marks = () => vscode.languages.getDiagnostics(source).filter((d) => d.source === 'kirima-lint');
+    const original = readFileSync(source.fsPath);
+    try {
+      const result = await api.lint.open(report, ref);
+      assert.equal(result?.gate, 'pass');
+      assert.equal(result.rows.length, 2);
+      for (const [index, expected] of [[0, 36], [1, 41]]) {
+        await api.lint.show(async (items) => {
+          assert.notEqual(items[0].detail, items[1].detail);
+          return items[index];
+        }, async (links) => {
+          assert.equal(links.length, 3);
+          return links[1];
+        });
+        const editor = vscode.window.activeTextEditor!;
+        assert.equal(editor.document.uri.toString(), source.toString());
+        assert.equal(editor.document.getText(editor.selection), '%s');
+        assert.equal(editor.selection.start.character, expected);
+        assert.deepEqual(marks(), []);
+        assert.deepEqual(api.lint.provideCodeActions(editor.document, editor.selection), []);
+      }
+      const previous = vscode.window.activeTextEditor!.selection;
+      await api.lint.show(async (items) => items[0], async () => undefined);
+      assert.ok(vscode.window.activeTextEditor!.selection.isEqual(previous));
+      await api.lint.show(async (items) => items[0], async (items) => {
+        api.lint.clear();
+        return items[0];
+      });
+      assert.ok(vscode.window.activeTextEditor!.selection.isEqual(previous));
+      assert.deepEqual(readFileSync(source.fsPath), original);
+    } finally {
+      api.lint.clear();
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    }
+  });
+
+  await step('P2 distinguish randomization operands, class member and caller with the same name', async () => {
+    const source = uri('random/stimulus.sv');
+    const doc = await vscode.workspace.openTextDocument(source);
+    const editor = await vscode.window.showTextDocument(doc, { preview: false });
+    try {
+      for (const lang of ['en', 'ja']) {
+        await api.lint.open(uri('random/report.' + lang + '.json'), uri('random/selected.json'));
+        const marks = vscode.languages.getDiagnostics(source).filter((d) => d.source === 'kirima-lint');
+        assert.deepEqual(marks.map((d) => doc.getText(d.range)), ['tr.randomize()', '==']);
+        assert.equal(doc.getText(marks[0].relatedInformation![0].location.range), 'assert');
+        const range = marks[1].range;
+        for (const [index, line] of [[2, 2], [3, 7]]) {
+          editor.selection = new vscode.Selection(range.start, range.end);
+          await api.lint.related(editor, async (items) => items[index]);
+          assert.equal(editor.selection.start.line, line);
+          assert.equal(doc.getText(editor.selection), 'addr');
+        }
+      }
+    } finally {
+      api.lint.clear();
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    }
+  });
+
   await step('P2 verify related lint locations before opening them, including changes while choosing', async () => {
     const source = uri('rtl/shift.sv');
     const declaration = uri('rtl/extra.svh');

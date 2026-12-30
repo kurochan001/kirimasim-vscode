@@ -81,7 +81,7 @@ In the testbench example use Quick Fix on `got != exp` to try both choices in th
 
 Open [the fixture folder](../test/fixtures/lint) and follow [the selection steps](lint.md#open-a-report) in both languages. Only `got != exp` at (2, 8)–(2, 18) and `sample[7:0]` at (3, 13)–(3, 24) receive marks, one report at a time. Check the controls, hover, keyboard navigation and Problems. Hide the summaries. The sources and diagnostics stay unchanged. Editing one root leaves the other alone. For the original CLI fixtures at `69acccd` run `python3 -I -B scripts/check-lint.py /path/to/kirima-lint`.
 
-With the mixed project at `50404d8` run `python3 -I -B scripts/check-lint.py --project --mixed --includes /path/to/kirima-lint`. Open the [mixed example](lint.md#open-a-report-with-its-recorded-exit-code). Check that the signed source is in the header and the comparison after the Japanese comment and emoji spans UTF-16 columns 20–30 (zero-based, exclusive end). Cross the English report with the Japanese selection. Expect a refusal and no previous marks.
+With the mixed project at `50404d8` run `python3 -I -B scripts/check-lint.py --project --arguments --mixed --includes /path/to/kirima-lint`. Open the [mixed example](lint.md#open-a-report-with-its-recorded-exit-code). Check that the signed source is in the header and the comparison after the Japanese comment and emoji spans UTF-16 columns 20–30 (zero-based, exclusive end). Cross the English report with the Japanese selection. Expect a refusal and no previous marks.
 
 ### Laying out the three kinds of saved results
 

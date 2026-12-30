@@ -36,6 +36,8 @@
 
 `inputs[].includes` の各要素は `name` と `path` を持ちます。`watchedPaths` には記録された解決先より先に検索する未作成の候補も含めます。`results.check` は候補の不在も再確認します。循環する参照はファイルごとに一度だけ調べます。
 
+プロジェクト内の `unmappedReason=macro` の指摘では、個別に照合した `relatedLocations` を一覧からの移動に使います。展開自体に範囲や診断、修正案を付けません。選んだ入力にない位置、外部ソース、除外済みの指摘からのリンクは拒否します。
+
 `KL-TB-001` の照合済みの提案は `comparison.intents` と `comparison.originalSha256` で伝えます。対応する意図は `reject-unknown` と `match-unknown` です。サービスは置換内容を検査し、報告の `remedies` 自体は送りません。エディターは実際の式のハッシュを再確認して差分を組み立てます。
 
 ### IO-02 シミュレーション

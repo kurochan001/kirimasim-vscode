@@ -24,7 +24,7 @@ The reference explains the messages in capital letters and those of **Go to Sour
 - If an older report with headers fails verification, check its [include records and search order](lint.md#check-the-header-search-order). Rerun lint if a higher-priority file now has the same name.
 - Open the source document and check **Show Lint Findings…**. A location outside the checked inputs, an ambiguous range and a waived finding have no editor mark. If only line-end text is missing, use **Toggle Lint Summaries**.
 - Keep the selection from **Show Lint Findings…** or put the cursor inside the marked expression. A selection that extends past the mark or a cursor just after it does not activate the commands.
-- For **Show Related Lint Locations…**, check the target file. A declaration in another file must belong to the same verified input set. An external location or an unmapped macro has no link.
+- For **Show Related Lint Locations…**, check the target file. A declaration in another file must belong to the same verified input set. External locations and macro expansions have no direct link. For a macro, use **Show Lint Findings…** to check for a verified argument spelling. If there is none, only the details are available.
 - **Preview Lint Comparison…** needs a new `KL-TB-001` finding and a verified simple comparison. If the choice is missing or the preview expired, check the saved inputs and report. Both sides are read-only.
 - After an edit or a change to the configuration, verify the inputs and reopen the report. If the inputs have changed, regenerate the report and its reference selection.
 

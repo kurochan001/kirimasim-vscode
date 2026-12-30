@@ -33,6 +33,12 @@ Select `sample[7:0]` in `rtl/shift.sv` from **Show Lint Findings…** or put the
 
 For another file, the command checks the report, selection and all inputs before opening the target. It compares the open document with the checked source and selects just the verified range. If the file changes while you choose, reopen the report after checking the inputs. Unmapped macros, positions outside the input set and external sources have a reason in place of a link.
 
+## Macro arguments and randomization
+
+Open `macro/report.en.json` with `macro/selected.json` from the [examples](../test/fixtures/lint). Two calls through nested macros share an expansion position. Choose **Show Lint Findings…**. The related coordinates distinguish the two findings. Select either finding, then the caller’s `?` or its `%s` format specifier. **Show Details** keeps the explanation available. The expansion itself has no underline, source link or fix. An argument must have an independently checked physical range to be selectable.
+
+Open `random/report.en.json` with `random/selected.json`. In `random/stimulus.sv` the first warning marks `tr.randomize()` and links to `assert`. On `==` use **Show Related Lint Locations…** to distinguish the two `addr` operands from the class member and the caller’s variable. The explicit `this.addr == local::addr` is a control. Both examples have a `report.ja.json` with the same positions.
+
 ## In the editor
 
 Consider this line in a testbench.

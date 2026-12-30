@@ -36,6 +36,8 @@ For mixed projects with `roleDirs`, compare each role to the closest matching pa
 
 Each entry in `inputs[].includes` has a `name` and a `path`. The response includes earlier missing header candidates in `watchedPaths`. `results.check` confirms that these paths are still absent. Each file in a cycle is visited once.
 
+When a project finding has `unmappedReason=macro`, retain its independently checked `relatedLocations` for navigation from the list. There is no source range, diagnostic or edit for the expansion itself. Reject links from locations outside the selected inputs, external sources and waived findings.
+
 For a supported `KL-TB-001` suggestion the reader sends `comparison.intents` and `comparison.originalSha256`. It verifies the proposed changes for `reject-unknown` or `match-unknown` and withholds the report’s `remedies`. The editor checks the actual expression against the hash before constructing the diff.
 
 ### IO-02 Simulation

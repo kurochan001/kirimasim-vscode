@@ -1,0 +1,31 @@
+{
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "random/stimulus.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "inputs": [
+    {
+      "path": "random/stimulus.sv",
+      "sha256": "f109260585dfc16704b33f82b17044139e43c9d3a43bfb6158eb1cf7e14305b3"
+    }
+  ],
+  "profile": "tb",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

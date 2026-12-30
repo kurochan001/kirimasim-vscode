@@ -1,0 +1,190 @@
+{
+  "checks": {
+    "analysis": "complete",
+    "compilation": "complete",
+    "rules": "complete",
+    "tidy": "disabled",
+    "timeOrder": "disabled"
+  },
+  "clean": false,
+  "complete": true,
+  "configSha256": "bc7b1739b3727dce7761c5bd9b62e42baafbd9c14a5ad63500c2b8f22425856b",
+  "configuration": {
+    "defines": [],
+    "externalDirs": [],
+    "includeDirs": [],
+    "optionalChecks": [],
+    "parameters": [],
+    "singleUnit": false,
+    "sources": [
+      "random/stimulus.sv"
+    ],
+    "standard": "1800-2023",
+    "synthesis": "none",
+    "tidy": [],
+    "timeOrder": [],
+    "timescale": "",
+    "top": ""
+  },
+  "counts": {
+    "external": 0,
+    "project": 2
+  },
+  "exitCode": 1,
+  "findings": [
+    {
+      "confidence": "medium",
+      "evidence": {
+        "call": "randomize",
+        "condition": "immediate-assert"
+      },
+      "fingerprint": "785f88a6ef1b70130fa3aa1959883ed2",
+      "instances": [
+        "constraint_example"
+      ],
+      "location": {
+        "column": 31,
+        "endColumn": 45,
+        "endLine": 9,
+        "line": 9,
+        "path": "random/stimulus.sv"
+      },
+      "message": "アサーション式の評価を省くと乱数生成も消える可能性があります。生成を式の外に移し、失敗を検査してください。",
+      "origin": "kirima-lint",
+      "relatedLocations": [
+        {
+          "column": 23,
+          "endColumn": 29,
+          "endLine": 9,
+          "line": 9,
+          "message": "即時アサーション",
+          "path": "random/stimulus.sv"
+        }
+      ],
+      "ruleId": "KL-RAND-001",
+      "scope": "project",
+      "severity": "warning",
+      "status": "new",
+      "summary": "乱数生成が assert の評価に依存しています。"
+    },
+    {
+      "confidence": "high",
+      "evidence": {
+        "member": "addr",
+        "operator": "==",
+        "outerDeclaration": {
+          "column": 25,
+          "endColumn": 29,
+          "endLine": 8,
+          "line": 8,
+          "path": "random/stimulus.sv"
+        }
+      },
+      "fingerprint": "785f88a6ef1b70137645305d1f8387e2",
+      "instances": [
+        "constraint_example"
+      ],
+      "location": {
+        "column": 30,
+        "endColumn": 32,
+        "endLine": 10,
+        "line": 10,
+        "path": "random/stimulus.sv"
+      },
+      "message": "両辺が同じ乱数生成対象のメンバーを参照しています。呼び出し側の変数を指定するには local:: を使います。",
+      "origin": "kirima-lint",
+      "originalDiagnostics": [
+        {
+          "id": "randomize-var-shadow",
+          "location": {
+            "column": 25,
+            "endColumn": 29,
+            "endLine": 10,
+            "line": 10,
+            "path": "random/stimulus.sv"
+          },
+          "message": "'addr' in randomize constraint block refers to class member of 'item', but a variable with the same name exists in an enclosing scope; disambiguate with 'local::addr' to reference the enclosing scope variable or 'this.addr' for the class member",
+          "origin": "slang"
+        },
+        {
+          "id": "randomize-var-shadow",
+          "location": {
+            "column": 33,
+            "endColumn": 37,
+            "endLine": 10,
+            "line": 10,
+            "path": "random/stimulus.sv"
+          },
+          "message": "'addr' in randomize constraint block refers to class member of 'item', but a variable with the same name exists in an enclosing scope; disambiguate with 'local::addr' to reference the enclosing scope variable or 'this.addr' for the class member",
+          "origin": "slang"
+        },
+        {
+          "id": "tautological-self-compare",
+          "location": {
+            "column": 30,
+            "endColumn": 32,
+            "endLine": 10,
+            "line": 10,
+            "path": "random/stimulus.sv"
+          },
+          "message": "self-comparison always evaluates to true",
+          "origin": "slang"
+        }
+      ],
+      "relatedLocations": [
+        {
+          "column": 25,
+          "endColumn": 29,
+          "endLine": 10,
+          "line": 10,
+          "message": "左辺",
+          "path": "random/stimulus.sv"
+        },
+        {
+          "column": 33,
+          "endColumn": 37,
+          "endLine": 10,
+          "line": 10,
+          "message": "右辺",
+          "path": "random/stimulus.sv"
+        },
+        {
+          "column": 20,
+          "endColumn": 24,
+          "endLine": 3,
+          "line": 3,
+          "message": "メンバー宣言",
+          "path": "random/stimulus.sv"
+        },
+        {
+          "column": 25,
+          "endColumn": 29,
+          "endLine": 8,
+          "line": 8,
+          "message": "declared here",
+          "path": "random/stimulus.sv"
+        }
+      ],
+      "ruleId": "KL-RAND-002",
+      "scope": "project",
+      "severity": "warning",
+      "status": "new",
+      "summary": "両辺が同じメンバーを参照しています。"
+    }
+  ],
+  "gate": "fail",
+  "inputs": [
+    {
+      "path": "random/stimulus.sv",
+      "sha256": "f109260585dfc16704b33f82b17044139e43c9d3a43bfb6158eb1cf7e14305b3"
+    }
+  ],
+  "policyNotes": [],
+  "profile": "tb",
+  "schema": "kirima-lint.report/1",
+  "tool": {
+    "ruleset": "1",
+    "slangRevision": "9ab65473c609d8795d266ed3d085b7756dca42c5",
+    "version": "0.1.0-dev"
+  }
+}

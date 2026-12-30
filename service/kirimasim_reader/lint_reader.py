@@ -416,8 +416,6 @@ def _group(items: list[Item], inputs: dict[str, str], external: set[str]) -> dic
             row["reason"] = "no-location"
         elif row.get("scope") == "external" or row.get("status") == "waived":
             row["reason"] = "external" if row.get("scope") == "external" else "waived"
-        elif "unmappedReason" in loc:
-            row["reason"] = loc["unmappedReason"]
         else:
             try:
                 file = _path(loc["path"])
@@ -428,6 +426,8 @@ def _group(items: list[Item], inputs: dict[str, str], external: set[str]) -> dic
                 row["reason"] = "untracked"
             elif file in external:
                 row["reason"] = "external"
+            elif "unmappedReason" in loc:
+                row["reason"] = loc["unmappedReason"]
             else:
                 row["file"] = file
                 groups.setdefault(file, []).append(row)
@@ -435,11 +435,15 @@ def _group(items: list[Item], inputs: dict[str, str], external: set[str]) -> dic
     for item in items:
         row = item.row
         register(row)
-        if "file" not in row:
+        # An expansion has no editable primary range. Its argument spellings can
+        # still have independent physical locations in checked project inputs.
+        if "file" not in row and row.get("reason") != "macro":
             row.pop("related", None)
             continue
         for link in row.get("related", ()):
             register(link)
+        if "file" not in row:
+            continue
         # Original language diagnostics can have a narrower range than the lint finding.
         for original in row.get("originals", ()):
             where = original["location"]

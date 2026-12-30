@@ -92,6 +92,48 @@ class LintTests(unittest.TestCase):
                     else:
                         self.assertEqual(row["evidence"]["example"]["result"], "1'bx")
 
+    def test_macro_argument_links_have_their_own_ranges_but_no_primary_mark_or_preview(self):
+        for lang in ("en", "ja"):
+            with self.subTest(lang=lang):
+                run, rows = self.open("macro", lang)
+                self.assertEqual((run["gate"], run["clean"]), ("pass", False))
+                self.assertEqual([r["reason"] for r in rows], ["macro", "macro"])
+                self.assertEqual([r["path"] for r in run["editors"]], ["macro/check.sv"])
+                self.assertEqual([[link["range"] for link in r["related"]] for r in rows],
+                                 [[[4, 10, 4, 11], [3, 36, 3, 38]], [[4, 32, 4, 33], [3, 41, 3, 43]]])
+                for row in rows:
+                    for key in ("range", "file", "comparison"):
+                        self.assertNotIn(key, row)
+                self.reader.close({"runId": run["runId"]})
+
+    def test_macro_links_obey_the_same_path_and_input_checks_as_direct_findings(self):
+        location = dict(path="tb/check.sv", line=3, column=9, unmappedReason="macro")
+        link = dict(path="tb/check.sv", line=3, column=9, endLine=3, endColumn=12)
+        self.finding.update(location=location, relatedLocations=[
+            link, location, link | {"path": "../escape.sv"}, link | {"path": "unlisted.sv"}, link | {"column": 13},
+        ])
+        self.save()
+        _, (row,) = self.open()
+        self.assertNotIn("comparison", row)
+        first, *others = row["related"]
+        self.assertEqual(first["range"], [2, 8, 2, 11])
+        self.assertEqual([r["reason"] for r in others], ["macro", "outside", "untracked", "invalid-range"])
+        for path in ("unlisted.sv", "../escape.sv"):
+            location["path"] = path
+            self.save()
+            self.assertNotIn("related", self.open()[1][0])
+
+    def test_randomization_diagnostics_distinguish_same_named_operands_and_declarations(self):
+        for lang in ("en", "ja"):
+            with self.subTest(lang=lang):
+                _, (call, constraint) = self.open("random", lang)
+                self.assertEqual((call["ruleId"], call["range"]), ("KL-RAND-001", [8, 24, 8, 38]))
+                self.assertEqual(call["related"][0]["range"], [8, 16, 8, 22])
+                self.assertEqual((constraint["ruleId"], constraint["range"]), ("KL-RAND-002", [9, 23, 9, 25]))
+                self.assertEqual([link["range"] for link in constraint["related"]], [
+                    [9, 18, 9, 22], [9, 26, 9, 30], [2, 19, 2, 23], [7, 24, 7, 28],
+                ])
+
     def test_related_links_use_independent_verified_boundaries_and_preserve_declared_order(self):
         _, (shift,) = self.open("rtl")
         self.assertEqual([(link["file"], link["range"]) for link in shift["related"]],

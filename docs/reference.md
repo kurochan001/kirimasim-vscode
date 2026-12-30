@@ -41,7 +41,7 @@ Type `Kirimasim` in the Command Palette. The **Palette** column shows which comm
 | Command | Palette | In the views | What it does |
 | --- | --- | --- | --- |
 | [Open Lint Report…](lint.md) | Yes | — | Verify the selected report against an independent configuration and input list. No CLI runs |
-| Show Lint Findings… | Yes | — | Select a checked expression or read why it cannot be marked |
+| Show Lint Findings… | Yes | — | Select a checked expression, follow [verified macro arguments](lint.md#macro-arguments-and-randomization) or read why a finding cannot be marked |
 | Show Related Lint Locations… | Yes | — | From a selected finding or the one at the cursor, visit verified declarations or see why navigation is unavailable |
 | [Preview Lint Comparison…](lint.md#preview-a-comparison) | Yes | Quick Fix | Select a `KL-TB-001` testbench warning or put the cursor on it. Choose how to handle X and Z and view a read-only diff |
 | Toggle Lint Summaries | Yes | — | Hide or show end-of-line text in this window |
@@ -428,6 +428,6 @@ Native Windows, the browser version of VS Code and virtual workspaces are [not s
 | Command at the repository root | What it checks |
 |---|---|
 | `./check.sh` | The working tree with the selected Python. Run `npm ci` first to include the extension |
-| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | Compare four reports with the original P1 examples (`69acccd`). Use `--project` for the bilingual mixed project with gate receipts (`50404d8`). Add `--mixed --includes` for configuration and header changes |
+| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | Compare four reports with the original P1 examples (`69acccd`). Use `--project` for the bilingual mixed project with gate receipts (`50404d8`). Add `--arguments` for macro and randomization locations, and `--mixed --includes` for configuration and header changes |
 | `./scripts/check-macos.sh [revision]` | The committed tree, by default `HEAD`, on a local Mac with Node.js 24 and Python 3.12 and 3.14. See [hook setup](../README.md#building-and-testing) |
 | `gh workflow run ci.yml --ref main` | Starts the macOS 26 release check on GitHub for the remote `main`. Pushes run on Ubuntu 24.04 |

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Show Lint Findings…** now follows verified macro arguments even when the expansion has no physical range. The bilingual examples also cover constrained randomization.
+
 - Mixed lint reports check input roles against their directories. Only verified testbench warnings offer comparison previews.
 
 - **Open Lint Report…** checks the exact report bytes and CLI exit code when the selection includes a gate receipt.

@@ -18,6 +18,15 @@ interface RelatedPick extends vscode.QuickPickItem {
   target: LintLocation;
 }
 
+interface FindingPick extends vscode.QuickPickItem {
+  row: Finding;
+  report: Report;
+}
+
+type ChooseLocation = (items: RelatedPick[]) => Thenable<RelatedPick | undefined>;
+const pickLocation: ChooseLocation = (items) => vscode.window.showQuickPick(items,
+  { title: t('Show Related Lint Locations…'), matchOnDescription: true, matchOnDetail: true });
+
 interface Report {
   folder: vscode.WorkspaceFolder;
   client: ServiceClient;
@@ -425,48 +434,69 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     this.paint();
   }
 
-  async show(): Promise<void> {
-    const choices = [...this.reports.values()].flatMap((report) => report.rows.map((row) => ({
+  async show(choose: (items: FindingPick[]) => Thenable<FindingPick | undefined> =
+    (items) => vscode.window.showQuickPick(items, { title: t('Show Lint Findings…'), matchOnDescription: true, matchOnDetail: true }),
+    chooseLocation: ChooseLocation = pickLocation): Promise<void> {
+    const choices: FindingPick[] = [...this.reports.values()].flatMap((report) => report.rows.map((row) => ({
       label: row.rule + ' · ' + row.summary, description: [row.status, report.folder.name, row.position].join(' · '),
-      detail: row.reason ?? row.message, row, report,
+      detail: row.reason ? [row.reason, ...row.related.filter((link) => link.span).map((link) => link.position)].join(' · ')
+        : row.message, row, report,
     })));
     if (!choices.length) {
       void vscode.window.showInformationMessage(this.reports.size ? t('The selected lint reports contain no findings.')
         : t('Open a lint report to see its findings.'));
       return;
     }
-    const pick = await vscode.window.showQuickPick(choices, { title: t('Show Lint Findings…'), matchOnDescription: true, matchOnDetail: true });
-    if (!pick || !this.current(pick.report)) {
+    const pick = await choose(choices);
+    if (!pick || !choices.includes(pick) || !this.current(pick.report)) {
       return;
     }
     const { row, report } = pick;
     if (!row.file || !row.span) {
+      if (row.related.some((link) => link.span)) {
+        const targets = this.links([row]);
+        const details = { label: t('Show Details'), description: row.reason, target: row };
+        targets.push(details);
+        const link = await chooseLocation(targets);
+        if (!link || !targets.includes(link) || !this.current(report)) {
+          return;
+        }
+        if (link !== details) {
+          await this.follow(report, link.target);
+          return;
+        }
+      }
       void vscode.window.showInformationMessage(noLinks(row.reason ?? ''), { modal: true, detail: noLinks(row.details) });
       return;
     }
     await this.reveal(report, row);
   }
 
-  async related(editor = vscode.window.activeTextEditor, choose: (items: RelatedPick[]) => Thenable<RelatedPick | undefined> =
-    (items) => vscode.window.showQuickPick(items, { title: t('Show Related Lint Locations…'), matchOnDescription: true })): Promise<void> {
-    const info = editor && this.documents.get(editor.document);
-    const rows = editor && info ? this.at(editor.document, editor.selection) : [];
-    const choices = rows.flatMap((row) => row.related.map((target) => ({
+  private links(rows: Finding[]): RelatedPick[] {
+    return rows.flatMap((row) => row.related.map((target) => ({
       label: target.message, description: [row.rule, target.position].join(' · '), detail: target.reason, target,
     })));
+  }
+
+  async related(editor = vscode.window.activeTextEditor, choose: ChooseLocation = pickLocation): Promise<void> {
+    const info = editor && this.documents.get(editor.document);
+    const choices = editor && info ? this.links(this.at(editor.document, editor.selection)) : [];
     if (!info || !choices.length) {
       void vscode.window.showInformationMessage(t('Place the cursor on a lint finding with related locations.'));
       return;
     }
     const pick = await choose(choices);
-    if (!pick || !this.current(info.report)) {
+    if (pick && choices.includes(pick) && this.current(info.report)) {
+      await this.follow(info.report, pick.target);
+    }
+  }
+
+  private async follow(report: Report, target: LintLocation): Promise<void> {
+    if (target.reason) {
+      void vscode.window.showInformationMessage(noLinks(target.reason));
       return;
     }
-    if (pick.target.reason) {
-      void vscode.window.showInformationMessage(noLinks(pick.target.reason));
-      return;
-    }
-    await this.reveal(info.report, pick.target);
+    await this.reveal(report, target);
   }
 
   private async reveal(report: Report, row: LintLocation): Promise<void> {
