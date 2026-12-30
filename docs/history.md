@@ -2357,3 +2357,8 @@ The synthetic reports for included files now name the header and its path in `in
 
 - Both open commands now identify the checked profile and configuration digest prefix. The notification follows a single live selection. The palette lists all active reports. A test uses two roots with the same file name, different tops and defines and a second open with identical settings. It checks that define values stay hidden and an old notification cannot open the replacement.
 - `./check.sh` passed on macOS and Ubuntu with 615 Python and 290 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 121 steps each. The suite called the picker with each selection token. Manual notification clicks, WSL2 and Remote SSH were not tested.
+
+## Review counts on clean and failing lint gates (P3, 2026-12-30)
+
+- The reader counts ambiguous keys and unused, unmatched and expired entries independently. A passing gate with no findings can still need policy review. `scripts/check-lint.py --project --arguments --policy --mixed --includes` matched the trusted CLI on macOS in both languages. The native notes and independent counts agreed for all four cases, including an expired waiver that was also unused.
+- `./check.sh` passed on macOS and Ubuntu with 617 Python and 291 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 122 steps each, including a clean gate with no diagnostics and both waiver counts. No WSL2 or Remote SSH run.

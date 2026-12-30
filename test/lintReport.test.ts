@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { configurationLabel, editorHash, finding, gateMessage, reportMessage, summaries, waiverDelay } from '../src/lintReport';
+import { configurationLabel, editorHash, finding, gateMessage, policyMessage, reportMessage, summaries, waiverDelay } from '../src/lintReport';
 import { comparisons } from '../src/lintComparison';
 import { plain } from '../src/text';
 
@@ -116,6 +116,16 @@ test('P2 an unmapped expansion keeps verified argument links without making its 
   assert.deepEqual(macro.related.map((r) => r.span), [[3, 36, 3, 38], undefined]);
   for (const reason of ['untracked', 'outside', 'external', 'waived', 'invalid-range']) {
     assert.deepEqual(finding({ ...comparison, related, reason }, plain).related, []);
+  }
+});
+
+test('P3 show only nonzero policy counts, independently of finding counts', () => {
+  const none = { ambiguous: 0, unmatched: 0, unused: 0, expired: 0 };
+  assert.equal(policyMessage(none, plain), '');
+  assert.equal(policyMessage({ ...none, unused: 1, expired: 1 }, plain), 'Unused waivers 1 · Expired waivers 1');
+  assert.equal(policyMessage({ ...none, ambiguous: 3, unmatched: 2 }, plain), 'Ambiguous matches 3 · Unmatched debt 2');
+  for (const invalid of [undefined, null, '3', -1, 2.5, Infinity, false]) {
+    assert.throws(() => policyMessage({ ...none, unused: invalid }, plain));
   }
 });
 

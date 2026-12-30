@@ -911,6 +911,38 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     }
   });
 
+  await step('P3 keep unused and expired waivers visible on a gate with no findings', async () => {
+    const directory = uri('gate-review');
+    const doc = JSON.parse(readFileSync(uri('tb/report.en.json').fsPath, 'utf8'));
+    const selected = JSON.parse(readFileSync(uri('tb/selected.json').fsPath, 'utf8'));
+    const { fingerprint, ruleId } = doc.findings[0];
+    const policy = JSON.stringify({ schema: 'kirima-lint.waivers/1',
+      entries: [{ fingerprint, ruleId, reviewer: 'reviewer', reason: 'unused', expires: '2000-01-01' }] });
+    const { configuration, profile, tool } = doc;
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    configuration.policyFiles = { waivers: { path: 'gate-review/policy.json', sha256: sha(policy) } };
+    const ordered = Object.fromEntries(Object.keys(configuration).sort().map((key) => [key, configuration[key]]));
+    selected.configuration = configuration;
+    doc.configSha256 = sha(JSON.stringify({ configuration: ordered, profile, tool }));
+    Object.assign(doc, { findings: [], clean: true, exitCode: 0, gate: 'pass', counts: { project: 0, external: 0 } });
+    const data = JSON.stringify(doc);
+    Object.assign(selected, { reportSha256: sha(data), exitCode: 0 });
+    mkdirSync(directory.fsPath);
+    try {
+      for (const [name, text] of [['report.json', data], ['selected.json', JSON.stringify(selected)], ['policy.json', policy]]) {
+        writeFileSync(vscode.Uri.joinPath(directory, name).fsPath, text);
+      }
+      const result = await api.lint.openGate(directory);
+      assert.equal(result?.gate, 'pass');
+      assert.equal(result.rows.length, 0);
+      assert.match(result.policy, /1.+1/);
+      assert.equal(vscode.languages.getDiagnostics(uri('tb/check.sv')).filter((d) => d.source === 'kirima-lint').length, 0);
+    } finally {
+      api.lint.clear();
+      rmSync(directory.fsPath, { recursive: true, force: true });
+    }
+  });
+
   await step('P5 open a lint gate directory, reject an older selection and a replaced report', async () => {
     const directory = uri('lint-run');
     const report = uri('lint-run/report.json');

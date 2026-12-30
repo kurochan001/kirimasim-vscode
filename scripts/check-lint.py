@@ -105,6 +105,51 @@ def check_project(binary: Path, root: Path) -> None:
         print(f"project {lang}: gate, receipt, known debt, new comparison and waiver matched")
 
 
+def check_policy(binary: Path, root: Path) -> None:
+    """Compare independent policy counts with native notes, including a clean gate."""
+    selected = json.loads((root / "tb/selected.json").read_bytes())
+    trial = root / "policy-check"
+    (trial / "tb").mkdir(parents=True)
+    name = "tb/check.sv"
+    source = trial / name
+    original = (root / name).read_text(encoding="utf-8")
+    source.write_text(original, encoding="utf-8")
+    line = next(line for line in original.splitlines() if "got != exp" in line)
+    command = [binary, "--profile", "tb", "--format"]
+    candidate = subprocess.run([*command, "baseline", name], cwd=trial, capture_output=True, timeout=30)
+    if candidate.returncode != 1:
+        raise RuntimeError("policy: expected a baseline candidate for the testbench warning")
+    entry, = json.loads(candidate.stdout)["entries"]
+    expired = dict(entry, reason="exercise the expiry check", reviewer="fixture", expires="2000-01-01")
+    reader = Service(Root(str(trial.resolve())), max_json_depth=64, max_frame_bytes=1 << 20)
+    for text, kind, target, notes, code in (
+        (original.replace(line, line + "\n" + line), "baseline", entry, ["ambiguous"], 1),
+        (original.replace("got != exp", "got !== exp"), "baseline", entry, ["unmatched"], 0),
+        (original.replace("got != exp", "got !== exp"), "waivers", expired, ["expired", "unused"], 0),
+        (original, "waivers", expired, ["expired"], 1),
+    ):
+        source.write_text(text, encoding="utf-8")
+        policy = trial / "policy.json"
+        policy.write_text(json.dumps({"schema": f"kirima-lint.{kind}/1", "entries": [target]}))
+        selected["configuration"]["policyFiles"] = {kind: {"path": policy.name,
+                                                           "sha256": hashlib.sha256(policy.read_bytes()).hexdigest()}}
+        selected["inputs"][0]["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+        (trial / "selected.json").write_text(json.dumps(selected))
+        for lang in ("en", "ja"):
+            result = subprocess.run([*command, "json", "--lang", lang, "--" + kind, policy.name, name],
+                                    cwd=trial, capture_output=True, timeout=30)
+            report = json.loads(result.stdout)
+            if result.returncode != code or sorted(n["kind"] for n in report["policyNotes"]) != notes:
+                raise RuntimeError(f"policy {lang}: expected exit {code} and {notes}")
+            (trial / "report.json").write_bytes(result.stdout)
+            run = reader.open({"path": "report.json", "lintSelection": "selected.json"})
+            counts = run["policyCounts"]
+            if run["clean"] != (code == 0) or sum(counts.values()) != len(notes) or any(counts[k] != 1 for k in notes):
+                raise RuntimeError(f"policy {lang}: counts or gate differ for {notes}")
+            reader.close({"runId": run["runId"]})
+        print(f"policy en/ja: {', '.join(notes)} matched on exit {code}")
+
+
 def check_mixed(binary: Path, root: Path) -> None:
     """Build the selection before running the tool. Do not trust the report for expected inputs."""
     config = root / "mixed.toml"
@@ -172,6 +217,7 @@ if __name__ == "__main__":
                         help="also check macro argument locations and randomization constraints")
     parser.add_argument("--project", action="store_true",
                         help="use the mixed project with review status and receipts instead of the original P1 fixtures")
+    parser.add_argument("--policy", action="store_true", help="also compare baseline and waiver counts with policyNotes")
     parser.add_argument("--mixed", action="store_true", help="also check a CLI with TOML and setupFiles support")
     parser.add_argument("binary", type=Path, help="trusted kirima-lint executable")
     parser.add_argument("--includes", action="store_true", help="also check a CLI that records inputs[].includes")
@@ -186,6 +232,8 @@ if __name__ == "__main__":
             check(binary, root)
         if args.arguments:
             check_arguments(binary, root)
+        if args.policy:
+            check_policy(binary, root)
         if args.mixed:
             check_mixed(binary, root)
         if args.includes:

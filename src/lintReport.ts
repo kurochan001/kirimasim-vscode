@@ -122,6 +122,26 @@ export function finding(row: ListItem, t: Translate): Finding {
     details: [header, source.message, ...(waiver ? [waiver.label, waiver.reason] : []), ...evidence, ...references].join('\n\n') };
 }
 
+/** Counts are independent of the gate and may overlap, for example an expired, unused waiver. */
+export function policyMessage(raw: unknown, t: Translate): string {
+  if (!isObject(raw)) {
+    throw new Error(t('Malformed lint finding.'));
+  }
+  const count = (name: string) => {
+    const n = raw[name];
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) {
+      throw new Error(t('Malformed lint finding.'));
+    }
+    return n;
+  };
+  const ambiguous = count('ambiguous');
+  const debt = count('unmatched');
+  const unused = count('unused');
+  const expired = count('expired');
+  return [ambiguous && t('Ambiguous matches {0}', ambiguous), debt && t('Unmatched debt {0}', debt),
+    unused && t('Unused waivers {0}', unused), expired && t('Expired waivers {0}', expired)].filter(Boolean).join(' · ');
+}
+
 /** The short digest is a display hint only. Never print the values of user defines. */
 export function configurationLabel(profile: unknown, digest: unknown, t: Translate): string {
   if ((profile !== 'rtl' && profile !== 'tb' && profile !== 'mixed')

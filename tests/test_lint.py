@@ -474,6 +474,26 @@ class LintTests(unittest.TestCase):
         today.return_value = "2026-12-31"
         self.assertEqual(self.reader.check({"runId": view["runId"], "paths": []})["unchecked"], [])
 
+    def test_a_clean_lint_report_can_have_unmatched_debt_and_unused_expired_waivers(self):
+        self.doc.update(findings=[], counts={"project": 0, "external": 0}, clean=True, gate="pass", exitCode=0)
+        unused = self.waiver("2000-01-01") | {"fingerprint": "e" * 32}
+        self.set_policies(baseline=[self.policy_key()], waivers=[unused])
+        view, rows = self.open()
+        self.assertEqual((view["clean"], view["gate"], rows), (True, "pass", []))
+        self.assertEqual(view["policyCounts"], {"unmatched": 1, "unused": 1, "expired": 1, "ambiguous": 0})
+
+    def test_count_ambiguous_keys_once_even_without_a_policy_and_ignore_unverified_note_text(self):
+        self.doc["findings"] *= 3
+        self.doc["counts"]["project"] = 3
+        self.doc["policyNotes"] = [{"kind": "unused", "message": "do not display"} | self.policy_key()]
+        self.save()
+        view, rows = self.open()
+        self.assertEqual(len(rows), 3)
+        self.assertNotIn("do not display", str(view))
+        self.assertEqual(view["policyCounts"], {"unmatched": 0, "unused": 0, "expired": 0, "ambiguous": 1})
+        self.set_policies(waivers=[self.waiver("2000-01-01")])
+        self.assertEqual(self.open()[0]["policyCounts"], {"unmatched": 0, "unused": 0, "expired": 1, "ambiguous": 1})
+
     def test_one_review_cannot_approve_two_occurrences_or_just_one_of_them(self):
         other = self.finding.copy()
         self.doc["findings"].append(other)

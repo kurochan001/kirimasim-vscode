@@ -286,7 +286,7 @@ def expired_waiver(opened: Opened) -> str | None:
     return None
 
 
-def _check_policy(entries: Policy, findings: list[Record]) -> None:
+def _check_policy(entries: Policy, findings: list[Record]) -> dict[str, int]:
     """Only a unique rule and fingerprint pair can inherit a review decision."""
     counts = Counter((f["ruleId"], f["fingerprint"]) for f in findings if "fingerprint" in f)
     today = _today()
@@ -306,6 +306,15 @@ def _check_policy(entries: Policy, findings: list[Record]) -> None:
         _require(status == expected, "status")
         if status == "waived":
             _require(entry == finding["waiver"], "waiver")
+
+    # A clean report can still leave policy entries unmatched. These categories can overlap.
+    notes = {"ambiguous": sum(n > 1 for n in counts.values()), "unmatched": 0, "unused": 0, "expired": 0}
+    for key, entry in entries.items():
+        if key not in counts:
+            notes["unused" if "expires" in entry else "unmatched"] += 1
+        if "expires" in entry and entry["expires"] < today:
+            notes["expired"] += 1
+    return notes
 
 
 def _location(raw: Any) -> Record | None:
@@ -557,7 +566,7 @@ def read(root: Root, params: Record, depth: int) -> Opened:
             else:
                 for row in by_file[path]:
                     row["reason"] = "encoding"
-    _check_policy(entries, findings)
+    policy_counts = _check_policy(entries, findings)
     for item in items:
         span = item.row.get("range")
         if not span or span[0] != span[2] or item.row.get("file") not in testbenches:
@@ -567,7 +576,7 @@ def read(root: Root, params: Record, depth: int) -> Opened:
     for f in sources:
         root.check_version(os.path.join(root.real, f.rel), f.info, field=f.rel)
     summary = {"profile": doc["profile"], "gate": doc["gate"], "clean": doc["clean"], "configSha256": identity,
-               "editors": editors, "watchedPaths": [f.rel for f in sources] + list(missing)}
+               "policyCounts": policy_counts, "editors": editors, "watchedPaths": [f.rel for f in sources] + list(missing)}
     expiry = min((f["waiver"]["expires"] for f in findings if f["status"] == "waived"), default=None)
     deadline = (_path(doc["configuration"]["policyFiles"]["waivers"]["path"]), expiry) if expiry else None
     return Opened("lint", summary, {"lint": items}, sources=sources, missing_inputs=missing, lint_waiver=deadline)

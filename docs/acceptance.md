@@ -87,6 +87,8 @@ With the mixed project at `50404d8` run `python3 -I -B scripts/check-lint.py --p
 
 Open two reports in separate workspace folders. Check the profile and digest prefix against each report. The palette action lists both sets of findings. The notification action lists only its own. Reopen the same report and check that the earlier notification no longer opens a list.
 
+Add `--policy` to the `--project` check to compare ambiguous matches, unmatched debt and expired or unused waivers with `policyNotes` in both languages. A clean gate with an expired, unused waiver must report both counts and no editor marks.
+
 Use **Show Lint Findings…** to find `fixture-only`. The waived item should show 2099-12-31 UTC. Select it and check the reason about `demonstrate_skip`. The waived comparison should have neither a mark nor a Quick Fix.
 
 Run **Open Lint Gate…** on the `en` and `ja` directories of the mixed example. Each must report a failed policy, one new finding, one known debt and one waived finding. Point it at a copy without a receipt or append whitespace to one report. Neither is usable. Restricted Mode must start no service.

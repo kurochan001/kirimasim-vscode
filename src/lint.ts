@@ -5,7 +5,7 @@ import { Comparison, comparisons } from './lintComparison';
 import { LintDiff } from './lintDiff';
 import type { ServiceClient } from './client';
 import {
-  configurationLabel, editorHash, finding, Finding, gateMessage, LintLocation, reportMessage, Span, summaries, targets, waiverDelay,
+  configurationLabel, editorHash, finding, Finding, gateMessage, LintLocation, policyMessage, reportMessage, Span, summaries, targets, waiverDelay,
 } from './lintReport';
 import { ListResult, OpenResult, ServiceError } from './protocol';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
@@ -32,6 +32,7 @@ const pickLocation: ChooseLocation = (items) => vscode.window.showQuickPick(item
 interface Selection {
   token: symbol;
   config: string;
+  policy: string;
   gate: 'pass' | 'fail';
   rows: Finding[];
 }
@@ -317,8 +318,9 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     }
   }
 
-  private notify({ gate, rows, config, token }: Selection, regression: boolean): void {
-    const message = (regression ? gateMessage : reportMessage)(gate, rows, t) + ' · ' + config;
+  private notify({ gate, rows, config, policy, token }: Selection, regression: boolean): void {
+    const outcome = (regression ? gateMessage : reportMessage)(gate, rows, t);
+    const message = [outcome, policy, config].filter(Boolean).join(' · ');
     if (!rows.length) {
       void vscode.window.showInformationMessage(message);
       return;
@@ -371,7 +373,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
         rows.push(...page.items.map((item) => finding(item, t)));
         cursor = page.next;
       } while (cursor);
-      const result: Selection = { gate: opened.gate, rows, token, config };
+      const result: Selection = { gate: opened.gate, rows, token, config, policy: policyMessage(opened.policyCounts, t) };
       const report: Report = { ...result, id: opened.runId, folder, client, hashes: targets(opened.editors),
         paths: opened.watchedPaths.map((name) => vscode.Uri.joinPath(folder.uri, name)), watcher: vscode.Disposable.from() };
       if (!this.clean(report)) {

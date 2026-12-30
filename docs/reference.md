@@ -215,6 +215,8 @@ If the file differs from its record, Surfer does not start. Restore the original
 
 ### Saved lint findings
 
+Both lint commands that open a report include [review counts](lint.md#verify-review-decisions) when an approval is unmatched, unused or expired, or several findings share a key. These counts can appear even on a clean pass.
+
 The notification for a verified report opens only [that selection](lint.md#identify-the-selected-configuration). **Show Lint Findings…** in the palette includes all active reports. Search by folder name or the first 12 digits of the configuration digest.
 
 **Cannot verify the lint report** means no editor marks were set. Check the run selection, input hashes, supported schema and whether analysis completed. A finding with a missing or invalid range, a macro expansion, an external file or a waiver remains in **Show Lint Findings…** with the reason. Only a matching language diagnostic with the same original ID, origin, range and message suppresses a duplicate. Hover information remains available.

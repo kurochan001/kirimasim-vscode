@@ -1263,5 +1263,9 @@
   "Cannot verify the lint gate. Choose the original report.json and selected.json folder. {0}": "lint 判定を照合できません。元の report.json と selected.json を保存したフォルダーを選んでください。{0}",
   "Reviewed by {0} · Valid through {1} UTC": "確認者 {0} · 有効期限 {1}（UTC）",
   "Waiver reason: {0}": "除外の理由　{0}",
-  "A lint waiver expired. Run lint again and open the new report.": "lint の除外の有効期限が切れました。lint を再実行し、新しい報告を開いてください。"
+  "A lint waiver expired. Run lint again and open the new report.": "lint の除外の有効期限が切れました。lint を再実行し、新しい報告を開いてください。",
+  "Ambiguous matches {0}": "照合先が複数 {0} 件",
+  "Unmatched debt {0}": "一致しない既知の負債 {0} 件",
+  "Unused waivers {0}": "未使用の除外 {0} 件",
+  "Expired waivers {0}": "期限切れの除外 {0} 件"
 }
