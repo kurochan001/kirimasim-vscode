@@ -2,11 +2,11 @@
 
 [日本語](glossary.ja.md) · [README](../README.md) · [Reference](reference.md) · [FAQ](faq.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-29
+Draft specification 0.2 · Updated 2026-12-30
 
 Short explanations of the terms used in the documents of this extension. The exact definitions are in the [specification](spec.md) and the [interfaces](interfaces.md); where this glossary disagrees with them, the specification holds. Examples are taken from the bundled [formal example](example/report.json), [simulation result](example/runs/example/idle-result.json) and [UNR scan](example/scan/report.json).
 
-[Position and stages](#position-and-stages) · [VS Code terms](#vs-code-terms) · [UVM projects](#uvm-projects) · [Reader service and protocol](#reader-service-and-protocol) · [Handling results](#handling-results) · [Simulation and coverage](#simulation-and-coverage) · [Formal verification](#formal-verification) · [UNR](#unr) · [Regression tests](#regression-tests) · [Waveforms and future integration](#waveforms-and-future-integration) · [Requirement and test IDs](#requirement-and-test-ids)
+[Position and stages](#position-and-stages) · [VS Code terms](#vs-code-terms) · [UVM projects](#uvm-projects) · [Reader service and protocol](#reader-service-and-protocol) · [Handling results](#handling-results) · [Lint](#lint) · [Simulation and coverage](#simulation-and-coverage) · [Formal verification](#formal-verification) · [UNR](#unr) · [Regression tests](#regression-tests) · [Waveforms and future integration](#waveforms-and-future-integration) · [Requirement and test IDs](#requirement-and-test-ids)
 
 ## Position and stages
 
@@ -84,6 +84,18 @@ Short explanations of the terms used in the documents of this extension. The exa
 | Origin (`origin`) | Where in the original file a displayed value came from, for example `properties[0]` |
 | Comparison (UI-09) | Laying out the same point from separate runs. It creates no new verification result, and clearing it returns to the display of each run |
 | Fixed data, bundled example | The files under `docs/example`, which the tests and the examples of the documents use. The UNR completion record holds hashes of their raw bytes, so they keep LF line endings and are never reformatted |
+
+## Lint
+
+| Term | Meaning |
+|---|---|
+| [Selection](lint.md#open-a-report) | A separate record of the tool, profile, configuration and input hashes for a run. The reader checks the report against it |
+| [Gate](lint.md#open-a-pre-regression-lint-gate) | The lint decision before a regression. Exit 0 means pass, 1 means fail, and 2 or 3 means incomplete. A pass can have findings. The gate does not report whether DUT tests ran |
+| Receipt | The pair `reportSha256` and `exitCode` in `selected.json`. It binds a selection to the exact report bytes and recorded exit code |
+| Configuration digest | `configSha256` identifies the tool, profile and configuration. Only the first 12 digits appear in the list. The reader checks the full digest |
+| Fingerprint | The value paired with `ruleId` to match a finding to a review. If the pair occurs more than once, all occurrences stay new |
+| Known debt | A finding acknowledged in the baseline. It remains visible and does not by itself fail the gate |
+| [Waiver](lint.md#verify-review-decisions) | A reviewed exception with a reason, reviewer and inclusive UTC expiry date. Waived findings remain in the list without editor marks |
 
 ## Simulation and coverage
 

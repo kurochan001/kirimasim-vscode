@@ -12,7 +12,7 @@
 | [Desktop and T21](docs/acceptance.md#t21-on-the-workspace-host) | 79 trusted checks on macOS and 74 on WSL2, plus the generated UVM project and Restricted Mode on each. WSL2 recorded the five viewer steps as `skip`. T21 passed separately on WSL2 |
 | Real tools | Both hosts passed V1 and U0 with kirimasim 0.7.1. Only macOS has Surfer and the formal checkers. The formal checkers passed at the earlier merge `4f28c43`, and [again on 2026-12-28](docs/history.md#reports-of-the-current-native-checker-io-03-t27) with kirimasim-formal-native `87a0a30`. [`9a999e5`](docs/history.md#designs-without-a-clock-in-native-reports-io-03) and [`e0c0b80`](docs/history.md#a-review-of-the-readers-io-03-io-06-ui-09) passed too |
 
-**Development build.** The [T50 checks](docs/history.md#retrying-a-failed-transient-step-t50-2026-12-29) include a real kirimaspice and a comparison with v0.0.5. At `0943c4d`, `./check.sh` passed on macOS and Ubuntu with 617 Python and 291 TypeScript tests. One development VSIX passed 122 steps on each host in each of VS Code 1.90.0 and 1.151.1, including the [saved lint reports](docs/lint.md). Ubuntu used the x86-64 simulator under emulation on arm64. Start at [AGENTS.md](AGENTS.md).
+**Development build.** The [T50 checks](docs/history.md#retrying-a-failed-transient-step-t50-2026-12-29) include a real kirimaspice and a comparison with v0.0.5. Clean builds of `0de9dce` passed `./check.sh` on macOS and Ubuntu under both Python 3.12 and 3.14, with 617 Python and 291 TypeScript tests per run. Ubuntu reproduced the [tested VSIX](docs/acceptance.md#integration-results) from `0943c4d` byte for byte. The package passed 122 steps on each host in each of VS Code 1.90.0 and 1.151.1, including the [saved lint reports](docs/lint.md). Ubuntu used the x86-64 simulator under emulation on arm64. Start at [AGENTS.md](AGENTS.md).
 
 | Item | Status and next check |
 |---|---|
@@ -98,7 +98,7 @@ Before a push from macOS, the [local check](README.md#building-and-testing) runs
 
 | Choice | Reason |
 |---|---|
-| VS Code `^1.90.0` | The code compiles against `@types/vscode` 1.90, and every API it uses is older: workspace trust (1.57), `vscode.l10n` (1.73), tree views, text document content providers and file system watchers. The lower bound was tested on Ubuntu 24.04 |
+| VS Code `^1.90.0` | The code compiles against `@types/vscode` 1.90, and every API it uses is older: workspace trust (1.57), `vscode.l10n` (1.73), tree views, text document content providers and file system watchers. The lower bound was tested on macOS and Ubuntu 24.04 |
 | Python 3.12 or later | The specification names Python 3.12, and kirimasim-unr, which wrote the UNR data, runs on it. The service uses only the standard library. `service/main.py` refuses an older Python with exit code 3 and a one-line message, which the extension shows as `UNAVAILABLE`. Tried with 3.12.14 and 3.14.7 |
 | One runtime npm package | [elkjs](README.md#license) 0.12.2 places the nodes of schematics. It is pinned, unmodified and loaded from its own files, only in the worker of [the page](media/schematic/page.js). Everything else is for development. `@vscode/test-electron` is not taken in: `npm run test:vscode` starts the installed VS Code |
 | One service per root | The service starts at the first open in a workspace folder, with that folder as `--root`, and every reference is resolved inside it (ENV-06). Removing the folder stops only its service |

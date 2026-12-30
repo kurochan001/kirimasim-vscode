@@ -8,6 +8,24 @@ For each run record the host, tool versions, commit, input hashes, expected and 
 
 ## Integration results
 
+### Development build checked on 2026-12-30
+
+The [desktop record](history.md#packaged-extension-saved-lint-reports-and-real-simulators-2026-12-30) covers a single VSIX built at `0943c4d`. The subsequent documentation commit `0de9dce` passed the following clean builds. Ubuntu reproduced the tested VSIX byte for byte.
+
+| Check | macOS arm64 | Ubuntu 24.04 arm64 |
+|---|---|---|
+| `./check.sh` on each Python version | 3.12.14 and 3.14.7 | 3.12.3 and 3.14.7 |
+| Tests per interpreter | 617 Python, 291 TypeScript | 617 Python, 291 TypeScript |
+| Japanese localization | 1,269 messages and 79 package keys | 1,269 messages and 79 package keys |
+| VS Code 1.90.0 and 1.151.1 | 122 steps each, including Restricted Mode | 122 steps each, including Restricted Mode |
+| Real kirimaspice on each editor | `spice-values`, `spice-no-retry` and `spice-retry` passed | The same three suites passed |
+
+The macOS kirima-lint CLI generated 720 cases. The reader on both hosts agreed on all findings, including 516 primary and 1,692 related ranges. This is separate from the 48 cases in `scripts/check-lint.py --current`.
+
+The x86-64 Linux package of kirimasim 0.7.5 ran under emulation. Physical x86-64 Linux, WSL2 and Remote SSH remain open for the new checks. The desktop suite did not exercise manual notification clicks or keyboard navigation.
+
+### Earlier acceptance checks
+
 V0, V1 and V2 were accepted on 2026-12-23.
 
 **Schematics from a real kirimasim, reruns and coverage views.** macOS and Ubuntu ran them at `a87ab79`, and WSL2 at `d6e101d`. Ubuntu first replaced WSL2, whose machine was broken. See the records of [Ubuntu](history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) and [WSL2](history.md#schematics-reruns-and-coverage-views-on-wsl2-v3-run-01run-03-t14).

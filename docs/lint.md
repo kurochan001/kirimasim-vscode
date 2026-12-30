@@ -2,7 +2,13 @@
 
 [日本語](lint.ja.md) · [README](../README.md) · [Extension specification](spec.md) · [kirima-lint roadmap](https://github.com/kurochan001/kirima-lint/blob/main/docs/PLAN.md#vscode-plan)
 
-**Development builds support P1, the related locations in P2 and read-only comparison previews in P3.** Read a saved `kirima-lint.report/1` report without installing or running the CLI. The P numbers belong to kirima-lint. The extension keeps its V0–V4 milestones.
+**Use a development build of the extension.** The v0.1.0 release predates lint support. You can read a saved `kirima-lint.report/1` report without installing or running the CLI. The P numbers below refer to kirima-lint. The extension uses V0–V4.
+
+| Available now | Still open |
+|---|---|
+| P1 saved reports, P2 [declarations and macro arguments](#macro-arguments-and-randomization) | P2 automatic lint on save requires a decision on RUN-01 |
+| P3 [read-only comparison previews](#preview-a-comparison) and [review checks](#verify-review-decisions) | Applying a fix and rerunning lint |
+| P5 diagnostics in unopened files and [opening a lint gate folder](#open-a-pre-regression-lint-gate) | Opening the corresponding report directly from a kirimasim-regress run record |
 
 ## Open a report
 

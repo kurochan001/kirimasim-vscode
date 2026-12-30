@@ -4,6 +4,8 @@
 
 Run SystemVerilog simulations with [kirimasim](https://github.com/kurochan001/kirimasim) and look into the results without leaving VS Code. Compare what simulation missed with what formal verification reached, open the RTL behind a count, and draw a module as a schematic.
 
+**Review saved SystemVerilog lint results.** In the development build, choose **Open Lint Report…** for a report and an independent selection, or **Open Lint Gate…** for a [pre-regression gate folder](lint.md#open-a-pre-regression-lint-gate). **Problems** also covers unopened files. **Show Lint Findings…** includes waiver details. No lint installation is required. The v0.1.0 release predates these commands.
+
 For analog circuits, use [kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5). [Build it from source](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/README.md#building) on the workspace host and set `kirimasim.spicePath` to its executable. Open a trusted `.sp` file, then choose **Open SPICE Schematic** or **Run SPICE Netlist…**. The first [extension release, v0.1.0](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0), predates these commands. [Build the extension from main](../README.md#building-and-testing) to try them.
 
 The extension compares results only after it has checked that they come from the same design. It never shows an undecided result as proven. Saved results are read-only, and each run writes to a new directory.
@@ -16,6 +18,7 @@ The extension compares results only after it has checked that they come from the
 | --- | --- |
 | [Open and compare saved results](../README.md#using-v0) of simulation, formal verification, UNR and regressions | Nothing |
 | [Show saved lint findings](lint.md) in editable SystemVerilog source | A kirima-lint report and an independent selection |
+| [Check a pre-regression lint decision](lint.md#open-a-pre-regression-lint-gate) | A folder with `report.json` and `selected.json` containing the report digest and exit code |
 | [Run a simulation](../README.md#running-kirimasim-v1), view its coverage and open the RTL behind a count | kirimasim |
 | [Inspect a design](../README.md#viewing-a-saved-design-v1) and [draw schematics](../README.md#drawing-a-schematic-v3) | kirimasim 0.7.4 or later |
 | [Draw the circuit of a SPICE netlist](../README.md#drawing-a-spice-netlist-s2) beside the text | [kirimaspice](https://github.com/kurochan001/kirimaspice) 0.0.4 or later |

@@ -24,7 +24,7 @@ The extension checks that simulation, formal verification and UNR results come f
 
 The extension needs desktop VS Code 1.90 or later and Python 3.12 or later, on Linux, macOS or Windows with WSL2.
 
-**For SPICE, use the extension from `main`.** The published v0.1.0 VSIX predates SPICE support. In a checkout of this extension's `main`, run `npm ci` and `npm run package` with [the build requirements](#building-and-testing). Install the resulting VSIX using steps 2 and 3 below. A development package can have the same filename as the release. See [which kirimaspice to use](#spice-versions).
+**For lint and SPICE, build the development VSIX.** The published [v0.1.0](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0) predates both command sets. In a checkout with these features, run `npm ci` and `npm run package` with [the build requirements](#building-and-testing). Install that file using steps 2 and 3 below. The development build still uses version 0.1.0, so check where the VSIX came from. See [saved lint reports](#saved-lint-reports) and [SPICE versions](#spice-versions).
 
 1. Download `kirimasim-vscode-0.1.0.vsix` from the [releases](https://github.com/kurochan001/kirimasim-vscode/releases).
 2. For files in WSL2 or on an SSH host, first open a folder there, so that the extension is installed on that side.
@@ -67,6 +67,8 @@ For the [FSM waveforms and schematic](#fsm-waveforms-and-schematic), [design hie
 
 ## Development status
 
+**Development build · 2026-12-30.** The [tested VSIX](docs/acceptance.md#integration-results) passed 122 steps in each combination of macOS and Ubuntu with VS Code 1.90.0 and 1.151.1. It includes [lint review](#saved-lint-reports), [SPICE](#spice-versions) and navigation to [individual error locations](#error-places). Checks of these additions on WSL2 and Remote SSH are pending.
+
 **2026-12-27 · [0.1.0](CHANGELOG.md) is the first release.** It is a VSIX on GitHub and not on the Marketplace. The package [passed on macOS and WSL2](docs/history.md#the-package-of-010). V0, V1 and V2 were accepted on 2026-12-23, including [New UVM Project](#new-uvm-project) and [waveforms in Surfer](#opening-a-waveform-in-surfer-v2). The code at `e305ac5` passed on [macOS](docs/history.md#acceptance-of-v2) and, except for Surfer, on [Windows 11 with WSL2](docs/history.md#wsl2-checks-of-the-v2-features) with kirimasim 0.7.1.
 
 | Stage | Scope | Status |
@@ -95,9 +97,14 @@ See the [completion criteria](docs/spec.md#7-implementation-order-and-completion
 
 ## Saved lint reports
 
-In the trusted folder where kirima-lint ran, use **Kirimasim: Open Lint Report…** to select the report and its independently saved configuration and inputs. For a [recorded exit code and digest](docs/lint.md#open-a-report-with-its-recorded-exit-code), choose both files from the same run and language. **Problems** includes verified findings in unopened files. Open the source to see the exact expressions, line-end summaries and hovers. **Show Lint Findings…** also lists findings without a verified range. Place the cursor on a marked expression and choose **Show Related Lint Locations…** to follow a verified declaration. For `KL-TB-001` use **Preview Lint Comparison…** to [compare ways of handling X and Z](docs/lint.md#preview-a-comparison) without editing the file. [Try the RTL and testbench examples](docs/lint.md#open-a-report) without a CLI.
+Open the trusted workspace folder where kirima-lint ran. You can review saved output without installing the CLI. [Try the bundled examples](docs/lint.md#open-a-report).
 
-For a saved `report.json` and `selected.json` pair with a receipt, use **Kirimasim: Open Lint Gate…** and select the [gate output folder](docs/lint.md#open-a-pre-regression-lint-gate).
+| What you have | Command |
+|---|---|
+| A report and an independent record of the configuration and inputs | **Kirimasim: Open Lint Report…**. Choose the report, then the selection. If it includes a digest and exit code, use the [exact report from the same run and language](docs/lint.md#open-a-report-with-its-recorded-exit-code) |
+| A folder containing `report.json` and `selected.json` with `reportSha256` and `exitCode` | **Kirimasim: Open Lint Gate…**. Choose the [gate folder](docs/lint.md#open-a-pre-regression-lint-gate). The result describes lint only. Check the regression record for DUT test status |
+
+**Problems** includes checked ranges in unopened files. **Show Lint Findings…** lists all active reports, including [reviewed waivers](docs/lint.md#verify-review-decisions) and [macro arguments](docs/lint.md#macro-arguments-and-randomization). The notification opens only its own report. Use **Show Related Lint Locations…** on a marked expression to follow a declaration. For `KL-TB-001`, **Preview Lint Comparison…** [compares ways of handling X and Z](docs/lint.md#preview-a-comparison). Lint review leaves the source unchanged. Running lint on save remains a proposal.
 
 ## New UVM Project
 
@@ -312,9 +319,11 @@ Even with exit code 0 and `finish`, check the simulation row in **Runs** or **Co
 
 When the simulator reports a first error, expand the result in **Runs**. Select **First error** with the file icon to open a read-only preview of the checked input. The original byte column stays visible in Runs. If only the line is certain, the cursor goes to its start. A verified `error` or `fatal` with a message and column also appears in **Problems** for the preview.
 
+### Error places
+
 **Find a later error.** Expand a simulation in **Runs** or a failed attempt in **Regression**. Each location shows its count, first time, file, line, scope and first message, in order of first report. Select a row for the full message. **Go to Source** opens the checked input for a simulation or the current file marked *provenance unverified* for an attempt. **Open Waveform in Surfer…** suggests the first time at that location, even when the waveform comes from a diagnostic rerun. Check the attempt number before accepting.
 
-This needs a result with [`error_places`](https://github.com/kurochan001/kirimasim/commit/41245c269). The simulator lists up to 100 locations and counts further **reports**, including repeats. Older results still show the first error. A UVM runner message stays separate. If the attempt contains several results, expand the desired `result.json`.
+The extension shows the first error for results from kirimasim v0.7.5. The full list needs a later simulator result with [`error_places`](https://github.com/kurochan001/kirimasim/commit/41245c269). The simulator lists up to 100 locations and counts further **reports**, including repeats. Older results still show the first error. A UVM runner message stays separate. If the attempt contains several results, expand the desired `result.json`.
 
 Keep `result.json`, `request.json` and `completion.json` together in the original run directory. Changes or unsaved edits invalidate the preview and its diagnostic. Older results and locations outside the selected inputs keep their reported coordinates.
 

@@ -405,11 +405,12 @@ They appear under the result in **Runs**. The result stays readable.
 
 ## Features by host
 
-**Tested** and **Earlier** both mean a recorded check with the real tools. **Earlier** marks one made before the versions in the [integration results](acceptance.md#integration-results).
+**Tested** means the feature passed a recorded check. **Earlier** marks a check with an older combination of tools. See [integration results](acceptance.md#integration-results) for versions and scope. The lint row covers opening saved reports. The CLI that generated the reports ran on macOS.
 
 | Feature | macOS | Linux | Windows 11 with WSL2 | Remote SSH to Linux | Restricted Mode |
 | --- | --- | --- | --- | --- | --- |
 | Open and compare saved results | Tested | Tested | Tested | Tested | No |
+| [Review saved lint reports and pre-regression gates](lint.md) | Tested | Tested | Not tested | Not tested | No |
 | Simulate, inspect and open RTL from coverage | Tested | Tested | Tested | Tested | No |
 | Draw a schematic | Tested | Tested | Tested | Tested | No |
 | Draw a SPICE netlist and move its symbols | Tested | Tested | Not tested | Not tested | No |
@@ -433,6 +434,7 @@ Native Windows, the browser version of VS Code and virtual workspaces are [not s
 | Command at the repository root | What it checks |
 |---|---|
 | `./check.sh` | The working tree with the selected Python. Run `npm ci` first to include the extension |
-| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | Compare four reports with the original P1 examples (`69acccd`). Use `--project` for the bilingual mixed project with gate receipts (`50404d8`). Add `--arguments` for macro and randomization locations, and `--mixed --includes` for configuration and header changes |
+| `python3 -I -B scripts/check-lint.py --current /path/to/kirima-lint` | Check a current trusted CLI against [48 range cases](acceptance.md#saved-lint-reports-p1), saved examples and SARIF. Includes `--project --arguments --policy --mixed --includes` |
+| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | Compare all fields of the original four P1 reports at `69acccd`. For the mixed gate receipts alone, add `--project`. For approval counts add `--policy` to `--project` |
 | `./scripts/check-macos.sh [revision]` | The committed tree, by default `HEAD`, on a local Mac with Node.js 24 and Python 3.12 and 3.14. See [hook setup](../README.md#building-and-testing) |
 | `gh workflow run ci.yml --ref main` | Starts the macOS 26 release check on GitHub for the remote `main`. Pushes run on Ubuntu 24.04 |

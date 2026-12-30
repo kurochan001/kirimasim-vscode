@@ -2,7 +2,7 @@
 
 [English](spice.md) · [README](../README.ja.md) · [要求仕様](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [UVM 計画](uvm.ja.md#uvm-連携計画) · [用語集](glossary.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
-**2026年12月29日現在**　[S0 の試作](spice-s0.ja.md)を終え、拡張機能の `main` に S1〜S5 と S7 を実装しました。S6 は未着手です。正式版で使える機能と再試行に必要な版は[対応バージョン](../README.ja.md#kirimaspice-の対応バージョン)を参照してください。[段階](#段階)と[承認事項](#承認事項)も記載しています。
+**2026年12月30日現在**　[S0 の試作](spice-s0.ja.md)を終え、拡張機能の `main` に S1〜S5 と S7 を実装しました。S6 は未着手です。正式版で使える機能と再試行に必要な版は[対応バージョン](../README.ja.md#kirimaspice-の対応バージョン)を参照してください。[段階](#段階)と[承認事項](#承認事項)も記載しています。
 
 [kirimaspice](https://github.com/kurochan001/kirimaspice) が回路を読み、解析を実行します。拡張機能はネットリスト、回路図、波形を相互に結び、ネットリストの編集と過渡解析の制御を行います。S0〜S7 は V0〜V4、U0〜U9、UNR の各段階と分けて進めます。
 
@@ -233,6 +233,8 @@ S5 ではまず、**実行が失敗した後**に印を表示します。検証�
 
 **同じステップの再試行（T50）**　[制御プロトコル](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.ja.md)
 の `retryStep/1` を使います。v0.0.5 にはありません。
+
+[VSIX のデスクトップ試験](acceptance.ja.md#統合試験の結果)で、macOS と Ubuntu の両方で固定刻みと可変刻みを確認しました。v0.0.5 タグからのビルドは収束失敗の 4 例すべてで終了コード 1 を返しました。公開後の `60f1a7ae` は `--help` に `retryStep/1` が出なくても再試行できます。サービスは制御プロトコルで対応を確認してから再試行を有効にします。
 
 - 拡張機能とサービスの間では、サービスが返す `hello` に任意の `features` 配列を追加します。
   その中に `spice.retryStep/1` があるときだけ、新しい拡張機能が `runs.start` に `retryStep:true` を付けます。

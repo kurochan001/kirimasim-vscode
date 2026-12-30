@@ -18,6 +18,7 @@ The reference explains the messages in capital letters and those of **Go to Sour
 
 ## Lint marks are missing
 
+- If the commands are missing, check the VSIX you installed. The published v0.1.0 has no lint commands. A [development build](../README.md#installing) can show the same version. Install it on the workspace host and open a trusted folder.
 - Use [Open Lint Report…](lint.md) in the trusted folder where the CLI ran. Select a separate `selected.json` for the same run. An incomplete or unsupported report opens only as text.
 - **Open Lint Gate…** requires the same run’s `report.json` and `selected.json` with both `reportSha256` and `exitCode`. If analysis is incomplete, inspect the diagnostics and `stderr.txt` if present. A lint failure alone gives no DUT test status. For a legacy selection use **Open Lint Report…**.
 - If `selected.json` includes `reportSha256` and `exitCode`, use the original report from that run, in the same language, with no whitespace changes. A mismatch calls for the correct pair or a fresh run. Keep both fields.
@@ -204,7 +205,7 @@ More messages are in the reference, for [drawing](reference.md#when-a-spice-netl
 | **Several open regressions fit, and this older file has no hash of the results. …** | The file was written before kirimasim-regress `5133ed7` | Close the others, or make the file again with a newer version |
 | **invalid or shared log directory** | Two attempts name the same log, or the directory cannot be used | The verdicts stay. Restore separate logs to preview them |
 | **Attempt log preview expired. Check the file and choose Preview Attempt Log again.** | A log in the preview changed or was edited | Choose **Preview Attempt Log** again |
-| No error list was recorded | An older result or a missing result file | Check the first error. For a list, run again with a build that writes `error_places` |
+| No error list was recorded | An older result or a missing result file | Check the first error. For a list, use a [build after kirimasim v0.7.5](../README.md#error-places) that writes `error_places` and run again |
 | The error list is malformed or cannot be read | Invalid fields, a shared directory or a changed result | Check the selected `result.json` and reopen the attempt. The first error remains usable |
 | A location has no cursor or source | No exact waveform tick or no permitted source | Check the time unit and the selected inputs. For a diagnostic rerun confirm the original attempt number |
 | An attempt has no **Go to Source** | Its first error names no file and line in a known form | Read the [log or the result](../README.md#viewing-a-saved-regression-v1) of the attempt |

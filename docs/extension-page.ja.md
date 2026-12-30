@@ -4,6 +4,8 @@
 
 VS Code から [kirimasim](https://github.com/kurochan001/kirimasim) で SystemVerilog のシミュレーションを実行し、そのまま結果を調べられます。シミュレーションで未達だった点をフォーマル検証の結果と比べる、数値のもとになった RTL を開く、モジュールを回路図で見る、といったことができます。
 
+**保存済みの SystemVerilog の lint 報告を確認する**　開発版で報告と照合用ファイルを選ぶには **lint 報告を開く…**、[判定の出力フォルダー](lint.ja.md#回帰前の-lint-判定を開く)を選ぶには **回帰前の lint 判定を開く…** を使います。「問題」には未開封ファイルの指摘も出ます。**lint の指摘を表示…** で除外の詳細を確認できます。CLI のインストールは不要です。公開版 v0.1.0 にはこれらのコマンドがありません。
+
 アナログ回路には [kirimaspice v0.0.5](https://github.com/kurochan001/kirimaspice/releases/tag/v0.0.5) を使います。ワークスペースのホストで[ソースからビルド](https://github.com/kurochan001/kirimaspice/blob/v0.0.5/README.ja.md#ビルド)し、実行ファイルを `kirimasim.spicePath` に指定します。信頼済みのフォルダーで `.sp` ファイルを開き、**SPICE 回路図を開く** または **SPICE ネットリストを実行…** を選びます。[拡張機能の初版 v0.1.0](https://github.com/kurochan001/kirimasim-vscode/releases/tag/v0.1.0) には、これらのコマンドがありません。[拡張機能の main をビルド](../README.ja.md#ビルドと試験)すると使えます。
 
 結果を比べるのは、同じ設計のものだと確かめられたときだけです。未決着の結果を証明済みとは表示しません。保存済みの結果は読み取り専用で、実行するたびに新しいディレクトリへ出力します。
@@ -16,6 +18,7 @@ VS Code から [kirimasim](https://github.com/kurochan001/kirimasim) で SystemV
 | --- | --- |
 | シミュレーション、フォーマル検証、UNR、回帰テストの[保存した結果を開いて比べる](../README.ja.md#v0-の使い方) | なし |
 | 編集中の SystemVerilog に[保存済みの lint の指摘を表示する](lint.ja.md) | kirima-lint の報告と別に保存した照合用の構成・入力 |
+| [回帰前の lint 判定を確認する](lint.ja.md#回帰前の-lint-判定を開く) | `report.json` と、報告のハッシュと終了コードを記録した `selected.json` がそろったフォルダー |
 | [シミュレーションを実行](../README.ja.md#kirimasim-を実行するv1)し、カバレッジを見て、数値のもとになった RTL を開く | kirimasim |
 | [設計を解析](../README.ja.md#保存した設計階層を表示するv1)し、[回路図を描く](../README.ja.md#回路図を表示するv3) | kirimasim 0.7.4 以降 |
 | ネットリストの横に [SPICE の回路図を表示する](../README.ja.md#spice-のネットリストを図で表示するs2) | 0.0.4 以降の [kirimaspice](https://github.com/kurochan001/kirimaspice) |

@@ -2375,3 +2375,9 @@ kirima-lint `5c043b7` に従い、インクルード先を持つ試験用の報�
 - macOS では kirimasim `9f103dfb2474` で `scripts/check-v1.py` の全オプションに合格。エラー 5 か所のうち検査器 A の時刻が VCD、FST とも 6000 だった。Ubuntu では Linux x86-64 版 0.7.5 をエミュレーションで実行し、後のビルドが必要な `--check-error-places` を除く全オプションに合格。
 - 同じ VSIX で、実物の kirimaspice を使う 3 種類の試験に両 OS・両エディターで合格。`spice-values` と `spice-no-retry` には v0.0.5（`b77303b9`）からのビルドを使った。収束失敗の 4 例は再試行を待たず終了 1。`spice-retry` には macOS で `retryStep/1` に対応する手元の実行ファイル、Ubuntu で `60f1a7ae` からのビルドを使った。再試行に失敗した後も同じステップで設定を変更して先に進めた。途中停止では確定済みの 13 点が残った。各 OS の両ビルドで `scripts/check-spice.py` の 6 回路もすべて一致した。
 - GitHub の CI と AI ポリシー検査の結果は `a296db6` のもの。WSL2、Remote SSH、実機の x86-64 Linux、キーボードと通知の手動確認は未実施。プッシュと公開はしていない。
+
+## 文書と VSIX の説明ページ（2026-12-30）
+
+- [統合試験の結果](acceptance.ja.md#統合試験の結果)で受け入れ時と開発版の確認範囲を分けた。`0de9dce` を新しいディレクトリに展開してビルドし、macOS と Ubuntu の Python 3.12・3.14 で合格。Ubuntu のパッケージは `0943c4d` から作成した試験済みの VSIX とバイト単位で一致した。
+- 文書の更新にあたり、日英のリファレンスをマニフェストの全 46 コマンドの表示名と 16 設定に照合。仕様書には全 46 コマンドの ID があり、lint の 7 コマンドはガイドとも一致した。Markdown 46 ファイルの内部リンクと `git diff --check` も合格。
+- macOS の `./check.sh` で Python 617 件、TypeScript 291 件、メッセージ 1,269 件とパッケージのキー 79 件の翻訳、パッケージ作成に合格。信頼した CLI による `scripts/check-lint.py --current` も合格。試験済みの VSIX から変わったのは `extension/readme.md` だけ。今回の文書更新ではデスクトップ試験と Ubuntu、WSL2、Remote SSH での試験は再実施していない。

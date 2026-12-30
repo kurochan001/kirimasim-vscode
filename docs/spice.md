@@ -2,7 +2,7 @@
 
 [日本語](spice.ja.md) · [README](../README.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [UVM plan](uvm.md#uvm-integration-plan) · [Glossary](glossary.md)
 
-**Status on 2026-12-29.** The [S0 prototype](spice-s0.md) is complete. The extension's `main` implements S1–S5 and S7. S6 remains open. [Version requirements](../README.md#spice-versions) distinguish the released simulator from the optional retry protocol. See [stages](#stages) and [approvals](#approvals).
+**Status on 2026-12-30.** The [S0 prototype](spice-s0.md) is complete. The extension's `main` implements S1–S5 and S7. S6 remains open. [Version requirements](../README.md#spice-versions) distinguish the released simulator from the optional retry protocol. See [stages](#stages) and [approvals](#approvals).
 
 [kirimaspice](https://github.com/kurochan001/kirimaspice) reads and runs the circuit. The extension links the netlist, schematic and waveforms, edits the netlist and controls a running transient. S0–S7 are separate from V0–V4, U0–U9 and the UNR stages.
 
@@ -234,6 +234,8 @@ Do not read names from warnings. Clear the marks on an edit or a new run. Older 
 
 **Retrying a step (T50)**　Use the `retryStep/1` extension of
 [run control](https://github.com/kurochan001/kirimaspice/blob/main/docs/RUN_CONTROL.md). Version 0.0.5 does not have it.
+
+The [packaged desktop checks](acceptance.md#integration-results) covered fixed and adaptive time steps on both macOS and Ubuntu. Builds from the v0.0.5 tag exited 1 in all four failure cases. The post-release build at `60f1a7ae` supports retry even though `--help` does not list `retryStep/1`. The service confirms support through the control protocol before enabling retry.
 
 - Between the extension and service, add an optional `features` array to the service's `hello` reply.
   Only if it includes `spice.retryStep/1` may the new extension send `retryStep:true` with `runs.start`.

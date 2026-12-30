@@ -405,11 +405,12 @@ SPICE の例は v0.0.5 です。確認後にサービスが `kirimaspice --help`
 
 ## 環境ごとの対応
 
-「確認済み」と「以前に確認」は、どちらも実際のツールで試した記録があることを示します。「以前に確認」は、[統合試験の結果](acceptance.ja.md#統合試験の結果)より前の版での記録です。
+「確認済み」は試験で合格した記録があり、「以前に確認」は以前のツールの組み合わせで確認した項目です。版と対象は[統合試験の結果](acceptance.ja.md#統合試験の結果)を参照してください。lint の行は保存済み報告の読み取りを示します。報告の生成には macOS の CLI を使いました。
 
 | 機能 | macOS | Linux | Windows 11＋WSL2 | Remote SSH（接続先は Linux） | 制限モード |
 | --- | --- | --- | --- | --- | --- |
 | 保存した結果の表示と比較 | 確認済み | 確認済み | 確認済み | 確認済み | 不可 |
+| [保存済みの lint 報告と回帰前の判定を確認する](lint.ja.md) | 確認済み | 確認済み | 未確認 | 未確認 | 不可 |
 | シミュレーション、設計の解析、カバレッジからの RTL 表示 | 確認済み | 確認済み | 確認済み | 確認済み | 不可 |
 | 回路図の表示 | 確認済み | 確認済み | 確認済み | 確認済み | 不可 |
 | SPICE の回路図の表示と記号の移動 | 確認済み | 確認済み | 未確認 | 未確認 | 不可 |
@@ -433,6 +434,7 @@ WSL2 を使わない Windows、ブラウザー版の VS Code、仮想ワーク�
 | リポジトリのルートで実行するコマンド | 検査対象 |
 |---|---|
 | `./check.sh` | 選択した Python で作業ツリーを検査。拡張機能も検査するには先に `npm ci` を実行する |
-| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | P1 の元の 4 件（`69acccd`）と照合する。`--project` で日英の混在例と実行時の記録（`50404d8`）を使う。`--arguments` でマクロと乱数制約の位置、`--mixed --includes` で設定とヘッダーの変更も検査する |
+| `python3 -I -B scripts/check-lint.py --current /path/to/kirima-lint` | 信頼した現行の CLI で[位置の 48 通り](acceptance.ja.md#保存済みの-lint-報告p1)を保存済みの例・SARIF と照合。`--project --arguments --policy --mixed --includes` も含む |
+| `python3 -I -B scripts/check-lint.py /path/to/kirima-lint` | `69acccd` の P1 の元の報告 4 件について全項目を照合。混在構成の判定記録だけを調べるには `--project`、承認記録の件数も調べるには `--project --policy` を指定 |
 | `./scripts/check-macos.sh [リビジョン]` | 指定したコミット（省略時は `HEAD`）を手元の Mac で Node.js 24、Python 3.12 と 3.14 を使って検査。[フックの設定方法](../README.ja.md#ビルドと試験)を参照 |
 | `gh workflow run ci.yml --ref main` | GitHub の `main` に対して、リリース前の macOS 26 の検査を開始。プッシュ時は Ubuntu 24.04 で検査する |

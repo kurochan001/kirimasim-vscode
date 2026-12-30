@@ -12,7 +12,7 @@
 | [デスクトップと T21](docs/acceptance.ja.md#ワークスペースホストでの-t21) | 信頼済みの試験は macOS 79 件、WSL2 74 件。両環境で生成した UVM 案件の表示と制限モードも合格。WSL2 ではビューアの5手順を `skip` と記録し、別途 T21 に合格 |
 | 実ツール | 両環境で kirimasim 0.7.1 による V1・U0 に合格。Surfer とフォーマル検証器があるのは macOS だけ。フォーマル検証器は、以前の統合版 `4f28c43` と、[2026年12月28日](docs/history.ja.md#現在の独自版検証器のレポートio-03t27)に kirimasim-formal-native `87a0a30` を使って合格。[`9a999e5`](docs/history.ja.md#独自版のレポートにあるクロックのない設計io-03) と [`e0c0b80`](docs/history.ja.md#読み取りの見直しio-03io-06ui-09) でも合格 |
 
-**開発版の状況**　[T50 の確認](docs/history.ja.md#収束しなかった過渡ステップの再試行t502026年12月29日)には、実物の kirimaspice での試験と v0.0.5 との比較が含まれます。`0943c4d` では macOS と Ubuntu の `./check.sh` で Python 617 件、TypeScript 291 件に合格しました。同じ開発用 VSIX を両 OS の VS Code 1.90.0 と 1.151.1 で開き、[保存済みの lint 報告](docs/lint.ja.md)を含む各 122 手順に合格しました。Ubuntu は arm64 上で x86-64 版シミュレーターをエミュレーションで実行しました。作業は [AGENTS.ja.md](AGENTS.ja.md) から始めてください。
+**開発版の状況**　[T50 の確認](docs/history.ja.md#収束しなかった過渡ステップの再試行t502026年12月29日)には、実物の kirimaspice での試験と v0.0.5 との比較が含まれます。`0de9dce` を新しいディレクトリに展開し、macOS と Ubuntu の Python 3.12・3.14 で `./check.sh` を実行しました。各回 Python 617 件、TypeScript 291 件に合格しました。Ubuntu で再作成した VSIX は `0943c4d` から作成した[試験対象の VSIX](docs/acceptance.ja.md#統合試験の結果)とバイト単位で一致しました。この VSIX を両 OS の VS Code 1.90.0 と 1.151.1 で開き、[保存済みの lint 報告](docs/lint.ja.md)を含む各 122 手順に合格しました。Ubuntu は arm64 上で x86-64 版シミュレーターをエミュレーションで実行しました。作業は [AGENTS.ja.md](AGENTS.ja.md) から始めてください。
 
 | 項目 | 現状と次の確認 |
 |---|---|
@@ -98,7 +98,7 @@ macOS からプッシュする前に、[ローカル検査](README.ja.md#ビル�
 
 | 選択 | 理由 |
 |---|---|
-| VS Code `^1.90.0` | `@types/vscode` 1.90 でコンパイルしており、使う API はすべてそれより古い版からあります。ワークスペースの信頼（1.57）、`vscode.l10n`（1.73）、Tree View、テキスト文書の内容提供、ファイル監視です。下限は Ubuntu 24.04 で確認しました |
+| VS Code `^1.90.0` | `@types/vscode` 1.90 でコンパイルしており、使う API はすべてそれより古い版からあります。ワークスペースの信頼（1.57）、`vscode.l10n`（1.73）、Tree View、テキスト文書の内容提供、ファイル監視です。下限は macOS と Ubuntu 24.04 で確認しました |
 | Python 3.12 以降 | 仕様が Python 3.12 を挙げており、UNR のデータを書いた kirimasim-unr もこの版で動きます。サービスは標準ライブラリだけを使います。古い Python では `service/main.py` が1行の説明と終了値3で止まり、拡張機能は `UNAVAILABLE` と表示します。3.12.14 と 3.14.7 で試しました |
 | 実行時の npm パッケージは1つ | 回路図のノードの配置に [elkjs](README.ja.md#ライセンス) 0.12.2 を使います。版を固定し、変更せずに、[ページ](media/schematic/page.js)のワーカーの中だけで元のファイルから読み込みます。ほかはすべて開発用です。`@vscode/test-electron` は取り込まず、`npm run test:vscode` はインストール済みの VS Code を起動します |
 | ルートごとに1つのサービス | ワークスペースフォルダーで最初に開いたときに、そのフォルダーを `--root` としてサービスを起動し、参照はすべてその中で解決します（ENV-06）。フォルダーを外すと、そのサービスだけを止めます |

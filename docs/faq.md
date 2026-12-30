@@ -2,11 +2,11 @@
 
 [日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Troubleshooting](troubleshooting.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
 
-Draft specification 0.2 · Updated 2026-12-29
+Draft specification 0.2 · Updated 2026-12-30
 
 Answers to common questions. The grounds are in the specification; where this FAQ disagrees with it, the specification holds. The [glossary](glossary.md) explains the terms.
 
-[In general](#in-general) · [UVM projects](#uvm-projects) · [Reading the display and verdicts](#reading-the-display-and-verdicts) · [Input files](#input-files) · [Environments and safety](#environments-and-safety) · [Contributing](#contributing)
+[In general](#in-general) · [Lint](#saved-lint-reports) · [UVM projects](#uvm-projects) · [Reading the display and verdicts](#reading-the-display-and-verdicts) · [Input files](#input-files) · [Environments and safety](#environments-and-safety) · [Contributing](#contributing)
 
 ## In general
 
@@ -76,6 +76,24 @@ Because source editing, search, diffs, the terminal and remote connections can b
 ### Why put a Python service in between?
 
 To keep checking results apart from the display code. Values that could lose precision, such as counters, seeds and time in steps, are checked as integers on the Python side and passed to the views as decimal strings. In V1 the service also starts and stops processes. P14 of the main project extends the same service. Communication goes over standard input and output, and no listening port is opened.
+
+## Saved lint reports
+
+### Why are there no lint commands in my installation?
+
+The published v0.1.0 predates lint support. A [development VSIX](../README.md#installing) may also show 0.1.0. Check the package source and install it on the workspace host. Open the trusted project folder where lint ran. You can [try the saved examples](lint.md#open-a-report) without the CLI.
+
+### Which command opens my report?
+
+Use **Open Lint Report…** to select the report and the configuration and inputs saved separately for that run. Use **Open Lint Gate…** for a [gate folder](lint.md#open-a-pre-regression-lint-gate) containing `report.json` and `selected.json` with a matching digest and exit code. The report language and exact file bytes matter. **Open Results…** is for other result formats.
+
+### How can lint pass with findings?
+
+A completed check fails when it has a new warning or error. Advice, known debt and verified waivers can remain on a pass. **Show Lint Findings…** lists [waiver details](lint.md#verify-review-decisions). A waiver is valid through the stated UTC date. A lint pass says nothing about whether DUT tests ran.
+
+### Why does the findings list differ from Problems?
+
+The list includes waived findings and locations that cannot be marked. **Problems** includes verified ranges even in unopened files and avoids duplicating matching language diagnostics. A notification opens just its report. The palette searches [all active selections](lint.md#identify-the-selected-configuration).
 
 ## UVM projects
 
@@ -186,17 +204,18 @@ Kirimasim counts UTF-8 bytes from one. VS Code's API counts UTF-16 code units fr
 |---|---|
 | Simulation | The file kirimasim wrote with `--result` (`kirimasim.result/1`). Coverage is followed from `files.coverage` |
 | Formal verification | The checker's `report.json` (`kirimasim-formal/1`) |
+| Lint | Use the [lint commands](#saved-lint-reports) with a separate selection or a gate folder. The report schema is `kirima-lint.report/1` |
 | UNR | The run directory of `scan`, or its `manifest.json`. `report.json` alone is never judged complete |
 | Coverage alone | The file kirimasim wrote with `--coverage` (`kirimasim.coverage/1`). It shows the points without a result |
 | Design hierarchy | The `design.json` written by `kirimasim inspect` (`kirimasim.introspect/1`). See [Viewing a saved design](../README.md#viewing-a-saved-design-v1) |
 | Regression | The kirimasim-regress output directory, its `regression.json` or its `results.jsonl`, or the output directory of `dv.py regress` with its `summary.json`. Also the JSON output of `triage` and `diff`, and `bisect.json` or its directory. See [Viewing a saved regression](../README.md#viewing-a-saved-regression-v1) |
 | A run started from the extension | Its directory `runs/<id>/`, its `request.json` or its `completion.json`. See [Reviewing a run](../README.md#reviewing-a-run-v1) |
 
-`docs/example` in this repository has an example of each saved result except a run record. The steps to try them are in [section 1 of the acceptance tests](acceptance.md#1-checking-the-first-view).
+The [bundled results](example) are used in [section 1 of the acceptance tests](acceptance.md#1-checking-the-first-view). The [saved lint examples](../test/fixtures/lint) have their own project roots.
 
 ### Every file is called `report.json`. How are they told apart?
 
-By the `schema` field inside: `kirimasim-formal/1` for formal and `kirimasim-unr.report/1` for UNR. An unknown version, a missing required field, a duplicate key or broken JSON quarantines only that input, and the file name, the field at fault and the reason are shown. Other results already shown stay.
+Read the `schema` field. Formal verification uses `kirimasim-formal/1`, UNR uses `kirimasim-unr.report/1` and lint uses `kirima-lint.report/1`. Use [the lint commands](#saved-lint-reports) to verify the selection. If the new lint report fails verification, its folder loses the previous selection. Other folders retain their reports.
 
 ### Why is a skipped expression counted?
 
@@ -224,9 +243,9 @@ No. Raw results, coverage and review records are read-only. A comparison creates
 
 ### Where can I use it?
 
-Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [integration results](acceptance.md#integration-results) cover `e305ac5` on macOS and WSL2. The formal checkers last ran at `4f28c43`, on macOS. The other rows name their own records.
+Use desktop VS Code 1.90+ and Python 3.12+ on the workspace host. The [development VSIX](acceptance.md#integration-results) passed 122 steps in both VS Code 1.90.0 and 1.151.1 on macOS and Ubuntu. The table also includes earlier runs. Lint and SPICE still need checks on WSL2 and Remote SSH.
 
-| Environment | Verified by 2026-12-29 |
+| Environment | Verified by 2026-12-30 |
 |---|---|
 | macOS 27.3 arm64 | [VS Code 1.151.1](history.md#acceptance-of-v2), including UVM creation and waveforms in Surfer. [Both formal checkers](history.md#macos-integration-checks) passed earlier |
 | Local Linux | [Ubuntu 24.04.5 arm64](history.md#schematics-reruns-and-coverage-views-on-ubuntu-instead-of-wsl2-v3-run-01run-03-t14) with VS Code 1.151.1 and 1.90.0 under Xvfb, including preset 4, UVM creation, schematics and [waveforms in Surfer](history.md#hidden-surfer-windows-and-surfer-on-linux-t17-map-04) |

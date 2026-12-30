@@ -178,16 +178,16 @@ The extension and the Python service communicate over standard input and output,
 
 ## 7. Implementation order and completion criteria
 
-V0, V1 and V2 were accepted on 2026-12-23. [Integration tests](acceptance.md#integration-results) cover macOS and WSL2. V3 and V4 are planned. The main project's P14 milestones M0–M5 and the [UVM integration plan](uvm.md#uvm-integration-plan) are tracked separately.
+V0, V1 and V2 were accepted on 2026-12-23. [Integration results](acceptance.md#integration-results) distinguish the accepted versions from later development builds. V3 is in progress. P14 M1 provides single-module schematics with kirimasim 0.7.4 or later. Linking signals to waveforms is pending. V4 has not started. The main project's P14 milestones and the [UVM integration plan](uvm.md#uvm-integration-plan) are tracked separately.
 
-The [P1 lint reader](lint.md) shows verified locations of saved reports in editable documents. Its collection is separate from UI-06 previews. RUN-01 still applies to proposed P2 runs on save.
+The [saved lint reader](lint.md) checks one selection per workspace folder. Its diagnostics include unopened files and are separate from UI-06 previews. P2 follows verified declarations and macro arguments. P3 checks review decisions and previews supported comparisons without editing. P5 reads a selected gate directory without starting tests. RUN-01 still applies to proposed P2 runs on save.
 
 | Stage | Features and prerequisites | Completion criteria |
 |---|---|---|
 | V0 | Viewing and comparing saved simulation results with their cover statements, results of both formal methods, and UNR U0 | Missed points and witnesses side by side, with conditions and provenance shown. Broken input identified. No checker needs to be started |
 | V1 | Running and stopping, `inspect`, coverage including lines, branches, expressions and FSMs, saved regression results. The supported version is confirmed for each CLI | Every generated result can be opened again. Stops and failures are distinguished, and hierarchy and ranges are preserved |
 | V2 | Opening local waveforms in Surfer. Opening files and cursor control through WCP are verified separately. The P13 client is compared once it exists | In supported environments, signals and times are matched. V0 and V1 work without Surfer |
-| V3 | Schematic measured in P14 M0. M1–M3 depend on the contracts for the design DB, connectivity and waveform queries | The correspondence between the RTL, schematic and waveform of a selected signal is reproduced. Nothing is annotated when the correspondence cannot be established |
+| V3 | P14 M1 single-module schematics are available. Later stages depend on connectivity and waveform contracts | The correspondence between the RTL, schematic and waveform of a selected signal is reproduced. Nothing is annotated when the correspondence cannot be established |
 | V4 | Paused values and tracing over time, once P9 and P14 M4–M5 are in place. Displaying UNR proofs depends separately on U2 | Stop points and values are matched, and old values are cleared on resume. The conditions and grounds of a proof can be traced |
 
 ![Five stages from left to right. V0 views and compares saved simulation, formal and UNR U0 results. V1 adds execution, stopping, hierarchy, line, branch, expression and FSM coverage and saved regression results. V2 opens local VCD and FST files in Surfer and can select signals and a tick. All three are accepted. P13 integration remains open. V3 plans to link RTL, schematics and waveforms. V4 plans to trace paused values and display UNR proofs.](diagrams/roadmap.svg)
