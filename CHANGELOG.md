@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- When an external editor briefly empties or replaces a valid SPICE layout file, the schematic checks it again before discarding the saved positions.
+
 - When rereading a saved SPICE waveform, the reader checks the bytes even if the file size and timestamps stayed the same. This prevents mixing values from different runs.
 
 - [Saved lint reports](docs/lint.md) now mark verified SystemVerilog expressions in editable files, with optional summaries, hovers and Problems. No lint CLI runs.

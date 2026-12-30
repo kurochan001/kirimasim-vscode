@@ -8,6 +8,8 @@ import * as vscode from 'vscode';
 import type { Api } from '../../src/extension';
 import { Job, Preview, Snapshot } from '../../src/execution';
 import { Jobs } from '../../src/jobs';
+import { LayoutFile } from '../../src/layoutFile';
+import { SCHEMA as LAYOUT_SCHEMA } from '../../src/places';
 import { ServiceError } from '../../src/protocol';
 import type { RunEntry } from '../../src/runs';
 import { Drawn, LIMIT } from '../../src/schematic';
@@ -3009,6 +3011,36 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
       await vscode.workspace.fs.delete(netlist);
     }
     await until('the panels are closed', () => !waves.open.length);
+  });
+
+  await step('T52 a brief gap in an external layout write keeps the drawing until the next read', async () => {
+    const netlist = uri('spice/partial.sp');
+    const name = netlist.fsPath + '.layout.json';
+    const content = (x: number) => JSON.stringify({ schema: LAYOUT_SCHEMA, circuits: { '': { elements: { R1: { x, y: 0 } } } } });
+    writeFileSync(name, content(1));
+    const changes: (string | undefined)[] = [];
+    const file: LayoutFile = new LayoutFile(netlist, () => changes.push(file.problem));
+    try {
+      await file.load();
+      assert.equal(file.problem, undefined);
+      // The watcher may see the empty file first, or coalesce the two writes.
+      writeFileSync(name, '');
+      await new Promise((resolve) => setTimeout(resolve, 140));
+      writeFileSync(name, content(2));
+      await until('the completed external layout', () => changes.length || undefined);
+      assert.deepEqual(changes, [undefined]);
+      assert.ok(file.exists);
+      assert.equal(file.problem, undefined);
+      writeFileSync(name, '{');
+      await until('a persistent layout error', () => file.problem);
+      assert.equal(readFileSync(name, 'utf8'), '{');
+      unlinkSync(name);
+      await until('the deletion of the layout', () => !file.exists || undefined);
+      assert.equal(file.problem, undefined);
+    } finally {
+      file.dispose();
+      rmSync(name, { force: true });
+    }
   });
 
   await step('SPICE-12 and T52 keep the places of the symbols in a file beside the netlist, and undo each move', async () => {

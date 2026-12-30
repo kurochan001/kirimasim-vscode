@@ -2260,3 +2260,9 @@ The [editor plan](lint.md) follows the [kirima-lint proposal](https://github.com
 - With real kirimaspice supporting `retryStep/1` (Ubuntu source `60f1a7ae`), VS Code 1.90.0 and 1.151.1 passed on both macOS and Ubuntu 24.04 arm64. Fixed and adaptive steps were checked with recording from the beginning and from 2 ns. At `ITL4=2` a new failure had the same time and point count. At 50 one step succeeded, node `a` cleared, and resuming gave exit 0. Stopping a separate fixed-step run kept its 13 points.
 - On both Ubuntu editors, the v0.0.5 tag (`b77303b9`) returned 1 without a retry pause in all four cases. The new no-retry desktop command was not run on macOS. `./check.sh` on macOS passed 592 Python and 282 TypeScript tests, translation checks and packaging.
 - The checks exercise the extension's control functions with test answers to dialogs. Keyboard-only use, visible notification buttons and marks, WSL2 and Remote SSH remain open.
+
+## External edits of the SPICE layout (T52, 2026-12-30)
+
+- On Ubuntu 24.04 with VS Code 1.90.0, truncating a valid layout and writing its replacement 140 ms later could send a JSON error to the drawing before the new positions arrived. This reproduces a transient loss of placement. The exact timing of the earlier T52 failure is unknown.
+- The watcher rechecks a missing or unreadable replacement once after 150 ms. Checks immediately before a write still read the current file. With write gaps of 5, 20, 40, 65, 90 and 140 ms the drawing received only the finished positions. A persistent syntax error still disabled writes.
+- `./check.sh` passed with 592 Python and 282 TypeScript tests, translations and packaging on macOS. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu each passed 111 steps, including the new test for interrupted writes, persistent errors and deletion. No WSL2 or Remote SSH run.

@@ -125,6 +125,7 @@ Do not edit or remove a recorded hash to make the counts appear. The link betwee
 | **This kirimaspice cannot report the circuit…** | Version 0.0.3 and older have no command `inspect` | Build kirimaspice 0.0.4 or later |
 | The drawing shows an old state | The netlist has unsaved edits, or kirimaspice cannot read it | Save it, or correct the line named in **Problems** |
 | A net has no wire, only its name at several places | It has more than eight pins, or no wire fits between the symbols that you moved | Select the name to mark all of them, or move the symbols apart |
+| The layout file is being replaced | A file watcher can briefly see a missing or incomplete file | The extension waits 150 ms and checks again before removing valid positions. A persistent error still blocks writes |
 | A symbol cannot be dragged, and the view moves instead | The file with the places has an error, which the bar at the top names | Correct or delete `<netlist>.layout.json` |
 | **Add…**, **Connect…** and the other buttons for edits are disabled | Nothing is selected, or kirimaspice lacks `inspect --stdin` (v0.0.5 or later), the text is not UTF-8, or the subcircuit stands in an included file | Select an element or a terminal. Otherwise hold the pointer over the button, which says why |
 | The symbols jump after an edit | The circuit is placed automatically | Move one symbol. From then on all of them stay |

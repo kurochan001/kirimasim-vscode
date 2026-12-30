@@ -45,6 +45,7 @@ export class LayoutFile implements vscode.Disposable {
   private past: Change[] = [];
   private future: Change[] = [];
   private readonly watcher: vscode.Disposable;
+  private disposed = false;
   /** One access after another. */
   private last: Promise<unknown> = Promise.resolve();
 
@@ -53,7 +54,16 @@ export class LayoutFile implements vscode.Disposable {
     this.uri = netlist.with({ path: netlist.path + ENDING });
     this.name = path.posix.basename(this.uri.path);
     this.watcher = watchFile(this.uri, () => void this.queue(async () => {
-      if (this.adopt(await this.read())) {
+      if (this.disposed) { return; }
+      let found = await this.read();
+      // A writer can truncate the file or unlink it before supplying the replacement.
+      // Confirm an apparent loss once. A move still checks the current bytes before writing.
+      if (this.exists && !this.problem && (found.problem !== undefined || found.text === undefined)) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (this.disposed) { return; }
+        found = await this.read();
+      }
+      if (!this.disposed && this.adopt(found)) {
         this.outside();
       }
     }));
@@ -206,6 +216,7 @@ export class LayoutFile implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.watcher.dispose();
   }
 }
