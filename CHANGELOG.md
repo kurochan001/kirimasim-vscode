@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- When rereading a saved SPICE waveform, the reader checks the bytes even if the file size and timestamps stayed the same. This prevents mixing values from different runs.
+
 - [Saved lint reports](docs/lint.md) now mark verified SystemVerilog expressions in editable files, with optional summaries, hovers and Problems. No lint CLI runs.
 - [Error locations](https://github.com/kurochan001/kirimasim-vscode/issues/8) in **Runs** and **Regression** now show counts and first messages. Each location can lead to its source and its first time in a waveform.
 - The [SPICE version table](README.md#spice-versions), VS Code settings and reader help now distinguish kirimaspice v0.0.5 from builds with step retry. The development VSIX links to the guides on `main`. Release packages keep links to the matching tag.

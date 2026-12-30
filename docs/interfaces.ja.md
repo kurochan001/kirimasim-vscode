@@ -418,7 +418,7 @@ kirimasim 0.7.1 以降のカバレッジは、ファイル名の一覧を `sourc
 | `viewer.status` · `viewer.focus` | この接続で開いたウィンドウだけが対象。`viewer.status` は引数を取らず `linked` を返す。`viewer.focus` は `signals` と `tick` を受け取り、上の `focus` と同じ項目を返す。連携していなければ何も送らず `linked=false` を返す |
 | `spice.preview` | ルートからの相対パス `path` でネットリストを受け取る。`executable`、`executableSha256`、一度だけ使える `token` を返す。何も起動しない |
 | `spice.inspect` ・ `spice.read` | `spice.inspect` は `token` と任意の `text` を受け取り、実行ファイルを照合し直して、`kirimaspice inspect` を1回実行する。[検査した回路](#spice-のネットリスト)の最初のブロックを返す。`spice.read` は `token` と `offset` を受け取り、続きのブロックを返す |
-| `waves.open` ・ `waves.plot` | `--waves` で起動した接続だけにある。`waves.open` は相対パス `paths` を1〜100個受け、`files` と SHA-256、点数・信号数・横軸の付いた `plots`、`notes` を返す。`waves.plot` は `plot` の番号と任意の `offset` を受け、最大 2,000 個の信号の名前と、横軸の範囲を返す |
+| `waves.open` ・ `waves.plot` | `--waves` で起動した接続だけにある。`waves.open` は相対パス `paths` を1〜100個受け、`files` と SHA-256、点数・信号数・横軸の付いた `plots`、`notes` を返す。`waves.plot` は `plot` の番号と任意の `offset` を受け、最大 2,000 個の信号の名前と、横軸の範囲を返す。保存済みファイルは最初の走査で 128 KiB ごとの SHA-256 を記録し、再読する範囲の各ブロックを照合する。不一致なら `STALE_REFERENCE` を返す。実行中の追記は `waves.grow` に従う |
 | `waves.read` ・ `waves.at` | `waves.read` は、1つの `signal`、値の `part`、範囲 `begin`〜`end`、列の数 `columns`、`log` を受ける。すべての点か、点が多ければ[列ごとに4つの値](#spice-のネットリスト)を返す。`waves.at` は最大64個の `signals` と位置 `x` を受け、いちばん近い計算点の値を返す |
 | `waves.point` | `plot`、点の番号 `index`、最大 2,000 個の名前 `names`（大文字と小文字は区別しない）を受ける。横軸の値 `x`、見つかった名前の質問の中での番号 `found`、その値 `values` を返す。複素数は1つにつき2個の倍精度。バイナリのファイルでは、この点だけを読む |
 | `waves.grow` | 実行が書き終えた `plot` と `points` を受ける。先に、パス1つと、同じ形の `growing` を付けて `waves.open` を呼ぶ。新しいか、長くなった `plots` を返す |

@@ -13,6 +13,7 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from support import run_service
 from kirimasim_reader import waves
@@ -227,6 +228,30 @@ class RawTests(WavesCase):
         self.fails("STALE_REFERENCE", lambda: self.read(1))
         self.waves.close()
         self.fails("STALE_REFERENCE", lambda: self.read(0))
+
+    def test_overwrite_inside_one_filesystem_timestamp_is_not_mixed_into_a_new_column(self):
+        self.open(binary(["time", "v(a)", "v(b)"], [self.T, self.V, self.I]))
+        self.read(0)
+        with (self.root / "waves.raw").open("r+b") as stream:
+            stream.seek(-8, 2)
+            stream.write(b"\0" * 8)
+        with patch.object(waves, "same_version", return_value=True):
+            self.fails("STALE_REFERENCE", lambda: self.read(1))
+
+    def test_reread_authenticates_only_the_blocks_covering_the_requested_bytes(self):
+        with patch.object(waves, "VERIFY_BYTES", 64), patch.object(waves, "CHUNK", 128):
+            raw = binary(["time", "v(a)", "v(b)"], [self.T, self.V, self.I])
+            self.open(raw)
+            source = self.waves.sources[0]
+            for offset, length in ((0, 64), (61, 80), (127, 3), (128, 64), (len(raw) - 3, 100), (len(raw), 2)):
+                self.assertEqual(source.bytes(offset, length), raw[offset:offset + length])
+            with (self.root / "waves.raw").open("r+b") as stream:
+                stream.seek(128)
+                stream.write(bytes([raw[128] ^ 1]))
+            with patch.object(waves, "same_version", return_value=True):
+                self.assertEqual(source.bytes(0, 128), raw[:128])
+                self.fails("STALE_REFERENCE", lambda: source.bytes(127, 2))
+                self.fails("STALE_REFERENCE", lambda: source.bytes(128, 1))
 
     def test_limits(self):
         self.addCleanup(setattr, waves, "MAX_PLOTS", waves.MAX_PLOTS)

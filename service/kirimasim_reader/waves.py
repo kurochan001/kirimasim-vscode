@@ -31,6 +31,8 @@ Record = dict[str, Any]
 Column = array.array  # of doubles
 BLOCK = 256
 CHUNK = 1 << 22
+VERIFY_BYTES = 1 << 17  # A divisor of CHUNK. Store 1 MiB of SHA-256 digests per 4 GiB file.
+DIGEST_BYTES = hashlib.sha256().digest_size
 MAX_FILE_BYTES = 1 << 32
 MAX_TEXT_BYTES = 1 << 29
 MAX_HEADER_BYTES = 1 << 24
@@ -152,6 +154,7 @@ class Source:
             if growing:
                 self.sha256, self.plots = "", []
                 return
+            self._blocks = bytearray()
             self.sha256, titles = self._scan()
             head = self.bytes(0, 256)
             if head.startswith(TITLE):
@@ -208,7 +211,7 @@ class Source:
                     changed.append(number)
         return changed
 
-    def bytes(self, offset: int, length: int) -> bytes:
+    def _pread(self, offset: int, length: int) -> bytes:
         try:
             data = os.pread(self.fd, length, offset)
             while len(data) < length and (more := os.pread(self.fd, length - len(data), offset + len(data))):
@@ -220,6 +223,26 @@ class Source:
             raise ReaderError(REFUSED, f"{self.rel} cannot be read: {exc.strerror}", path=self.rel) from None
         return data
 
+    @staticmethod
+    def _digests(data: bytes) -> bytes:
+        view = memoryview(data)
+        return b"".join(hashlib.sha256(view[i:i + VERIFY_BYTES]).digest() for i in range(0, len(data), VERIFY_BYTES))
+
+    def bytes(self, offset: int, length: int) -> bytes:
+        """Check the very bytes we return. Two in-place writes may share both filesystem timestamps."""
+        if self.growing:
+            return self._pread(offset, length)
+        first = offset // VERIFY_BYTES
+        start = first * VERIFY_BYTES
+        end = min(self.info.st_size, ((offset + length + VERIFY_BYTES - 1) // VERIFY_BYTES) * VERIFY_BYTES)
+        if end <= start:
+            return b""
+        data = self._pread(start, end - start)
+        last = (end + VERIFY_BYTES - 1) // VERIFY_BYTES
+        if len(data) != end - start or self._digests(data) != self._blocks[first * DIGEST_BYTES:last * DIGEST_BYTES]:
+            raise ReaderError(STALE_REFERENCE, f"{self.rel} changed after it was opened", path=self.rel)
+        return data[offset - start:offset - start + length]
+
     def chunks(self, begin: int, end: int, step: int) -> Iterator[bytes]:
         for at in range(begin, end, step):
             yield self.bytes(at, min(step, end - at))
@@ -229,8 +252,13 @@ class Source:
         digest = hashlib.sha256()
         titles: list[int] = []
         tail, place = b"", 0
-        for chunk in self.chunks(0, self.info.st_size, CHUNK):
+        for offset in range(0, self.info.st_size, CHUNK):
+            length = min(CHUNK, self.info.st_size - offset)
+            chunk = self._pread(offset, length)
+            if len(chunk) != length:
+                raise ReaderError(STALE_REFERENCE, f"{self.rel} changed after it was opened", path=self.rel)
             digest.update(chunk)
+            self._blocks.extend(self._digests(chunk))
             data = tail + chunk
             at = data.find(TITLE)
             while at >= 0:
