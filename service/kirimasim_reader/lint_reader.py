@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, timezone
 import hashlib
 from itertools import chain
@@ -251,28 +252,50 @@ def _outcome(doc: Record, items: list[Item]) -> None:
     _require(doc["clean"] == (not items) and doc["exitCode"] == int(failed), "gate")
 
 
-def _check_policy(kind: str, data: bytes, findings: list[Record], depth: int) -> None:
+Policy = dict[tuple[str, str], Record]
+
+
+def _read_policy(kind: str, data: bytes, depth: int, entries: Policy) -> None:
     doc = c.obj(strictjson.loads(data, max_depth=depth), kind)
-    _require(c.text(doc, "schema") == f"kirima-lint.{kind}/1", "policyFiles")
-    entries = {}
+    _require(set(doc) == {"schema", "entries"} and c.text(doc, "schema") == f"kirima-lint.{kind}/1", "policyFiles")
+    fields = {"ruleId", "fingerprint"}
+    if kind == "waivers":
+        fields.update(("expires", "reason", "reviewer"))
     for raw in c.array(doc, "entries"):
         entry = c.obj(raw, "entries")
-        key = (c.text(entry, "ruleId"), c.text(entry, "fingerprint"))
-        _require(key not in entries, "entries")
-        entries[key] = entry
-    today = datetime.now(timezone.utc).date()
-    for finding in findings:
-        key = (finding["ruleId"], finding["fingerprint"])
-        _require(key in entries, "fingerprint")
+        _require(set(entry) == fields and all(c.text(entry, k).strip() for k in fields), "entries")
+        key = (entry["ruleId"], entry["fingerprint"])
+        # The baseline and waivers share one namespace. Even unused entries must be unambiguous.
+        _require(key not in entries and bool(re.fullmatch("[0-9a-f]{32}", key[1])), "entries")
         if kind == "waivers":
-            waiver = finding["waiver"]
-            _require(entries[key] == waiver, "waiver")
             try:
-                expiry = date.fromisoformat(waiver["expires"])
+                expiry = date.fromisoformat(entry["expires"])
             except ValueError:
                 raise ReaderError(INVALID_INPUT, "invalid waiver expiry", field="expires") from None
-            if expiry < today:
+            _require(expiry.isoformat() == entry["expires"], "expires")
+        entries[key] = entry
+
+
+def _check_policy(entries: Policy, findings: list[Record]) -> None:
+    """Only a unique rule and fingerprint pair can inherit a review decision."""
+    counts = Counter((f["ruleId"], f["fingerprint"]) for f in findings if "fingerprint" in f)
+    today = datetime.now(timezone.utc).date().isoformat()
+    for finding in findings:
+        status = finding["status"]
+        _require(status == "waived" or "waiver" not in finding, "waiver")
+        key = (finding["ruleId"], finding.get("fingerprint", ""))
+        entry = entries.get(key) if counts[key] == 1 else None
+        expected = "new"
+        if entry is not None:
+            if "expires" not in entry:
+                expected = "known-debt"
+            elif entry["expires"] >= today:
+                expected = "waived"
+            elif status == "waived" and finding["waiver"] == entry:
                 raise ReaderError(STALE_REFERENCE, "a lint waiver expired", field="expires")
+        _require(status == expected, "status")
+        if status == "waived":
+            _require(entry == finding["waiver"], "waiver")
 
 
 def _location(raw: Any) -> Record | None:
@@ -337,8 +360,10 @@ def _finding(raw: Any, index: int) -> Item:
     row["scope"] = _choice(doc, "scope", ("project", "external"))
     if comparison := _comparison(doc):
         row["comparison"] = comparison
+    if "fingerprint" in doc or row["status"] != "new":
+        _require(bool(re.fullmatch("[0-9a-f]{32}", c.text(doc, "fingerprint"))), "fingerprint")
     if row["status"] != "new":
-        _require(row["severity"] != "error" and bool(re.fullmatch("[0-9a-f]{32}", c.text(doc, "fingerprint"))), "status")
+        _require(row["severity"] != "error", "status")
     if row["status"] == "waived":
         waiver = c.obj(c.member(doc, "waiver"), "waiver")
         for key in ("ruleId", "fingerprint", "expires", "reason", "reviewer"):
@@ -502,14 +527,9 @@ def read(root: Root, params: Record, depth: int) -> Opened:
         raise ReaderError(LIMIT_EXCEEDED, "too many lint findings", field="findings", limit=MAX_FINDINGS)
     items = [_finding(row, i) for i, row in enumerate(findings)]
     _outcome(doc, items)
-    policies_by_path = {}
-    for kind, status in (("baseline", "known-debt"), ("waivers", "waived")):
-        affected = [f for f in findings if f["status"] == status]
-        policy = doc["configuration"].get("policyFiles", {}).get(kind)
-        if policy:
-            policies_by_path[_path(policy["path"])] = (kind, affected)
-        else:
-            _require(not affected, "policyFiles")
+    policies_by_path = {_path(info["path"]): kind
+                        for kind, info in doc["configuration"].get("policyFiles", {}).items()}
+    entries: Policy = {}
     external, testbenches = _classify(root, doc, findings)
     by_file = _group(items, files, external)
     editors = []
@@ -518,8 +538,7 @@ def read(root: Root, params: Record, depth: int) -> Opened:
         if source.sha256 != digest:
             raise ReaderError(STALE_REFERENCE, "a lint input differs from the selected run", path=path)
         if path in policies_by_path:
-            kind, affected = policies_by_path[path]
-            _check_policy(kind, source.data, affected, depth)
+            _read_policy(policies_by_path[path], source.data, depth, entries)
         if path in by_file:
             editor_hash = _map_file(source.data, by_file[path])
             if editor_hash:
@@ -527,6 +546,7 @@ def read(root: Root, params: Record, depth: int) -> Opened:
             else:
                 for row in by_file[path]:
                     row["reason"] = "encoding"
+    _check_policy(entries, findings)
     for item in items:
         span = item.row.get("range")
         if not span or span[0] != span[2] or item.row.get("file") not in testbenches:

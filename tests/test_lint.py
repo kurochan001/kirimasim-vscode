@@ -427,6 +427,87 @@ class LintTests(unittest.TestCase):
         select("waivers", [self.finding["waiver"]])
         self.fails("STALE_REFERENCE")
 
+    def set_policies(self, **policies):
+        files = {}
+        for kind, entries in policies.items():
+            policy = self.root / (kind + ".json")
+            write_json(policy, {"schema": f"kirima-lint.{kind}/1", "entries": entries})
+            files[kind] = {"path": policy.name, "sha256": sha(policy)}
+        for d in self.doc, self.choice:
+            d["configuration"]["policyFiles"] = files
+        self.sign_config()
+
+    def policy_key(self):
+        return {k: self.finding[k] for k in ("ruleId", "fingerprint")}
+
+    def waiver(self, expires="2999-01-01"):
+        return self.policy_key() | {"expires": expires, "reason": "demo", "reviewer": "review"}
+
+    def test_one_review_cannot_approve_two_occurrences_or_just_one_of_them(self):
+        other = self.finding.copy()
+        self.doc["findings"].append(other)
+        self.doc["counts"]["project"] = 2
+        for status, policies in (("known-debt", {"baseline": [self.policy_key()]}),
+                                 ("waived", {"waivers": [self.waiver()]})):
+            with self.subTest(status=status):
+                self.set_policies(**policies)
+                self.assertEqual([f["status"] for f in self.open()[1]], ["new", "new"])
+                for f in (self.finding, other):
+                    f["status"] = status
+                    if status == "waived":
+                        f["waiver"] = self.waiver()
+                    if f is other:
+                        self.doc.update(gate="pass", exitCode=0)
+                    self.save()
+                    self.fails("INVALID_INPUT")
+                for f in (self.finding, other):
+                    f.update(status="new")
+                    f.pop("waiver", None)
+                self.doc.update(gate="fail", exitCode=1)
+
+    def test_the_same_fingerprint_in_a_different_rule_is_independent(self):
+        self.doc["findings"].append(self.finding | {"ruleId": "KL-TB-002"})
+        self.doc["counts"]["project"] = 2
+        self.finding["status"] = "known-debt"
+        self.set_policies(baseline=[self.policy_key()])
+        self.assertEqual([f["status"] for f in self.open()[1]], ["known-debt", "new"])
+
+    def test_new_status_must_agree_with_the_policy_including_expiry(self):
+        self.set_policies(baseline=[self.policy_key()])
+        self.fails("INVALID_INPUT")
+        self.set_policies(waivers=[self.waiver()])
+        self.fails("INVALID_INPUT")
+        expired = self.waiver("2000-01-01")
+        self.set_policies(waivers=[expired])
+        self.assertEqual(self.open()[1][0]["status"], "new")
+        self.finding["waiver"] = expired
+        self.save()
+        self.fails("INVALID_INPUT")
+
+    def test_unused_policy_entries_are_also_checked_across_both_files(self):
+        key = self.policy_key() | {"fingerprint": "0" * 32}
+        waiver = self.waiver() | key
+        self.set_policies(baseline=[key], waivers=[waiver])
+        self.fails("INVALID_INPUT")
+        self.set_policies(baseline=[key, key])
+        self.fails("INVALID_INPUT")
+        self.set_policies(baseline=[waiver])
+        self.fails("INVALID_INPUT")
+        for bad in ({"expires": "29990101"}, {"expires": "2026-02-29"}, {"reason": " "},
+                    {"reviewer": None}, {"extra": 1}, {"fingerprint": "F" * 32}):
+            with self.subTest(bad=bad):
+                self.set_policies(waivers=[waiver | bad])
+                self.fails("INVALID_INPUT")
+
+    def test_a_new_finding_can_omit_the_fingerprint_but_cannot_supply_an_invalid_one(self):
+        for value in (None, [], "", "1", "G" * 32):
+            self.finding["fingerprint"] = value
+            self.save()
+            self.fails("INVALID_INPUT")
+        del self.finding["fingerprint"]
+        self.save()
+        self.assertEqual(self.open()[1][0]["status"], "new")
+
     def add_headers(self):
         for folder in ("first", "lib"):
             (self.root / folder).mkdir()

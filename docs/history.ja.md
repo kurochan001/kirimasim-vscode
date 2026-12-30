@@ -2341,3 +2341,8 @@ kirima-lint `5c043b7` に従い、インクルード先を持つ試験用の報�
 - フォルダーから開くときは `report.json` と、報告のハッシュと終了コードが一致する選択記録を要求する。指摘を残した合格、指摘なしの合格、不合格、未完了を区別する。後続の回帰の状態は推定しない。
 - macOS で信頼したツールによる `scripts/check-lint.py --project --arguments --mixed --includes` と、kirima-lint の `tools/lint_gate.py` を使った別の試験に合格。日英とも終了 1 で新規、既知の負債、免除が各 1 件。指摘なしは終了 0 で合格。入力の誤りで終了 2 のときは完了した判定として開けなかった。
 - macOS と Ubuntu の `./check.sh` で Python 608 件、TypeScript 287 件、翻訳とパッケージ作成に合格。macOS の VS Code 1.151.1 と Ubuntu の 1.90.0 はそれぞれ 120 手順に合格。WSL2、Remote SSH、kirimasim-regress からの自動リンクは未確認。
+
+## lint の承認 1 件を 1 つの指摘だけに適用する（P3、2026-12-30）
+
+- 規則と識別値が同じ指摘 2 件に対し、既知の負債の記録 1 件だけで誤って合格になる現象を再現。[出力側の照合条件](https://github.com/kurochan001/kirima-lint/blob/3e73694/docs/POLICY.ja.md)に合わせて各指摘の状態を検査する。別のファイルとの重複、未使用の記録、承認の反映漏れ、除外の期限切れと形式の誤り、別規則で同じ識別値を使う例を試験に追加。
+- macOS と Ubuntu の `./check.sh` で Python 613 件、TypeScript 287 件、翻訳とパッケージ作成に合格。macOS の VS Code 1.151.1 と Ubuntu の 1.90.0 はそれぞれ 120 手順に合格。macOS の `scripts/check-lint.py --project --arguments --mixed --includes` と別途実行した回帰前の判定（終了 0、1、2）も合格。WSL2 と Remote SSH は未実施。

@@ -31,6 +31,12 @@ Open the [mixed project](../test/fixtures/lint/project) itself as the workspace 
 
 The results include known debt in `rtl/check.sv`, a new comparison in `tb/check.sv` and one waived comparison. Follow the RTL finding to `rtl/sample.svh`. Only the new comparison offers previews. The waived one stays in the list without a mark. For the original examples above, the single selection per profile remains valid in both languages.
 
+## Verify review decisions
+
+The reader compares each rule ID and fingerprint with the selected baseline and waivers. One approval can cover exactly one finding. When the same pair occurs more than once, every occurrence stays new. A waiver applies through the end of its expiry date in UTC. A known debt or waiver can leave the gate passing with findings.
+
+If a report disagrees with its policies, check for duplicate entries, overlapping approvals or an expired waiver. Review the occurrences and rerun kirima-lint. Editing the status in the report breaks the check.
+
 ## Check the header search order
 
 For projects with headers, generate both files with a kirima-lint build that records the name and resolved path of each include in `inputs[].includes`. The reader traces every input from the sources and checks the including directory before the ordered `includeDirs`. A new match at an earlier location invalidates the report even if the old header is unchanged.

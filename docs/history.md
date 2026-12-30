@@ -2341,3 +2341,8 @@ The synthetic reports for included files now name the header and its path in `in
 - The folder command requires `report.json` and a selection with a matching report digest and exit code. A passed check with findings stays distinct from a clean pass, a failed check and an incomplete check. No state is inferred for the subsequent regression.
 - On macOS `scripts/check-lint.py --project --arguments --mixed --includes` and a separate run of kirima-lint's `tools/lint_gate.py` passed with trusted tools. Both languages showed one new finding, one known debt and one waiver on exit 1. A clean run passed on exit 0. A run with invalid input exited 2 and could not be opened as a complete gate.
 - `./check.sh` passed on macOS and Ubuntu with 608 Python and 287 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 120 steps each. No WSL2, Remote SSH or automatic link from kirimasim-regress.
+
+## One lint approval per finding (P3, 2026-12-30)
+
+- Reproduced a false pass with a single baseline entry and two findings sharing a rule and fingerprint. Following the [producer's matching rules](https://github.com/kurochan001/kirima-lint/blob/3e73694/docs/POLICY.md), the reader checks the status of every occurrence. New tests cover overlapping files, unused entries, a missing match, expired and malformed waivers, and identical fingerprints under different rules.
+- `./check.sh` passed on macOS and Ubuntu with 613 Python and 287 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 120 steps each. On macOS `scripts/check-lint.py --project --arguments --mixed --includes` and the separate gate runs (exits 0, 1 and 2) passed. No WSL2 or Remote SSH run.
