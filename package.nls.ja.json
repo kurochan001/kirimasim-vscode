@@ -5,6 +5,7 @@
   "virtual.description": "結果は、拡張機能と同じホストの実ファイルのフォルダーからだけ読みます。",
   "container.title": "Kirimasim",
   "command.openLintReport": "lint 報告を開く…",
+  "command.openLintGate": "回帰前の lint 判定を開く…",
   "command.showLintFindings": "lint の指摘を表示…",
   "command.showRelatedLintLocations": "lint の関連位置を表示…",
   "command.previewLintComparison": "lint の比較式の修正案を表示…",

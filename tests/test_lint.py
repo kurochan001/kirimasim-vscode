@@ -63,6 +63,23 @@ class LintTests(unittest.TestCase):
             reader.open({"path": "en/report.json", "lintSelection": "ja/selected.json"})
         self.assertEqual(exception.exception.code, "INTEGRITY_ERROR")
 
+    def test_gate_open_requires_both_receipt_fields_and_checks_the_original_report(self):
+        params = {"path": "tb/report.en.json", "lintSelection": "tb/selected.json", "lintGate": True}
+        with self.assertRaises(ReaderError) as exception:
+            self.reader.open(params)
+        self.assertEqual(exception.exception.field, "lintGate")
+        for flag in (1, False, "true", None):
+            with self.subTest(flag=flag), self.assertRaises(ReaderError):
+                self.reader.open(params | {"lintGate": flag})
+        write_json(self.selected, self.choice | {"reportSha256": sha(self.report), "exitCode": 1})
+        view = self.reader.open(params)
+        self.assertEqual((view["gate"], view["total"]), ("fail", 1))
+        self.reader.close({"runId": view["runId"]})
+        self.report.write_bytes(self.report.read_bytes() + b" ")
+        with self.assertRaises(ReaderError) as exception:
+            self.reader.open(params)
+        self.assertEqual(exception.exception.code, "INTEGRITY_ERROR")
+
     def test_receipt_binds_the_report_bytes_and_the_process_exit_code_as_a_pair(self):
         receipt = {"reportSha256": sha(self.report), "exitCode": 1}
         for fields, code in (

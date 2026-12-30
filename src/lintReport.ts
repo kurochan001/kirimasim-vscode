@@ -22,6 +22,7 @@ export interface Finding extends LintLocation {
   details: string;
   related: LintLocation[];
   status: string;
+  review: 'known-debt' | 'waived' | 'new';
   comparison?: ComparisonSpec;
   originals: { origin: string; id: string; message: string; span: Span }[];
 }
@@ -81,11 +82,23 @@ export function finding(row: ListItem, t: Translate): Finding {
       originals.push({ origin: diag.origin, id: diag.id, message: diag.message, span });
     }
   }
-  const status = row.status === 'known-debt' ? t('Known lint debt') : row.status === 'waived' ? t('Waived finding') : t('New finding');
+  const review = row.status === 'known-debt' || row.status === 'waived' ? row.status : 'new';
+  const status = review === 'known-debt' ? t('Known lint debt') : review === 'waived' ? t('Waived finding') : t('New finding');
   const comparison = source.span && source.span[0] === source.span[2] ? comparisonSpec(row) : undefined;
   const header = [rule, severity, status, row.confidence, source.position].filter(Boolean).join(' · ');
-  return { ...source, rule, severity, summary, originals, related, status, comparison,
+  return { ...source, rule, severity, summary, originals, related, status, review, comparison,
     details: [header, source.message, ...evidence, ...references].join('\n\n') };
+}
+
+/** A passing gate can have findings. This record says nothing about subsequent DUT execution. */
+export function gateMessage(gate: 'pass' | 'fail', rows: Finding[], t: Translate): string {
+  const outcome = gate === 'fail' ? t('Lint failed') : rows.length ? t('Lint passed with findings') : t('Lint passed');
+  const counts = { 'known-debt': 0, waived: 0, new: 0 };
+  for (const row of rows) {
+    counts[row.review]++;
+  }
+  return t('{0} · New {1} · Known debt {2} · Waived {3}. See the regression record for DUT test status.',
+    outcome, counts.new, counts['known-debt'], counts.waived);
 }
 
 /** Keep the first finding on ties and expose every finding through its own hover and diagnostic. */

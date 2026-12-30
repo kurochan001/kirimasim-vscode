@@ -5,6 +5,7 @@
   "virtual.description": "Results are read only from folders of real files on the same host as the extension.",
   "container.title": "Kirimasim",
   "command.openLintReport": "Open Lint Report…",
+  "command.openLintGate": "Open Lint Gate…",
   "command.showLintFindings": "Show Lint Findings…",
   "command.showRelatedLintLocations": "Show Related Lint Locations…",
   "command.previewLintComparison": "Preview Lint Comparison…",

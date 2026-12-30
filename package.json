@@ -133,6 +133,12 @@
         "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
       },
       {
+        "command": "kirimasim.openLintGate",
+        "title": "%command.openLintGate%",
+        "category": "Kirimasim",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      },
+      {
         "command": "kirimasim.showLintFindings",
         "title": "%command.showLintFindings%",
         "category": "Kirimasim",

@@ -859,6 +859,35 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.equal(diagnosed(second).length, 0);
   });
 
+  await step('P5 open a lint gate directory, reject an older selection and a replaced report', async () => {
+    const directory = uri('lint-run');
+    const report = uri('lint-run/report.json');
+    const selected = uri('lint-run/selected.json');
+    const data = readFileSync(uri('tb/report.ja.json').fsPath);
+    const selection = JSON.parse(readFileSync(uri('tb/selected.json').fsPath, 'utf8'));
+    const marks = () => vscode.languages.getDiagnostics(uri('tb/check.sv')).filter((d) => d.source === 'kirima-lint');
+    mkdirSync(directory.fsPath);
+    try {
+      writeFileSync(report.fsPath, data);
+      writeFileSync(selected.fsPath, JSON.stringify(selection));
+      await assert.rejects(api.lint.openGate(directory), (e: unknown) => e instanceof ServiceError && e.body.field === 'lintGate');
+      assert.deepEqual(marks(), []);
+      selection.reportSha256 = createHash('sha256').update(data).digest('hex');
+      selection.exitCode = 1;
+      writeFileSync(selected.fsPath, JSON.stringify(selection));
+      await vscode.commands.executeCommand('kirimasim.openLintGate', directory);
+      await until('a complete lint gate with a failing policy', () => marks().length === 1);
+      assert.equal(marks()[0].code, 'KL-TB-001');
+      appendFileSync(report.fsPath, ' ');
+      await until('a replaced report to remove gate diagnostics', () => !marks().length);
+      await assert.rejects(api.lint.openGate(directory), (e: unknown) => e instanceof ServiceError && e.body.field === 'reportSha256');
+      assert.equal(marks().length, 0);
+    } finally {
+      api.lint.clear();
+      rmSync(directory.fsPath, { recursive: true, force: true });
+    }
+  });
+
   await step('P1 a mixed lint receipt verifies only its own language and marks the two check.sv files separately', async () => {
     const project = vscode.Uri.joinPath(folder.uri, '..', 'lint-project');
     const file = (name: string) => vscode.Uri.joinPath(project, name);
@@ -6061,6 +6090,7 @@ async function untrusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void
   await step('T22 Restricted Mode starts neither Python nor a tool', async () => {
     assert.equal(vscode.workspace.isTrusted, false);
     await vscode.commands.executeCommand('kirimasim.openLintReport', vscode.Uri.joinPath(folder.uri, 'tb/report.en.json'));
+    await vscode.commands.executeCommand('kirimasim.openLintGate', vscode.Uri.joinPath(folder.uri, 'project/en'));
     await assert.rejects(api.lint.open(vscode.Uri.joinPath(folder.uri, 'tb/report.en.json'),
       vscode.Uri.joinPath(folder.uri, 'tb/selected.json')), /trusted|信頼/);
     await vscode.commands.executeCommand('kirimasim.newUvmProject');

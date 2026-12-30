@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Open Lint Gate…** reads the selected gate output folder, verifies the receipt and reports new findings, known debt and waivers without running tests.
+
 - Saved lint reports now populate **Problems** for verified files throughout the project, including unopened files. Closing an editor keeps its diagnostics.
 
 - **Show Lint Findings…** now follows verified macro arguments even when the expansion has no physical range. The bilingual examples also cover constrained randomization.

@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { Comparison, comparisons } from './lintComparison';
 import { LintDiff } from './lintDiff';
 import type { ServiceClient } from './client';
-import { editorHash, finding, Finding, LintLocation, Span, summaries, targets } from './lintReport';
+import { editorHash, finding, Finding, gateMessage, LintLocation, Span, summaries, targets } from './lintReport';
 import { ListResult, OpenResult, ServiceError } from './protocol';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { noLinks } from './text';
@@ -248,7 +248,52 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     }
   }
 
-  async open(file: vscode.Uri, selected: vscode.Uri): Promise<{ gate: string; rows: Finding[] } | undefined> {
+  /** Read the output directory explicitly chosen by the user. Never launch a gate or a regression. */
+  async chooseGate(uri?: vscode.Uri): Promise<void> {
+    if (!vscode.workspace.isTrusted) {
+      return;
+    }
+    const directory = uri ?? (await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true,
+      canSelectMany: false, openLabel: t('Open Lint Gate'), title: t('Choose the folder containing report.json and selected.json') }))?.[0];
+    if (!directory) {
+      return;
+    }
+    try {
+      const result = await this.openGate(directory);
+      if (!result) {
+        return;
+      }
+      const message = gateMessage(result.gate, result.rows, t);
+      if (!result.rows.length) {
+        void vscode.window.showInformationMessage(message);
+        return;
+      }
+      const show = t('Show Lint Findings…');
+      const answer = result.gate === 'fail' ? vscode.window.showWarningMessage(message, show)
+        : vscode.window.showInformationMessage(message, show);
+      void answer.then((action) => {
+        if (action === show && [...this.reports.values()].some((r) => r.rows === result.rows && this.current(r))) {
+          return this.show();
+        }
+        return undefined;
+      });
+    } catch (error) {
+      if (error instanceof ServiceError && error.code === 'INCOMPLETE' && error.body.field === 'checks') {
+        warn(t('Lint analysis is incomplete. Check the lint output before using this gate.'));
+      } else if (error instanceof ServiceError && error.body.field === 'lintGate') {
+        warn(t('A lint gate needs a selected.json with both reportSha256 and exitCode. For an older selection, use Open Lint Report.'));
+      } else {
+        warn(t('Cannot verify the lint gate. Choose the original report.json and selected.json folder. {0}',
+          error instanceof Error ? error.message : String(error)));
+      }
+    }
+  }
+
+  async openGate(directory: vscode.Uri) {
+    return this.open(vscode.Uri.joinPath(directory, 'report.json'), vscode.Uri.joinPath(directory, 'selected.json'), true);
+  }
+
+  async open(file: vscode.Uri, selected: vscode.Uri, gate = false): Promise<{ gate: 'pass' | 'fail'; rows: Finding[] } | undefined> {
     const folder = vscode.workspace.getWorkspaceFolder(file);
     if (!vscode.workspace.isTrusted || !folder || !folderPath(folder) || !inFolder(folder, file)
         || !inFolder(folder, selected) || sameFile(file, selected)) {
@@ -268,11 +313,11 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
         return;
       }
       opened = await client.request<OpenResult>('results.open',
-        { path: relative(folder, file), lintSelection: relative(folder, selected) });
+        { path: relative(folder, file), lintSelection: relative(folder, selected), ...(gate ? { lintGate: true } : {}) });
       if (!current()) {
         return;
       }
-      if (opened.kind !== 'lint' || typeof opened.gate !== 'string' || !Array.isArray(opened.watchedPaths)) {
+      if (opened.kind !== 'lint' || (opened.gate !== 'pass' && opened.gate !== 'fail') || !Array.isArray(opened.watchedPaths)) {
         throw new Error(t('Malformed lint finding.'));
       }
       const rows: Finding[] = [];

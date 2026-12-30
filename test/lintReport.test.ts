@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { editorHash, finding, summaries } from '../src/lintReport';
+import { editorHash, finding, gateMessage, summaries } from '../src/lintReport';
 import { comparisons } from '../src/lintComparison';
 import { plain } from '../src/text';
 
@@ -90,4 +90,11 @@ test('P2 an unmapped expansion keeps verified argument links without making its 
   for (const reason of ['untracked', 'outside', 'external', 'waived', 'invalid-range']) {
     assert.deepEqual(finding({ ...comparison, related, reason }, plain).related, []);
   }
+});
+
+test('P5 report the lint gate independently of review counts and DUT tests', () => {
+  const rows = ['new', 'waived', 'known-debt'].map((status) => finding({ ...row, status }, plain));
+  assert.match(gateMessage('fail', rows, plain), /^Lint failed · New 1 · Known debt 1 · Waived 1\. See the regression record/);
+  assert.match(gateMessage('pass', rows.slice(1), plain), /^Lint passed with findings · New 0/);
+  assert.match(gateMessage('pass', [], plain), /^Lint passed · New 0 · Known debt 0 · Waived 0/);
 });

@@ -1251,5 +1251,14 @@
   "Waived finding": "除外済みの指摘",
   "New finding": "新しい指摘",
   "Preview Lint Comparison…": "lint の比較式の修正案を表示…",
-  "Place the cursor on a verified KL-TB-001 comparison with a supported suggestion.": "修正案のある照合済みの KL-TB-001 の比較式にカーソルを置いてください。"
+  "Place the cursor on a verified KL-TB-001 comparison with a supported suggestion.": "修正案のある照合済みの KL-TB-001 の比較式にカーソルを置いてください。",
+  "Lint failed": "lint 不合格",
+  "Lint passed with findings": "lint 合格（指摘あり）",
+  "Lint passed": "lint 合格",
+  "{0} · New {1} · Known debt {2} · Waived {3}. See the regression record for DUT test status.": "{0} · 新規 {1} 件 · 既知の負債 {2} 件 · 除外済み {3} 件。DUT のテスト状況は回帰テストの記録で確認してください。",
+  "Open Lint Gate": "lint 判定を開く",
+  "Choose the folder containing report.json and selected.json": "report.json と selected.json を保存したフォルダーを選んでください",
+  "Lint analysis is incomplete. Check the lint output before using this gate.": "lint の解析が完了していません。判定を使う前に lint の出力を確認してください。",
+  "A lint gate needs a selected.json with both reportSha256 and exitCode. For an older selection, use Open Lint Report.": "lint 判定には reportSha256 と exitCode の両方を持つ selected.json が必要です。従来の照合用ファイルは「lint 報告を開く」で開いてください。",
+  "Cannot verify the lint gate. Choose the original report.json and selected.json folder. {0}": "lint 判定を照合できません。元の report.json と selected.json を保存したフォルダーを選んでください。{0}"
 }

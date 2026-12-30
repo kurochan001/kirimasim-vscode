@@ -17,6 +17,14 @@ One selection is active per workspace folder. **Problems** lists findings with v
 
 With all source tabs closed, open a saved report and its selection. Choose a **kirima-lint** entry in **Problems** to open that file. A matching diagnostic from the language service takes precedence even before you open the file. The finding stays in **Show Lint Findings…** and its hover remains available. A new selection replaces the previous diagnostics in that folder only. **Clear Lint Reports** also clears unopened files. No project scan or regression starts.
 
+## Open a pre-regression lint gate
+
+In the trusted project where lint ran, choose **Kirimasim: Open Lint Gate…** and select the output directory of [kirima-lint’s gate](https://github.com/kurochan001/kirima-lint/blob/main/docs/GATE.md). Keep that directory under the project root. The command reads only the fixed pair `report.json` and `selected.json` and the inputs they identify. It never starts lint or DUT tests. Use a trusted copy of the pair. Replacing both files can defeat a consistency check.
+
+To try it locally, open the [mixed project](../test/fixtures/lint/project) as your workspace and choose `en` or `ja`. The expected result is a failed lint gate with one new finding, one known debt and one waiver. Use **Show Lint Findings…** for details.
+
+A completed run with exit 0 passes and may still have findings. Exit 1 fails the lint policy. Exits 2 and 3 are incomplete and cannot supply a decision. The gate contains no DUT execution status. Check the regression record before concluding that a DUT test ran, failed or was skipped. Direct links from kirimasim-regress await a recorded reference.
+
 ## Open a report with its recorded exit code
 
 Open the [mixed project](../test/fixtures/lint/project) itself as the workspace folder. Choose `en/report.json` followed by `en/selected.json`. For Japanese use both files under `ja`. Each selection includes the CLI exit code and the SHA-256 of the exact report bytes. Changing languages, reformatting the JSON or changing line endings changes the digest.

@@ -95,7 +95,11 @@ def check_project(binary: Path, root: Path) -> None:
                 != [None, ["reject-unknown", "match-unknown"], None]):
             raise RuntimeError(f"project {lang}: unexpected related declaration, comparison range or preview")
         reader.close({"runId": run["runId"]})
-        print(f"project {lang}: receipt, known debt, new comparison and waiver matched")
+        gate = reader.open({"path": f"{lang}/report.json", "lintSelection": receipt, "lintGate": True})
+        if gate["gate"] != "fail" or gate["clean"] or gate["total"] != 3:
+            raise RuntimeError(f"project {lang}: gate outcome differs from the selected report")
+        reader.close({"runId": gate["runId"]})
+        print(f"project {lang}: gate, receipt, known debt, new comparison and waiver matched")
 
 
 def check_mixed(binary: Path, root: Path) -> None:

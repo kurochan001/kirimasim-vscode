@@ -454,7 +454,9 @@ def _group(items: list[Item], inputs: dict[str, str], external: set[str]) -> dic
 
 def read(root: Root, params: Record, depth: int) -> Opened:
     """No command line or source strings from the report are evaluated."""
-    _require(set(params) == {"path", "lintSelection"}, "lintSelection")
+    require_receipt = params.get("lintGate") is True
+    keys = {"path", "lintSelection"}
+    _require(set(params) == (keys | {"lintGate"} if require_receipt else keys), "lintSelection")
     sources: list[Source] = []
     seen = {}
     remaining = MAX_BYTES
@@ -479,8 +481,12 @@ def read(root: Root, params: Record, depth: int) -> Opened:
     choice = c.obj(strictjson.loads(selected.data, max_depth=depth), "lintSelection")
     # A gate receipt binds one raw report (including its language) and the process exit code.
     # The original editor selection has neither field and is shared by both languages.
-    keys = {*IDENTITY, "inputs"}
-    _require(set(choice) - {"setupFiles"} in (keys, keys | {"reportSha256", "exitCode"}), "lintSelection")
+    selection_keys = {*IDENTITY, "inputs"}
+    receipt_keys = selection_keys | {"reportSha256", "exitCode"}
+    fields = set(choice) - {"setupFiles"}
+    if require_receipt and fields != receipt_keys:
+        raise ReaderError(INVALID_INPUT, "the selected lint gate needs a complete receipt", field="lintGate")
+    _require(fields in (selection_keys, receipt_keys), "lintSelection")
     if "reportSha256" in choice:
         if c.digest(choice, "reportSha256") != report.sha256:
             raise c.inconsistent("reportSha256", "the report bytes differ from the selected lint run")

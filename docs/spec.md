@@ -67,6 +67,7 @@ The extension implements the V0, V1 and [V2](../README.md#opening-a-waveform-in-
 | Command ID | Stage | Input and result |
 |---|---|---|
 | `kirimasim.openLintReport` | P1 | Verify a saved lint report and a separate run selection in the same trusted folder |
+| `kirimasim.openLintGate` | P5 | Check a selected gate folder against its saved receipt. No lint or regression process is started |
 | `kirimasim.showLintFindings` | P1 | List findings and open only checked source ranges |
 | `kirimasim.showRelatedLintLocations` | P2 | Choose a related range for the finding at the cursor and recheck inputs before navigation |
 | `kirimasim.previewLintComparison` | P3 | Open a read-only comparison of the verified `KL-TB-001` expression and a chosen alternative |

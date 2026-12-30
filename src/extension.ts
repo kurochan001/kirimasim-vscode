@@ -781,6 +781,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     trusted() && openWaveform(services, registry, target));
 
   register('kirimasim.openLintReport', (uri?: vscode.Uri) => trusted() && lint.choose(uri));
+  register('kirimasim.openLintGate', (uri?: vscode.Uri) => trusted() && lint.chooseGate(uri));
   register('kirimasim.showLintFindings', () => trusted() && lint.show());
   register('kirimasim.showRelatedLintLocations', () => trusted() && lint.related());
   register('kirimasim.previewLintComparison', () => trusted() && lint.preview());

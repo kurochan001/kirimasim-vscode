@@ -67,6 +67,7 @@ V0・V1・[V2](../README.ja.md#surfer-で波形を開くv2) のコマンドを�
 | コマンド ID | 段階 | 入力と結果 |
 |---|---|---|
 | `kirimasim.openLintReport` | P1 | 同じ信頼済みフォルダーの lint 報告と、別に保存した実行時の選択を照合する |
+| `kirimasim.openLintGate` | P5 | 判定の出力フォルダーを保存した実行記録と照合する。lint や回帰テストを起動しない |
 | `kirimasim.showLintFindings` | P1 | 指摘を一覧し、照合したソース範囲だけを開く |
 | `kirimasim.showRelatedLintLocations` | P2 | カーソル位置の指摘から、入力を再照合して関連位置を選ぶ |
 | `kirimasim.previewLintComparison` | P3 | 検査した `KL-TB-001` の比較式と選んだ案を読み取り専用で表示する |

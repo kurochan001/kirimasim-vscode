@@ -85,6 +85,8 @@ Open [the fixture folder](../test/fixtures/lint) and follow [the selection steps
 
 With the mixed project at `50404d8` run `python3 -I -B scripts/check-lint.py --project --arguments --mixed --includes /path/to/kirima-lint`. Open the [mixed example](lint.md#open-a-report-with-its-recorded-exit-code). Check that the signed source is in the header and the comparison after the Japanese comment and emoji spans UTF-16 columns 20–30 (zero-based, exclusive end). Cross the English report with the Japanese selection. Expect a refusal and no previous marks.
 
+Run **Open Lint Gate…** on the `en` and `ja` directories of the mixed example. Each must report a failed policy, one new finding, one known debt and one waived finding. Point it at a copy without a receipt or append whitespace to one report. Neither is usable. Restricted Mode must start no service.
+
 ### Laying out the three kinds of saved results
 
 Open the repository as the workspace, and try the [UI-09 comparison steps](spec.md#ui-09-comparison-steps-in-v0) with the inputs below. The results still hold their original relative paths. If asked for the working directory of the simulation, choose `docs/example`.

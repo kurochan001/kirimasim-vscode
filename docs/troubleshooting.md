@@ -19,6 +19,7 @@ The reference explains the messages in capital letters and those of **Go to Sour
 ## Lint marks are missing
 
 - Use [Open Lint Report…](lint.md) in the trusted folder where the CLI ran. Select a separate `selected.json` for the same run. An incomplete or unsupported report opens only as text.
+- **Open Lint Gate…** requires the same run’s `report.json` and `selected.json` with both `reportSha256` and `exitCode`. If analysis is incomplete, inspect the diagnostics and `stderr.txt` if present. A lint failure alone gives no DUT test status. For a legacy selection use **Open Lint Report…**.
 - If `selected.json` includes `reportSha256` and `exitCode`, use the original report from that run, in the same language, with no whitespace changes. A mismatch calls for the correct pair or a fresh run. Keep both fields.
 - In a mixed project, check the closest `roleDirs` assignment and any enclosing `externalDirs` entry. Use actual directories inside the workspace. Only verified testbench warnings offer comparison previews.
 - If an older report with headers fails verification, check its [include records and search order](lint.md#check-the-header-search-order). Rerun lint if a higher-priority file now has the same name.

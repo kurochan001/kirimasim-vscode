@@ -97,6 +97,8 @@ See the [completion criteria](docs/spec.md#7-implementation-order-and-completion
 
 In the trusted folder where kirima-lint ran, use **Kirimasim: Open Lint Report…** to select the report and its independently saved configuration and inputs. For a [recorded exit code and digest](docs/lint.md#open-a-report-with-its-recorded-exit-code), choose both files from the same run and language. **Problems** includes verified findings in unopened files. Open the source to see the exact expressions, line-end summaries and hovers. **Show Lint Findings…** also lists findings without a verified range. Place the cursor on a marked expression and choose **Show Related Lint Locations…** to follow a verified declaration. For `KL-TB-001` use **Preview Lint Comparison…** to [compare ways of handling X and Z](docs/lint.md#preview-a-comparison) without editing the file. [Try the RTL and testbench examples](docs/lint.md#open-a-report) without a CLI.
 
+For a saved `report.json` and `selected.json` pair with a receipt, use **Kirimasim: Open Lint Gate…** and select the [gate output folder](docs/lint.md#open-a-pre-regression-lint-gate).
+
 ## New UVM Project
 
 Use **Kirimasim → Project → New UVM Project** or the Command Palette to create a verification project. Open a trusted parent folder, enter a name such as `my_dma`, and select its location. Select a trusted local [template clone](https://github.com/kurochan001/kirimasim-uvm-template) once or set `kirimasim.uvmTemplate.path` in User Settings on the workspace host. Python 3.12+ and Git are required.

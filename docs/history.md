@@ -2335,3 +2335,9 @@ The synthetic reports for included files now name the header and its path in `in
 
 - The [Problems collection](lint.md#project-diagnostics-in-problems) now belongs to the verified report. It keeps diagnostics through editor closes and releases them on changes to the selection or inputs. Matching language diagnostics take precedence even when the file is closed. Opening a report opens no source tabs.
 - `./check.sh` passed on macOS and Ubuntu with 607 Python and 286 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 119 steps each. Two unopened files with the same relative path in different roots have independent lifetimes. The check also covered opening and closing, a language diagnostic arriving and disappearing, and switching reports. No WSL2 or Remote SSH run.
+
+## Opening a pre-regression lint gate (part of P5, 2026-12-30)
+
+- The folder command requires `report.json` and a selection with a matching report digest and exit code. A passed check with findings stays distinct from a clean pass, a failed check and an incomplete check. No state is inferred for the subsequent regression.
+- On macOS `scripts/check-lint.py --project --arguments --mixed --includes` and a separate run of kirima-lint's `tools/lint_gate.py` passed with trusted tools. Both languages showed one new finding, one known debt and one waiver on exit 1. A clean run passed on exit 0. A run with invalid input exited 2 and could not be opened as a complete gate.
+- `./check.sh` passed on macOS and Ubuntu with 608 Python and 287 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 120 steps each. No WSL2, Remote SSH or automatic link from kirimasim-regress.
