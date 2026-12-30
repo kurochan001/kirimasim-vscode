@@ -1260,5 +1260,8 @@
   "Choose the folder containing report.json and selected.json": "report.json と selected.json を保存したフォルダーを選んでください",
   "Lint analysis is incomplete. Check the lint output before using this gate.": "lint の解析が完了していません。判定を使う前に lint の出力を確認してください。",
   "A lint gate needs a selected.json with both reportSha256 and exitCode. For an older selection, use Open Lint Report.": "lint 判定には reportSha256 と exitCode の両方を持つ selected.json が必要です。従来の照合用ファイルは「lint 報告を開く」で開いてください。",
-  "Cannot verify the lint gate. Choose the original report.json and selected.json folder. {0}": "lint 判定を照合できません。元の report.json と selected.json を保存したフォルダーを選んでください。{0}"
+  "Cannot verify the lint gate. Choose the original report.json and selected.json folder. {0}": "lint 判定を照合できません。元の report.json と selected.json を保存したフォルダーを選んでください。{0}",
+  "Reviewed by {0} · Valid through {1} UTC": "確認者 {0} · 有効期限 {1}（UTC）",
+  "Waiver reason: {0}": "除外の理由　{0}",
+  "A lint waiver expired. Run lint again and open the new report.": "lint の除外の有効期限が切れました。lint を再実行し、新しい報告を開いてください。"
 }

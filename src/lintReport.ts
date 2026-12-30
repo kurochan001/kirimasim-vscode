@@ -24,6 +24,7 @@ export interface Finding extends LintLocation {
   status: string;
   review: 'known-debt' | 'waived' | 'new';
   comparison?: ComparisonSpec;
+  waiver?: { until: number; label: string; reason: string };
   originals: { origin: string; id: string; message: string; span: Span }[];
 }
 
@@ -60,6 +61,36 @@ function place(row: Record<string, unknown>, message: string, t: Translate): Lin
   return { message, position, file, span, reason: span ? undefined : reason(row.reason, t) };
 }
 
+function waiverDetails(row: ListItem, t: Translate): Finding['waiver'] {
+  const review = row.waiver;
+  if (review === undefined) {
+    return;
+  }
+  if (row.status !== 'waived' || !isObject(review) || typeof review.expires !== 'string'
+      || typeof review.reviewer !== 'string' || typeof review.reason !== 'string'
+      || !/^\d{4}-\d\d-\d\d$/.test(review.expires)) {
+    throw new Error(t('Malformed lint finding.'));
+  }
+  const day = Date.parse(review.expires + 'T00:00Z');
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== review.expires) {
+    throw new Error(t('Malformed lint finding.'));
+  }
+  const reviewer = oneLine(review.reviewer).replace(/\$\(/g, '$\u200b(');
+  return { until: day + 86400000, label: t('Reviewed by {0} · Valid through {1} UTC', reviewer, review.expires),
+    reason: t('Waiver reason: {0}', oneLine(review.reason)) };
+}
+
+/** Only applied waivers supply a deadline. Recheck long deadlines without overflowing Node timers. */
+export function waiverDelay(rows: Finding[], now: number): number | undefined {
+  let earliest = Infinity;
+  for (const row of rows) {
+    if (row.waiver) {
+      earliest = Math.min(earliest, row.waiver.until);
+    }
+  }
+  return earliest === Infinity ? undefined : Math.max(0, Math.min(86400000, earliest - now));
+}
+
 export function finding(row: ListItem, t: Translate): Finding {
   const severity = row.severity;
   if (typeof row.ruleId !== 'string' || typeof row.message !== 'string'
@@ -86,8 +117,9 @@ export function finding(row: ListItem, t: Translate): Finding {
   const status = review === 'known-debt' ? t('Known lint debt') : review === 'waived' ? t('Waived finding') : t('New finding');
   const comparison = source.span && source.span[0] === source.span[2] ? comparisonSpec(row) : undefined;
   const header = [rule, severity, status, row.confidence, source.position].filter(Boolean).join(' · ');
-  return { ...source, rule, severity, summary, originals, related, status, review, comparison,
-    details: [header, source.message, ...evidence, ...references].join('\n\n') };
+  const waiver = waiverDetails(row, t);
+  return { ...source, rule, severity, summary, originals, related, status, review, comparison, waiver,
+    details: [header, source.message, ...(waiver ? [waiver.label, waiver.reason] : []), ...evidence, ...references].join('\n\n') };
 }
 
 /** A passing gate can have findings. This record says nothing about subsequent DUT execution. */

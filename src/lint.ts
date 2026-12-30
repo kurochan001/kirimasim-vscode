@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { Comparison, comparisons } from './lintComparison';
 import { LintDiff } from './lintDiff';
 import type { ServiceClient } from './client';
-import { editorHash, finding, Finding, gateMessage, LintLocation, Span, summaries, targets } from './lintReport';
+import { editorHash, finding, Finding, gateMessage, LintLocation, Span, summaries, targets, waiverDelay } from './lintReport';
 import { ListResult, OpenResult, ServiceError } from './protocol';
 import { folderPath, matchEditor, rootKey, sameFile, Services } from './services';
 import { noLinks } from './text';
@@ -156,7 +156,8 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     const key = rootKey(report.folder);
     if (this.reports.get(key) === report) {
       this.release(key);
-      warn(stale());
+      warn(waiverDelay(report.rows, Date.now()) === 0
+        ? t('A lint waiver expired. Run lint again and open the new report.') : stale());
     }
   }
 
@@ -202,6 +203,43 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     } finally {
       report.checking = undefined;
     }
+  }
+
+  private watchWaivers(report: Report): vscode.Disposable {
+    let timer: NodeJS.Timeout | undefined;
+    let disposed = false;
+    const schedule = () => {
+      clearTimeout(timer);
+      const delay = waiverDelay(report.rows, Date.now());
+      if (disposed || delay === undefined) {
+        return;
+      }
+      if (delay > 0) {
+        timer = setTimeout(schedule, delay);
+      } else {
+        // Ask the reader before clearing marks. Avoid a tight loop if the host clock moves.
+        void this.verify(report).then((valid) => {
+          if (valid && !disposed) {
+            clearTimeout(timer);
+            timer = setTimeout(schedule, 60000);
+          }
+        });
+      }
+    };
+    if (!report.rows.some((row) => row.waiver)) {
+      return vscode.Disposable.from();
+    }
+    schedule();
+    const focus = vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) {
+        schedule();
+      }
+    });
+    return new vscode.Disposable(() => {
+      disposed = true;
+      clearTimeout(timer);
+      focus.dispose();
+    });
   }
 
   private watch(report: Report): vscode.Disposable {
@@ -335,7 +373,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
       if (!this.clean(report)) {
         throw new Error(stale());
       }
-      report.watcher = this.watch(report);
+      report.watcher = vscode.Disposable.from(this.watch(report), this.watchWaivers(report));
       this.reports.set(key, report);
       retained = true;
       if (!await this.verify(report) || !current()) {
@@ -510,8 +548,8 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     chooseLocation: ChooseLocation = pickLocation): Promise<void> {
     const choices: FindingPick[] = [...this.reports.values()].filter((r) => r.byFile && this.current(r)).flatMap((report) => report.rows.map((row) => ({
       label: row.rule + ' · ' + row.summary, description: [row.status, report.folder.name, row.position].join(' · '),
-      detail: row.reason ? [row.reason, ...row.related.filter((link) => link.span).map((link) => link.position)].join(' · ')
-        : row.message, row, report,
+      detail: row.waiver?.label ?? (row.reason ? [row.reason, ...row.related.filter((link) => link.span).map((link) => link.position)].join(' · ')
+        : row.message), row, report,
     })));
     if (!choices.length) {
       void vscode.window.showInformationMessage(this.reports.size ? t('The selected lint reports contain no findings.')
@@ -537,7 +575,9 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
           return;
         }
       }
-      void vscode.window.showInformationMessage(noLinks(row.reason ?? ''), { modal: true, detail: noLinks(row.details) });
+      if (await this.verify(report)) {
+        void vscode.window.showInformationMessage(noLinks(row.reason ?? ''), { modal: true, detail: noLinks(row.details) });
+      }
       return;
     }
     await this.reveal(report, row);

@@ -2346,3 +2346,9 @@ kirima-lint `5c043b7` に従い、インクルード先を持つ試験用の報�
 
 - 規則と識別値が同じ指摘 2 件に対し、既知の負債の記録 1 件だけで誤って合格になる現象を再現。[出力側の照合条件](https://github.com/kurochan001/kirima-lint/blob/3e73694/docs/POLICY.ja.md)に合わせて各指摘の状態を検査する。別のファイルとの重複、未使用の記録、承認の反映漏れ、除外の期限切れと形式の誤り、別規則で同じ識別値を使う例を試験に追加。
 - macOS と Ubuntu の `./check.sh` で Python 613 件、TypeScript 287 件、翻訳とパッケージ作成に合格。macOS の VS Code 1.151.1 と Ubuntu の 1.90.0 はそれぞれ 120 手順に合格。macOS の `scripts/check-lint.py --project --arguments --mixed --includes` と別途実行した回帰前の判定（終了 0、1、2）も合格。WSL2 と Remote SSH は未実施。
+
+## 除外の詳細と期限の確認（P3、2026-12-30）
+
+- 照合した除外について理由、確認者、有効期限の最終日（UTC）を表示する。適用した最初の期限でサービスと拡張機能が再確認する。時刻を固定した試験で日付の境界、未使用の記録、複数の除外、長い待ち時間を確認した。ホストの時計は変更せず、実際の午前 0 時をまたぐ試験はしていない。
+- macOS と Ubuntu の `./check.sh` で Python 615 件、TypeScript 289 件、翻訳とパッケージ作成に合格。macOS の VS Code 1.151.1 と Ubuntu の 1.90.0 は日英の除外表示を含む 120 手順に合格。macOS の CLI でプロジェクト、引数、混在構成、ヘッダーの検査にも合格。
+- 別途 macOS で [kirima-lint の `256d41f` の生成器](https://github.com/kurochan001/kirima-lint/blob/256d41f/tests/range_matrix.py)による 720 通りを試験。各例で先に実行した CLI の結果を照合用に使った。サービスが返す指摘位置 516 件、関連位置 1,692 件の UTF-16 範囲は CLI の SARIF の位置とすべて一致。日本語と絵文字を含むファイル名、LF、CR、CRLF、BOM、ヘッダー、マクロを含む。WSL2 と Remote SSH は未実施。

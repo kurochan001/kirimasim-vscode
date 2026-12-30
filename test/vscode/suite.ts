@@ -903,6 +903,14 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
         assert.equal(result?.gate, 'fail');
         assert.equal(result.rows.length, 3);
         assert.equal(new Set(result.rows.map((row) => row.status)).size, 3);
+        const review = result.rows[2];
+        assert.match(review.details, /Exercise the intentional X skip in demonstrate_skip/);
+        assert.equal(review.span, undefined);
+        await api.lint.show(async (items) => {
+          assert.match(items[2].detail!, /fixture-only/);
+          assert.match(items[2].detail!, /2099-12-31/);
+          return undefined;
+        });
         assert.deepEqual(marks(rtl), ['sample[7:0]']);
         assert.deepEqual(marks(tb), ['got != exp']);
         assert.equal(api.lint.provideCodeActions(tb, new vscode.Range(5, 20, 5, 30)).length, 1);

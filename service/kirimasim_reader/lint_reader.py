@@ -276,10 +276,20 @@ def _read_policy(kind: str, data: bytes, depth: int, entries: Policy) -> None:
         entries[key] = entry
 
 
+def _today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def expired_waiver(opened: Opened) -> str | None:
+    if opened.lint_waiver and opened.lint_waiver[1] < _today():
+        return opened.lint_waiver[0]
+    return None
+
+
 def _check_policy(entries: Policy, findings: list[Record]) -> None:
     """Only a unique rule and fingerprint pair can inherit a review decision."""
     counts = Counter((f["ruleId"], f["fingerprint"]) for f in findings if "fingerprint" in f)
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = _today()
     for finding in findings:
         status = finding["status"]
         _require(status == "waived" or "waiver" not in finding, "waiver")
@@ -369,6 +379,7 @@ def _finding(raw: Any, index: int) -> Item:
         for key in ("ruleId", "fingerprint", "expires", "reason", "reviewer"):
             c.text(waiver, key)
         _require(all(waiver[k] == doc[k] for k in ("ruleId", "fingerprint")), "waiver")
+        row["waiver"] = {k: waiver[k] for k in ("reason", "reviewer", "expires")}
     related = []
     for raw in c.array(doc, "relatedLocations"):
         link = c.obj(raw, "relatedLocations")
@@ -557,4 +568,6 @@ def read(root: Root, params: Record, depth: int) -> Opened:
         root.check_version(os.path.join(root.real, f.rel), f.info, field=f.rel)
     summary = {"profile": doc["profile"], "gate": doc["gate"], "clean": doc["clean"], "configSha256": identity,
                "editors": editors, "watchedPaths": [f.rel for f in sources] + list(missing)}
-    return Opened("lint", summary, {"lint": items}, sources=sources, missing_inputs=missing)
+    expiry = min((f["waiver"]["expires"] for f in findings if f["status"] == "waived"), default=None)
+    deadline = (_path(doc["configuration"]["policyFiles"]["waivers"]["path"]), expiry) if expiry else None
+    return Opened("lint", summary, {"lint": items}, sources=sources, missing_inputs=missing, lint_waiver=deadline)

@@ -35,6 +35,8 @@ The results include known debt in `rtl/check.sv`, a new comparison in `tb/check.
 
 The reader compares each rule ID and fingerprint with the selected baseline and waivers. One approval can cover exactly one finding. When the same pair occurs more than once, every occurrence stays new. A waiver applies through the end of its expiry date in UTC. A known debt or waiver can leave the gate passing with findings.
 
+In **Show Lint Findings…**, find a waived item by reviewer or expiry date. Select it to read the reason. The first applied waiver to expire invalidates the selection, including its diagnostics and comparison previews. The reader checks the UTC date even if no file changed. An unused waiver has no effect on the display.
+
 If a report disagrees with its policies, check for duplicate entries, overlapping approvals or an expired waiver. Review the occurrences and rerun kirima-lint. Editing the status in the report breaks the check.
 
 ## Check the header search order

@@ -89,6 +89,9 @@ def check_project(binary: Path, root: Path) -> None:
         rows = reader.list({"runId": run["runId"], "view": "lint"})["items"]
         if [r["status"] for r in rows] != ["known-debt", "new", "waived"]:
             raise RuntimeError(f"project {lang}: unexpected review status")
+        waiver = json.loads((root / "waivers.json").read_bytes())["entries"][0]
+        if rows[2].get("waiver") != {k: waiver[k] for k in ("reason", "reviewer", "expires")}:
+            raise RuntimeError(f"project {lang}: waiver details differ from the selected file")
         if (rows[0]["related"][1].get("file") != "rtl/sample.svh"
                 or rows[1].get("range") != [5, 20, 5, 30]
                 or [r.get("comparison", {}).get("intents") for r in rows]

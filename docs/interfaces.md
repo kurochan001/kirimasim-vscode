@@ -34,6 +34,8 @@ The result has `kind=lint`. Read `results.list` with `view=lint`. Each finding k
 
 The reader checks the entire baseline and waiver files, including unused entries. A `(ruleId, fingerprint)` pair must be unique across both. It recomputes `new`, `known-debt` and `waived` from occurrence counts, policy entries and UTC dates. Only a waived finding can carry a `waiver` and the record must match exactly. An expired approval still marked as waived returns `STALE_REFERENCE`. Conflicting decisions return `INVALID_INPUT`.
 
+For a verified waiver, `results.list` returns `waiver.reason`, `waiver.reviewer` and `waiver.expires`. After the last valid UTC date of any applied waiver, `results.check` returns `changed` with the waiver file path, even for an empty `paths` array. The extension schedules this check and also checks the deadline when the window regains focus.
+
 For mixed projects with `roleDirs`, compare each role to the closest matching parent directory. A matching `externalDirs` takes precedence at any depth. Check each mapped finding against the input role and scope before making links. Up to 4,096 classification directories are allowed. Refuse directory and source aliases.
 
 Each entry in `inputs[].includes` has a `name` and a `path`. The response includes earlier missing header candidates in `watchedPaths`. `results.check` confirms that these paths are still absent. Each file in a cycle is visited once.

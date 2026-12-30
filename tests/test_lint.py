@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from support import sha, write_json
 from kirimasim_reader.errors import ReaderError
@@ -442,6 +443,36 @@ class LintTests(unittest.TestCase):
 
     def waiver(self, expires="2999-01-01"):
         return self.policy_key() | {"expires": expires, "reason": "demo", "reviewer": "review"}
+
+    @patch("kirimasim_reader.lint_reader._today")
+    def test_the_first_applied_waiver_expires_after_its_last_utc_day_even_without_file_events(self, today):
+        today.return_value = "2026-12-30"
+        self.doc.update(exitCode=0, gate="pass")
+        self.finding.update(status="waived", waiver=self.waiver("2027-01-02"))
+        key = {"fingerprint": "b" * 32}
+        second = self.waiver("2026-12-31") | key
+        self.doc["findings"].append(self.finding | key | {"waiver": second})
+        self.doc["counts"]["project"] = 2
+        unused = self.waiver("2026-12-30") | {"fingerprint": "c" * 32}
+        self.set_policies(waivers=[unused, self.finding["waiver"], second])
+        view, rows = self.open()
+        self.assertEqual(rows[1]["waiver"], {"reason": "demo", "reviewer": "review", "expires": "2026-12-31"})
+        check = {"runId": view["runId"], "paths": []}
+        today.return_value = "2026-12-31"
+        self.assertEqual(self.reader.check(check)["unchecked"], [])
+        today.return_value = "2027-01-01"
+        self.assertEqual(self.reader.check(check)["changed"],
+                         {"path": "waivers.json", "reason": "a lint waiver expired"})
+        self.fails("STALE_REFERENCE")
+
+    @patch("kirimasim_reader.lint_reader._today")
+    def test_unused_waivers_do_not_shorten_the_life_of_a_report(self, today):
+        today.return_value = "2026-12-30"
+        self.set_policies(waivers=[self.waiver("2026-12-30") | {"fingerprint": "0" * 32}])
+        view, rows = self.open()
+        self.assertNotIn("waiver", rows[0])
+        today.return_value = "2026-12-31"
+        self.assertEqual(self.reader.check({"runId": view["runId"], "paths": []})["unchecked"], [])
 
     def test_one_review_cannot_approve_two_occurrences_or_just_one_of_them(self):
         other = self.finding.copy()

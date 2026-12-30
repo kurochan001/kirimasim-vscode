@@ -2346,3 +2346,9 @@ The synthetic reports for included files now name the header and its path in `in
 
 - Reproduced a false pass with a single baseline entry and two findings sharing a rule and fingerprint. Following the [producer's matching rules](https://github.com/kurochan001/kirima-lint/blob/3e73694/docs/POLICY.md), the reader checks the status of every occurrence. New tests cover overlapping files, unused entries, a missing match, expired and malformed waivers, and identical fingerprints under different rules.
 - `./check.sh` passed on macOS and Ubuntu with 613 Python and 287 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 120 steps each. On macOS `scripts/check-lint.py --project --arguments --mixed --includes` and the separate gate runs (exits 0, 1 and 2) passed. No WSL2 or Remote SSH run.
+
+## Reading and expiring reviewed waivers (P3, 2026-12-30)
+
+- A verified waived item exposes its reason, reviewer and inclusive UTC date. The reader and extension recheck the first applicable deadline. Tests with a fixed clock cover the day boundary, unused entries, multiple waivers and long delays. They did not change the host clock or wait through real midnight.
+- `./check.sh` passed on macOS and Ubuntu with 615 Python and 289 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 120 steps each, including the two-language waiver picker. The CLI project, argument, mixed and header checks passed on macOS.
+- A separate macOS check used the [kirima-lint generator at `256d41f`](https://github.com/kurochan001/kirima-lint/blob/256d41f/tests/range_matrix.py). For each of 720 cases, an earlier CLI invocation supplied the selection. The reader's 516 primary and 1,692 related UTF-16 ranges matched the CLI's SARIF locations, including file names with Japanese and emoji, LF, CR, CRLF, BOM, headers and macros. No WSL2 or Remote SSH run.

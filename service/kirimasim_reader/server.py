@@ -426,6 +426,8 @@ class Service:
             except ReaderError as exc:
                 reason = "a completion record appeared" if exc.code == STALE_REFERENCE else exc.message
                 return {"path": rel, "reason": reason}
+        if expired := lint_reader.expired_waiver(opened):
+            return {"path": expired, "reason": "a lint waiver expired"}
         for rel in opened.missing_inputs:
             try:
                 self.root.check_version(os.path.join(self.root.real, rel), None, field="includes")

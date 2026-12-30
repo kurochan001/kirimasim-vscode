@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { editorHash, finding, gateMessage, summaries } from '../src/lintReport';
+import { editorHash, finding, gateMessage, summaries, waiverDelay } from '../src/lintReport';
 import { comparisons } from '../src/lintComparison';
 import { plain } from '../src/text';
 
@@ -28,6 +28,33 @@ test('P1 invalid or missing coordinates, command links and secrets are not actio
     assert.doesNotMatch(bad.details, /command:|hidden/);
   }
   assert.throws(() => finding({ ...row, severity: 'other' }, plain));
+});
+
+test('P3 verified waiver details keep review text inert and hide credentials', () => {
+  const waiver = { reason: '[link](command:run)\npassword=hidden', reviewer: 'review $(alert)\u202e', expires: '2028-02-29' };
+  const reviewed = finding({ ...row, status: 'waived', reason: 'waived', waiver }, plain);
+  assert.match(reviewed.details, /Reviewed by review .*Valid through 2028-02-29 UTC/);
+  assert.match(reviewed.details, /Waiver reason: \[link\]/);
+  assert.doesNotMatch(reviewed.details, /command:|hidden|\$\(alert\)|\u202e/);
+  assert.equal(reviewed.span, undefined);
+  assert.throws(() => finding({ ...row, waiver }, plain));
+  for (const patch of [{ reason: [] }, { expires: '2027-02-29' }, { expires: '2028-2-1' }, { reviewer: 7 }]) {
+    assert.throws(() => finding({ ...row, status: 'waived', waiver: { ...waiver, ...patch } }, plain));
+  }
+});
+
+test('P3 recheck at the first UTC midnight after an applied waiver expires', () => {
+  const reviewed = (expires: string) => finding({ ...row, status: 'waived', reason: 'waived',
+    waiver: { reviewer: 'RTL', reason: 'A deliberate skip', expires } }, plain);
+  const now = Date.parse('2027-01-01T01:00:00+01:00');
+  const rows = [reviewed('2099-12-31'), finding(row, plain)];
+  assert.equal(waiverDelay([], now), undefined);
+  assert.equal(waiverDelay([rows[1]], now), undefined);
+  assert.equal(waiverDelay(rows, now), 86400000);
+  rows.push(reviewed('2026-12-31'));
+  assert.equal(waiverDelay(rows, now - 1), 1);
+  assert.equal(waiverDelay(rows, now), 0);
+  assert.equal(waiverDelay(rows, now + 1), 0);
 });
 
 test('P1 compare editor text separately from the raw bytes checked by the reader', () => {

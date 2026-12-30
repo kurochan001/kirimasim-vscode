@@ -114,6 +114,9 @@ class Opened:
     missing_inputs: tuple[str, ...] = ()
     """Earlier header candidates that must remain absent for a saved lint report."""
 
+    lint_waiver: tuple[str, str] | None = None
+    """Policy path and the earliest inclusive UTC expiry among applied waivers."""
+
     @property
     def total(self) -> int:
         """The items of the result. The list of instances only sums the others up."""
