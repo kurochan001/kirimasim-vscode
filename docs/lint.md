@@ -11,7 +11,11 @@
 3. Look in **Problems** and hover over the comparison. **Show Lint Findings…** also lists reasons for locations that cannot be marked. Choose a verified finding to open its source. Use the keyboard to show the hover at the cursor. A gate of `fail` with a complete analysis still has findings. An incomplete analysis gives a warning.
 4. **Toggle Lint Summaries** hides or shows the text after each line without changing any code or diagnostic. **Clear Lint Reports** closes all selections. To replace just this folder's selection, open `rtl/report.en.json` with `rtl/selected.json` and inspect `rtl/shift.sv`.
 
-One selection is active per workspace folder. Only open, unchanged source documents receive marks. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately after changing search settings or when a waiver expires. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
+One selection is active per workspace folder. **Problems** lists findings with verified ranges across the selected inputs, including unopened files. Opening a report does not open source tabs. Closing a tab keeps its diagnostics. Hovers and line-end summaries appear after the editor text matches the saved source. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately after changing search settings or when a waiver expires. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
+
+## Project diagnostics in Problems
+
+With all source tabs closed, open a saved report and its selection. Choose a **kirima-lint** entry in **Problems** to open that file. A matching diagnostic from the language service takes precedence even before you open the file. The finding stays in **Show Lint Findings…** and its hover remains available. A new selection replaces the previous diagnostics in that folder only. **Clear Lint Reports** also clears unopened files. No project scan or regression starts.
 
 ## Open a report with its recorded exit code
 

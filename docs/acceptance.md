@@ -75,6 +75,8 @@ For T32 the [formal tests](../tests/test_reader_formal.py) replace a native repo
 
 ### Saved lint reports (P1)
 
+Before opening any sources, load `rtl/report.en.json` and `rtl/selected.json` in one example folder and the Japanese pair in another. Check **Problems** for two independent `shift.sv` entries. Changing one selection clears only its entry. Open and close the other file. Its entry stays until the report is cleared or replaced (P5).
+
 In the RTL example put the cursor in `sample[7:0]`. Choose the signed source in **Show Related Lint Locations…**. Only `sample` on the first line should be selected. If a declaration in another file changes while the picker is open, clear the finding without navigating.
 
 In the testbench example use Quick Fix on `got != exp` to try both choices in the [comparison preview](lint.md#preview-a-comparison). Cancelling and previewing leave the source unchanged. Clearing the report expires the diff.

@@ -737,6 +737,53 @@ async function trusted(api: Api, folder: vscode.WorkspaceFolder): Promise<void> 
     assert.deepEqual(sources.map((d) => d.uri.path), []);
   });
 
+  await step('P5 Problems lists unopened lint inputs across roots and removes only stale reports', async () => {
+    const other = vscode.workspace.workspaceFolders![1];
+    const b = (name: string) => vscode.Uri.joinPath(other.uri, name);
+    const source = uri('rtl/shift.sv');
+    const second = b('rtl/shift.sv');
+    const setup = uri('rtl/selected.json');
+    const original = readFileSync(setup.fsPath);
+    const marks = (target: vscode.Uri) => vscode.languages.getDiagnostics(target).filter((d) => d.source === 'kirima-lint');
+    const isOpen = (target: vscode.Uri) => vscode.workspace.textDocuments.some((d) => d.uri.toString() === target.toString());
+    const language = vscode.languages.createDiagnosticCollection('test-unopened-language-diagnostic');
+    try {
+      assert.ok(!isOpen(source) && !isOpen(second));
+      const report = await api.lint.open(uri('rtl/report.en.json'), setup);
+      await api.lint.open(b('rtl/report.ja.json'), b('rtl/selected.json'));
+      assert.equal(marks(source)[0]?.code, 'KL-RTL-001');
+      assert.equal(marks(second)[0]?.code, 'KL-RTL-001');
+      assert.ok(!isOpen(source) && !isOpen(second));
+      const originalDiag = report?.rows[0].originals[0];
+      assert.ok(originalDiag);
+      const otherProblem = new vscode.Diagnostic(new vscode.Range(...originalDiag.span), originalDiag.message);
+      otherProblem.code = originalDiag.id;
+      otherProblem.source = originalDiag.origin;
+      language.set(source, [otherProblem]);
+      await until('the language diagnostic to replace the unopened lint diagnostic', () => !marks(source).length);
+      assert.equal(marks(second).length, 1);
+      language.delete(source);
+      await until('the unopened lint diagnostic to return', () => marks(source).length === 1);
+      assert.equal(isOpen(source), false);
+      writeFileSync(setup.fsPath, Buffer.concat([original, Buffer.from(' ')]));
+      await until('the changed selection to remove its unopened diagnostics', () => marks(source).length === 0);
+      assert.equal(marks(second).length, 1);
+      const editor = await vscode.window.showTextDocument(second, { preview: false });
+      assert.equal(editor.document.getText(marks(second)[0].range), 'sample[7:0]');
+      assert.ok(api.lint.provideHover(editor.document, marks(second)[0].range.start));
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      assert.equal(marks(second).length, 1);
+      await api.lint.open(b('tb/report.ja.json'), b('tb/selected.json'));
+      assert.equal(marks(second).length, 0);
+      assert.equal(marks(b('tb/check.sv')).length, 1);
+    } finally {
+      language.dispose();
+      api.lint.clear();
+      writeFileSync(setup.fsPath, original);
+    }
+    assert.equal(marks(b('tb/check.sv')).length, 0);
+  });
+
   await step('P1 saved lint reports mark exactly the failing expression without changing source files', async () => {
     const other = vscode.workspace.workspaceFolders?.[1];
     assert.ok(other);

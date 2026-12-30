@@ -40,7 +40,7 @@ Type `Kirimasim` in the Command Palette. The **Palette** column shows which comm
 
 | Command | Palette | In the views | What it does |
 | --- | --- | --- | --- |
-| [Open Lint Report…](lint.md) | Yes | — | Verify the selected report against an independent configuration and input list. No CLI runs |
+| [Open Lint Report…](lint.md) | Yes | — | Verify the selection and list diagnostics in **Problems** for both open and unopened files. No CLI runs |
 | Show Lint Findings… | Yes | — | Select a checked expression, follow [verified macro arguments](lint.md#macro-arguments-and-randomization) or read why a finding cannot be marked |
 | Show Related Lint Locations… | Yes | — | From a selected finding or the one at the cursor, visit verified declarations or see why navigation is unavailable |
 | [Preview Lint Comparison…](lint.md#preview-a-comparison) | Yes | Quick Fix | Select a `KL-TB-001` testbench warning or put the cursor on it. Choose how to handle X and Z and view a read-only diff |

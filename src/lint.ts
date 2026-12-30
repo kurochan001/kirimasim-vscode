@@ -34,6 +34,8 @@ interface Report {
   paths: vscode.Uri[];
   hashes: Map<string, string>;
   rows: Finding[];
+  /** Set only after verification. Problems belong to the report, independently of the open editors. */
+  byFile?: Map<string, Finding[]>;
   watcher: vscode.Disposable;
   checking?: Promise<boolean>;
   recheck?: boolean;
@@ -97,9 +99,15 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
       }),
       vscode.window.onDidChangeVisibleTextEditors(() => this.paint()),
       vscode.languages.onDidChangeDiagnostics(({ uris }) => {
-        for (const [doc, { rows }] of this.documents) {
-          if (uris.some((uri) => uri.toString() === doc.uri.toString())) {
-            this.diagnose(doc, rows);
+        for (const uri of uris) {
+          const folder = vscode.workspace.getWorkspaceFolder(uri);
+          const report = folder && this.reports.get(rootKey(folder));
+          if (!folder || !report?.byFile || !this.current(report) || !inFolder(folder, uri)) {
+            continue;
+          }
+          const rows = report.byFile.get(relative(folder, uri));
+          if (rows?.some((row) => row.originals.length)) {
+            this.diagnose(uri, rows);
           }
         }
       }),
@@ -123,11 +131,15 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
     this.reports.delete(key);
     this.diff.expire(key);
     report.watcher.dispose();
+    for (const file of report.byFile?.keys() ?? []) {
+      this.problems.delete(vscode.Uri.joinPath(report.folder.uri, file));
+    }
     for (const [doc, active] of this.documents) {
       if (active.report === report) {
-        this.detach(doc);
+        this.documents.delete(doc);
       }
     }
+    this.paint();
     if (!report.client.closed) {
       void report.client.request('results.close', { runId: report.id }).catch(() => undefined);
     }
@@ -284,8 +296,24 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
       if (!await this.verify(report) || !current()) {
         return;
       }
+      const byFile = new Map<string, Finding[]>();
+      for (const row of rows) {
+        if (row.file && row.span && report.hashes.has(row.file)) {
+          const group = byFile.get(row.file) ?? [];
+          group.push(row);
+          byFile.set(row.file, group);
+        }
+      }
+      report.byFile = byFile;
+      // Validate all existing buffers before publishing any diagnostics, including closed files.
       for (const doc of vscode.workspace.textDocuments) {
         this.attach(doc);
+      }
+      if (!current() || !this.current(report)) {
+        return;
+      }
+      for (const [file, group] of byFile) {
+        this.diagnose(vscode.Uri.joinPath(folder.uri, file), group);
       }
       this.paint();
       return { gate: opened.gate, rows };
@@ -302,7 +330,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
   private attach(doc: vscode.TextDocument): void {
     const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
     const report = folder && this.reports.get(rootKey(folder));
-    if (!folder || !report || !this.current(report) || doc.isClosed || doc.isDirty || !inFolder(folder, doc.uri)) {
+    if (!folder || !report?.byFile || !this.current(report) || doc.isClosed || doc.isDirty || !inFolder(folder, doc.uri)) {
       return;
     }
     const file = relative(folder, doc.uri);
@@ -314,38 +342,36 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
       this.expire(report);
       return;
     }
-    const rows = report.rows.filter((row) => row.file === file && row.span);
+    const rows = report.byFile.get(file) ?? [];
     this.documents.set(doc, { report, version: doc.version, rows });
-    this.diagnose(doc, rows);
     this.paint();
   }
 
   private detach(doc: vscode.TextDocument): void {
     if (this.documents.delete(doc)) {
-      this.problems.delete(doc.uri);
       this.paint();
     }
   }
 
-  private diagnose(doc: vscode.TextDocument, rows: Finding[]): void {
-    const existing = vscode.languages.getDiagnostics(doc.uri);
+  private diagnose(uri: vscode.Uri, rows: Finding[]): void {
+    const existing = rows.some((row) => row.originals.length) ? vscode.languages.getDiagnostics(uri) : [];
     const diagnostics = rows.filter((row) => !matchesOther(row, existing)).map((row) => {
       const diag = new vscode.Diagnostic(asRange(row.span!), row.message, severities[row.severity]);
       diag.source = 'kirima-lint';
       diag.code = row.rule;
       // VS Code can follow links in this already verified document. Other files need a fresh check before opening.
       const links = row.related.flatMap((item) => item.file === row.file && item.span
-        ? [new vscode.DiagnosticRelatedInformation(new vscode.Location(doc.uri, asRange(item.span)), item.message)] : []);
+        ? [new vscode.DiagnosticRelatedInformation(new vscode.Location(uri, asRange(item.span)), item.message)] : []);
       if (links.length) {
         diag.relatedInformation = links;
       }
       return diag;
     });
     // This collection also emits a change event. Only publish a changed set.
-    const prior = this.problems.get(doc.uri) ?? [];
+    const prior = this.problems.get(uri) ?? [];
     if (prior.length !== diagnostics.length || prior.some((d, i) => !d.range.isEqual(diagnostics[i].range)
         || d.code !== diagnostics[i].code || d.message !== diagnostics[i].message || d.severity !== diagnostics[i].severity)) {
-      this.problems.set(doc.uri, diagnostics);
+      this.problems.set(uri, diagnostics);
     }
   }
 
@@ -437,7 +463,7 @@ export class LintReports implements vscode.Disposable, vscode.HoverProvider, vsc
   async show(choose: (items: FindingPick[]) => Thenable<FindingPick | undefined> =
     (items) => vscode.window.showQuickPick(items, { title: t('Show Lint Findings…'), matchOnDescription: true, matchOnDetail: true }),
     chooseLocation: ChooseLocation = pickLocation): Promise<void> {
-    const choices: FindingPick[] = [...this.reports.values()].flatMap((report) => report.rows.map((row) => ({
+    const choices: FindingPick[] = [...this.reports.values()].filter((r) => r.byFile && this.current(r)).flatMap((report) => report.rows.map((row) => ({
       label: row.rule + ' · ' + row.summary, description: [row.status, report.folder.name, row.position].join(' · '),
       detail: row.reason ? [row.reason, ...row.related.filter((link) => link.span).map((link) => link.position)].join(' · ')
         : row.message, row, report,
