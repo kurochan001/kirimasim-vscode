@@ -2362,3 +2362,8 @@ kirima-lint `5c043b7` に従い、インクルード先を持つ試験用の報�
 
 - 照合先の重複、不一致、未使用、期限切れを個別に数える。指摘なしで合格しても承認記録の確認が必要な場合がある。macOS で信頼した CLI に対し `scripts/check-lint.py --project --arguments --policy --mixed --includes` を実行。未使用で期限切れの除外も含め、日英とも 4 例で CLI の注記と独自に求めた件数が一致した。
 - macOS と Ubuntu の `./check.sh` で Python 617 件、TypeScript 291 件、翻訳とパッケージ作成に合格。macOS の VS Code 1.151.1 と Ubuntu の 1.90.0 は各 122 手順に合格。指摘なしの合格で診断が出ず、除外の両方の件数が出ることを確認。WSL2 と Remote SSH は未実施。
+
+## 現行の kirima-lint で繰り返せる位置の検査（2026-12-30）
+
+- macOS の `scripts/check-lint.py --current` で、エディターの 4 例について日英、改行 3 種類、BOM の有無を検査した。48 通りで、保存した報告、新しい報告、SARIF の指摘位置 48 件と関連位置 156 件が一致した。メモリー内でそれぞれの位置を 1 列ずらす別の試験では両方を検出した。プロジェクト、マクロ、乱数制約、承認記録、混在構成、ヘッダーの検査も合格。`69acccd` の検査は従来どおり報告全体を照合する。旧ビルドでは未実施。
+- macOS と Ubuntu の `./check.sh` で Python 617 件、TypeScript 291 件、翻訳とパッケージ作成に合格。今回のスクリプトと受け入れ手順は拡張機能とサービスを変更しない。実物の lint CLI は macOS のみ。スクリプト単独のデスクトップ試験、WSL2、Remote SSH は未実施。

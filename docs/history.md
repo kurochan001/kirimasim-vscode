@@ -2362,3 +2362,8 @@ The synthetic reports for included files now name the header and its path in `in
 
 - The reader counts ambiguous keys and unused, unmatched and expired entries independently. A passing gate with no findings can still need policy review. `scripts/check-lint.py --project --arguments --policy --mixed --includes` matched the trusted CLI on macOS in both languages. The native notes and independent counts agreed for all four cases, including an expired waiver that was also unused.
 - `./check.sh` passed on macOS and Ubuntu with 617 Python and 291 TypeScript tests, translations and packaging. VS Code 1.151.1 on macOS and 1.90.0 on Ubuntu passed 122 steps each, including a clean gate with no diagnostics and both waiver counts. No WSL2 or Remote SSH run.
+
+## A repeatable range check with a current kirima-lint (2026-12-30)
+
+- `scripts/check-lint.py --current` on macOS checked both languages, three newline conventions and optional BOMs on the four editor examples. The saved and fresh reports and SARIF agreed on 48 primary and 156 related ranges in 48 cases. Separate negative checks shifted each kind of range by one column in memory and the script detected both. The project, macro, randomization, policy, mixed and header checks also passed. The original strict check for `69acccd` is unchanged and was not run with that older build.
+- `./check.sh` passed on macOS and Ubuntu with 617 Python and 291 TypeScript tests, translations and packaging. The script and acceptance notes do not change the extension or service. The real lint CLI ran on macOS only. No separate desktop, WSL2 or Remote SSH run for this script.

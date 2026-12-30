@@ -1,7 +1,8 @@
-"""P1. Compare fresh output from a trusted kirima-lint with the pinned editor examples."""
+"""Compare a trusted kirima-lint with the editor reader, saved examples and review decisions."""
 
 import argparse
 import hashlib
+from itertools import product
 import json
 from pathlib import Path
 import shutil
@@ -71,6 +72,74 @@ def check_arguments(binary: Path, root: Path) -> None:
                 raise RuntimeError(f"{case} {lang}: unexpected related locations")
             reader.close({"runId": run["runId"]})
             print(f"{case} {lang}: report and related spellings matched")
+
+
+def check_ranges(binary: Path, root: Path) -> None:
+    """Compare saved and fresh editor ranges with independently emitted SARIF UTF-16 coordinates."""
+    trial = root / "range-check"
+    trial.mkdir()
+    reader = Service(Root(str(trial.resolve())), max_json_depth=64, max_frame_bytes=1 << 20)
+
+    def read(report: bytes, selection: dict) -> list[dict]:
+        (trial / "selected.json").write_text(json.dumps(selection))
+        (trial / "report.json").write_bytes(report)
+        run = reader.open({"path": "report.json", "lintSelection": "selected.json"})
+        items = reader.list({"runId": run["runId"], "view": "lint"})["items"]
+        reader.close({"runId": run["runId"]})
+        return items
+
+    def editor(rows: list[dict]) -> list[tuple]:
+        return [(r["file"], r["range"]) for r in rows if "range" in r]
+
+    def sarif(rows: list[dict]) -> list[tuple]:
+        results = []
+        for row in rows:
+            location = row["physicalLocation"]
+            region = location["region"]
+            span = [region[key] - 1 for key in ("startLine", "startColumn", "endLine", "endColumn")]
+            results.append((location["artifactLocation"]["uri"], span))
+        return results
+
+    runs = primary = related = 0
+    for case, lang in product(("rtl", "tb", "macro", "random"), ("en", "ja")):
+        selection = json.loads((root / case / "selected.json").read_bytes())
+        source, = selection["inputs"]
+        name = source["path"]
+        data = (root / name).read_bytes()
+        path = trial / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+        pinned = (root / case / f"report.{lang}.json").read_bytes()
+        expected = read(pinned, selection)
+        code = json.loads(pinned)["exitCode"]
+        for bom, newline in product((b"", b"\xef\xbb\xbf"), (b"\n", b"\r\n", b"\r")):
+            raw = bom + data.replace(b"\r\n", b"\n").replace(b"\n", newline)
+            path.write_bytes(raw)
+            source["sha256"] = hashlib.sha256(raw).hexdigest()
+            context = f"{case} {lang} BOM={bool(bom)} newline={newline!r}"
+
+            def invoke(fmt: str) -> bytes:
+                cmd = [binary, "--profile", selection["profile"], "--lang", lang, "--format", fmt, name]
+                result = subprocess.run(cmd, cwd=trial, capture_output=True, timeout=30)
+                if result.returncode != code:
+                    raise RuntimeError(f"{context}: {fmt} exited {result.returncode}, expected {code}")
+                return result.stdout
+
+            items = read(invoke("json"), selection)
+            run, = json.loads(invoke("sarif"))["runs"]
+            if run["columnKind"] != "utf16CodeUnits" or not len(items) == len(expected) == len(run["results"]):
+                raise RuntimeError(f"{context}: unexpected column kind or finding count")
+            for saved, item, result in zip(expected, items, run["results"], strict=True):
+                if not saved["ruleId"] == item["ruleId"] == result["ruleId"]:
+                    raise RuntimeError(f"{context}: rule mismatch")
+                for key, old, new in (("locations", [saved], [item]),
+                                      ("relatedLocations", saved.get("related", []), item.get("related", []))):
+                    if not editor(old) == editor(new) == sarif(result.get(key, [])):
+                        raise RuntimeError(f"{context}: {item['ruleId']} {key} differ")
+                primary += len(editor([item]))
+                related += len(editor(item.get("related", [])))
+            runs += 1
+    print(f"ranges: {runs} cases, {primary} primary and {related} related ranges matched saved reports and SARIF")
 
 
 def check_project(binary: Path, root: Path) -> None:
@@ -212,7 +281,11 @@ def check_headers(binary: Path, root: Path) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Without --current or --project, require the original P1 reports at 69acccd.")
+    parser.add_argument("--current", action="store_true",
+                        help="check current RTL, testbench, macro and randomization ranges against SARIF, "
+                             "plus --project --arguments --policy --mixed --includes")
     parser.add_argument("--arguments", action="store_true",
                         help="also check macro argument locations and randomization constraints")
     parser.add_argument("--project", action="store_true",
@@ -226,15 +299,17 @@ if __name__ == "__main__":
         binary = args.binary.resolve(strict=True)
         root = Path(directory)
         shutil.copytree(ROOT / "test/fixtures/lint", root, dirs_exist_ok=True)
-        if args.project:
+        if args.current:
+            check_ranges(binary, root)
+        if args.current or args.project:
             check_project(binary, root / "project")
         else:
             check(binary, root)
-        if args.arguments:
+        if args.current or args.arguments:
             check_arguments(binary, root)
-        if args.policy:
+        if args.current or args.policy:
             check_policy(binary, root)
-        if args.mixed:
+        if args.current or args.mixed:
             check_mixed(binary, root)
-        if args.includes:
+        if args.current or args.includes:
             check_headers(binary, root)
