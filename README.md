@@ -99,6 +99,10 @@ See the [completion criteria](docs/spec.md#7-implementation-order-and-completion
 
 Open the trusted workspace folder where kirima-lint ran. You can review saved output without installing the CLI. [Try the bundled examples](docs/lint.md#open-a-report).
 
+![VS Code underlines got != exp on line 3 of tb/check.sv, adds a warning at the end of the line and lists one KL-TB-001 warning in Problems.](docs/images/lint-editor.png)
+
+On line 3, an X result skips `$error`. Hover over the underline for [example inputs and links to both declarations](docs/lint.md#in-the-editor). Line 7 checks both operands with `$isunknown`, so it gets no such warning.
+
 | What you have | Command |
 |---|---|
 | A report and an independent record of the configuration and inputs | **Kirimasim: Open Lint Report…**. Choose the report, then the selection. If it includes a digest and exit code, use the [exact report from the same run and language](docs/lint.md#open-a-report-with-its-recorded-exit-code) |

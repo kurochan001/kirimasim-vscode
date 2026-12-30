@@ -2381,3 +2381,9 @@ kirima-lint `5c043b7` に従い、インクルード先を持つ試験用の報�
 - [統合試験の結果](acceptance.ja.md#統合試験の結果)で受け入れ時と開発版の確認範囲を分けた。`0de9dce` を新しいディレクトリに展開してビルドし、macOS と Ubuntu の Python 3.12・3.14 で合格。Ubuntu のパッケージは `0943c4d` から作成した試験済みの VSIX とバイト単位で一致した。
 - 文書の更新にあたり、日英のリファレンスをマニフェストの全 46 コマンドの表示名と 16 設定に照合。仕様書には全 46 コマンドの ID があり、lint の 7 コマンドはガイドとも一致した。Markdown 46 ファイルの内部リンクと `git diff --check` も合格。
 - macOS の `./check.sh` で Python 617 件、TypeScript 291 件、メッセージ 1,269 件とパッケージのキー 79 件の翻訳、パッケージ作成に合格。信頼した CLI による `scripts/check-lint.py --current` も合格。試験済みの VSIX から変わったのは `extension/readme.md` だけ。今回の文書更新ではデスクトップ試験と Ubuntu、WSL2、Remote SSH での試験は再実施していない。
+
+## VS Code の lint 画面の撮影（2026-12-30）
+
+- macOS で[エディターと「問題」](../README.ja.md#保存済みの-lint-報告)、[ホバー](lint.ja.md#エディターでの見え方)、[混在プロジェクト](lint.ja.md#回帰前の-lint-判定を開く)、[比較式の選択肢と差分](lint.ja.md#比較式の修正案を見る)を日英で撮影した。VS Code 1.151.1 に前項の開発用 VSIX から展開した拡張機能を読み込んだ。一時プロファイルでは構文の色分けに SystemVerilog 0.15.0 の文法を使った。
+- [保存済みの例](../test/fixtures/lint)のコピーを使い、撮影用スクリプトで `got != exp` の診断範囲、修正案の式、ソースのタブをすべて閉じた後に残る診断 2 件を確認した。一覧には除外済みの 3 件目も残った。撮影後のコピーは元のファイルと一致した。今回の撮影では CLI とデスクトップ試験全体の再実行、Ubuntu、WSL2、Remote SSH での確認は行っていない。
+- VS Code で Markdown を変換し、日英の README に各 1 枚、ガイドに各 5 枚の lint 画像があり、言語、参照先、代替テキストがそろうことを確認した。PNG 10 枚の整合性、Markdown 46 ファイルの内部リンク、`git diff --check` に合格。macOS の `./check.sh` で Python 617 件、TypeScript 291 件、翻訳とパッケージ作成に合格した。

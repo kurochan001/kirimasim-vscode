@@ -17,6 +17,10 @@
 3. Look in **Problems** and hover over the comparison. **Show Lint Findings…** also lists reasons for locations that cannot be marked. Choose a verified finding to open its source. Use the keyboard to show the hover at the cursor. A gate of `fail` with a complete analysis still has findings. An incomplete analysis gives a warning.
 4. **Toggle Lint Summaries** hides or shows the text after each line without changing any code or diagnostic. **Clear Lint Reports** closes all selections. To replace just this folder's selection, open `rtl/report.en.json` with `rtl/selected.json` and inspect `rtl/shift.sv`.
 
+![In tb/check.sv, VS Code underlines got != exp on line 3 and adds a warning at the end of the line. Problems lists KL-TB-001 with two declarations on line 2.](images/lint-editor.png)
+
+This is step 3 with `tb/report.en.json`. Only line 3 has a warning. [Hover over the underline](#in-the-editor) to see why, then [preview the same check used on line 7](#preview-a-comparison).
+
 One selection is active per workspace folder. **Problems** lists findings with verified ranges across the selected inputs, including unopened files. Opening a report does not open source tabs. Closing a tab keeps its diagnostics. Hovers and line-end summaries appear after the editor text matches the saved source. A change to the report, selection, policy or any input invalidates that selection. Reopen it after checking the files. Rerun kirima-lint separately after changing search settings or when a waiver expires. This version reads up to 256 input, setup and policy files, 2,000 findings and 64 MiB in total, subject to the reader's file and message limits. It does not run on save or apply fixes.
 
 ## Identify the selected configuration
@@ -34,6 +38,10 @@ With all source tabs closed, open a saved report and its selection. Choose a **k
 In the trusted project where lint ran, choose **Kirimasim: Open Lint Gate…** and select the output directory of [kirima-lint’s gate](https://github.com/kurochan001/kirima-lint/blob/main/docs/GATE.md). Keep that directory under the project root. The command reads only the fixed pair `report.json` and `selected.json` and the inputs they identify. It never starts lint or DUT tests. Use a trusted copy of the pair. Replacing both files can defeat a consistency check.
 
 To try it locally, open the [mixed project](../test/fixtures/lint/project) as your workspace and choose `en` or `ja`. The expected result is a failed lint gate with one new finding, one known debt and one waiver. Use **Show Lint Findings…** for details.
+
+![With all source tabs closed, the list shows known lint debt, a new finding and a waived finding. Problems shows one warning each in rtl/check.sv and tb/check.sv.](images/lint-findings.png)
+
+**The list has three findings and Problems has two.** The waiver covers line 10 of `tb/check.sv`. The third entry in the list shows who reviewed it and when it expires.
 
 A completed run with exit 0 passes and may still have findings. Exit 1 fails the lint policy. Exits 2 and 3 are incomplete and cannot supply a decision. The gate contains no DUT execution status. Check the regression record before concluding that a DUT test ran, failed or was skipped. Direct links from kirimasim-regress await a recorded reference.
 
@@ -75,24 +83,28 @@ Open `random/report.en.json` with `random/selected.json`. In `random/stimulus.sv
 
 ## In the editor
 
-Consider this line in a testbench.
+In the [first example](#open-a-report), hover over `got != exp` on line 3 of `tb/check.sv`.
 
-```systemverilog
-    if (got != exp) $error("mismatch");
-```
+![The top of the hover shows inputs that make the comparison return X and skip the error branch, with links to the declarations of got and exp.](images/lint-hover.png)
 
 - **Squiggle and line end.** Underline `got != exp` and show “⚠ An X result skips the error branch.” after the line. Turning the annotation off leaves the code intact. For several findings on one line, show the most severe one and a count of the others.
-- **Hover.** Pointing at the expression brings up the evidence and an example for `KL-TB-001`. With `got = 8'b0000_000x` and `exp = 8'b0000_0000`, the comparison returns X and the branch skips `$error`. Label the values as illustrative.
+- **Hover.** With the example inputs `got = 8'b0000000x` and `exp = 8'b00000000`, the comparison returns X and the branch skips `$error`. Follow `check.sv(2, 42)` to the declaration of `got` or `check.sv(2, 47)` to the declaration of `exp`.
 - **Problems.** List findings with a verified range and severity, showing the source, rule ID and severity. Keep other findings in the report with the reason. Even with line-end text turned off, users should be able to reach each expression and read the details from the keyboard.
 
 ## Preview a comparison
 
 In `tb/check.sv` keep the selection from **Show Lint Findings…** or put the cursor inside `got != exp`. From **Quick Fix** or the Command Palette choose **Kirimasim: Preview Lint Comparison…** and pick how to handle X and Z. You can cancel without changing the file.
 
+![The comparison picker offers Reject any X or Z and Accept matching X and Z bits and explains the effect of each choice.](images/lint-choices.png)
+
 | Intent | Expression in the preview | Effect |
 |---|---|---|
 | Reject any X or Z | `$isunknown({got, exp}) \|\| (got !== exp)` | Even matching unknown bits trigger the error branch |
 | Accept matching X and Z bits | `got !== exp` | Identical uninitialized values can pass |
+
+Choose **Reject any X or Z** to see the original expression on the left and the proposed change on the right.
+
+![The KL-TB-001 diff for line 3 shows got != exp on the left. On the right, $isunknown checks both operands before the !== comparison.](images/lint-diff.png)
 
 Both sides of the diff are read-only. It shows just the comparison. A change of report or inputs invalidates the preview. The command never edits the source or reruns the CLI. Applying a fix and rechecking it remain future work.
 
@@ -116,6 +128,12 @@ Only a new `KL-TB-001` warning in a project testbench with two simple names on o
 Render report messages as plain text. Verify `relatedLocations` before opening declarations. Of the suggestions in `remedies`, preview edits only for rules that the extension supports. Never execute commands or follow links supplied in messages.
 
 ## Examples to check in both repositories
+
+Line 3 of [the testbench](../test/fixtures/lint/tb/check.sv) includes four leading spaces.
+
+```systemverilog
+    if (got != exp) $error("mismatch");
+```
 
 - **Range.** On line 3, the example above starts its comparison at column 9 and ends just before column 19 in one-based UTF-8 bytes. Converting both ends with the [column helper](../src/records.ts) gives zero-based UTF-16 offsets 8 and 18 on line 2 in VS Code. Test comments with Japanese text and emoji before the expression, a leading BOM and CRLF as well.
 - **RTL.** For `KL-RTL-001`, mark the part-select in `sample[7:0] >>> 1`. When the low byte is `8'h80`, the result is `8'h40`. The control `$signed(sample[7:0]) >>> 1` gives `8'hc0` without this warning. Follow the link to the original signed declaration.
