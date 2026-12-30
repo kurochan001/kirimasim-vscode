@@ -32,6 +32,8 @@ The [editor examples](../test/fixtures/lint) pair `kirima-lint.report/1` with an
 
 The result has `kind=lint`. Read `results.list` with `view=lint`. Each finding keeps its reported coordinates. A verified `range` holds zero-based start line and UTF-16 column followed by the exclusive end line and column. The editor compares the digest of its own text after newline normalization with `editors[].textSha256`. A missing range has a reason. The `related` array, when present, applies the same checks to each `relatedLocations` entry and preserves the order and optional message. `results.check` rechecks the original bytes of the full set in `watchedPaths`. `results.close` releases the selection.
 
+For mixed projects with `roleDirs`, compare each role to the closest matching parent directory. A matching `externalDirs` takes precedence at any depth. Check each mapped finding against the input role and scope before making links. Up to 4,096 classification directories are allowed. Refuse directory and source aliases.
+
 Each entry in `inputs[].includes` has a `name` and a `path`. The response includes earlier missing header candidates in `watchedPaths`. `results.check` confirms that these paths are still absent. Each file in a cycle is visited once.
 
 For a supported `KL-TB-001` suggestion the reader sends `comparison.intents` and `comparison.originalSha256`. It verifies the proposed changes for `reject-unknown` or `match-unknown` and withholds the report’s `remedies`. The editor checks the actual expression against the hash before constructing the diff.

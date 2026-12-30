@@ -50,8 +50,9 @@ def _identity(doc: Record) -> str:
     for key in ("top", "standard", "timescale", "synthesis"):
         c.text(config, key, "configuration", empty=True)
     c.boolean(config, "singleUnit", "configuration")
-    if "sourceAliases" in config:
-        raise ReaderError(REFUSED, "lint source aliases are not followed", field="configuration.sourceAliases")
+    for field in ("sourceAliases", "directoryAliases"):
+        if field in config:
+            raise ReaderError(REFUSED, "lint aliases are not followed", field="configuration." + field)
     if "roleDirs" in config:
         dirs = c.obj(config["roleDirs"], "roleDirs")
         _require(all(v in ("rtl", "tb", "shared") for v in dirs.values()), "roleDirs")
@@ -99,6 +100,67 @@ def _inputs(doc: Record) -> tuple[dict[str, str], dict[str, str]]:
     if len(files) + len(policy) > MAX_INPUTS:
         raise ReaderError(LIMIT_EXCEEDED, "too many lint inputs", field="inputs", limit=MAX_INPUTS)
     return files, policy
+
+
+def _classify(root: Root, doc: Record, findings: list[Record]) -> tuple[set[str], set[str]]:
+    """Recheck the mixed profile against the selected directories before exposing any links."""
+    config = doc["configuration"]
+    roles = config.get("roleDirs", {})
+    if len(roles) + len(config["externalDirs"]) > MAX_CANDIDATES:
+        raise ReaderError(LIMIT_EXCEEDED, "too many classification directories", field="configuration", limit=MAX_CANDIDATES)
+
+    def directory(name: str) -> str:
+        # Permit the workspace root, an initial ./ and a trailing slash without following aliases.
+        if not name or name.startswith("/") or len(name) > 4096:
+            raise ReaderError(REFUSED, "expected a workspace directory", field="configuration")
+        relative = name.rstrip("/")
+        path = "." if relative == "." else _path(relative)
+        if root.directory_identity(os.path.join(root.real, path)) is None:
+            raise ReaderError(REFUSED, "cannot verify a lint directory", path=path)
+        return path
+
+    by_directory = {directory(name): role for name, role in roles.items()}
+    _require(len(by_directory) == len(roles), "roleDirs")
+    excluded = {directory(name) for name in config["externalDirs"]}
+    external: set[str] = set()
+    testbenches: set[str] = set()
+    inputs: dict[str, str | None] = {}
+    # Older selections may list mixed roles without their directories. Do not offer previews in that case.
+    mixed = doc["profile"] == "mixed" and "roleDirs" in config
+    for entry in doc["inputs"]:
+        name = _path(entry["path"])
+        parents = [p.as_posix() for p in Path(name).parents] if excluded or mixed else []
+        role = entry.get("role")
+        inputs[name] = role
+        outside = not excluded.isdisjoint(parents)
+        if outside or role == "external":
+            external.add(name)
+        if mixed:
+            nearest = next((by_directory[p] for p in parents if p in by_directory), "unclassified")
+            if role != ("external" if outside else nearest):
+                raise c.inconsistent("inputs.role", "lint input differs from its classification directory")
+
+        if name in external:
+            continue
+        if (mixed and role == "tb") or (doc["profile"] == "tb" and role in (None, "tb")):
+            testbenches.add(name)
+
+    if not mixed:
+        return external, testbenches
+    for finding in findings:
+        loc = finding["location"]
+        if not loc or "unmappedReason" in loc:
+            continue
+        try:
+            name = _path(loc["path"])
+        except ReaderError:
+            continue  # Retain the reported coordinates without a link.
+        if name not in inputs:
+            continue
+        scope = "external" if name in external else "project"
+        if finding.get("role") != inputs[name] or finding["scope"] != scope:
+            raise c.inconsistent("findings.role", "lint finding differs from the selected input role or scope")
+    return external, testbenches
 
 
 def _header(directory: str, name: str) -> str:
@@ -234,6 +296,7 @@ def _location(raw: Any) -> Record | None:
 def _comparison(doc: Record) -> Record | None:
     """No report-supplied code, commands or explanations pass to the editor as a fix."""
     if (doc["ruleId"] != "KL-TB-001" or doc["origin"] != "kirima-lint" or doc["status"] != "new"
+            or doc["severity"] != "warning" or doc.get("role", "tb") != "tb"
             or doc["scope"] != "project" or doc["evidence"].get("operator") != "!="
             or doc["evidence"].get("fourState") is not True):
         return None
@@ -437,10 +500,7 @@ def read(root: Root, params: Record, depth: int) -> Opened:
             policies_by_path[_path(policy["path"])] = (kind, affected)
         else:
             _require(not affected, "policyFiles")
-    external = {_path(f["path"]) for f in doc["inputs"] if f.get("role") == "external"}
-    excluded = {Path(os.path.normpath(os.path.join(root.real, d))) for d in doc["configuration"]["externalDirs"]}
-    if excluded:
-        external.update(name for name in files if not excluded.isdisjoint(Path(root.real, name).parents))
+    external, testbenches = _classify(root, doc, findings)
     by_file = _group(items, files, external)
     editors = []
     for path, digest in (files | policies).items():
@@ -459,7 +519,7 @@ def read(root: Root, params: Record, depth: int) -> Opened:
                     row["reason"] = "encoding"
     for item in items:
         span = item.row.get("range")
-        if not span or span[0] != span[2]:
+        if not span or span[0] != span[2] or item.row.get("file") not in testbenches:
             item.row.pop("comparison", None)
     for name in missing:
         root.check_version(os.path.join(root.real, name), None, field="includes")

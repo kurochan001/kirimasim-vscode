@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Mixed lint reports check input roles against their directories. Only verified testbench warnings offer comparison previews.
+
 - **Open Lint Report…** checks the exact report bytes and CLI exit code when the selection includes a gate receipt.
 
 - A selection opened by **Show Lint Findings…** now works directly with related locations and comparison previews.

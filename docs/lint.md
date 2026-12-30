@@ -23,7 +23,9 @@ The results include known debt in `rtl/check.sv`, a new comparison in `tb/check.
 
 For projects with headers, generate both files with a kirima-lint build that records the name and resolved path of each include in `inputs[].includes`. The reader traces every input from the sources and checks the including directory before the ordered `includeDirs`. A new match at an earlier location invalidates the report even if the old header is unchanged.
 
-The search checks up to 4,096 candidates in total. Use workspace-relative paths and literal search directories. The reader declines system headers, symbolic links, `sourceAliases` and older reports with inputs it cannot trace to a source.
+The search checks up to 4,096 candidates in total. Use workspace-relative paths and literal search directories. The reader declines system headers, symbolic links, `sourceAliases`, `directoryAliases` and older reports with inputs it cannot trace to a source.
+
+In a mixed project the most specific entry in `roleDirs` determines the role of each input. An enclosing `externalDirs` entry takes precedence. Check that all of these directories exist inside the workspace without links. A mixed report without directory assignments cannot provide a verified comparison preview.
 
 ## Follow a related location
 
@@ -54,7 +56,7 @@ In `tb/check.sv` keep the selection from **Show Lint Findings…** or put the cu
 
 Both sides of the diff are read-only. It shows just the comparison. A change of report or inputs invalidates the preview. The command never edits the source or reruns the CLI. Applying a fix and rechecking it remain future work.
 
-Only a new `KL-TB-001` project finding with two simple names on one line and a verified suggestion qualifies. A comment, complex operand or unsupported replacement leaves the explanation available in the hover. **Show Lint Findings…** distinguishes new findings, known debt and waived findings.
+Only a new `KL-TB-001` warning in a project testbench with two simple names on one line and a verified suggestion qualifies. A comment, complex operand or unsupported replacement leaves the explanation available in the hover. **Show Lint Findings…** distinguishes new findings, known debt and waived findings.
 
 ## Order of work and completion criteria
 

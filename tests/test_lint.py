@@ -265,6 +265,63 @@ class LintTests(unittest.TestCase):
         self.assertIn("changed", self.reader.check({"runId": run["runId"], "paths": []}))
         self.fails("STALE_REFERENCE")
 
+    def test_mixed_roles_come_from_the_nearest_directory_unless_external(self):
+        for d in self.doc, self.choice:
+            d["profile"] = "mixed"
+            d["configuration"]["roleDirs"] = {".": "shared", "tb": "tb"}
+            d["inputs"][0]["role"] = "tb"
+        self.finding["role"] = "tb"
+        self.sign_config()
+        self.assertIn("comparison", self.open()[1][0])
+        self.finding["role"] = "rtl"
+        self.save()
+        self.fails("INTEGRITY_ERROR")
+        self.finding["role"] = "tb"
+        for d in self.doc, self.choice:
+            d["configuration"]["roleDirs"]["tb"] = "rtl"
+        self.sign_config()
+        self.fails("INTEGRITY_ERROR")
+        for d in self.doc, self.choice:
+            d["configuration"]["roleDirs"]["tb"] = "tb"
+            d["configuration"]["externalDirs"] = ["."]
+        self.sign_config()
+        self.fails("INTEGRITY_ERROR")
+        for d in self.doc, self.choice:
+            d["inputs"][0]["role"] = "external"
+        self.doc["checks"]["rules"] = "disabled"  # No project RTL or TB input remains.
+        self.finding["role"] = "external"
+        self.sign_config()
+        self.fails("INTEGRITY_ERROR")
+        self.finding["scope"] = "external"
+        self.doc["counts"] = {"project": 0, "external": 1}
+        self.save()
+        _, (row,) = self.open()
+        self.assertEqual(row["reason"], "external")
+        self.assertNotIn("comparison", row)
+
+    def test_classification_directories_must_stay_under_the_root_without_links(self):
+        (self.root / "linked").symlink_to(self.root / "rtl", target_is_directory=True)
+        for directory in ("../outside", "/outside", "linked", "missing", "tb/check.sv"):
+            with self.subTest(directory=directory):
+                for d in self.doc, self.choice:
+                    d["configuration"]["externalDirs"] = [directory]
+                self.sign_config()
+                self.fails("REFUSED")
+        for d in self.doc, self.choice:
+            d["configuration"].update(externalDirs=["rtl"], directoryAliases={"linked": "rtl"})
+        self.sign_config()
+        self.fails("REFUSED")
+
+    def test_only_testbench_warnings_offer_a_comparison_preview(self):
+        self.finding["severity"] = "error"
+        self.save()
+        self.assertNotIn("comparison", self.open()[1][0])
+        self.finding["severity"] = "warning"
+        for d in self.doc, self.choice:
+            d["profile"] = "rtl"
+        self.sign_config()
+        self.assertNotIn("comparison", self.open()[1][0])
+
     def test_mixed_inputs_check_role_and_order(self):
         extra = self.root / "rtl/shift.sv"
         for d in self.doc, self.choice:
