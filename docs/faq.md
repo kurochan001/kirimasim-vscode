@@ -1,6 +1,6 @@
 # kirimasim-vscode FAQ
 
-[日本語](faq.ja.md) · [README](../README.md) · [Reference](reference.md) · [Troubleshooting](troubleshooting.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md)
+[README](../README.md) · [Reference](reference.md) · [Troubleshooting](troubleshooting.md) · [Glossary](glossary.md) · [Specification](spec.md) · [Interfaces](interfaces.md) · [Acceptance tests](acceptance.md) · [日本語](faq.ja.md)
 
 Draft specification 0.2 · Updated 2026-12-30
 
