@@ -183,7 +183,7 @@ The UNR fixtures carry hashes of their raw bytes, so keep their line endings LF 
 
 ## Building and testing
 
-The extension targets desktop VS Code 1.90 or later. The reader requires Python 3.12 or later. Building needs npm and Node.js 21 or later, because `npm test` passes a glob pattern to `node --test`. Run the following commands at the root of the repository.
+The extension targets desktop VS Code 1.90 or later. The reader requires Python 3.12 or later. Building requires npm and a supported Node.js release (22.24.0+ on 22.x, 24.24.0+ on 24.x, or 26.15.0+). Run the following commands at the root of the repository.
 
 ```bash
 npm ci                 # install elkjs and the development packages

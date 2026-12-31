@@ -4,6 +4,9 @@
   "description": "%description%",
   "version": "0.1.0",
   "private": true,
+  "devEngines": {
+    "runtime": {"name": "node", "version": "^22.24.0 || ^24.24.0 || >=26.15.0", "onFail": "error"}
+  },
   "publisher": "kirimasim",
   "license": "Apache-2.0 WITH LLVM-exception",
   "repository": {

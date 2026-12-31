@@ -63,7 +63,7 @@ Start at [the Project controller](src/projects.ts), [dedicated helper](service/k
 
 ## Check the working setup
 
-The [build](README.md#building-and-testing) needs Python 3.12+, Node.js 21+, npm and desktop VS Code 1.90+. Run these commands from the repository root.
+The [build](README.md#building-and-testing) needs Python 3.12+, Node.js (22.24.0+ on 22.x, 24.24.0+ on 24.x, or 26.15.0+), npm and desktop VS Code 1.90+. Run these commands from the repository root.
 
 ```bash
 git status --short --branch
