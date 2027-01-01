@@ -2,6 +2,8 @@
 
 [English](faq.md) · [README](../README.ja.md) · [リファレンス](reference.ja.md) · [困ったときは](troubleshooting.ja.md) · [用語集](glossary.ja.md) · [要求・動作仕様書](spec.ja.md) · [入出力仕様](interfaces.ja.md) · [受け入れ試験](acceptance.ja.md) · 英語版が正本で、食い違ったときは英語版に従います。
 
+ツールを使う前に、[オープンソースツールと認められた用途](OPEN_SOURCE_TOOLS.ja.md)で、期待値の根拠にできる範囲や利用条件を確認してください。
+
 仕様案 0.2 · 2026年12月30日更新
 
 よく出る疑問への答えです。根拠は仕様書にあり、この FAQ と食い違うときは仕様が正です。言葉の意味は[用語集](glossary.ja.md)にあります。

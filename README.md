@@ -28,7 +28,7 @@ To avoid license violations, keep development independent and make verification 
 
 This prohibition also covers third-party results, anonymized excerpts and summaries. Sharing this material through file attachments or external links is also prohibited.
 
-Base implementation and verification on published standards and specifications, minimal examples you create to reproduce the behavior, analytical solutions, independent reference models and open-source tools approved by the project.
+Base implementation and verification on published standards and specifications, minimal examples you create to reproduce the behavior, analytical solutions, independent reference models and [open-source tools approved by the project](docs/OPEN_SOURCE_TOOLS.md).
 
 ## Project overview
 
@@ -1036,6 +1036,8 @@ The notification counts the runs that have ended and those that did not pass. Th
 - In a regression of the UVM template, the attempts of the part `evidence` cannot run again this way. The reruns of `sim` write waveforms if the field `wave_arg` of the item table is `--waves`, as in templates from [`364f9b1`](https://github.com/kurochan001/kirimasim-uvm-template/commit/364f9b1) on.
 
 ## Documents
+
+[Open-source tools and approved uses](docs/OPEN_SOURCE_TOOLS.md)
 
 Every document is in English and Japanese. The English version is authoritative; where the two differ, follow the English version.
 
