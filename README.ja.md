@@ -2,6 +2,18 @@
 
 本プロジェクトの開発に AI を利用しています。人が仕様と変更の採否を判断します。[AI 開発方針](AI_POLICY.ja.md)
 
+[English](README.md)
+
+[インストール](#インストール) · [目的別の使い方](#目的別の使い方) · [SPICE](#kirimaspice-の対応バージョン) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [lint](docs/lint.ja.md) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
+
+[![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
+[![拡張機能は V2 まで受け入れ済み](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#開発の状況)
+[![VS Code 1.90 以降のデスクトップ版が対象](https://img.shields.io/badge/VS%20Code-1.90%2B%20desktop-007ACC)](docs/spec.ja.md#1-目的と設計判断)
+[![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](#ビルドと試験)
+[![Python 3.12 以降](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#固定データを検査する)
+[![対象は Linux・macOS・WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.ja.md#1-目的と設計判断)
+[![ライセンス：Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
+
 ### 商用シミュレータおよびその他の商用EDAツールの取り扱い
 
 商用製品のライセンス契約では、リバースエンジニアリング、競合製品の開発を目的とした利用、比較・評価結果の公開などが制限されている場合があります。
@@ -18,17 +30,7 @@
 
 実装や検証の根拠には、公開された規格・仕様、自作の最小再現例、解析解、独立した参照モデル、プロジェクトが認めたオープンソースツールを使用してください。
 
-[English](README.md)
-
-[インストール](#インストール) · [目的別の使い方](#目的別の使い方) · [SPICE](#kirimaspice-の対応バージョン) · [New UVM Project](#new-uvm-project) · [ビルドと試験](#ビルドと試験) · [開発の状況](#開発の状況) · [lint](docs/lint.ja.md) · [資料](#資料) · [kirimasim シリーズ](#kirimasim-シリーズ) · [リファレンス](docs/reference.ja.md) · [困ったときは](docs/troubleshooting.ja.md) · [FAQ](docs/faq.ja.md)
-
-[![仕様は 0.2 の案](https://img.shields.io/badge/spec-0.2%20draft-875400)](docs/spec.ja.md)
-[![拡張機能は V2 まで受け入れ済み](https://img.shields.io/badge/extension-V2%20accepted-2E7D32)](#開発の状況)
-[![VS Code 1.90 以降のデスクトップ版が対象](https://img.shields.io/badge/VS%20Code-1.90%2B%20desktop-007ACC)](docs/spec.ja.md#1-目的と設計判断)
-[![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](#ビルドと試験)
-[![Python 3.12 以降](https://img.shields.io/badge/Python-3.12%2B-326487?logo=python&logoColor=white)](#固定データを検査する)
-[![対象は Linux・macOS・WSL2](https://img.shields.io/badge/target-Linux%20%2F%20macOS%20%2F%20WSL2-40556B)](docs/spec.ja.md#1-目的と設計判断)
-[![ライセンス：Apache-2.0 WITH LLVM-exception](https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-blue)](LICENSE)
+## プロジェクトの概要
 
 kirimasim-vscode は、VS Code から UVM 検証プロジェクトを作成し、シミュレーションを実行したり保存済みの結果を比較したりできる拡張機能です。たとえば、シミュレーションで未達だった cover を選び、フォーマル検証で到達する入力列が見つかったかを確認できます。
 
